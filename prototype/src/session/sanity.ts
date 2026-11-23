@@ -39,6 +39,8 @@ export interface SanityFlow {
   steps: SheetRunCase["steps"];
   settings?: SheetRunCase["settings"];
   ms: number;
+  /** a broken flow's bug, as the runner wrote it in plain words */
+  bug?: { title: string; whatHappened: string; expected: string };
 }
 
 export interface SanityResult {
@@ -53,6 +55,7 @@ export type SanityEvent =
   | { type: "line"; line: string }
   | { type: "flow-start"; id: string; name: string; index: number; total: number }
   | { type: "frame"; frame: string }
+  | { type: "tester"; id: string; ask: Record<string, unknown> }
   | { type: "flow-done"; flow: SanityFlow }
   | { type: "done"; result: SanityResult }
   | { type: "error"; why: string };
@@ -87,6 +90,28 @@ export function chosenFlows(card: Understanding, flowIds?: string[]): Flow[] {
   return card.flows.filter((f) => (want ? want.has(f.id) : !f.skip));
 }
 
+/** the words that say a flow starts on an event that is still being made (not yet published) */
+export const STARTS_UNPUBLISHED = /\b(not (yet )?(been )?published|unpublished|configured|draft|before (it is |the )?publish|(is|while|still) creating|being created|on the create screen)\b/i;
+const CREATES_EVENT = /\b(create|creates|new event|single-stage)\b/i;
+/**
+ * THE STEPS THAT LEAD UP TO A FLOW THAT STARTS ON AN UNPUBLISHED EVENT. Such a flow runs as the continuation of
+ * the flows before it, from the nearest one that creates the event — create, then invite, then (this flow) publish
+ * — on the create screen itself. Until 24 Nov only the flow directly before was looked at; with "Invite the
+ * vendor" between "Create the RFQ" and "Publish", the publish flow fell back to a draft built by API and reopened,
+ * and publishing that draft on PROCOL DEMO put every vendor mapped to the product on the event (248), though the
+ * screen showed one. Null when the flow starts elsewhere, or nothing before it creates the event.
+ */
+export function leadIn(card: Pick<Understanding, "flows">, f: Flow, pre: string): { steps: string[]; preconditions: string[]; from: Flow } | null {
+  if (!STARTS_UNPUBLISHED.test(pre)) return null;
+  const at = card.flows.findIndex((x) => x.id === f.id);
+  for (let k = at - 1; k >= 0; k--) {
+    const c = card.flows[k];
+    if (!CREATES_EVENT.test(`${c.name} ${c.steps.join(" ")}`)) continue;
+    return { steps: card.flows.slice(k, at).flatMap((x) => x.steps), preconditions: c.preconditions, from: c };
+  }
+  return null;
+}
+
 /** One temporary case per flow, in the house format the sheet runner reads. */
 export function flowsAsCases(s: Session, card: Understanding, flowIds?: string[]): SheetCase[] {
   const sheet = `session-${s.id}`;
@@ -99,12 +124,10 @@ export function flowsAsCases(s: Session, card: Understanding, flowIds?: string[]
     // A flow that starts from the unpublished event an earlier flow builds ("configured … not yet published")
     // cannot start from a draft the API builds: a draft's schedule and publish live on the create screen the
     // earlier flow is on. So it runs as a continuation: the earlier flow's steps first, then its own (12 Nov, FL2).
-    const startsFromDraft = /\b(not (yet )?(been )?published|unpublished|configured|draft|before (it is |the )?publish)\b/i.test(preList.join(" "));
-    const prevIndex = card.flows.findIndex((x) => x.id === f.id) - 1;
-    const prev = prevIndex >= 0 ? card.flows[prevIndex] : undefined;
-    if (startsFromDraft && prev && /\b(create|creates|new event|single-stage)\b/i.test(`${prev.name} ${prev.steps.join(" ")}`)) {
-      steps = [...prev.steps, ...f.steps];
-      preList = prev.preconditions;
+    const lead = leadIn(card, f, preList.join(" "));
+    if (lead) {
+      steps = [...lead.steps, ...f.steps];
+      preList = lead.preconditions;
     }
     // The feature the PRD is about goes into the pre-conditions (17 Nov): the sheet prep reads them for the start
     // state's kind and strategy — "Traffic Light Auction with Dynamic Time Extension" builds a live traffic-light
@@ -153,7 +176,8 @@ function blockersOf(why: string): string[] {
 const verdictOf = (c: SheetRunCase): FlowVerdict => (c.status === "Pass" ? "works" : c.status === "Fail" ? "broken" : "couldn't reach");
 
 /** Run the chosen flows (all when none are named). Streams the sheet runner's events as flow events. */
-export async function runSanity(s: Session, flowIds: string[] | undefined, emit: (e: SanityEvent) => void): Promise<Session> {
+/** `opts.askPerFlow: false` — the caller asks one question about all the flows that did not work, instead of one per flow; `opts.quick` — each flow is tried once, without the automation's own repairs (the home screen's guide). */
+export async function runSanity(s: Session, flowIds: string[] | undefined, emit: (e: SanityEvent) => void, opts: { askPerFlow?: boolean; quick?: boolean } = {}): Promise<Session> {
   const card = s.understanding as unknown as Understanding | undefined;
   if (!card?.flows?.length) { emit({ type: "error", why: "There are no flows to run: read the requirement first (the understanding card lists the happy flows)." }); return s; }
   if (!s.env) { emit({ type: "error", why: "Choose the environment first: the flows run on its company and its QA vendors." }); return s; }
@@ -188,18 +212,23 @@ export async function runSanity(s: Session, flowIds: string[] | undefined, emit:
     companyId: s.env.companyId,
     sheet: cases[0].sheet,
     headed: false,
-    repair: true,
+    repair: opts.quick ? "light" : true,
+    // quick: the flow is tried as written. The careful reading of a case holds the WHOLE case back when one of its
+    // checks cannot be made here (24 Nov: "Send a counter offer" was not run at all because its last line mentions an
+    // e-mail and the run has no mailbox); a flow tried once should do what it can and say what it could not check.
+    ...(opts.quick ? { understand: false } : {}),
     emit: (e: SheetEvent) => {
       if (e.type === "case-start") { const f = byCase.get(e.id); emit({ type: "flow-start", id: f?.id ?? e.id, name: e.title, index: e.index, total: e.total }); }
       else if (e.type === "line") emit({ type: "line", line: e.line });
       else if (e.type === "frame") emit({ type: "frame", frame: e.frame });
+      else if (e.type === "tester") emit(e);
       else if (e.type === "case-done") {
         const r = e.result;
         const f = byCase.get(r.id);
-        const flow: SanityFlow = { id: f?.id ?? r.id, name: r.title, caseId: r.id, layer: r.layer, verdict: verdictOf(r), why: r.why, blockers: blockersOf(r.why), shots: (r.shots ?? []).map((x: any) => x.file ?? String(x)), steps: r.steps, settings: r.settings, ms: r.ms };
+        const flow: SanityFlow = { id: f?.id ?? r.id, name: r.title, caseId: r.id, layer: r.layer, verdict: verdictOf(r), why: r.why, blockers: blockersOf(r.why), shots: (r.shots ?? []).map((x: any) => x.file ?? String(x)), steps: r.steps, settings: r.settings, ms: r.ms, ...(r.bug ? { bug: { title: r.bug.title, whatHappened: r.bug.whatHappened, expected: r.bug.expected } } : {}) };
         flows.push(flow);
         emit({ type: "flow-done", flow });
-        askAboutVerdict(s, flow);
+        if (opts.askPerFlow !== false) askAboutVerdict(s, flow);
       }
     },
   });

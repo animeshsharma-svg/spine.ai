@@ -160,3 +160,32 @@ A12 = `npx tsx scripts/eval-generation.ts --sheet gen-<session> --gold <hand-wri
 **Proved live on PROCOL DEMO** from the page (server :4340, `spine-regression`): run `sheet-mwswl78g` — API-SHT-001 *Fail* (a draft event with quantity 0 was accepted, twice on fresh records — worth a look), SSR-006 *Partly checked* (154 s). The Bugs page link, the report and the workbook come back on the panel, with each bug's plain write-up.
 
 Build: `npx tsx scripts/regression-build.ts` (1.8 s, `data/regression/suite.json`, git-ignored, built on first use); "Read the stores again" on the page rebuilds. The feature-level page it replaced is still at `#/features`.
+
+## 2026-11-24 — Animesh: Home is the testing session now (no chat box)
+
+**Home asks, one step at a time, and does the rest.** The box to type a case into is gone. Home is one short line of six steps — **Where → What → Plan → Quick check → Test cases → Run** — and only the step in hand is open:
+
+1. *Where should I test?* — the companies as buttons (a place checked in the last day is reused at once; any other is signed into and read live).
+2. *What should I test?* — drop the requirement document (PDF, Word, text; your own test-case sheet and screen designs can be dropped with it), or paste it. Reading starts as soon as a document is dropped.
+3. *Here's what I'll test* — the document's flows grouped by module, each with its steps and where it ends, plus the rules it found. Untick a flow to leave it out. At most three things the document does not say are asked here, one at a time, and can be skipped. Quick / Standard / Deep sets how many kinds of test cases are written.
+4. **Start testing** — it tries each flow once in the browser (live picture, one plain line of what it is doing), then goes straight on to writing the test cases. If some flows did not go through it asks once: write test cases for those too?
+5. *Test cases* — while they are written the page says which kind is being written and how ("What must be refused — one for every rule that says must, cannot or only"), and each case shows the flow or rule it comes from. Then they are listed by module; open one for its steps and what you should see, change it, remove it, add your own sheet.
+6. *Run* — progress, the live picture, and at the end the bugs in plain words with their screenshots, what could not be checked and why, the report and the Excel sheet.
+
+**It asks where it stops.** Besides the session's own questions, a case's run can now ask the tester mid-run ("the sheet has a required cell I could not fill — what should I type?"); it waits two minutes on the card, and the answer goes back to the waiting run. Before, a sheet's run could not be answered at all. A waiting question shows in the tab's title and on the Home entry of the sidebar.
+
+**Nothing code-like on the page.** Every reason a flow or a case gives is rewritten for the reader (`plainWhy`): no step data, no setting keys, no runner talk. Checked against the reasons of the last 120 runs: 106 distinct, 5 left that only carry a test vendor's name.
+
+**A reload does not lose the work.** A step that takes time keeps what it said in memory; the page that comes back picks it up (`GET /api/session/<id>/live`). "Earlier tests" reopens any session; "New test" starts one. The **Testing session** entry is gone from the sidebar; an old `#/s/<id>` link opens that session on Home.
+
+**Found and fixed while building it:**
+- A stored plan was reused by case id alone. Every session's quick check numbers its flows SAN-001…, so a flow ran the plan stored for another document. A plan is now reused only for the case it was compiled for.
+- The document's title, carried in a flow's pre-conditions, was read as the event's start state ("… receive a bid" built a closed event with a bid for a flow that only invites a vendor).
+- Stop only skipped the next cases; a repair of the case in hand started a whole new attempt. Stop now ends that too.
+
+- Every stuck step of every sheet case held the browser **ten minutes** waiting for an answer nobody could give (the hold has its own variable; only the question's was shortened). Both are two minutes now, and the quick check tries a flow once without the automation's own repairs: six flows took 15 minutes instead of 30+.
+- A normal-use case is written for every flow at any depth (Quick wrote the first three flows only); limit cases only for real limits ("at least 30 minutes"), not for an example value ("a bid of 100"); the rules of a feature whose flows were all unticked are left out.
+
+**One event went to real vendors of the test company — needs a decision.** During tonight's checks one flow ("Publish the scheduled RFQ") started from a draft the set-up built and published it from the reopened create screen. The screen showed one participant, the QA vendor; the published event (PROCOL DEMO, project `WGNka2dr`) carries 248 vendors, 244 of them not QA test vendors. It is the same thing the 16–18 Nov runs did, through a path the 19 Nov guard did not cover. It has **not** been withdrawn — withdrawing notifies the same vendors — so that is the team's call. Closed since: a flow on an unpublished event now runs from the flow that creates it, on the create screen, where only QA vendors are invited (proved: the next publish has exactly one vendor, the QA one); a saved draft is not published at all on a QA-only run; every publish is checked against Procol's records afterwards and the case stops if a non-QA vendor is on the event; `UI_PUBLISH_DRY=1` presses Publish but stops the request in the browser and reports what it carried.
+
+Files: `prototype/src/session/guide.ts`, `live.ts`, `routes/guidedSession.ts`, `public/guide.js`, `guide.css`; `procol-ui-tests/src/plan/runPlan.ts` + `pages/CreateEventPage.ts` (the publish guards); checks `scripts/guide-check.ts`, `scripts/session-unit-tests.ts` (23 pass).

@@ -292,8 +292,8 @@ function askAboutCard(s: Session, card: Understanding, say: (l: string) => void)
   }
 }
 
-/** how many of the card's questions are asked on screen; the rest wait on the card */
-const ASK_ON_SCREEN = 6;
+/** how many of the card's questions are asked on screen; the rest wait on the card (3 since the home screen's guide: the fewest questions that still change what a test expects) */
+const ASK_ON_SCREEN = 3;
 
 const cardOf = (f: Session) => f.understanding as unknown as Understanding | undefined;
 

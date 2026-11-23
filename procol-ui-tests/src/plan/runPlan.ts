@@ -669,6 +669,53 @@ function sideWhy(err: unknown): string {
   return m.replace(/\s+/g, " ").slice(0, 80);
 }
 
+/**
+ * WHO IS ON THE EVENT WHEN PUBLISH IS PRESSED — said in the log every time, and with UI_PUBLISH_DRY=1 the step stops
+ * here instead of publishing (24 Nov 2026: a way to see what a create screen would send out without sending it).
+ */
+async function publishDryStop(s: RunState, press: () => Promise<void>): Promise<void> {
+  const count = await s.create.participantCount().catch(() => -1);
+  const names = await s.create.participantNames().catch(() => [] as string[]);
+  console.log(`[plan] on the event at Publish: ${count} participant(s)${names.length ? ` — ${names.slice(0, 6).join(", ")}${count > names.length ? ", …" : ""}` : ""}`);
+  if (process.env.UI_PUBLISH_DRY !== "1") return;
+  // a project with no title is refused by the app itself ("Please fill project title!"): that press is let through, so
+  // the dry stop reports the audience at the press that WOULD publish (the retry after the title is filled)
+  const title = await s.page.getByPlaceholder(/title of the project/i).first().inputValue({ timeout: 1_500 }).catch(() => "x");
+  if (!title.trim()) { console.log("[plan] UI_PUBLISH_DRY=1: no project title yet — letting the app refuse this press"); return; }
+  // Publish is pressed for real, but the request that carries the audience is stopped before it leaves the browser:
+  // what it WOULD have sent is the fact worth knowing (the chips showed one vendor; the request may carry 248)
+  const sent: string[] = [];
+  await s.page.route("**/*", async (route) => {
+    const req = route.request();
+    const body = req.method() === "GET" ? "" : req.postData() ?? "";
+    if (!/audience/i.test(body)) return route.continue();
+    const sizes = [...body.matchAll(/"audience[A-Za-z_]*"\s*:\s*\[([^\]]*)\]/g)].map((m) => m[1].split(",").filter((x) => x.trim()).length);
+    sent.push(`${req.method()} ${new URL(req.url()).pathname.slice(0, 60)} — audience size(s) ${sizes.join(", ") || "not an array"}`);
+    return route.abort();
+  });
+  await press().catch(() => {});
+  await s.page.waitForTimeout(6_000);
+  await s.page.unroute("**/*").catch(() => {});
+  throw new Error(`not done: UI_PUBLISH_DRY=1 — Publish pressed with ${count} participant(s) on the chips (${names.slice(0, 4).join(", ") || "none shown"}); ${sent.length ? `the request it would have sent: ${sent.join(" | ")}` : "no request with an audience left the page"}`);
+}
+
+/**
+ * AFTER A PUBLISH ON A QA-ONLY RUN: WHO IS REALLY ON THE EVENT (24 Nov 2026). Read from Procol's records by the
+ * event's title (SELECT only). A vendor that is not a QA test vendor there is said at once and stops the case —
+ * it cannot be un-invited from here, but it must never pass unnoticed again. Nothing is said when the records
+ * cannot be read, or when the case pressed "Invite Vendor" on purpose.
+ */
+async function auditPublishedAudience(s: RunState): Promise<void> {
+  if (allowRealVendors() || (s as RunState & { invitedAll?: boolean }).invitedAll || !s.title?.trim()) return;
+  await s.page.waitForTimeout(2_500); // the audience is saved with the round, a moment after the redirect
+  const all = await invitedVendorNames(s.title).catch(() => null);
+  if (!all?.length) return;
+  const qa = await qaVendorNames();
+  const others = all.filter((v) => !isQaVendorName(v, qa));
+  console.log(`[plan] on the published event: ${all.length} vendor(s), ${others.length} not a QA test vendor`);
+  if (others.length) throw new Error(`published, but ${others.length} of the ${all.length} vendor(s) on the event are not QA test vendors (${others.slice(0, 4).join(", ")}${others.length > 4 ? ", …" : ""}) — the run stops here; tell the team, this event invited real vendors of the test company`);
+}
+
 async function isSingleStageScreen(s: RunState): Promise<boolean> {
   if (onSingleStage(s)) return true;
   const url = s.page.url();
@@ -3523,11 +3570,18 @@ async function runStep(s: RunState, step: PlanStep): Promise<string | undefined>
             await s.create.removeNonQaParticipants(qaNames).catch(() => 0);
             console.log(`[plan] QA vendors only: took ${others.join(", ")} off the event before publishing (not a QA test vendor)`);
           }
+          // …and the vendors behind a "+ N" chip, whose names the chips do not show (24 Nov): nobody but a QA test
+          // vendor may be on the event when Publish is pressed — the step stops here otherwise
+          if ((await s.create.participantCount().catch(() => 0)) > (await s.create.participantNames().catch(() => [] as string[])).filter((v) => isQaVendorName(v, qaNames)).length) {
+            const said = await s.create.keepOnlyQaVendors(Math.max(1, invitedVendors.filter((v) => isQaVendorName(v, qaNames)).length));
+            if (said) console.log(`[plan] QA vendors only: ${said}`);
+          }
         }
         // The required cells the template added (delivery location, price) are filled before the click: the
         // app refuses to publish over an empty one, and a plan may reach publish without a fill_sheet step.
         // and by their header once more: the line-item step's own pass can miss the location dropdown (20 Nov dry run,
         // SSR-001 twice: Delivery location empty, Publish never went through, 17 minutes each)
+        await publishDryStop(s, () => s.single.publish(s.title));
         const late = await completeRequiredCells(s).catch(() => [] as string[]);
         if (late.length) console.log(`[single-stage] filled before publish: ${late.join(", ")}`);
         await fillEmptyRequiredCells(s).catch(() => {});
@@ -3570,15 +3624,33 @@ async function runStep(s: RunState, step: PlanStep): Promise<string | undefined>
         }
         const id = s.single.projectId();
         if (id) s.projectId = id;
+        await auditPublishedAudience(s);
         return `published as ${id ?? "(no id in URL)"} (single-stage)`;
       }
       // A count the case named is exact: undo a late pre-fill of Procol's suggestions.
       await s.create.keepExactInvite();
+      // QA-ONLY on the eRFX create screen too (24 Nov 2026). The single-stage path above took non-QA vendors off; this
+      // one did not — a draft built by API and reopened here carried the 248 vendors PROCOL DEMO suggests, and the
+      // plan (set the schedule, publish) e-mailed them all. Unless the case pressed "Invite Vendor" on purpose
+      // (the invite pair's all-suggested half), only QA test vendors are on the event when Publish is pressed.
+      if (!allowRealVendors() && !(s as RunState & { invitedAll?: boolean }).invitedAll) {
+        // A SAVED DRAFT, REOPENED, IS NOT PUBLISHED ON A QA-ONLY RUN. The chips showed one QA vendor and the browser's
+        // own request carried one; the published event had 248 (PROCOL DEMO, event 100902) — whatever adds them is
+        // not on this screen, so it cannot be taken off here. Until that is understood, this press is not made; a
+        // case that publishes creates its event on the create screen first (sanity.ts leadIn chains it that way).
+        if (/[?&]draftStageIds=/.test(s.page.url()))
+          throw new Error("not done: a saved draft is not published on a QA-vendors-only run — on PROCOL DEMO publishing one put every vendor mapped to the product on the event (248), though the screen showed one. Create the event on the create screen in the same case, then publish it");
+        const qaNames = await qaVendorNames();
+        const said = await s.create.keepOnlyQaVendors(Math.max(1, invitedVendors.filter((v) => isQaVendorName(v, qaNames)).length));
+        if (said) console.log(`[plan] QA vendors only: ${said}`);
+      }
       // Whatever this client makes mandatory is filled before pressing Publish — a case that expects the publish
       // to go through is not about those fields (29 Oct). A case asserting a refusal gets nothing it did not ask for.
+      await publishDryStop(s, () => s.create.publish(s.title));
       const pre = s.negativeCase ? null : await fillRequiredFields(s.page).catch(() => null);
       await s.create.publishAndAwaitOutcome(s.title);
       s.projectId = s.create.projectId() ?? s.projectId;
+      await auditPublishedAudience(s);
       return `published as ${s.create.projectId()}${pre && sweepSaid(pre) ? ` — first ${sweepSaid(pre)}` : ""}`;
     case "save_draft":
       // The single-stage screen offers only "Publish Event" (captured 2026-10-21): say so

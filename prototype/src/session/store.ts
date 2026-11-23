@@ -81,7 +81,8 @@ export interface Session {
   review?: Record<string, unknown>;
   execution?: Record<string, unknown>;
   /** what the platform asked the tester on screen, every step, with the answers and what they changed */
-  questions?: SessionQuestion[];
+  questions?: SessionQuestion[];  /** the home screen's guide: how deep the tester asked for, which answers already became rules (session/guide.ts) */
+  guide?: Record<string, unknown>;
 }
 
 const file = (id: string) => join(SESSIONS_DIR, `${id}.json`);

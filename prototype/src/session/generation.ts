@@ -21,7 +21,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { advance, updateSession, SESSIONS_DIR, type Session } from "./store.js";
 import type { Flow, Rule, Understanding } from "./understanding.js";
-import { configsFor } from "./sanity.js";
+import { configsFor, leadIn } from "./sanity.js";
 import { askLater, onAnswer } from "./questions.js";
 import { exemplarCases, PLAIN_RULES } from "../ai/plainWords.js";
 import { STYLE_GUIDE, styleExamplesText } from "../agents/caseStyle.js";
@@ -67,7 +67,7 @@ export type GenEvent =
 
 const clean = (v: unknown) => String(v ?? "").replace(/\s+/g, " ").trim();
 const arr = <T>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
-const stepsOf = (v: unknown): string[] => (Array.isArray(v) ? v.map(clean).filter(Boolean) : String(v ?? "").split(/\n|(?<=\.)\s+(?=\d+[.)])/).map((x) => clean(x).replace(/^\d+[.)]\s*/, "")).filter(Boolean));
+const stepsOf = (v: unknown): string[] => (Array.isArray(v) ? v.map((x) => clean(x).replace(/^\d+[.)]\s*/, "")).filter(Boolean) : String(v ?? "").split(/\n|(?<=\.)\s+(?=\d+[.)])/).map((x) => clean(x).replace(/^\d+[.)]\s*/, "")).filter(Boolean));
 
 const SYSTEM = `You are a senior QA engineer at Procol, a B2B sourcing platform (buyers run RFQ / RFP / reverse-auction events on the buyer portal; vendors bid in the supplier portal; evaluators score technical rounds; awards go through approval and become purchase orders).
 You write test cases FROM THE PRD ONLY, in the team's house style (the same rules every other case writer on this platform follows):
@@ -79,6 +79,7 @@ ${STYLE_GUIDE}
 ${styleExamplesText()}
 Answer in this JSON shape, as an array:
 [{"title":"what is checked, in one sentence","role":"Buyer|Vendor|Evaluator|Approver|…","portal":"Buyer portal|Supplier portal|API","preconditions":"the state the case starts from (a draft / live RFQ / live RFQ with a vendor's bid / closed RFQ with a bid / awarded / converted / withdrawn / amended / RFQ with two bids / Technical + RFQ project) and anything else that must be true","configs":"company settings the case needs, 'key = On|Off — why' per line, or 'None'","testData":"the values used, or '-'","steps":["one user action per step, as the screen names it; the last steps are the checks"],"expected":"what is observed when it passes — the product's words for messages and statuses","priority":"P0|P1|P2|P3","testType":"Happy path|Negative|Boundary|Permission|State|Settings|Data|Timing|Visibility|API|Design|Regression","why":"the basis of this case in one sentence","source":"the id of the flow / rule / field / setting / ticket / frame it comes from, e.g. R4 or FL2 or ticket 325461702389"}]
+Language (the team's standing rule): very simple sentences a new joiner follows in one read, using only the words a person sees on Procol's screens. No setting keys, no internal names, no codes anywhere except the "configs" field — in the pre-conditions a setting is said in words ("the company's default event type is RFI"). Each case checks ONE thing and its title says that one thing; a case never walks the whole journey — a case about a later stage starts from that stage (say the stage in the pre-conditions) instead of repeating the steps that lead to it.
 Rules: every case has a source; never invent a rule the PRD does not state — when the expected outcome is not given by the PRD, write expected as "Record what happens — the PRD does not say <what>" (the house wording; the platform treats it as a question for the product team); steps are actions, not descriptions; the expected result is observable on screen or in the data; no internal ids, no jargon. JSON only.`;
 
 function flowLines(card: Understanding): string {
@@ -197,12 +198,19 @@ async function askCases(card: Understanding, kind: Kind, skeleton: string, max: 
 }
 
 // ── the skeletons: what each kind must cover, computed from the card (the mechanical part) ──────────
-function skHappy(card: Understanding, max: number): string[] { return card.flows.slice(0, max).map((f) => `${f.id}: the flow "${f.name}" end to end, with a check at every step that changes state and a last check of "${f.endState}"`); }
-function skNegative(card: Understanding, max: number): string[] { return card.rules.filter((r) => ["validation", "permission", "limit", "state", "timing"].includes(r.kind)).slice(0, max).map((r) => `${r.id}: break the rule "${r.text}" on purpose and check the refusal the PRD gives ("${r.source}")`); }
+// every flow the tester kept gets its normal-use case, whatever the depth (24 Nov: a quick run of six flows wrote the first three only)
+const HAPPY_MAX = 25;
+function skHappy(card: Understanding, _max: number): string[] { return card.flows.slice(0, HAPPY_MAX).map((f) => `${f.id}: the flow "${f.name}" end to end, with a check at every step that changes state and a last check of "${f.endState}"`); }
+// the rules that plainly forbid or require something come first: with few cases to write, those are the refusals worth having
+const FORBIDS = /\b(must|cannot|can't|may not|not allowed|only|refused|rejected|required|at least|at most|no more than|never|blocked|disabled|greyed)\b/i;
+function skNegative(card: Understanding, max: number): string[] { return card.rules.filter((r) => ["validation", "permission", "limit", "state", "timing"].includes(r.kind)).sort((a, b) => Number(FORBIDS.test(b.text)) - Number(FORBIDS.test(a.text))).slice(0, max).map((r) => `${r.id}: break the rule "${r.text}" on purpose and check the refusal the PRD gives ("${r.source}")`); }
 function skEdge(card: Understanding, max: number): string[] {
   const out: string[] = [];
   // one case per boundary value, never a bundle: a bundled case hides which value failed (12 Nov: one 24-step case)
-  for (const r of card.rules.filter((x) => x.kind === "limit" || /\b\d+\b/.test(x.text))) { const n = r.text.match(/\d+(?:\.\d+)?/)?.[0]; if (n) for (const at of [`exactly ${n}`, `just below ${n}`, `just above ${n}`]) out.push(`${r.id} at ${at}: one case with the value ${at} ("${r.text}")`); }
+  // a number is a limit only when the rule says so ("at least 30 minutes"); "a surrogate bid of 100" is an example value,
+  // and three "limit" cases around it are noise (24 Nov)
+  const LIMIT = /\b(at least|at most|minimum|maximum|min|max|up to|no more than|not more than|more than|less than|fewer than|greater than|between|within|limit|exceed|only \d)/i;
+  for (const r of card.rules.filter((x) => x.kind === "limit" || (/\b\d+\b/.test(x.text) && LIMIT.test(x.text)))) { const n = r.text.match(/\d+(?:\.\d+)?/)?.[0]; if (n) for (const at of [`exactly ${n}`, `just below ${n}`, `just above ${n}`]) out.push(`${r.id} at ${at}: one case with the value ${at} ("${r.text}")`); }
   for (const r of card.rules.filter((x) => /\b(lower|higher|greater|less|below|above|at least|at most|more than|not more than)\b/i.test(x.text) && !/\b\d+\b/.test(x.text))) for (const at of ["equal to the reference value", "one unit on the allowed side", "one unit on the forbidden side"]) out.push(`${r.id} ${at}: one case ("${r.text}")`);
   for (const d of card.data) { if (/number|money|date/i.test(d.type) && d.constraints) for (const at of ["at the limit", "just below the limit", "just above the limit"]) out.push(`${d.field} ${at}: one case ("${d.constraints}")`); if (/choice/i.test(d.type)) out.push(`${d.field}: one case per allowed value (equivalence partitions)`); }
   return out.slice(0, max);
@@ -283,7 +291,12 @@ export async function runGeneration(s: Session, kinds: Kind[], depth: Depth, emi
   const card0 = s.understanding as unknown as Understanding | undefined;
   if (!card0?.flows?.length) { emit({ type: "error", why: "Read the requirement first: the cases are written from its flows and rules." }); return s; }
   // only the flows the tester kept (the "which flows" question, the sanity answers)
-  const card: Understanding = { ...card0, flows: card0.flows.filter((f) => !f.skip) };
+  // …and only the rules of the features that still have a flow: a feature whose every flow was left out is out of
+  // scope, and its rules must not come back as refusal cases (24 Nov: "Withdraw" unticked, its rules still written)
+  const keptFlows = card0.flows.filter((f) => !f.skip);
+  const live = new Set(keptFlows.map((f) => f.feature));
+  const dropped = new Set(card0.flows.filter((f) => f.skip && !live.has(f.feature)).map((f) => f.feature));
+  const card: Understanding = { ...card0, flows: keptFlows, rules: card0.rules.filter((r) => !r.feature || !dropped.has(r.feature)) };
   if (!card.flows.length) { emit({ type: "error", why: "Every flow was left out in your answers, so there is nothing to write cases from; reopen the requirement or sanity step and keep at least one." }); return s; }
   if (card.flows.length < card0.flows.length) emit({ type: "line", line: `${card0.flows.length - card.flows.length} flow(s) left out as you chose: ${card0.flows.filter((f) => f.skip).map((f) => f.name).join("; ")}.` });
   const picked = kinds.filter((k) => KINDS.includes(k));
@@ -318,7 +331,8 @@ export async function runGeneration(s: Session, kinds: Kind[], depth: Depth, emi
     // length and came back with 2 of 16 settings / 4 of 10 negative cases usable). Two batches in flight at a time.
     const BATCH = 8;
     const chunks: string[][] = [];
-    for (let i = 0; i < Math.min(skeleton.length, max); i += BATCH) chunks.push(skeleton.slice(i, Math.min(i + BATCH, max)));
+    const lim = kind === "happy" && !passes[pi].skeleton ? skeleton.length : max;
+    for (let i = 0; i < Math.min(skeleton.length, lim); i += BATCH) chunks.push(skeleton.slice(i, Math.min(i + BATCH, lim)));
     const got: GenCase[][] = new Array(chunks.length);
     for (let i = 0; i < chunks.length; i += 2) {
       await Promise.all(chunks.slice(i, i + 2).map(async (ch, k) => {
@@ -344,11 +358,12 @@ export async function runGeneration(s: Session, kinds: Kind[], depth: Depth, emi
       const feature = srcFlow?.feature ?? "";
       // a case that starts from the unpublished event an earlier flow builds runs as that flow's continuation
       // (a draft's schedule and publish live on the create screen) — the same rule as the sanity step
-      const prev = srcFlow ? card.flows[card.flows.indexOf(srcFlow) - 1] : undefined;
-      if (prev && /\b(not (yet )?(been )?published|unpublished|configured|draft|before (it is |the )?publish)\b/i.test(r.preconditions) && /\b(create|creates|new event|single-stage)\b/i.test(`${prev.name} ${prev.steps.join(" ")}`) && !/\b(create event|single-stage create)\b/i.test(r.steps.join(" "))) {
-        r.steps = [...prev.steps, ...r.steps];
-        r.preconditions = prev.preconditions.join(" ") || "The buyer can create events.";
-        r.why = `${r.why} Runs as the continuation of "${prev.name}": the unpublished event it starts from is built on the create screen.`;
+      // (from the nearest earlier flow that creates the event, through every flow between — leadIn, sanity.ts)
+      const lead = srcFlow && !/\b(create event|single-stage create)\b/i.test(r.steps.join(" ")) ? leadIn(card0, srcFlow, r.preconditions) : null;
+      if (lead) {
+        r.steps = [...lead.steps, ...r.steps];
+        r.preconditions = lead.preconditions.join(" ") || "The buyer can create events.";
+        r.why = `${r.why} Runs as the continuation of "${lead.from.name}": the unpublished event it starts from is built on the create screen.`;
       }
       if (srcFlow?.unproven) r.why = `${r.why} Rests on a flow the sanity run could not prove.`;
       const need = configsFor({ feature, steps: r.steps, preconditions: [r.preconditions] }, card.rules, s);
@@ -366,7 +381,7 @@ export async function runGeneration(s: Session, kinds: Kind[], depth: Depth, emi
       written.push(r);
       emit({ type: "case", row: r });
     }
-    const note = asked.length < Math.min(skeleton.length, max) ? `${asked.length} of ${Math.min(skeleton.length, max)} planned came back usable` : undefined;
+    const note = asked.length < Math.min(skeleton.length, lim) ? `${asked.length} of ${Math.min(skeleton.length, lim)} planned came back usable` : undefined;
     sections.push({ kind, basis, planned: skeleton.length, count: ids.length, existing, caseIds: ids, note });
     emit({ type: "section-done", kind, count: ids.length, existing, note });
     if (!rows.length) notes.push(`${kind}: the model gave no usable cases`);

@@ -80,7 +80,7 @@ const DEFAULT_VIEW = "home";
  * holds the same cases instead. Remove a name here (and `hidden` on its nav
  * link in index.html) to bring the view back exactly as it was.
  */
-const HIDDEN_VIEWS = { journeys: "cases" };
+const HIDDEN_VIEWS = { journeys: "cases", guided: "home" };
 
 /**
  * Addresses that show an existing view under their own name, so the address
@@ -89,8 +89,9 @@ const HIDDEN_VIEWS = { journeys: "cases" };
  * is its own view, #/sessions.
  */
 // "run-tests" is the plan view under its new name (its view id, badge and active state stay "plan").
-// "s" is the guided testing session (public/session-guided.js): #/s the list, #/s/<id> one session — additive, agreed day 1.
-const VIEW_ALIASES = { session: "run", features: "plan", s: "guided" };
+// "s" was the guided testing session's own page; the session is Home's guide now (public/guide.js), and an old
+// #/s/<id> link opens that session there.
+const VIEW_ALIASES = { session: "run", features: "plan", s: "home" };
 
 function currentView() {
   // "#/login?next=…" names the view "login": a query after the name is not part of it.

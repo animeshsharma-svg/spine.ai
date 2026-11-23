@@ -10,6 +10,7 @@
  * screenshots; when the automation itself could not do a step it is "Couldn't tell", never a bug.
  * The run is kept in data/sheet-runs/<id>.json; sheetReport.ts turns it into the report and the sheet.
  */
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -91,6 +92,8 @@ export type SheetEvent =
   | { type: "line"; id: string; line: string }
   | { type: "frame"; frame: string }
   | { type: "spot"; spot: unknown }
+  /** the run of a case asks the tester something (and, with `answered`, stopped waiting): {runId, n, question, detail?, options?, answered?} */
+  | { type: "tester"; id: string; ask: Record<string, unknown> }
   | { type: "case-done"; result: SheetRunCase }
   | { type: "done"; run: SheetRun };
 
@@ -153,7 +156,7 @@ function beforeAfterShots(planRunId: string | undefined, have: Shot[]): Shot[] {
   return out.filter((s) => !have.some((h) => h.file === s.file));
 }
 
-export async function runSheetCases(cases: SheetCase[], opts: { companyId: number; sheet: string; headed?: boolean; repair?: boolean; understand?: boolean; emit: (e: SheetEvent) => void }): Promise<SheetRun> {
+export async function runSheetCases(cases: SheetCase[], opts: { companyId: number; sheet: string; headed?: boolean; repair?: boolean | "light"; understand?: boolean; emit: (e: SheetEvent) => void }): Promise<SheetRun> {
   if (active) throw new Error(`a sheet run is already going (${active.id}) — wait for it or stop it`);
   const run: SheetRun = { id: `sheet-${Date.now().toString(36)}`, sheet: opts.sheet, companyId: opts.companyId, startedAt: new Date().toISOString(), status: "running", total: cases.length, cases: [] };
   let stopped = false;
@@ -188,10 +191,12 @@ export async function runSheetCases(cases: SheetCase[], opts: { companyId: numbe
         // …and the settings its stored plan asks for (require_setting{key}) — the compiler writes one for a
         // needed setting instead of calling it a gap (12 Nov: 181 sourcing cases were partial for this alone)
         if (c.layer === "ui")
-          for (const st of storedTextPlan(c.id)?.plan?.steps ?? [])
+          for (const st of planFor(c)?.plan?.steps ?? [])
             if (st.step === "require_setting" && typeof st.args?.key === "string" && !listed.some((n) => n.key === st.args!.key) && (await isSettingKey(st.args.key)))
               listed.push(...parseConfigs(`${st.args.key} = ${String(st.args.value ?? "On")}`).map((n) => ({ ...n, why: "the case's plan needs it (require_setting)" })));
-        const caseOpts = { ...opts, applied: listed.map((n) => n.key) };
+        // a stop must also end the repairs and the second opinions of the case in hand, not only skip the next cases
+        // (24 Nov: "skip the rest" during a repair waited for a whole new attempt, event build and all)
+        const caseOpts = { ...opts, applied: listed.map((n) => n.key), stopped: () => stopped };
         const runOne = () => (cc.layer === "api" ? runApiCase(cc, opts.companyId, line) : runUiWithRepair(cc, caseOpts, line, (s) => (stopChild = s), (e) => opts.emit(e)));
         // The single-stage drawer re-renders when its event type is changed and loses the choice (the drawer
         // "closed before Save"): 6 cases in a row on 10 Nov, 20 min each. The create screen opens with the
@@ -203,7 +208,7 @@ export async function runSheetCases(cases: SheetCase[], opts: { companyId: numbe
         // is the RFQ's, and opening it as an auction lost the RFQ choice in the drawer).
         if (c.layer === "ui") await ensureStoredTextPlan(c, line, opts.companyId);
         if (c.layer === "ui") {
-          const planned = storedTextPlan(c.id)?.plan?.steps?.find((st: { step: string; args?: Record<string, unknown> }) => st.step === "configure_single_stage")?.args?.eventType;
+          const planned = planFor(c)?.plan?.steps?.find((st: { step: string; args?: Record<string, unknown> }) => st.step === "configure_single_stage")?.args?.eventType;
           if (typeof planned === "string" && ["rfq", "rfp", "auction"].includes(planned)) {
             const have = listed.find((n) => n.key === "default_event_type");
             if (!have) listed.push({ key: "default_event_type", value: planned, why: "the create screen must open with this event type (the drawer loses a changed type)" });
@@ -287,10 +292,11 @@ export function companySetting(pre: string): string | null {
   return m ? m[1].trim().replace(/^(a|the) /i, "a ") : null;
 }
 
-async function runUiWithRepair(c: SheetCase, opts: { companyId: number; headed?: boolean; repair?: boolean; applied?: string[] }, line: (l: string) => void, setStop: (s: () => void) => void, emit: (e: SheetEvent) => void): Promise<SheetRunCase> {
+async function runUiWithRepair(c: SheetCase, opts: { companyId: number; headed?: boolean; repair?: boolean | "light"; applied?: string[]; stopped?: () => boolean }, line: (l: string) => void, setStop: (s: () => void) => void, emit: (e: SheetEvent) => void): Promise<SheetRunCase> {
   const t0 = Date.now();
   const r = await runUiCase(c, opts, line, setStop, emit);
   if (opts.repair === false) return r;
+  if (opts.stopped?.()) return { ...r, status: r.status === "Pass" || r.status === "Fail" ? r.status : "Not run", why: r.status === "Pass" || r.status === "Fail" ? r.why : "The run was stopped before this case finished." };
   // A failure at a generic check (text / visible / value / count) may be the plan's own mistake (it read the
   // wrong control): get a second opinion — steps rebuilt from the photographed screen — before calling it a bug.
   if (r.status === "Fail" && /^expect_(text|visible|value|count|disabled|enabled)$/.test(r.failedStep ?? "")) {
@@ -316,6 +322,9 @@ async function runUiWithRepair(c: SheetCase, opts: { companyId: number; headed?:
     clearFromBacklog(c.id);
     return r;
   }
+  // "light" (the home screen's quick check of a flow): a Fail still gets its second opinion above, but a case the
+  // automation could not get through is said so once — no teaching, no rebuilt plan, no second attempt of minutes
+  if (opts.repair === "light") return r;
   if (r.status === "Not run" && /^It starts from this/.test(r.why)) {
     addToBacklog(c, "starting event not built", r.why, []);
     return r;
@@ -354,13 +363,27 @@ async function runUiWithRepair(c: SheetCase, opts: { companyId: number; headed?:
 }
 
 /** A fresh compile the model answered is kept in the text-plan store (a cache: a failed write changes nothing about the run). */
+/**
+ * A stored plan belongs to the case it was compiled FOR, not to whatever case now carries its id. Ids repeat: every
+ * session's quick check numbers its flows SAN-001…, and a re-read document freezes its cases under the same prefix
+ * (24 Nov: the flow "Create the RFQ and line item" ran the plan stored for another document's SAN-001). So a plan is
+ * reused only for the same title, and — for plans stored since — the same steps, expected result and pre-conditions.
+ */
+const caseSig = (c: SheetCase) => createHash("sha1").update([c.title, c.preconditions, ...c.steps, c.expected].join("\n")).digest("hex").slice(0, 12);
+/** the stored plan of this very case (not of another case that carried its id) */
+const planFor = (c: SheetCase) => { const st = storedTextPlan(c.id); return st && planIsFor(st, c) ? st : undefined; };
+function planIsFor(stored: { meta: unknown }, c: SheetCase): boolean {
+  const m = stored.meta as { title?: string; sig?: string };
+  return (!m.title || m.title === c.title) && (!m.sig || m.sig === caseSig(c));
+}
+
 function savePlanFor(c: SheetCase, sp: ReturnType<typeof sheetPrep>, compiled: Compiled): void {
   const plan = compiled.plan as { steps?: Array<{ step: string; args?: Record<string, unknown> }> };
   if (compiled.source === "fallback" || !plan?.steps?.length) return;
   try {
     saveTextPlan({
       meta: {
-        caseId: c.id, title: c.title, group: c.id.replace(/-\d+[A-Z]?$/i, ""), ...((c as any).sheet ? { sheet: String((c as any).sheet) } : {}),
+        caseId: c.id, title: c.title, sig: caseSig(c), group: c.id.replace(/-\d+[A-Z]?$/i, ""), ...((c as any).sheet ? { sheet: String((c as any).sheet) } : {}),
         compiledAt: new Date().toISOString(), tier: "fast", coverage: compiled.coverage, gaps: compiled.gaps ?? [], warnings: compiled.warnings ?? [], source: compiled.source,
         steps: plan.steps.length, stepNames: plan.steps.map((s) => s.step),
         ...(sp?.prepared && !sp.unbuilt ? { state: sp.state, screen: sp.screen } : {}), ...(sp?.unbuilt ? { unbuilt: `${sp.why} ${sp.unbuilt}`.trim() } : {}),
@@ -380,7 +403,7 @@ async function ensureStoredTextPlan(c: SheetCase, line: (l: string) => void, com
   const sp = sheetPrep(c);
   if (sp?.unbuilt) return;
   const stored = storedTextPlan(c.id);
-  if (stored && stored.meta.source !== "fallback" && textPlanIsFresh(stored) && (stored.meta.state ?? "none") === (sp?.prepared && !sp.unbuilt ? sp.state : "none") && stored.plan?.steps?.length) return;
+  if (stored && planIsFor(stored, c) && stored.meta.source !== "fallback" && textPlanIsFresh(stored) && (stored.meta.state ?? "none") === (sp?.prepared && !sp.unbuilt ? sp.state : "none") && stored.plan?.steps?.length) return;
   line("Compiling the case's steps first, so the company can be set up for the screen the plan opens.");
   const compiled = await compileTestCase(sheetCaseProse(c), "events", {
     ...(sp?.prepared ? { prepared: { ...compilePrepared(sp, VALUE_KEYS[sp.state] ?? []), companyId } } : {}),
@@ -388,7 +411,7 @@ async function ensureStoredTextPlan(c: SheetCase, line: (l: string) => void, com
   if (compiled) savePlanFor(c, sp, compiled);
 }
 
-async function runUiCase(c: SheetCase, opts: { companyId: number; headed?: boolean; applied?: string[] }, line: (l: string) => void, setStop: (s: () => void) => void, emit: (e: SheetEvent) => void, ground?: ScreenGround, precompiled?: Compiled): Promise<SheetRunCase> {
+async function runUiCase(c: SheetCase, opts: { companyId: number; headed?: boolean; applied?: string[]; stopped?: () => boolean }, line: (l: string) => void, setStop: (s: () => void) => void, emit: (e: SheetEvent) => void, ground?: ScreenGround, precompiled?: Compiled): Promise<SheetRunCase> {
   const sp = sheetPrep(c);
   if (sp?.unbuilt) return { ...base(c, "Not run", `It starts from this: ${sp.why} ${sp.unbuilt[0].toUpperCase() + sp.unbuilt.slice(1)}. Run its set-up case first and give that event's title, or run it by hand.`, 0), startedFrom: sp.why };
   const prose = sheetCaseProse(c);
@@ -397,7 +420,7 @@ async function runUiCase(c: SheetCase, opts: { companyId: number; headed?: boole
   // newer than the compiler and the step catalog, and was compiled for the same start state. A repair
   // (ground) or a stale plan compiles afresh, as before. Saves the 20–60 s and the model call per case.
   const stored = !ground && !precompiled ? storedTextPlan(c.id) : undefined;
-  const reuse = stored && stored.meta.source !== "fallback" && textPlanIsFresh(stored) && (stored.meta.state ?? "none") === (sp?.prepared && !sp.unbuilt ? sp.state : "none") && stored.plan?.steps?.length;
+  const reuse = stored && planIsFor(stored, c) && stored.meta.source !== "fallback" && textPlanIsFresh(stored) && (stored.meta.state ?? "none") === (sp?.prepared && !sp.unbuilt ? sp.state : "none") && stored.plan?.steps?.length;
   if (reuse) line(`Plan reused from the stored compile (${stored!.meta.compiledAt.slice(0, 16).replace("T", " ")} UTC, ${stored!.meta.coverage}).`);
   const compiled: Compiled = precompiled
     ? precompiled
@@ -436,8 +459,10 @@ async function runUiCase(c: SheetCase, opts: { companyId: number; headed?: boole
     return out.result;
   }
   line(`Plan: ${plan.steps.length} steps — ${plan.steps.map((s) => s.step).join(" → ")}`);
+  if (opts.stopped?.()) return { ...base(c, "Not run", "The run was stopped before this case finished.", 0), startedFrom: sp?.why };
   const prep = await contextForPlan(prose, plan, opts.companyId, line, sp?.prepared ? { state: sp.state, technical: sp.technical, auction: sp.auction, ...(sp.shape ? { shape: sp.shape } : {}), ...(sp.strategy ? { strategy: sp.strategy } : {}) } : undefined);
   if (prep.why) return { ...base(c, "Couldn't tell", `The starting event could not be built: ${mask(prep.why)}.`, 0), startedFrom: sp?.why };
+  if (opts.stopped?.()) return { ...base(c, "Not run", "The run was stopped before this case finished.", 0), startedFrom: sp?.why };
   const planRunId = `sheet-${c.id}-${Date.now().toString(36)}`;
   const toRun = prep.context ? { ...plan, context: prep.context } : plan;
   await new Promise<void>((resolve) => {
@@ -445,6 +470,7 @@ async function runUiCase(c: SheetCase, opts: { companyId: number; headed?: boole
     const h = runUiPlan({ plan: toRun, companyId: opts.companyId, runId: planRunId, headed: !!opts.headed, askMs: 120_000, settingsApplied: applied }, (e: any) => {
       if (e.type === "frame" && e.frame) emit({ type: "frame", frame: e.frame });
       if (e.type === "spot") emit({ type: "spot", spot: e.spot ?? e });
+      if (e.type === "ask" && e.ask) emit({ type: "tester", id: c.id, ask: e.ask });
       if (e.type === "log" && /\[plan\] \d+\/\d+/.test(String(e.line ?? ""))) line(String(e.line).replace(/^.*\[plan\]\s*/, ""));
       if (e.type === "done" || e.type === "run-error") resolve();
     });

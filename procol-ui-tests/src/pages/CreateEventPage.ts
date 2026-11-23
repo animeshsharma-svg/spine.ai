@@ -1985,6 +1985,46 @@ export class CreateEventPage extends BasePage {
   }
 
   /**
+   * QA-ONLY, JUST BEFORE PUBLISH (24 Nov 2026). A draft the API built and the create screen reopened carries the
+   * vendors Procol suggests for its products — on PROCOL DEMO 248 of them. The plan never pressed an invite, the
+   * chips showed four names and "+ 244..", and Publish e-mailed all of them (project WGNka2dr). So when the event
+   * holds anyone who is not a QA test vendor — a name on a chip, or the vendors behind a "+ N" chip, whose names
+   * cannot be read — the audience is cleared, the QA test vendor(s) are put back by name, and the run refuses to
+   * go on while a non-QA vendor is still there. Returns what was done, in words; "" when nothing had to be.
+   */
+  async keepOnlyQaVendors(want = 1): Promise<string> {
+    const qa = await qaVendorNames();
+    await this.dismissDistractions();
+    await this.waitForParticipants(3_000);
+    const have = await this.participantCount();
+    const shownQa = (await this.participantNames()).filter((n) => isQaVendorName(n, qa));
+    if (have <= shownQa.length) return "";
+    if (!qa.length) throw new NoQaVendorError(Number(process.env.COMPANY_ID) || undefined);
+    const clear = this.participantsRegion().getByRole("button", { name: /^clear$/i }).first();
+    await clear.click({ timeout: 5_000 }).catch(() => clear.click({ force: true, timeout: 3_000 }).catch(() => {}));
+    await this.pause(600);
+    if (await this.participantCount()) await this.removeNonQaParticipants(qa);
+    const need = Math.max(1, Math.min(Math.max(want, shownQa.length), qa.length));
+    for (const name of qa) {
+      const present = (await this.participantNames()).filter((n) => isQaVendorName(n, qa));
+      if (present.length >= need) break;
+      if (present.some((n) => isQaVendorName(n, [name]))) continue;
+      await this.addParticipantByName(name);
+    }
+    const after = await this.participantNames();
+    const count = await this.participantCount();
+    const nonQa = after.filter((n) => !isQaVendorName(n, qa)).length + Math.max(0, count - after.length);
+    if (!after.length || nonQa) {
+      throw new Error(
+        `not done: could not leave only QA test vendors on the event (${count} participant(s), ${nonQa} not a QA vendor) — ` +
+          "it was not published, so no real supplier is invited",
+      );
+    }
+    console.log(`[create-event] QA vendors only: the event carried ${have} vendor(s) Procol suggests — cleared; it goes to ${after.join(", ")}`);
+    return `the event carried ${have} vendors Procol suggests; they were taken off and it goes to ${after.join(", ")} only`;
+  }
+
+  /**
    * QA-ONLY INVITE. Inviting mails a vendor's people, so a run may only ever
    * leave the client's own QA test vendors (qa_…@example.com) on the event:
    * add one by exact name, remove anything the product pre-filled, and refuse

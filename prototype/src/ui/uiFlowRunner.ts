@@ -292,11 +292,14 @@ function launch(
           continue;
         }
         // The explorer's questions and steps, as structured events (src/explore/ in the UI suite).
-        const tagged = line.match(/^\[(ask|explore-step)\] (\{.*\})\s*$/);
+        const tagged = line.match(/^\[(ask|ask-answered|explore-step)\] (\{.*\})\s*$/);
         if (tagged) {
           try {
             const body = JSON.parse(tagged[2]);
-            if (tagged[1] === "ask") {
+            if (tagged[1] === "ask-answered") {
+              // the run stopped waiting (an answer, or its time ran out): whoever shows the question takes it down
+              emit({ type: "ask", ask: { ...body, answered: true } });
+            } else if (tagged[1] === "ask") {
               setSlotProgress("waiting for your answer");
               // Kept on the slot too, so any tab can see and answer it (Sessions' "Waiting for you" card).
               const opts = Array.isArray(body.options) ? body.options.map((o: any) => ({ id: String(o?.id ?? ""), label: String(o?.label ?? "") })).filter((o: { id: string }) => o.id) : undefined;
@@ -378,7 +381,9 @@ export function runUiPlan(
     QA_RUN_ID: runId,
     // An unattended run (a sheet) cannot wait a quarter of an hour for an answer: its questions time out
     // sooner and the case ends "Couldn't tell" (two awarding cases lost 15 min each, 5 Nov).
-    ...(opts.askMs ? { UI_EXPLORE_ASK_MS: String(opts.askMs) } : {}),
+    // …and a step that got stuck holds the browser for the same time, not its own ten minutes: every stuck step of
+    // every sheet case waited ten minutes for an answer nobody could give (24 Nov — the hold has its own variable).
+    ...(opts.askMs ? { UI_EXPLORE_ASK_MS: String(opts.askMs), UI_FAIL_HOLD_MS: String(opts.askMs) } : {}),
     // the company settings the runner switched before this plan (its require_setting steps check this)
     UI_SETTINGS_APPLIED: (opts.settingsApplied ?? []).join(","),
     // A plan run can ask the tester too (no event fits the case: create one,
@@ -480,7 +485,8 @@ export function runUiExplore(
  * run or the question is not one this server could have asked.
  */
 export function writeExploreAnswer(runId: string, n: number, answer: { option: string | null; text: string }): boolean {
-  if (!/^(?:plan|ui)-[a-z0-9]+$/i.test(runId) || !Number.isInteger(n) || n < 1 || n > 500) return false;
+  // "sheet-<case id>-<stamp>" is a sheet case's run (the home screen's guide answers its questions, 24 Nov)
+  if (!/^(?:(?:plan|ui)-[a-z0-9]+|sheet-[A-Za-z0-9.-]+)$/i.test(runId) || !Number.isInteger(n) || n < 1 || n > 500) return false;
   const dir = join(UI_TESTS_DIR, ".plans");
   // An explorer run, a plan run (its plan file) or a browser journey (its ask marker) can ask.
   if (!existsSync(join(dir, `${runId}-explore.json`)) && !existsSync(join(dir, `${runId}.json`)) && !existsSync(join(dir, `${runId}-ask.json`))) return false;

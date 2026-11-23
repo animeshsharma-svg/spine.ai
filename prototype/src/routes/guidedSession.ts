@@ -51,6 +51,12 @@ import { approve, dropCases, editCase, mergeSheet, reviewState } from "../sessio
 import { report, rerunCase, runExecution, type Scope } from "../session/execution.js";
 import { onLlmWait } from "../ai/llm.js";
 import { answerQuestion as answerOnScreen, openQuestions, questionsOf, subscribe } from "../session/questions.js";
+import { answerRunner, guideView, plainError, plainQuestion, runAuto, runGo, runRead, runRecheck, runWhere, stopNow, type Say } from "../session/guide.js";
+import { attach, begin, busyOf, end, push } from "../session/live.js";
+import { updateSession } from "../session/store.js";
+
+/** the home screen's guide (session/guide.ts): each is one streamed step, said in plain words */
+const GUIDE: Record<string, (s: any, b: any, say: Say) => Promise<void>> = { where: runWhere, read: runRead, auto: runAuto, go: runGo, recheck: runRecheck };
 
 /** only the guided session's own paths; /api/session/reply (the Run screen's chat, routes/session.ts) is not ours */
 const MINE = /^\/api\/session\/(start|list|kinds|env\/profiles|env\/describe|s-[a-z0-9]+(\/[a-z/]+)?)$/;
@@ -82,6 +88,51 @@ export const handle: RouteHandler = async (ctx) => {
   const action = one[2] ?? "";
 
   if (!action && m === "GET") return ctx.json(s), true;
+
+  // ── the home screen's guide ──
+  if (action === "guide" && m === "GET") return ctx.json(guideView(s, busyOf(s.id))), true;
+  // only a session that is working can stop the browser: the slot may be another session's, or the regression suite's
+  if (action === "stop" && m === "POST") { const b = await ctx.body(); return ctx.json({ stopped: busyOf(s.id) ? stopNow(s, !!b?.skip) : false }), true; }
+  if (action === "live" && m === "GET") {
+    // a page that reloaded mid-step: what was said so far, then the rest, until the step ends
+    const out = ctx.sse();
+    let closed = false;
+    const off = attach(s.id, (e) => {
+      if (closed) return;
+      if (e.type === "end") { out.send("done", { type: "done", view: guideView(s, null) }); out.end(); closed = true; }
+      else out.send(e.type, e);
+    });
+    if (!off) { out.send("idle", { type: "idle", view: guideView(s, null) }); out.end(); return true; }
+    ctx.req.on("close", () => { closed = true; off(); });
+    return true;
+  }
+  if (GUIDE[action] && m === "POST") {
+    const b = await ctx.body();
+    const out = ctx.sse();
+    let closed = false;
+    ctx.req.on("close", () => { closed = true; });
+    const send = (e: any) => { if (!closed) out.send(e.type, e); };
+    if (!begin(s.id, action)) { send({ type: "error", why: "I'm still working on the last step. Give me a moment.", view: guideView(s, busyOf(s.id)) }); out.end(); return true; }
+    // the work goes on when the page goes away: every line is kept for a page that comes back (GET …/live)
+    const say: Say = (e0) => { const e = e0.type === "frame" ? e0 : { ...e0, at: Date.now() }; push(s.id, e); send(e); };
+    const unsub = onLlmWait(() => say({ type: "doing", text: "Waiting my turn to think" }));
+    const unsubQ = subscribe(s.id, (e) => say(e.type === "ask" || e.type === "answered" ? { ...e, question: plainQuestion(e.question) } : e));
+    try {
+      await GUIDE[action](s, b ?? {}, say);
+      end(s.id);
+      send({ type: "done", view: guideView(s, null) });
+    } catch (e) {
+      say({ type: "error", why: plainError(e) });
+      end(s.id);
+      send({ type: "view", view: guideView(s, null) });
+    } finally {
+      unsub();
+      unsubQ();
+      end(s.id);
+      out.end();
+    }
+    return true;
+  }
   if (!action && m === "DELETE") return ctx.json({ deleted: deleteSession(s.id) }), true;
 
   if (action === "rename" && m === "POST") {
@@ -104,6 +155,8 @@ export const handle: RouteHandler = async (ctx) => {
   if (action === "questions" && m === "GET") { const questions = questionsOf(s); return ctx.json({ questions, open: questions.filter((q) => !q.answer && !q.skipped && !q.closed).length }), true; }
   if (action === "questions/answer" && m === "POST") {
     const b = await ctx.body();
+    // a question a case's run asked mid-run (session/guide.ts runnerAsk): the answer goes to the waiting run
+    if (/^run~/.test(String(b?.qid ?? ""))) { const ok = answerRunner(String(b.qid), typeof b?.answer === "string" ? b.answer : undefined, !!b?.option); return ctx.json({ ok, ...(ok ? {} : { why: "That run is no longer waiting for an answer." }) }, ok ? 200 : 400), true; }
     const r = answerOnScreen(s, String(b?.qid ?? ""), typeof b?.answer === "string" ? b.answer : undefined, !!b?.skip);
     return ctx.json(r, r.ok ? 200 : 400), true;
   }
@@ -152,6 +205,8 @@ export const handle: RouteHandler = async (ctx) => {
     const edited: string[] = [];
     for (const e of Array.isArray(b?.edits) ? b.edits : []) if (e?.id && e?.patch && editCase(s, String(e.id), e.patch)) edited.push(String(e.id));
     const dropped = Array.isArray(b?.drops) && b.drops.length ? dropCases(s, b.drops.map(String)) : 0;
+    // the frozen sheet no longer matches the cases: the next run freezes them again (session/guide.ts runGo)
+    if (edited.length || dropped) updateSession(s, (f) => { f.review = { ...((f.review as any) ?? {}), dirty: true }; });
     const frozen = b?.approve ? approve(s, Array.isArray(b.approve) ? b.approve.map(String) : undefined) : undefined;
     return ctx.json({ edited, dropped, ...(frozen ? { sheet: frozen } : {}), review: reviewState(s) }), true;
   }

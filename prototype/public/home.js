@@ -454,11 +454,14 @@
     const mine = !!(ss?.open || pageLive || apiLive || uiLive);
     const browser = browserState?.running ?? null;
     const queued = browserState?.waiting?.length || 0;
+    // Home's guide is working (public/guide.js): the pill says so in its words and leads back to it
+    const guide = read(() => window.spineGuide.pill(), null);
+    if (guide) return { live: true, mine: true, title: guide.title, progress: guide.progress, queued, href: "#/home" };
     if (!(mine || browser)) return { live: false, queued };
 
     const turn = mine ? ss?.turn : null;
     const asked = turn && !turn.replay ? turn.text : "";
-    const title = capFirst(oneLine(asked || read(() => runPending, null) || browser?.label || "a run"));
+    const title = capFirst(oneLine(asked || read(() => runPending, null) || String(browser?.label ?? "").replace(/^plan sheet-\S+/i, "a test case") || "a run"));
 
     // "step n of total" once the run has said how many steps it has; the
     // runner's own progress words until then.
@@ -482,6 +485,8 @@
           : `step ${total} of ${total}`;
     } else if (mine && planned) {
       progress = `case ${Math.min(rows.length + 1, planned)} of ${planned}`;
+    } else if (!mine && /^plan sheet-/i.test(String(browser?.label ?? ""))) {
+      progress = "in the browser"; // a sheet's case: its runner's own words are for the engineer
     } else if (!mine && browser?.progress) {
       progress = String(browser.progress);
     } else if (current) {

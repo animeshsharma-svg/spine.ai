@@ -421,9 +421,10 @@ const WORDS: Array<[RegExp, Rewrite]> = [
   [/\b([a-z]+(?: [a-z]+)?)\[\]\.([a-z]+(?: [a-z]+)*)/g, "a $1 entry's $2"], [/\b([a-z]+(?: [a-z]+)?)\[\]/g, "the $1 list"], [/\b([a-z]{3,})\.([a-z]{3,})\.([a-z]{3,})\b/g, "the $1's $2 $3"], [/\b([a-z]{3,})\.([a-z]{3,})\b(?!\.)/g, "the $1's $2"],
   [/\b([A-Z][a-z]+(?:[A-Z][a-z]+)+)\b/g, (m: string) => m.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase()],
   [/\b([a-z]+(?: [a-z]+)?) rows? (is|are|was|were|exists?|remains?|gets?) (created|inserted|added|saved|written|deleted|removed|left)\b/gi, "$1 $2 $3"], [/\bis inserted\b/g, "is created"],
-  [/^The app refuses it: It is refused/, "It is refused"], [/\bjson\b/gi, "data"], [/\b(every|each|this|that|one|no) (API )?responses?\b/gi, "$1 answer"], [/\bAPI responses?\b/g, "the app's answers"],
+  [/^The app refuses it: It is refused/, "It is refused"], [/\bjson\b/gi, "data"], [/\b([Ee]very|[Ee]ach|[Tt]his|[Tt]hat|[Oo]ne|[Nn]o) (API )?responses?\b/g, "$1 answer"], [/\bAPI responses?\b/g, "the app's answers"],
   [/\b[\w.-]*\/[\w./-]*\/([\w-]+\.(?:pdf|xlsx|xls|csv|png|jpg|txt|docx))\b/gi, "the test file $1"], [/\btest file: the test file\b/g, "test file"],
-  [/\bA (?=[aeiouAEIOU][a-z])/g, "An "], [/\ba (?=[aeiou][a-z])/g, "an "],
+  // "a endpoint" became "a call"; "Vendor A of 100" keeps its A (only a sentence's first word is an article), and a unit / a user stay
+  [/(^|[.!?]\s+)A (?=(?!uni|use|usu|uti|one|once|eur)[aeiou][a-z])/g, "$1An "], [/\ba (?=(?!uni|use|usu|uti|one|once|eur)[aeiou][a-z])/g, "an "], [/\ban (call|record|refusal|server error)\b/g, "a $1"],
   [/\bthe the\b/g, "the"], [/\ba the\b/g, "the"], [/\bthe an?\b/g, "the"],
 ];
 function simplify(raw: string): string {

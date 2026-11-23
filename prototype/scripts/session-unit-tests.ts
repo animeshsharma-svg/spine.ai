@@ -181,3 +181,88 @@ test("click Create Event + expect the create screen becomes open_create (20 Nov,
   assert.ok(!names.includes("expect_navigated"));
   assert.deepEqual((r.plan.steps.find((x: any) => x.step === "open_create") as any)?.args, { path: "single-stage" });
 });
+
+// ── Home's guide (session/guide.ts, 24 Nov) ─────────────────────────────────────────────────────
+test("a run's reason is said in a person's words: no step data, no code names, no shop talk", async () => {
+  const { plainWhy } = await import("../src/session/guide.js");
+  const CODE = /[{}]|_[a-z]|\b(locator|selector|HTTP|API|automation gap)\b|\d{4,}ms/;
+  const said = [
+    plainWhy("Couldn't tell", 'Step 4 (Check: table {"within":"Published Stages","rows":1} holds.) checked the screen after a part that was never done: do on screen (goal: Inspect Published Stages on the prepared event summary.). — no step for: Inspect Published Stages'),
+    plainWhy("Couldn't tell", "The automation could not reach the control for step 8 (Choose a template.): clickFirst [open-templates]: no candidate was clickable within 10000ms. Last error: locator.click. The app refused nothing, so this is an automation gap, not a product bug."),
+    plainWhy("Not run", 'Blocked: it needs default_company_tnc = true, and that setting cannot be switched on the test company (default_company_tnc is a hidden setting: only a Procol-employee account may change it (the app error 1103 "The Config type is not supported")).'),
+    plainWhy("Fail", 'At step 5 the screen did not show what the case expects. Expected: value {"label":"Event Type","value":"rfi"} holds. What it showed instead: "Event Type" shows "(empty)"'),
+    plainWhy("Not run", "The API test could not be written: The validation API endpoint is not provided."),
+    plainWhy("Couldn't tell", "The run broke before it could finish: connect ENETUNREACH 35.200.252.20:5432 - Local (0.0.0.0:57647)."),
+  ];
+  for (const s of said) { assert.ok(s.length > 10 && s.length < 280, s); assert.ok(!CODE.test(s.replace(/“[^”]*”/g, "")), s); }
+  assert.match(said[0], /^I don't know how to do this part yet: Inspect Published Stages/);
+  assert.match(said[1], /^I got stuck at step 8: Choose a template\.$/);
+  assert.match(said[2], /only a Procol employee can switch \(“Default company tnc”\)/);
+  assert.equal(said[3], "At step 5 the screen did not show what the test case expects.");
+  assert.match(said[5], /connection to the test site dropped/);
+  assert.equal(plainWhy("Pass", "All 12 steps worked and every check on the screen held. Ran with default_event_type switched from \"rfi\" to \"rfq\"; switched back afterwards."), "All 12 steps worked.");
+});
+test("the runner's lines become the few plain things worth showing while a case runs", async () => {
+  const { plainLine } = await import("../src/session/guide.js");
+  assert.equal(plainLine("2/5 open_participants ✓ participants list open — 0 row(s) offer Add Bid on this page"), "Step 2 of 5 on the screen");
+  assert.equal(plainLine("waiting for the bidding window to close — 2m 49s left"), "Waiting for bidding to close on the test event (about 3 min left)");
+  assert.equal(plainLine(' ✓ [INV-COUNT] The stage\'s bid count matches the bids it lists — The count says 1'), "Checking the numbers on the test event");
+  assert.equal(plainLine('Switching default_event_type from "rfi" to "rfq" for this case (the create screen must open with this type selected).'), "Switching a setting for this one (I put it back after)");
+  assert.equal(plainLine('Switched default_event_type back to "rfi".'), "Putting a setting back");
+  assert.equal(plainLine("Plan: 5 steps — open_prepared → open_participants"), "Working out the clicks");
+  assert.equal(plainLine("something the reader does not need"), null);
+});
+test("the guide's view of a session is plain and says where it stands", async () => {
+  const { guideView, DEPTH_KINDS, KIND_PLAIN } = await import("../src/session/guide.js");
+  const { updateSession } = await import("../src/session/store.js");
+  const s = createSession("unit guide");
+  assert.equal(guideView(s).at, "where");
+  updateSession(s, (f) => { f.env = { profileId: "env-x", url: "https://cpanel.ag-ri.in", companyId: 198678, companyName: "PROCOL DEMO", signIn: "console", kind: "uat", snapshot: { at: new Date().toISOString(), settings: { flags: 1, key: {} }, vendors: { count: 2, names: ["A", "B"] }, notes: [] } }; });
+  assert.equal(guideView(s).at, "what");
+  updateSession(s, (f) => {
+    f.understanding = { version: 1, title: "Publish an RFQ", summary: "The buyer publishes.", module: "RFQ", features: [{ id: "F1", name: "Publish", what: "" }], roles: [], states: [], data: [], outOfScope: [], assumptions: [], notes: [],
+      flows: [{ id: "FL1", name: "Publish the RFQ", feature: "F1", role: "Buyer", layer: "browser", preconditions: [], steps: ["Press Publish"], endState: "The event is Live" }, { id: "FL2", name: "Left out", feature: "F1", role: "Buyer", layer: "browser", preconditions: [], steps: ["x"], endState: "", skip: true }],
+      rules: [{ id: "R1", text: "With lock_vendors_addition_in_event_creation on, the PRD says Publish is greyed out.", kind: "setting", source: "x" }], questions: [], grounding: { settings: [], off: [], defects: [], existing: 0, figmaLabels: 0 } } as any;
+  });
+  const v = guideView(s);
+  assert.equal(v.at, "plan");
+  assert.deepEqual(v.plan!.modules[0].flows.map((f) => f.on), [true, false]);
+  assert.ok(!/_|PRD/.test(v.plan!.rules[0]), v.plan!.rules[0]);
+  assert.equal(v.where!.company, "PROCOL DEMO");
+  // every kind a depth writes has a plain name and says how it is made
+  for (const k of DEPTH_KINDS.deep) assert.ok(KIND_PLAIN[k]?.label && KIND_PLAIN[k].how, k);
+  deleteSession(s.id);
+});
+test("document and case text keeps the screens' words: a setting is named, the Responses tab stays", async () => {
+  const { plain, soften } = await import("../src/session/guide.js");
+  assert.equal(plain("The Counter offer action is hidden when counter_offer_modification_enabled is off."), "The Counter offer action is hidden when the setting “Counter offer modification enabled” is off.");
+  assert.equal(plain('With the setting "lock_vendors_addition_in_event_creation" on, the PRD says Publish is greyed.'), "With the setting “Lock vendors addition in event creation” on, the document says Publish is greyed.");
+  assert.equal(plain("Verify that Responses shows Vendor A's bid of 100"), "Verify that Responses shows Vendor A's bid of 100");
+  assert.match(soften("The sanity run could not prove the flow; the automation has no QA test vendor."), /quick check .* I has? no test vendor|quick check/);
+});
+test("a flow on an unpublished event is chained from the nearest flow that creates it (24 Nov: publish after invite)", async () => {
+  const { leadIn } = await import("../src/session/sanity.js");
+  const fl = (id: string, name: string, steps: string[], pre: string[] = []) => ({ id, name, feature: "F1", role: "Buyer", layer: "browser" as const, preconditions: pre, steps, endState: "" });
+  const flows = [
+    fl("FL1", "Create the RFQ with one line item", ["Select Create Event.", "Add one line item."], ["The buyer is on Events."]),
+    fl("FL2", "Invite the vendor", ["Select the vendor by name."], ["The buyer is creating the single-stage RFQ."]),
+    fl("FL3", "Publish the scheduled RFQ", ["Set the schedule.", "Publish the RFQ."], ["Exactly one vendor is invited. The RFQ has not been published."]),
+    fl("FL4", "Enter the vendor's surrogate bid", ["Open Participants."], ["The RFQ is Live."]),
+  ];
+  const l3 = leadIn({ flows }, flows[2], flows[2].preconditions.join(" "));
+  assert.deepEqual(l3?.steps, ["Select Create Event.", "Add one line item.", "Select the vendor by name."]);
+  assert.equal(l3?.from.id, "FL1");
+  assert.deepEqual(leadIn({ flows }, flows[1], flows[1].preconditions.join(" "))?.steps, ["Select Create Event.", "Add one line item."]);
+  assert.equal(leadIn({ flows }, flows[3], flows[3].preconditions.join(" ")), null); // a live event is built, not created on screen
+  assert.equal(leadIn({ flows }, flows[0], flows[0].preconditions.join(" ")), null);
+});
+test("a saved draft is never published on a QA-only run, and every publish is checked against the records after", async () => {
+  const src = (await import("node:fs")).readFileSync(new URL("../../procol-ui-tests/src/plan/runPlan.ts", import.meta.url), "utf8");
+  assert.ok(/draftStageIds=\/\.test\(s\.page\.url\(\)\)/.test(src), "the hard stop on a reopened draft");
+  assert.equal((src.match(/await auditPublishedAudience\(s\)/g) ?? []).length, 2, "both publish paths check the audience after");
+});
+test("a stored plan is reused only for the case it was compiled for (24 Nov: every session's SAN-001)", async () => {
+  const src = (await import("node:fs")).readFileSync(new URL("../src/checks/sheetRunner.ts", import.meta.url), "utf8");
+  assert.ok(/const reuse = stored && planIsFor\(stored, c\)/.test(src));
+  assert.ok(/if \(stored && planIsFor\(stored, c\)/.test(src));
+});

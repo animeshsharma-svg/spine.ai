@@ -23,6 +23,7 @@
     <link rel="stylesheet" href="/runCases.css" />
     <link rel="stylesheet" href="/prd.css" />
     <link rel="stylesheet" href="/session-guided.css" />
+    <link rel="stylesheet" href="/guide.css" />
     <link rel="stylesheet" href="/liveControl.css" />
     <link rel="stylesheet" href="/sessions.css" />
     <link rel="stylesheet" href="/bugs.css" />
@@ -217,7 +218,7 @@
                    feature-level page it replaced stays in the page at #/features (the "plan" view) for the API journey runs. -->
               <a class="nav-item" href="#/regression" data-view="regression" data-also="plan" title="Regression suite"><span class="nav-ico"><svg class="ico" aria-hidden="true"><use href="#i-list"/></svg></span><span class="nav-label">Regression suite</span></a>
               <a class="nav-item" href="#/sheets" data-view="sheets" title="Test sheets"><span class="nav-ico"><svg class="ico" aria-hidden="true"><use href="#i-list-checks"/></svg></span><span class="nav-label">Test sheets</span></a>
-              <a class="nav-item" href="#/s" data-view="guided" title="Guided testing session"><span class="nav-ico"><svg class="ico" aria-hidden="true"><use href="#i-list-checks"/></svg></span><span class="nav-label">Testing session</span></a>
+              <!-- The guided testing session lives on Home now (public/guide.js); its own page (#/s, session-guided.js) is retired. -->
               <a class="nav-item" href="#/prd" data-view="prd" title="PRD to test cases"><span class="nav-ico"><svg class="ico" aria-hidden="true"><use href="#i-file-text"/></svg></span><span class="nav-label">PRD</span></a>
               <!-- Screens opens from the Sessions page now (Aanya, 27 Oct: "I don't want the module of screens on the left sidebar"). Hidden, not removed: drop `hidden` to bring it back. -->
               <a class="nav-item" href="#/screens" data-view="screens" title="Screens" hidden><span class="nav-ico"><svg class="ico" aria-hidden="true"><use href="#i-monitor"/></svg></span><span class="nav-label">Screens</span></a>
@@ -657,7 +658,16 @@
         <!-- ── Home: what should spine.ai test today? (public/home.js) ─────
              Only this: the heading (with what happens to a case), the request
              card and the last few sessions. No stats, defects or coverage. -->
-        <section class="view home" id="view-home" data-view="home" aria-labelledby="home-title">
+        <section class="view home" id="view-home" data-view="home" aria-label="Home">
+          <!-- THE GUIDE (public/guide.js, guide.css; src/session/guide.ts): one testing session asked a step at a
+               time — where, what, the plan, a quick check of the flows, the test cases, the run. -->
+          <div class="gd-col">
+            <div class="gd-head"><span class="home-mascot" data-mascot="down" aria-hidden="true"><i></i><i></i><i></i></span></div>
+            <div id="gd-root" aria-live="polite"></div>
+          </div>
+          <!-- The earlier home (a box to type a case into, a sheet drop, recent sessions) is kept out of sight: other
+               scripts still look for its nodes (home.js, singleCase.js, homeUpload.js). -->
+          <div id="home-legacy" hidden style="display:none">
           <div class="home-col">
             <header class="home-head">
               <!-- The mark, bigger: it wakes into a face and watches while a case is
@@ -734,6 +744,7 @@
                 <div class="hr-skel" aria-hidden="true"><span class="hr-dot"></span><span class="hr-main"><span class="skel skel-t"></span><span class="skel skel-m"></span></span><span class="skel skel-tag"></span></div>
               </div>
             </section>
+          </div>
           </div>
         </section>
 
@@ -1678,6 +1689,7 @@
     <script src="/mascot.js"></script>
     <script src="/home.js"></script>
     <script src="/homeUpload.js"></script>
+    <script src="/guide.js"></script>
     <script src="/welcome.js"></script>
     <script src="/landing.js"></script>
     <script src="/plan.js"></script>
@@ -1685,7 +1697,7 @@
     <script src="/journeyBuilder.js"></script>
     <script src="/runCases.js"></script>
     <script src="/prd.js"></script>
-    <script src="/session-guided.js"></script>
+    <!-- session-guided.js (the six-step page at #/s) is not loaded any more: Home's guide (guide.js) is that session. -->
     <script src="/runKeep.js"></script>
     <script src="/liveControl.js"></script>
     <script src="/sessions.js"></script>

@@ -396,7 +396,9 @@ function screenFor(c: SheetCase, state: UiState): string {
 }
 /** What the pre-conditions say the event is, when they describe one in words. */
 export function stateFromWords(pre: string): UiState | null {
-  const t = pre.toLowerCase();
+  // the document's title travels with a flow ("This flow is part of "… publish, receive a bid"") for the event's kind,
+  // not for its state: read as a state it built a closed event with a bid for a flow that only invites a vendor (24 Nov)
+  const t = pre.replace(/This flow is part of "[^"]*"\.?/gi, " ").toLowerCase();
   if (/^(-|the buyer can create events|the buyer can see purchase requisitions)/.test(t.trim()) || !t.trim()) return null;
   if (!/\b(event|rfq|auction|project|stage|proposal|award|bid|quote)/.test(t)) return null;
   if (/\b(po|purchase order) (is )?(created|generated)|awarded/.test(t)) return "awarded";
