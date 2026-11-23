@@ -104,6 +104,15 @@ const CREATES_EVENT = /\b(create|creates|new event|single-stage)\b/i;
 export function leadIn(card: Pick<Understanding, "flows">, f: Flow, pre: string): { steps: string[]; preconditions: string[]; from: Flow; flows: Flow[] } | null {
   const at = card.flows.findIndex((x) => x.id === f.id);
   const publishes = (x: Flow) => /\bpublish/i.test(x.steps.join(" "));
+  // A SURROGATE BID is not a state the set-up can build: its "bid" state is a bid the vendor placed in the portal,
+  // so a flow that starts from "the buyer has entered a surrogate bid" found no surrogate bid and failed on the
+  // set-up, not on the product (24 Nov). It runs after the flow that enters the surrogate bid, from that flow's start.
+  if (/\bsurrogate\b/i.test(pre) && !/\bsurrogate\b/i.test(f.steps.join(" "))) {
+    for (let k = at - 1; k >= 0; k--) {
+      const c = card.flows[k];
+      if (/\bsurrogate\b/i.test(c.steps.join(" "))) return { steps: c.steps, preconditions: c.preconditions, from: c, flows: [c] };
+    }
+  }
   for (let k = at - 1; k >= 0; k--) {
     const c = card.flows[k];
     if (!CREATES_EVENT.test(`${c.name} ${c.steps.join(" ")}`)) continue;

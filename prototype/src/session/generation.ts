@@ -368,7 +368,7 @@ export async function runGeneration(s: Session, kinds: Kind[], depth: Depth, emi
       if (lead) {
         r.steps = [...lead.steps, ...r.steps];
         r.preconditions = lead.preconditions.join(" ") || "The buyer can create events.";
-        r.why = `${r.why} Runs as the continuation of "${lead.from.name}": the unpublished event it starts from is built on the create screen.`;
+        r.why = `${r.why} Runs as the continuation of "${lead.from.name}": it starts where ${lead.flows.length > 1 ? "those flows end" : "that flow ends"}, which the set-up cannot build by itself.`;
       }
       if (srcFlow?.unproven) r.why = `${r.why} Rests on a flow the sanity run could not prove.`;
       const need = configsFor({ feature, steps: r.steps, preconditions: [r.preconditions] }, card.rules, s);

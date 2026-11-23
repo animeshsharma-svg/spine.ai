@@ -123,6 +123,12 @@
     if (!L.gotView) await loadView();
     G.err = L.error || null;
     if (L.action === "where" && /API address/.test(G.err || "")) G.form.more = true;
+    // the company chosen here is the company the rest of spine.ai works on too (the shell's own picker, hidden on Home)
+    if (L.action === "where" && !L.error) {
+      const id = String(G.places.find((p) => p.name === G.view?.where?.company)?.id ?? "");
+      const sel = document.getElementById("client");
+      if (id && sel && sel.value !== id && [...sel.options].some((o) => o.value === id)) { sel.value = id; sel.dispatchEvent(new Event("change", { bubbles: true })); }
+    }
     const wrote = L.action === "auto" && !L.error;
     G.live = null; G.show = null;
     if (wrote || L.action === "read") { G.form.flows = null; setView(G.view); }

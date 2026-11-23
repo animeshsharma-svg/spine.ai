@@ -255,6 +255,11 @@ test("a flow on an unpublished event is chained from the nearest flow that creat
   assert.deepEqual(leadIn({ flows }, flows[1], flows[1].preconditions.join(" "))?.steps, ["Select Create Event.", "Add one line item."]);
   assert.equal(leadIn({ flows }, flows[3], flows[3].preconditions.join(" ")), null); // a live event is built, not created on screen
   assert.equal(leadIn({ flows }, flows[0], flows[0].preconditions.join(" ")), null);
+  // a flow that starts from "a surrogate bid has been entered" runs after the flow that enters it (the set-up cannot build one)
+  const sur = [...flows.slice(0, 3), fl("FL4", "Enter the vendor's surrogate bid", ["Open Participants.", "Enter a surrogate bid of 100."], ["The RFQ is Live."]), fl("FL5", "View the bid and rank", ["Open Responses.", "Open Master QCS."], ["The buyer has entered a surrogate bid of 100 for the invited vendor."])];
+  const l5 = leadIn({ flows: sur }, sur[4], sur[4].preconditions.join(" "));
+  assert.deepEqual(l5?.flows.map((x) => x.id), ["FL4"]);
+  assert.deepEqual(l5?.preconditions, ["The RFQ is Live."]);
   // "the buyer is configuring the RFQ" is an unpublished event too
   const cfg = [flows[0], fl("FL2", "Invite the vendor", ["Select the vendor by name."], ["The buyer is configuring the single-stage RFQ."]), flows[2]];
   assert.deepEqual(leadIn({ flows: cfg }, cfg[2], cfg[2].preconditions.join(" "))?.flows.map((x) => x.id), ["FL1", "FL2"]);

@@ -257,7 +257,7 @@ function ownSteps(c: SheetCase, card: Understanding | undefined): { steps: strin
   const rule = card.rules.find((x) => new RegExp(`\\b${x.id}\\b`).test(cited));
   const src = card.flows.find((f) => new RegExp(`\\b${f.id}\\b`).test(cited)) ?? (rule?.feature ? card.flows.find((f) => f.feature === rule.feature) : undefined);
   // the same chain the case was written with (sanity.ts leadIn); shown only when the case really begins with it
-  const lead = src ? leadIn(card, src, `${src.preconditions.join(" ")} ${c.title} not yet published`) : null;
+  const lead = src ? leadIn(card, src, src.preconditions.join(" ")) ?? leadIn(card, src, `${src.preconditions.join(" ")} ${c.title} not yet published`) : null;
   if (!lead || lead.steps.length >= c.steps.length || !lead.steps.every((s, i) => c.steps[i] === s)) return { steps: c.steps, after: "" };
   return { steps: c.steps.slice(lead.steps.length), after: lead.flows.map((f) => plain(f.name)).join(" → ") };
 }
