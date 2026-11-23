@@ -51,7 +51,7 @@ import { approve, dropCases, editCase, mergeSheet, reviewState } from "../sessio
 import { report, rerunCase, runExecution, type Scope } from "../session/execution.js";
 import { onLlmWait } from "../ai/llm.js";
 import { answerQuestion as answerOnScreen, openQuestions, questionsOf, subscribe } from "../session/questions.js";
-import { answerRunner, guideView, plainError, plainQuestion, runAuto, runGo, runRead, runRecheck, runWhere, stopNow, type Say } from "../session/guide.js";
+import { answerRunner, guideSheet, guideView, plainError, plainQuestion, runAuto, runGo, runRead, runRecheck, runWhere, stopNow, type Say } from "../session/guide.js";
 import { attach, begin, busyOf, end, push } from "../session/live.js";
 import { updateSession } from "../session/store.js";
 
@@ -91,6 +91,15 @@ export const handle: RouteHandler = async (ctx) => {
 
   // ── the home screen's guide ──
   if (action === "guide" && m === "GET") return ctx.json(guideView(s, busyOf(s.id))), true;
+  if (action === "sheet" && m === "GET") {
+    // the session's test cases as one Excel sheet, in the team's hand-written layout (with the results once run)
+    try {
+      const out = guideSheet(s);
+      ctx.res.writeHead(200, { "content-type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "content-disposition": `attachment; filename="${out.name.replace(/"/g, "")}"`, "cache-control": "no-store" });
+      ctx.res.end(out.body);
+    } catch (e) { ctx.json({ why: plainError(e) }, 400); }
+    return true;
+  }
   // only a session that is working can stop the browser: the slot may be another session's, or the regression suite's
   if (action === "stop" && m === "POST") { const b = await ctx.body(); return ctx.json({ stopped: busyOf(s.id) ? stopNow(s, !!b?.skip) : false }), true; }
   if (action === "live" && m === "GET") {

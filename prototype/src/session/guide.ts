@@ -31,10 +31,14 @@ import { approve } from "./review.js";
 import { report, rerunCase, runExecution } from "./execution.js";
 import { answerQuestion as answerOnScreen, askAndWait, questionsOf, isOpen, type SessionQuestion } from "./questions.js";
 import { loadSession, updateSession, SESSIONS_DIR, type Session } from "./store.js";
-import { appendFileSync, mkdirSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { writeExploreAnswer } from "../ui/uiFlowRunner.js";
 import { restorePendingSettings } from "../checks/companySettings.js";
-import { join } from "node:path";
+
+const GUIDE_SHEET_PY = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "test-cases", "guide_sheet.py");
 
 export type GuideStep = "where" | "what" | "plan" | "check" | "cases" | "run";
 export type Say = (e: { type: string; [k: string]: unknown }) => void;
@@ -103,6 +107,9 @@ export function soften(raw: string): string {
  * The runner's own reason names steps, locators, checks as data; here the same fact is said plainly.
  */
 export function plainWhy(status: string, raw: string): string {
+  return plainWhy0(status, raw).replace(/…\.$/, "…");
+}
+function plainWhy0(status: string, raw: string): string {
   let w = one(String(raw ?? ""));
   if (!w) return status === "Pass" ? "Everything worked." : "";
   // what the run adds for the engineer
@@ -363,6 +370,52 @@ export function guideView(s0: Session, busy: { action: string; since: string } |
 
   const at: GuideStep = !envOk ? "where" : !card?.flows?.length ? "what" : runIds.length ? "run" : gen?.total ? "cases" : check ? "check" : "plan";
   return { id: s.id, name: s.name, at, busy, where, what, plan, check, cases, run, questions };
+}
+
+/**
+ * THE SESSION'S TEST CASES AS ONE EXCEL SHEET, the way the team writes them by hand (test-cases/guide_sheet.py):
+ * each case in plain words with its own steps, "Continues from …" where it follows other flows, and — once the
+ * cases have run — the status and a short actual result. One sheet; nothing of the runner's talk.
+ */
+export function guideSheet(s0: Session): { body: Buffer; name: string } {
+  const s = loadSession(s0.id) ?? s0;
+  const card = cardOf(s);
+  const v = guideView(s);
+  if (!v.cases?.total) throw new Error("There are no test cases yet.");
+  const names = new Map<string, string>((card?.features ?? []).map((f) => [f.id, plain(f.name)]));
+  const ran = !!v.run;
+  // once run, the rows are the frozen sheet's (the ids the results carry); until then, the written ones
+  const rows = ran ? sheetCases((s.review as any).sheetId) : sheetCases(genSheet(s));
+  const results = new Map((v.run?.results ?? []).map((r) => [r.id, r]));
+  const bugs = new Map((v.run?.bugs ?? []).map((b) => [b.caseId, b]));
+  // a hand-written sheet does not speak as the tool: "I got stuck at step 4" is "Stopped at step 4"
+  const sheetVoice = (x: string) => x
+    .replace(/^I don't know how to do this part yet: /, "Not checked. This part could not be done: ")
+    .replace(/^The steps I could do all worked\. One part I can't do yet, so it was not checked\.$/, "The steps that were done worked. One part was not checked.")
+    .replace(/^I got stuck at step (\d+)/, "Stopped at step $1").replace(/^I could not check step (\d+)/, "Step $1 could not be checked")
+    .replace(/^I could not find (“[^”]+”) on the screen\.$/, "$1 was not found on the screen.").replace(/^I could not set up /, "Could not set up ").replace(/^I can't set up what this starts from yet/, "What this starts from could not be set up")
+    .replace(/^I could not work out the clicks for this one\.$/, "Not run: the steps could not be turned into actions.").replace(/^I can't check this one directly in the system yet\.$/, "Not checked directly in the system.")
+    .replace(/^What I could check was right\./, "What was checked was right.").replace(/ I can't check yet\.$/, " was not checked.").replace(/, so I could not (tell why|go on)\.$/, ".").replace(/\bwhich I can't switch\b/, "which could not be switched");
+  const STATUS_CELL: Record<string, string> = { Passed: "Pass", Failed: "Fail", "Could not check": "Couldn't Tell", "Partly checked": "Couldn't Tell", "Not run": "Not Run", "Not run yet": "Not Run" };
+  const cases = rows.map((c) => {
+    const pc = plainCase(c, card, new Map());
+    const r = results.get(c.id); const b = bugs.get(c.id);
+    return {
+      id: c.id, module: pc.feature === "__own" ? "From your sheet" : pc.feature === "__answers" ? "From your answers" : names.get(pc.feature) ?? plain(card?.title ?? ""),
+      scenario: pc.from.replace(/^(Flow|Rule|Your answer):\s*/, ""), title: pc.title,
+      pre: pc.after ? `Continues from: ${pc.after}.` : pc.pre, steps: pc.steps, data: pc.data, expected: pc.expected, priority: pc.priority,
+      actual: b ? b.happened || b.title : r && r.status !== "Not run yet" ? sheetVoice(r.why) : "", status: r ? STATUS_CELL[r.status] ?? "Not Run" : "Not Run",
+      remarks: b ? b.repeatWords : /^Record what happens/i.test(pc.expected) ? "The document does not say what should happen here." : "",
+    };
+  });
+  const dir = join(SESSIONS_DIR, `${s.id}-files`);
+  mkdirSync(dir, { recursive: true });
+  const src = join(dir, "cases-sheet.json"); const out = join(dir, "cases-sheet.xlsx");
+  writeFileSync(src, JSON.stringify({ feature: v.what?.title ?? s.name, cases }));
+  const p = spawnSync("python3", ["-P", GUIDE_SHEET_PY, src, out], { timeout: 120_000, encoding: "utf8" });
+  if (p.status !== 0) throw new Error(`The sheet could not be made: ${String(p.stderr).trim().split("\n").pop()}`);
+  const title = (v.what?.title ?? s.name).replace(/[^\w .()-]/g, "").trim().slice(0, 60) || "Test Cases";
+  return { body: readFileSync(out), name: `${title} - Test Cases.xlsx` };
 }
 
 // ── the steps, chained for the home screen ─────────────────────────────────────────────────────

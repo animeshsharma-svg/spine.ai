@@ -79,6 +79,7 @@ ${STYLE_GUIDE}
 ${styleExamplesText()}
 Answer in this JSON shape, as an array:
 [{"title":"what is checked, in one sentence","role":"Buyer|Vendor|Evaluator|Approver|…","portal":"Buyer portal|Supplier portal|API","preconditions":"the state the case starts from (a draft / live RFQ / live RFQ with a vendor's bid / closed RFQ with a bid / awarded / converted / withdrawn / amended / RFQ with two bids / Technical + RFQ project) and anything else that must be true","configs":"company settings the case needs, 'key = On|Off — why' per line, or 'None'","testData":"the values used, or '-'","steps":["one user action per step, as the screen names it; the last steps are the checks"],"expected":"what is observed when it passes — the product's words for messages and statuses","priority":"P0|P1|P2|P3","testType":"Happy path|Negative|Boundary|Permission|State|Settings|Data|Timing|Visibility|API|Design|Regression","why":"the basis of this case in one sentence","source":"the id of the flow / rule / field / setting / ticket / frame it comes from, e.g. R4 or FL2 or ticket 325461702389"}]
+A case is short: its own actions and one or two checks, about eight steps at most. What must be true before it starts goes in the pre-conditions, not in more steps.
 Language (the team's standing rule): very simple sentences a new joiner follows in one read, using only the words a person sees on Procol's screens. No setting keys, no internal names, no codes anywhere except the "configs" field — in the pre-conditions a setting is said in words ("the company's default event type is RFI"). Each case checks ONE thing and its title says that one thing; a case never walks the whole journey — a case about a later stage starts from that stage (say the stage in the pre-conditions) instead of repeating the steps that lead to it.
 Rules: every case has a source; never invent a rule the PRD does not state — when the expected outcome is not given by the PRD, write expected as "Record what happens — the PRD does not say <what>" (the house wording; the platform treats it as a question for the product team); steps are actions, not descriptions; the expected result is observable on screen or in the data; no internal ids, no jargon. JSON only.`;
 
@@ -200,7 +201,9 @@ async function askCases(card: Understanding, kind: Kind, skeleton: string, max: 
 // ── the skeletons: what each kind must cover, computed from the card (the mechanical part) ──────────
 // every flow the tester kept gets its normal-use case, whatever the depth (24 Nov: a quick run of six flows wrote the first three only)
 const HAPPY_MAX = 25;
-function skHappy(card: Understanding, _max: number): string[] { return card.flows.slice(0, HAPPY_MAX).map((f) => `${f.id}: the flow "${f.name}" end to end, with a check at every step that changes state and a last check of "${f.endState}"`); }
+// …as the flow's OWN steps, in order, and one check of where it ends: "a check at every step" grew one flow of four
+// steps into a case of eighteen (24 Nov), which is the whole journey in one case again
+function skHappy(card: Understanding, _max: number): string[] { return card.flows.slice(0, HAPPY_MAX).map((f) => `${f.id}: the flow "${f.name}" — its own ${f.steps.length} step(s) in order (${f.steps.join(" → ")}), nothing from the flows before or after it, ending with ONE check that "${f.endState}"`); }
 // the rules that plainly forbid or require something come first: with few cases to write, those are the refusals worth having
 const FORBIDS = /\b(must|cannot|can't|may not|not allowed|only|refused|rejected|required|at least|at most|no more than|never|blocked|disabled|greyed)\b/i;
 function skNegative(card: Understanding, max: number): string[] { return card.rules.filter((r) => ["validation", "permission", "limit", "state", "timing"].includes(r.kind)).sort((a, b) => Number(FORBIDS.test(b.text)) - Number(FORBIDS.test(a.text))).slice(0, max).map((r) => `${r.id}: break the rule "${r.text}" on purpose and check the refusal the PRD gives ("${r.source}")`); }
@@ -340,6 +343,14 @@ export async function runGeneration(s: Session, kinds: Kind[], depth: Depth, emi
       }));
     }
     const asked = got.flat();
+    // every flow gets its normal-use case: a flow the answer left out (or wrote unusably) is asked for once more, alone
+    if (kind === "happy" && !passes[pi].skeleton) {
+      const missing = skeleton.slice(0, lim).filter((line) => { const id = line.split(":")[0]; return !asked.some((c) => new RegExp(`\\b${id}\\b`).test(c.source)); });
+      if (missing.length && missing.length < skeleton.length + 1) {
+        emit({ type: "line", line: `${missing.length} flow(s) got no normal-use case in the first answer; asking for ${missing.length === 1 ? "it" : "them"} again.` });
+        asked.push(...(await askCases(card, kind, missing.map((x, j) => `${j + 1}. ${x}`).join("\n"), missing.length, "reason")));
+      }
+    }
     const rows = pairInviteCases(asked);
     let existing = 0;
     const ids: string[] = [];
