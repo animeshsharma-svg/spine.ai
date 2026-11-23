@@ -25,7 +25,7 @@ import { plainText } from "../regression/suite.js";
 import { listProfiles, runEnvironmentStep, useProfile, type EnvInput } from "./environment.js";
 import { figmaLabelsOf, prdTextOf, runIntake, type IntakeInput } from "./intake.js";
 import { runUnderstanding, type Understanding } from "./understanding.js";
-import { acceptSanity, runSanity, type SanityResult } from "./sanity.js";
+import { acceptSanity, leadIn, runSanity, type SanityResult } from "./sanity.js";
 import { runGeneration, type Depth, type Kind } from "./generation.js";
 import { approve } from "./review.js";
 import { report, rerunCase, runExecution } from "./execution.js";
@@ -145,6 +145,8 @@ export function plainWhy(status: string, raw: string): string {
   if ((m = w.match(/Not covered:\s*([^;]+)/i))) return /\b(API|request|path|method|operation|vocabulary|recipe|expressible|expressed|body)\b/i.test(m[1]) ? "What I could check was right. One part I can't check yet." : `What I could check was right. Not checked: ${quoted(soften(m[1]))}.`;
   if ((m = w.match(/could not (?:do|reach the control for) step (\d+) \((.+?)\.?\):/i))) return `I got stuck at step ${m[1]}: ${stepWords(m[2])}.`;
   if ((m = w.match(/^Step (\d+) \((.+?)\.?\) (?:could not be checked|found nothing it could judge)/i))) return `I could not check step ${m[1]}: ${stepWords(m[2])}.`;
+  if (/Publish did not go through and the app showed no message/i.test(w)) return "Publish did not go through and the app said nothing, so I could not tell why.";
+  if ((m = w.match(/^Step (\d+) \((.+?)\.?\):/i))) return `I got stuck at step ${m[1]}: ${stepWords(m[2])}.`;
   if (/The run broke before it could finish/i.test(w)) return "The run stopped unexpectedly. Try this one again.";
   // anything else: the runner's sentence with the data and the code marks taken out
   const rest = soften(w.replace(/\{[^{}]*\}/g, "").replace(/\[[^\]]{40,}\]/g, "").replace(/\b(locator|selector)\.[A-Za-z]+:?/g, "").replace(/\b\d{4,}ms\b/g, "a while"));
@@ -186,7 +188,12 @@ function plainEnvError(raw: string, company: string): string {
 
 // ── the view ───────────────────────────────────────────────────────────────────────────────────
 
-export interface PlainCase { id: string; title: string; kind: string; from: string; priority: string; important: boolean; pre: string; steps: string[]; expected: string; data: string; toConfirm?: { qid: string; text: string }; }
+export interface PlainCase {
+  id: string; title: string; kind: string; from: string; priority: string; important: boolean; pre: string; steps: string[]; expected: string; data: string;
+  /** the flows this case continues from: their steps run first, but are not repeated on the case (one small check per case) */
+  after?: string;
+  toConfirm?: { qid: string; text: string };
+}
 export interface PlainQuestion { qid: string; step: string; source: string; kind: string; text: string; why: string; options: Array<{ value: string; label: string; means: string }>; suggested: string; blocking: boolean; deadlineAt?: string; ifNoAnswer?: string }
 
 export interface GuideView {
@@ -239,14 +246,31 @@ function fromOf(card: Understanding | undefined, source: string): { from: string
   return { from: "", feature: "" };
 }
 
+/**
+ * A case that starts on an unpublished event carries the steps of the flows before it (it has to create the event on
+ * screen to run). On the page those steps are not repeated: the case shows its own steps and says which flows it
+ * continues from — one small check per case, linked to the one before, as the team writes them.
+ */
+function ownSteps(c: SheetCase, card: Understanding | undefined): { steps: string[]; after: string } {
+  if (!card || !/Runs as the continuation of "/.test(String(c.why ?? ""))) return { steps: c.steps, after: "" };
+  const cited = `${c.source ?? ""} ${c.scenario ?? ""}`;
+  const rule = card.rules.find((x) => new RegExp(`\\b${x.id}\\b`).test(cited));
+  const src = card.flows.find((f) => new RegExp(`\\b${f.id}\\b`).test(cited)) ?? (rule?.feature ? card.flows.find((f) => f.feature === rule.feature) : undefined);
+  // the same chain the case was written with (sanity.ts leadIn); shown only when the case really begins with it
+  const lead = src ? leadIn(card, src, `${src.preconditions.join(" ")} ${c.title} not yet published`) : null;
+  if (!lead || lead.steps.length >= c.steps.length || !lead.steps.every((s, i) => c.steps[i] === s)) return { steps: c.steps, after: "" };
+  return { steps: c.steps.slice(lead.steps.length), after: lead.flows.map((f) => plain(f.name)).join(" → ") };
+}
+
 function plainCase(c: SheetCase, card: Understanding | undefined, confirm: Map<string, SessionQuestion>): PlainCase & { feature: string } {
   const kind = String(c.scenario ?? "").split(" — ")[0].trim().toLowerCase();
   const { from, feature } = fromOf(card, `${c.source ?? ""} ${c.scenario ?? ""}`);
   const q = confirm.get(c.id.toUpperCase());
+  const own = ownSteps(c, card);
   return {
     id: c.id, title: plain(c.title).replace(/\s*\((?:vendors invited by name|Invite Vendor — all suggested vendors)\)\s*$/i, (m) => (/by name/i.test(m) ? " (vendor added by name)" : " (with “Invite Vendor”)")),
     kind: KIND_PLAIN[kind]?.label ?? "", from, priority: PRIORITY[c.priority] ?? c.priority, important: /^P[01]$/.test(c.priority),
-    pre: c.preconditions && c.preconditions !== "-" ? plain(c.preconditions).replace(/\s=\s*"([^"]+)"/g, " is “$1”") : "", steps: c.steps.map((x) => plain(x.replace(/^\d+[.)]\s*/, ""))), expected: plain(c.expected), data: c.testData && c.testData !== "-" ? plain(c.testData) : "",
+    pre: c.preconditions && c.preconditions !== "-" ? plain(c.preconditions).replace(/\s=\s*"([^"]+)"/g, " is “$1”") : "", steps: own.steps.map((x) => plain(x.replace(/^\d+[.)]\s*/, ""))), ...(own.after ? { after: own.after } : {}), expected: plain(c.expected), data: c.testData && c.testData !== "-" ? plain(c.testData) : "",
     ...(q ? { toConfirm: { qid: q.qid, text: soften(q.text) } } : {}), feature,
   };
 }
@@ -496,7 +520,8 @@ export async function runAuto(s: Session, b: { flowIds?: string[]; depth?: Depth
   if (!want.size) throw new Error("Tick at least one flow to test.");
   const flowsQ = questionsOf(s).find((q) => q.source === "flows" && isOpen(q));
   if (flowsQ) answerOnScreen(s, flowsQ.qid, [...want].join(","));
-  updateSession(s, (f) => { const c = cardOf(f); if (c) for (const fl of c.flows) fl.skip = !want.has(fl.id); });
+  // a fresh start: the ticks decide what is in, and "could not be proved" is said again only by this run's own check
+  updateSession(s, (f) => { const c = cardOf(f); if (c) for (const fl of c.flows) { fl.skip = !want.has(fl.id); delete fl.unproven; } });
   // the questions about the document that were left unanswered are closed here: the work starts, and they are not asked again
   for (const q of questionsOf(s).filter((x) => x.source === "prd" && isOpen(x))) answerOnScreen(s, q.qid, undefined, true);
   const folded = foldAnswers(s);

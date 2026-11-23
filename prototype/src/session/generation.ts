@@ -21,7 +21,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { advance, updateSession, SESSIONS_DIR, type Session } from "./store.js";
 import type { Flow, Rule, Understanding } from "./understanding.js";
-import { configsFor, leadIn } from "./sanity.js";
+import { configsFor, leadIn, STARTS_UNPUBLISHED } from "./sanity.js";
 import { askLater, onAnswer } from "./questions.js";
 import { exemplarCases, PLAIN_RULES } from "../ai/plainWords.js";
 import { STYLE_GUIDE, styleExamplesText } from "../agents/caseStyle.js";
@@ -359,7 +359,12 @@ export async function runGeneration(s: Session, kinds: Kind[], depth: Depth, emi
       // a case that starts from the unpublished event an earlier flow builds runs as that flow's continuation
       // (a draft's schedule and publish live on the create screen) — the same rule as the sanity step
       // (from the nearest earlier flow that creates the event, through every flow between — leadIn, sanity.ts)
-      const lead = srcFlow && !/\b(create event|single-stage create)\b/i.test(r.steps.join(" ")) ? leadIn(card0, srcFlow, r.preconditions) : null;
+      // a case written from a RULE has no flow of its own: it is placed by the first flow of the rule's feature (a rule
+      // about publishing sits where the publish flow sits), so "an unpublished RFQ with one invited vendor" is made on
+      // the create screen too, not taken from a saved draft
+      const ruleOf = srcFlow ? undefined : card.rules.find((x) => new RegExp(`\\b${x.id}\\b`).test(r.source));
+      const anchor = srcFlow ?? (ruleOf?.feature ? card0.flows.find((f) => f.feature === ruleOf.feature) : undefined);
+      const lead = anchor && !/\b(create event|single-stage create)\b/i.test(r.steps.join(" ")) && (srcFlow || STARTS_UNPUBLISHED.test(r.preconditions)) ? leadIn(card0, anchor, r.preconditions) : null;
       if (lead) {
         r.steps = [...lead.steps, ...r.steps];
         r.preconditions = lead.preconditions.join(" ") || "The buyer can create events.";

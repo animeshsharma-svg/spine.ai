@@ -255,6 +255,13 @@ test("a flow on an unpublished event is chained from the nearest flow that creat
   assert.deepEqual(leadIn({ flows }, flows[1], flows[1].preconditions.join(" "))?.steps, ["Select Create Event.", "Add one line item."]);
   assert.equal(leadIn({ flows }, flows[3], flows[3].preconditions.join(" ")), null); // a live event is built, not created on screen
   assert.equal(leadIn({ flows }, flows[0], flows[0].preconditions.join(" ")), null);
+  // "the buyer is configuring the RFQ" is an unpublished event too
+  const cfg = [flows[0], fl("FL2", "Invite the vendor", ["Select the vendor by name."], ["The buyer is configuring the single-stage RFQ."]), flows[2]];
+  assert.deepEqual(leadIn({ flows: cfg }, cfg[2], cfg[2].preconditions.join(" "))?.flows.map((x) => x.id), ["FL1", "FL2"]);
+  // a flow about an event with no vendor, listed after the journey: the chain stops where the event is published, and leaves the invite out
+  const none = fl("FL5", "Refuse publishing an RFQ with no participant", ["Open the RFQ draft", "Click Publish"], ["The RFQ draft has no participant."]);
+  const all = [...flows, none];
+  assert.deepEqual(leadIn({ flows: all }, none, none.preconditions.join(" "))?.flows.map((x) => x.id), ["FL1"]);
 });
 test("a saved draft is never published on a QA-only run, and every publish is checked against the records after", async () => {
   const src = (await import("node:fs")).readFileSync(new URL("../../procol-ui-tests/src/plan/runPlan.ts", import.meta.url), "utf8");

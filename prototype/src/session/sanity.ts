@@ -91,7 +91,7 @@ export function chosenFlows(card: Understanding, flowIds?: string[]): Flow[] {
 }
 
 /** the words that say a flow starts on an event that is still being made (not yet published) */
-export const STARTS_UNPUBLISHED = /\b(not (yet )?(been )?published|unpublished|configured|draft|before (it is |the )?publish|(is|while|still) creating|being created|on the create screen)\b/i;
+export const STARTS_UNPUBLISHED = /\b(not (yet )?(been )?published|unpublished|configured|draft|before (it is |the )?publish(ing)?|(is|while|still) (creating|configuring|setting up|drafting|building)|being (created|configured|set up|drafted)|create screen)\b/i;
 const CREATES_EVENT = /\b(create|creates|new event|single-stage)\b/i;
 /**
  * THE STEPS THAT LEAD UP TO A FLOW THAT STARTS ON AN UNPUBLISHED EVENT. Such a flow runs as the continuation of
@@ -101,13 +101,31 @@ const CREATES_EVENT = /\b(create|creates|new event|single-stage)\b/i;
  * and publishing that draft on PROCOL DEMO put every vendor mapped to the product on the event (248), though the
  * screen showed one. Null when the flow starts elsewhere, or nothing before it creates the event.
  */
-export function leadIn(card: Pick<Understanding, "flows">, f: Flow, pre: string): { steps: string[]; preconditions: string[]; from: Flow } | null {
-  if (!STARTS_UNPUBLISHED.test(pre)) return null;
+export function leadIn(card: Pick<Understanding, "flows">, f: Flow, pre: string): { steps: string[]; preconditions: string[]; from: Flow; flows: Flow[] } | null {
   const at = card.flows.findIndex((x) => x.id === f.id);
+  const publishes = (x: Flow) => /\bpublish/i.test(x.steps.join(" "));
   for (let k = at - 1; k >= 0; k--) {
     const c = card.flows[k];
     if (!CREATES_EVENT.test(`${c.name} ${c.steps.join(" ")}`)) continue;
-    return { steps: card.flows.slice(k, at).flatMap((x) => x.steps), preconditions: c.preconditions, from: c };
+    // Is the event still unpublished when this flow starts? Its words say so ("not yet published", "is configuring",
+    // "draft") — or its place does: it sits in a journey that goes on to publish, before any flow that publishes,
+    // and its words do not put it on a later state. (The words alone missed "The buyer is configuring the RFQ".)
+    const says = STARTS_UNPUBLISHED.test(pre);
+    const later = /\b(live|published|closed|ended|awarded|has (a )?bid|bids? (is|are|was|were)|quoted)\b/i.test(pre);
+    const firstPublish = card.flows.findIndex((x, j) => j > k && publishes(x));
+    const byPlace = firstPublish >= 0 && at <= firstPublish && !later;
+    if (!says && !byPlace) return null;
+    // …and of the flows between, only those still on the unpublished event: the chain ends where one publishes
+    // (after that the event is live), and a flow about an event with NO vendor does not take the invite along
+    const noVendor = /\bno (vendor|participant|supplier)s?\b|without (a |any |an invited )?(vendor|participant|supplier)|\bnot? (been )?invited\b/i.test(`${pre} ${f.name}`);
+    const flows: Flow[] = [c];
+    for (let j = k + 1; j < at; j++) {
+      const x = card.flows[j];
+      if (publishes(x)) break;
+      if (noVendor && /\b(invite|vendor|participant|supplier)s?\b/i.test(`${x.name} ${x.steps.join(" ")}`)) continue;
+      flows.push(x);
+    }
+    return { steps: flows.flatMap((x) => x.steps), preconditions: c.preconditions, from: c, flows };
   }
   return null;
 }
