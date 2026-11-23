@@ -334,8 +334,10 @@ export function guideView(s0: Session, busy: { action: string; since: string } |
     cases = { total: rows.length, important: rows.filter((r) => r.important).length, depth: String(gen.depth ?? ""), how, groups, frozen: !!(s.review as any)?.sheetId && !(s.review as any)?.dirty };
   }
 
+  // the runs of the cases as they stand: once the cases are written again (or changed), the session is back at
+  // "test cases" until they are run — an older run's results are not shown against newer cases
   let run: GuideView["run"] = null;
-  const runIds: string[] = (s.execution as any)?.runIds ?? [];
+  const runIds: string[] = (s.review as any)?.dirty ? [] : (s.execution as any)?.runIds ?? [];
   if (runIds.length) {
     const rep = report(s);
     const frozen = rep.sheet ? sheetCases(rep.sheet) : [];
@@ -609,7 +611,13 @@ export async function runGo(s: Session, b: { scope?: string }, say: Say): Promis
   if (fresh.env?.kind !== "uat") throw new Error("I can only run test cases on Procol's UAT. Pick a UAT company at the top to run these.");
   if (!(fresh.review as any)?.sheetId || (fresh.review as any)?.dirty) {
     approve(s);
-    updateSession(s, (f) => { const r = (f.review as any) ?? {}; f.review = { ...r, dirty: false }; });
+    // a new version of the cases starts its own runs: the earlier version's runs are kept apart, so a case that
+    // has not run yet never shows the verdict an older case with the same number got
+    updateSession(s, (f) => {
+      const r = (f.review as any) ?? {}; f.review = { ...r, dirty: false };
+      const e = (f.execution as any) ?? {};
+      if (e.runIds?.length) f.execution = { ...e, earlierRunIds: [...(e.earlierRunIds ?? []), ...e.runIds], runIds: [] };
+    });
   }
   await restorePendingSettings().catch(() => undefined);
   say({ type: "phase", phase: "run", text: "Starting the run" });
