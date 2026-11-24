@@ -269,13 +269,16 @@ function ownSteps(c: SheetCase, card: Understanding | undefined): { steps: strin
   return { steps: c.steps.slice(lead.steps.length), after: lead.flows.map((f) => plain(f.name)).join(" → ") };
 }
 
+/** a case's title for the reader; the two halves of an invite pair say which way the vendor comes on */
+const caseTitle = (raw: string) => plain(raw).replace(/\s*\((?:vendors invited by name|Invite Vendor — all suggested vendors)\)\s*$/i, (m) => (/by name/i.test(m) ? " (vendor added by name)" : " (with “Invite Vendor”)"));
+
 function plainCase(c: SheetCase, card: Understanding | undefined, confirm: Map<string, SessionQuestion>): PlainCase & { feature: string } {
   const kind = String(c.scenario ?? "").split(" — ")[0].trim().toLowerCase();
   const { from, feature } = fromOf(card, `${c.source ?? ""} ${c.scenario ?? ""}`);
   const q = confirm.get(c.id.toUpperCase());
   const own = ownSteps(c, card);
   return {
-    id: c.id, title: plain(c.title).replace(/\s*\((?:vendors invited by name|Invite Vendor — all suggested vendors)\)\s*$/i, (m) => (/by name/i.test(m) ? " (vendor added by name)" : " (with “Invite Vendor”)")),
+    id: c.id, title: caseTitle(c.title),
     kind: KIND_PLAIN[kind]?.label ?? "", from, priority: PRIORITY[c.priority] ?? c.priority, important: /^P[01]$/.test(c.priority),
     pre: c.preconditions && c.preconditions !== "-" ? plain(c.preconditions).replace(/\s=\s*"([^"]+)"/g, " is “$1”") : "", steps: own.steps.map((x) => plain(x.replace(/^\d+[.)]\s*/, ""))), ...(own.after ? { after: own.after } : {}), expected: plain(c.expected), data: c.testData && c.testData !== "-" ? plain(c.testData) : "",
     ...(q ? { toConfirm: { qid: q.qid, text: soften(q.text) } } : {}), feature,
@@ -350,7 +353,7 @@ export function guideView(s0: Session, busy: { action: string; since: string } |
     const frozen = rep.sheet ? sheetCases(rep.sheet) : [];
     const genRows = sheetCases(genSheet(s));
     const moduleOf = (title: string) => { const gc = genRows.find((x) => sameTitle(x.title, title)); const f = gc ? fromOf(card, `${gc.source ?? ""} ${gc.scenario ?? ""}`).feature : ""; return plain(card?.features.find((x) => x.id === f)?.name ?? ""); };
-    const results = frozen.map((c) => { const v = rep.latest[c.id]; return { id: c.id, title: plain(c.title), module: moduleOf(c.title), status: v ? STATUS[v.status] ?? v.status : "Not run yet", why: v ? plainWhy(v.status, v.why) : "" }; });
+    const results = frozen.map((c) => { const v = rep.latest[c.id]; return { id: c.id, title: caseTitle(c.title), module: moduleOf(c.title), status: v ? STATUS[v.status] ?? v.status : "Not run yet", why: v ? plainWhy(v.status, v.why) : "" }; });
     const tally: Record<string, number> = {};
     for (const r of results) tally[r.status] = (tally[r.status] ?? 0) + 1;
     const bugs = rep.bugs.map((b) => {
@@ -694,8 +697,8 @@ export async function runRecheck(s: Session, b: { caseId?: string }, say: Say): 
 async function drive(s: Session, say: Say, start: (emit: (e: any) => void) => Promise<unknown>, pos?: { index: number; total: number }): Promise<void> {
   let failed = "";
   await start((e: any) => {
-    if (e.type === "case-start") say({ type: "case-start", id: e.id, title: soften(e.title), index: pos?.index ?? e.index, total: pos?.total ?? e.total });
-    else if (e.type === "case-done") { const r = e.result; say({ type: "case-done", id: r.id, title: soften(r.title), status: STATUS[r.status] ?? r.status, why: plainWhy(r.status, r.why), bug: r.bug ? soften(r.bug.title) : "" }); }
+    if (e.type === "case-start") say({ type: "case-start", id: e.id, title: caseTitle(e.title), index: pos?.index ?? e.index, total: pos?.total ?? e.total });
+    else if (e.type === "case-done") { const r = e.result; say({ type: "case-done", id: r.id, title: caseTitle(r.title), status: STATUS[r.status] ?? r.status, why: plainWhy(r.status, r.why), bug: r.bug ? soften(r.bug.title) : "" }); }
     else if (e.type === "frame") say(e);
     else if (e.type === "tester") runnerAsk(e.ask, "run", say);
     else if (e.type === "line") { trail(s, e.line); const t = plainLine(e.line); if (t) say({ type: "doing", text: t }); else if (/left out this time|Running all/.test(e.line)) say({ type: "note", text: soften(e.line) }); }
