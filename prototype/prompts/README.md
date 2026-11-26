@@ -134,3 +134,26 @@ Run: `npx tsx scripts/eval-matcher.ts` (rules only, cached features),
 `--llm` (rules + fast-tier confirmation), `--tune` (grid search on dev),
 `--rescore prompts/last-matcher-eval-llm.json` (re-score saved answers, no calls).
 Results land in `last-matcher-eval.json` / `last-matcher-eval-llm.json`.
+
+## The platform's own testing skill (26 Nov 2026)
+
+`qa-method.md` is how a senior tester works on Procol, written as the platform's own instructions. Its parts go
+into the prompts of the Home guide's steps (`src/session/skill.ts` loads them; an edit shows on the next step,
+no restart):
+
+| Part | Goes into | What it decides |
+|---|---|---|
+| `ask` | the interview (`src/session/interview.ts`) | what the platform asks before testing, and how it asks |
+| `read` | the reading of the document (`src/session/understanding.ts`) | what a flow is, the order, where a flow starts, modules |
+| `write` | the test cases (`src/session/generation.ts`) | one check per case, the words, both sides of a rule, what is for a person |
+| `judge` | nothing yet (for people) | what Passed / Failed / Could not check mean |
+
+`knowledge/*.md` is what the team has learnt about each part of Procol: what the feature is, its flows in order,
+the rules worth a case, what tends to go wrong, what to ask first. The front matter says when a note is used:
+`match:` (words in the ask or the document), `always: true` (the journey note), `setting:` (the company setting
+that switches the feature on — the interview looks it up for the company in hand and the saved places).
+To teach the platform a new feature, add one file there. Try it from the terminal:
+
+```bash
+python3 scripts/guide-try.py "In-Principle Approval on an RFQ"
+```

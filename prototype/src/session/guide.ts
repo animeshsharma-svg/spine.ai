@@ -30,6 +30,11 @@ import { runGeneration, type Depth, type Kind } from "./generation.js";
 import { approve } from "./review.js";
 import { report, rerunCase, runExecution } from "./execution.js";
 import { answerQuestion as answerOnScreen, askAndWait, questionsOf, isOpen, type SessionQuestion } from "./questions.js";
+import { followUp, runInterview, settleInterview } from "./interview.js";
+import { knowledgeFor, knowledgeText } from "./skill.js";
+import { chat } from "../ai/llm.js";
+import { existingFor } from "../agents/deriveCases.js";
+import { FOR_A_PERSON } from "./execution.js";
 import { loadSession, updateSession, SESSIONS_DIR, type Session } from "./store.js";
 import { spawnSync } from "node:child_process";
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -96,7 +101,7 @@ export function plain(raw: string): string {
 }
 /** what the session itself says to its tester (questions, reasons): also its own shop talk in the tester's vocabulary */
 export function soften(raw: string): string {
-  return plain(plainText(String(raw ?? ""))).replace(/\bsanity (run|step|check)\b/gi, "quick check").replace(/\bthe automation\b/gi, "I")
+  return plain(plainText(String(raw ?? "").replace(/\s+through the platform\b/gi, ""))).replace(/\bsanity (run|step|check)\b/gi, "quick check").replace(/\bthe automation\b/gi, "I")
     .replace(/\bQA test vendors?\b/g, (m) => (m.endsWith("s") ? "test vendors" : "test vendor")).replace(/\bthe platform\b/gi, "I")
     .replace(/\b(?:the |a )?(?:fixed )?(?:published |live |closed |draft )?prepared (state|event)\b/gi, "the event I set up").replace(/\busing the event I set up\b/gi, "on the event I set up")
     .replace(/\breopen(ing)? the requirement step\b/gi, "going back to the plan").replace(/\bthe card\b/gi, "the plan").replace(/\bthe the\b/g, "the");
@@ -196,6 +201,8 @@ function plainEnvError(raw: string, company: string): string {
 // ── the view ───────────────────────────────────────────────────────────────────────────────────
 
 export interface PlainCase {
+  /** only a person can check it (an email's text, another person's screen): the platform does not run it */
+  manual?: boolean;
   id: string; title: string; kind: string; from: string; priority: string; important: boolean; pre: string; steps: string[]; expected: string; data: string;
   /** the flows this case continues from: their steps run first, but are not repeated on the case (one small check per case) */
   after?: string;
@@ -209,7 +216,7 @@ export interface GuideView {
   at: GuideStep;
   busy: { action: string; since: string } | null;
   where: null | { company: string; place: string; vendors: number; vendorNames: string[]; checkedAt: string; canRun: boolean; error?: string };
-  what: null | { title: string; summary: string; file: string; extras: string[]; problems: string[] };
+  what: null | { title: string; summary: string; file: string; extras: string[]; problems: string[]; /** no document was given: the sentence the tester typed, which the platform worked from */ brief?: string };
   plan: null | {
     modules: Array<{ id: string; name: string; what: string; off: boolean; flows: Array<{ id: string; name: string; who: string; steps: string[]; ends: string; on: boolean }> }>;
     rules: string[];
@@ -225,6 +232,8 @@ export interface GuideView {
     report: string | null; workbook: string | null; bugsLink: string | null; waiting: number;
   };
   questions: PlainQuestion[];
+  /** what the platform asked before testing and what the tester said, in order (the conversation so far) */
+  talk: Array<{ q: string; a: string; did: string }>;
 }
 
 const cardOf = (s: Session) => s.understanding as unknown as Understanding | undefined;
@@ -244,6 +253,8 @@ export function plainQuestion(q: SessionQuestion): PlainQuestion {
 function fromOf(card: Understanding | undefined, source: string): { from: string; feature: string } {
   const src = String(source ?? "");
   if (/^uploaded\b/i.test(src)) return { from: "Your own sheet", feature: "__own" };
+  const known = src.match(/known behaviou?r:\s*(.+?)(?:\s+error-guessing\b.*)?$/i);
+  if (known) return { from: `Seen to go wrong before: ${cut(plain(known[1]), 140)}`, feature: "__known" };
   const fl = card?.flows.find((f) => new RegExp(`\\b${f.id}\\b`).test(src));
   if (fl) return { from: `Flow: ${fl.name}`, feature: fl.feature };
   const r = card?.rules.find((x) => new RegExp(`\\b${x.id}\\b`).test(src));
@@ -280,7 +291,8 @@ function plainCase(c: SheetCase, card: Understanding | undefined, confirm: Map<s
   return {
     id: c.id, title: caseTitle(c.title),
     kind: KIND_PLAIN[kind]?.label ?? "", from, priority: PRIORITY[c.priority] ?? c.priority, important: /^P[01]$/.test(c.priority),
-    pre: c.preconditions && c.preconditions !== "-" ? plain(c.preconditions).replace(/\s=\s*"([^"]+)"/g, " is “$1”") : "", steps: own.steps.map((x) => plain(x.replace(/^\d+[.)]\s*/, ""))), ...(own.after ? { after: own.after } : {}), expected: plain(c.expected), data: c.testData && c.testData !== "-" ? plain(c.testData) : "",
+    ...(FOR_A_PERSON.test(c.preconditions) ? { manual: true } : {}),
+    pre: c.preconditions && c.preconditions !== "-" ? plain(c.preconditions.replace(/^\s*for a person to check\s*[:.—-]?\s*/i, "")).replace(/\s=\s*"([^"]+)"/g, " is “$1”") : "", steps: own.steps.map((x) => plain(x.replace(/^\d+[.)]\s*/, ""))), ...(own.after ? { after: own.after } : {}), expected: plain(c.expected), data: c.testData && c.testData !== "-" ? plain(c.testData) : "",
     ...(q ? { toConfirm: { qid: q.qid, text: soften(q.text) } } : {}), feature,
   };
 }
@@ -304,6 +316,7 @@ export function guideView(s0: Session, busy: { action: string; since: string } |
     title: plain(card.title), summary: plain(card.summary), file: intake.prd?.kind === "text" ? "" : (String(intake.prd?.file ?? "").split("/").pop()?.replace(/^prd-/, "") ?? "").replace(/_/g, " "),
     extras: [intake.sheet ? `your sheet (${intake.sheet.count} test cases)` : "", intake.frames ? `${intake.frames.count} screen design${intake.frames.count === 1 ? "" : "s"}` : "", intake.figma?.frames ? `${intake.figma.frames} Figma screens` : ""].filter(Boolean),
     problems: [intake.notion ? "I can't open Notion links. Paste the page's text instead." : "", intake.figma?.note ? "I could not open the Figma link." : ""].filter(Boolean),
+    ...(intake.brief ? { brief: String(intake.brief) } : {}),
   } : null;
 
   let plan: GuideView["plan"] = null;
@@ -333,8 +346,8 @@ export function guideView(s0: Session, busy: { action: string; since: string } |
   if (gen?.total) {
     const rows = sheetCases(genSheet(s)).map((c) => plainCase(c, card, confirm));
     const names = new Map<string, string>((card?.features ?? []).map((f) => [f.id, plain(f.name)]));
-    const SPECIAL: Record<string, string> = { __own: "From your sheet", __answers: "From your answers" };
-    const order = [...(card?.features ?? []).map((f) => f.id), "__answers", "", "__own"];
+    const SPECIAL: Record<string, string> = { __own: "From your sheet", __answers: "From your answers", __known: "What has gone wrong before" };
+    const order = [...(card?.features ?? []).map((f) => f.id), "__answers", "__known", "", "__own"];
     const groups = order.map((fid) => ({ module: SPECIAL[fid] ?? names.get(fid) ?? "Other checks", cases: rows.filter((r) => (names.has(r.feature) || SPECIAL[r.feature] ? r.feature : "") === fid).map(({ feature: _f, ...r }) => r) })).filter((x) => x.cases.length);
     const how = ((gen.sections ?? []) as Array<{ kind: string; count: number }>).reduce<Array<{ label: string; how: string; count: number }>>((acc, sec) => {
       const k = KIND_PLAIN[sec.kind]; if (!k || !sec.count) return acc;
@@ -370,9 +383,12 @@ export function guideView(s0: Session, busy: { action: string; since: string } |
 
   // the "which flows" question is answered by the plan's own ticks; a case's "to confirm" question sits on its case
   const questions = all.filter((q) => isOpen(q) && q.source !== "flows" && q.source !== "cases").map(plainQuestion);
+  const talk = all.filter((q) => q.source === "interview" && !isOpen(q) && q.closed !== "cancelled").map((q) => ({
+    q: soften(q.text), a: soften((q.options ?? []).find((o) => o.value === (q.skipped ? q.suggested : q.answer))?.label ?? q.answer ?? ""), did: soften(q.outcome ?? ""),
+  }));
 
   const at: GuideStep = !envOk ? "where" : !card?.flows?.length ? "what" : runIds.length ? "run" : gen?.total ? "cases" : check ? "check" : "plan";
-  return { id: s.id, name: s.name, at, busy, where, what, plan, check, cases, run, questions };
+  return { id: s.id, name: s.name, at, busy, where, what, plan, check, cases, run, questions, talk };
 }
 
 /**
@@ -460,8 +476,51 @@ function resetAfterReading(s: Session): void {
 }
 
 /** Step 2. Read what was given, then work out what it says; the session is named after the document. */
-export async function runRead(s: Session, body: IntakeInput, say: Say): Promise<void> {
-  say({ type: "phase", phase: "read", text: "Reading the document" });
+/**
+ * NO DOCUMENT, ONLY A SENTENCE ("In-Principle Approval on an RFQ"). A tester who knows the product does not need
+ * the document to start: they write down what they know and ask about the rest. The platform does the same — from
+ * its feature notes (prompts/knowledge/) and the titles of the test cases the team already wrote about it, it writes
+ * the working note it will test from, and says so on screen. When it knows too little it says that instead.
+ */
+const BRIEF_MAX = 500;
+async function workingNote(brief: string): Promise<string> {
+  const notes = knowledgeFor(brief);
+  const about = notes.filter((k) => !k.always);
+  const words = new Set(brief.toLowerCase().replace(/[^a-z0-9]+/g, " ").split(" ").filter((w) => w.length > 3));
+  const score = (x: string) => { let n = 0; const low = x.toLowerCase(); for (const w of words) if (low.includes(w.slice(0, 6))) n++; return n; };
+  const fromSheets = sheetCases().filter((c) => !/^(gen-|session-|merge-)/.test(c.sheet)).map((c) => ({ c, n: score(`${c.sheet} ${c.module} ${c.title}`) })).filter((x) => x.n >= Math.min(2, words.size)).sort((a, b) => b.n - a.n).slice(0, 60).map((x) => `${x.c.module}: ${x.c.title}`);
+  const fromCatalog = existingFor(brief, 30).map((x) => x.title);
+  const titles = [...new Set([...fromSheets, ...fromCatalog])].slice(0, 80);
+  if (!about.length && titles.length < 6) throw new Error(`I don't know enough about “${cut(brief, 60)}” to test it from a sentence. Give me its document, or tell me in a few lines what it should do.`);
+  const raw = await chat([
+    { role: "system", content: `You are a senior tester at Procol. A colleague asked you to test something in one sentence and gave no document. Write the short working note you would test from, using ONLY what is given below: how Procol works, the team's notes on this feature, and the titles of test cases the team already wrote. Plain words, the words on Procol's screens, no ids or setting keys.
+Format (Markdown):
+# <the feature's name>
+## Goal
+two sentences
+## Users
+- who does what
+## Behaviour
+numbered statements, each something a person can see on a screen; in the order the work happens; 8 to 20 of them
+## Not sure
+- what you would have to ask (limits, messages, who is allowed) — never invent these` },
+    { role: "user", content: `THE ASK: ${brief}\n\nWHAT THE TEAM KNOWS\n${knowledgeText(notes)}${titles.length ? `\n\nTEST CASES THE TEAM ALREADY HAS ABOUT IT (titles)\n${titles.map((x) => `- ${x}`).join("\n")}` : ""}` },
+  ], { tier: "reason", temperature: 0.2, maxTokens: 3000 }).catch(() => "");
+  if (!/^#\s+\S/m.test(raw) || raw.length < 300) throw new Error("I could not put together what I know about this just now. Try again, or give me the document.");
+  return raw.trim();
+}
+
+/** Step 2. Read what was given (a document, or a sentence), work out what it says, then ask what a tester would ask. */
+export async function runRead(s: Session, body0: IntakeInput, say: Say): Promise<void> {
+  let body = body0;
+  let brief = "";
+  const typed = String(body0.prd?.text ?? "").trim();
+  if (!body0.prd?.data && typed && typed.length <= BRIEF_MAX && !/\n\s*\n[\s\S]*\n\s*\n/.test(typed)) {
+    brief = typed.replace(/\s+/g, " ");
+    say({ type: "phase", phase: "read", text: "Putting together what I know about it" });
+    body = { ...body0, prd: { text: await workingNote(brief) } };
+  }
+  say({ type: "phase", phase: "read", text: brief ? "Finding the flows and the rules" : "Reading the document" });
   const problems: string[] = [];
   const r = await runIntake(s, body, (e: any) => {
     if (e.type === "parsed" && e.ok === false) problems.push(e.what === "notion" ? "I can't open Notion links. Paste the page's text instead." : e.what === "prd" ? cut(sentence(soften(e.line)), 200) : e.what === "figma" ? "I could not open the Figma link." : "I could not read your sheet.");
@@ -476,12 +535,20 @@ export async function runRead(s: Session, body: IntakeInput, say: Say): Promise<
     if (e.type === "error") failed = String(e.why ?? "");
     else if (e.type === "line" && /^Part \d+ of \d+/.test(e.line)) say({ type: "phase", phase: "read", text: `Reading the document (${String(e.line).match(/^Part \d+ of \d+/)![0].toLowerCase()})` });
     else if (e.type === "line" && /^Grounding/.test(e.line)) say({ type: "phase", phase: "read", text: "Checking it against the company's settings" });
-  });
+  }, { askOpen: false });
   if (failed) throw new Error(/no usable answer|could not be read/i.test(failed) ? "I could not read this document just now. Try again in a minute." : cut(sentence(soften(failed)), 220));
   const card = cardOf(loadSession(s.id) ?? s);
   if (!card?.flows?.length) throw new Error("I read the document but found no flow in it to test. Give a document that says what a person does, step by step.");
-  updateSession(s, (f) => { if (/^(Untitled session|Session \d{4}-)/.test(f.name)) f.name = cut(card.title, 80); });
+  updateSession(s, (f) => { if (/^(Untitled session|Session \d{4}-)/.test(f.name)) f.name = cut(card.title, 80); if (brief) f.intake = { ...(f.intake ?? {}), brief }; });
   for (const p of problems) say({ type: "note", text: p });
+  // what a tester would ask before starting (session/interview.ts); the answers shape the plan and the test cases
+  say({ type: "phase", phase: "read", text: "Thinking about what to ask you" });
+  await runInterview(s).catch(() => 0);
+}
+
+/** After an answer in the tester's own words: think once more, and maybe ask a little more. */
+export async function runMore(s: Session): Promise<number> {
+  return followUp(s).catch(() => 0);
 }
 
 /** An answered question becomes a rule the cases are written from — at once, without rewriting the plan. */
@@ -582,6 +649,8 @@ export async function runAuto(s: Session, b: { flowIds?: string[]; depth?: Depth
   updateSession(s, (f) => { const c = cardOf(f); if (c) for (const fl of c.flows) { fl.skip = !want.has(fl.id); delete fl.unproven; } });
   // the questions about the document that were left unanswered are closed here: the work starts, and they are not asked again
   for (const q of questionsOf(s).filter((x) => x.source === "prd" && isOpen(x))) answerOnScreen(s, q.qid, undefined, true);
+  const settled = settleInterview(s, (qid) => { answerOnScreen(s, qid, undefined, true); });
+  if (settled) say({ type: "note", text: `I went with my own suggestion for ${settled === 1 ? "the question" : `the ${settled} questions`} you left.` });
   const folded = foldAnswers(s);
   if (folded) say({ type: "note", text: `Using your ${folded === 1 ? "answer" : `${folded} answers`} in the test cases.` });
   const card = cardOf(loadSession(s.id) ?? s)!;
@@ -646,8 +715,8 @@ export async function runAuto(s: Session, b: { flowIds?: string[]; depth?: Depth
   let failed = "";
   const noConfirm = new Map<string, SessionQuestion>();
   await runGeneration(s, DEPTH_KINDS[depth], depth, (e: any) => {
-    if (e.type === "section-start") { const k = KIND_PLAIN[e.kind] ?? { label: e.kind, how: "" }; if (e.planned) say({ type: "section-start", kind: e.kind, label: k.label, how: /^Rule coverage/i.test(e.basis ?? "") ? "one for each rule of the document no test case covered yet" : k.how, planned: e.planned }); }
-    else if (e.type === "case") { const { feature, ...c } = plainCase({ ...e.row, sheet: genSheet(s), status: "" } as SheetCase, cardNow, noConfirm); say({ type: "case", case: c, module: feature === "__answers" ? "From your answers" : plain(cardNow.features.find((f) => f.id === feature)?.name ?? "Other checks") }); }
+    if (e.type === "section-start") { const k = KIND_PLAIN[e.kind] ?? { label: e.kind, how: "" }; if (e.planned) say({ type: "section-start", kind: e.kind, label: k.label, how: /^Rule coverage/i.test(e.basis ?? "") ? "one for each rule of the document no test case covered yet" : /^Known behaviour/i.test(e.basis ?? "") ? "what the team has seen go wrong in this part of Procol" : k.how, planned: e.planned }); }
+    else if (e.type === "case") { const { feature, ...c } = plainCase({ ...e.row, sheet: genSheet(s), status: "" } as SheetCase, cardNow, noConfirm); say({ type: "case", case: c, module: feature === "__answers" ? "From your answers" : feature === "__known" ? "What has gone wrong before" : plain(cardNow.features.find((f) => f.id === feature)?.name ?? "Other checks") }); }
     else if (e.type === "section-done") { if (e.count) say({ type: "section-done", kind: e.kind, count: e.count }); }
     else if (e.type === "error") failed = String(e.why ?? "");
     else if (e.type === "line" && /Waiting for the model/.test(e.line)) say({ type: "doing", text: "Waiting my turn to think" });

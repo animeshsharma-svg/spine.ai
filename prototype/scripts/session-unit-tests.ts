@@ -278,3 +278,51 @@ test("a stored plan is reused only for the case it was compiled for (24 Nov: eve
   assert.ok(/const reuse = stored && planIsFor\(stored, c\)/.test(src));
   assert.ok(/if \(stored && planIsFor\(stored, c\)/.test(src));
 });
+
+// ── the platform's own testing skill (prompts/qa-method.md, prompts/knowledge, 26 Nov) ───────────
+test("the method has its parts, and the feature notes are found by the words of the ask", async () => {
+  const { method, knowledgeFor, knownTraps } = await import("../src/session/skill.js");
+  for (const part of ["ask", "read", "write", "judge"] as const) assert.ok(method(part).length > 300, part);
+  assert.match(method("ask"), /Where the feature is switched on/);
+  assert.ok(!/<!--/.test(method("read")));
+  const ipa = knowledgeFor("In-Principle Approval on an RFQ, and RFQ 2");
+  assert.ok(ipa.some((k) => k.always), "the journey note always comes along");
+  assert.ok(ipa.some((k) => k.name === "in-principle-approval" && k.setting));
+  assert.ok(knownTraps(ipa).length >= 3);
+  assert.deepEqual(knowledgeFor("a label on the profile page").filter((k) => !k.always), []);
+  assert.ok(knowledgeFor("the vendor accepts the counter offer").some((k) => k.name === "counter-offer"));
+});
+test("an interview answer changes the plan: flows left out, a rule for the cases, the depth; a typed answer becomes a rule", async () => {
+  const { updateSession } = await import("../src/session/store.js");
+  const { askLater, answerQuestion, questionsOf } = await import("../src/session/questions.js");
+  await import("../src/session/interview.js");
+  const s = createSession("unit interview");
+  updateSession(s, (f) => {
+    f.understanding = { version: 1, title: "Counter offer", summary: "", module: "RFQ", features: [{ id: "F1", name: "Counter offer", what: "" }], roles: [], states: [], data: [], outOfScope: [], assumptions: [], notes: [], questions: [],
+      flows: [{ id: "FL1", name: "Buyer sends", feature: "F1", role: "Buyer", layer: "browser", preconditions: [], steps: ["a"], endState: "" }, { id: "FL2", name: "Vendor accepts", feature: "F1", role: "Vendor", layer: "browser", preconditions: [], steps: ["b"], endState: "" }],
+      rules: [], grounding: { settings: [], off: [], defects: [], existing: 0, figmaLabels: 0 } } as any;
+  });
+  const effects = { o1: {}, o2: { drops: ["FL2"], rule: "Vendor portal behaviour is outside this run.", depth: "quick" } };
+  const q1 = askLater(s, { step: "requirement", source: "interview", kind: "one", text: "Both sides, or the buyer's only?", options: [{ value: "o1", label: "Both" }, { value: "o2", label: "Buyer's side only" }], suggested: "o1", ref: { effects: JSON.stringify(effects), round: "1" } });
+  const r1 = answerQuestion(s, q1.qid, "o2");
+  assert.match(r1.question!.outcome!, /left out “Vendor accepts”.*noted for the test cases.*quick depth/);
+  const c1 = loadSession(s.id)!.understanding as any;
+  assert.deepEqual(c1.flows.map((f: any) => !!f.skip), [false, true]);
+  assert.equal(c1.rules.at(-1).text, "Vendor portal behaviour is outside this run.");
+  assert.equal((loadSession(s.id) as any).guide.depth, "quick");
+  assert.match(c1.said[0], /Buyer's side only/);
+  const q2 = askLater(s, { step: "requirement", source: "interview", kind: "one", text: "Which total counts?", options: [{ value: "o1", label: "With tax" }, { value: "o2", label: "Without" }], suggested: "o1", ref: { effects: JSON.stringify({ o1: { rule: "The total with tax counts." }, o2: {} }), round: "1" } });
+  answerQuestion(s, q2.qid, "The total before tax");
+  assert.equal((loadSession(s.id)!.understanding as any).rules.at(-1).text, "Which total counts: The total before tax");
+  // skipped → the suggested choice is applied
+  const q3 = askLater(s, { step: "requirement", source: "interview", kind: "one", text: "Emails?", options: [{ value: "o1", label: "For a person" }, { value: "o2", label: "Leave out" }], suggested: "o1", ref: { effects: JSON.stringify({ o1: { rule: "Email checks are written for a person." }, o2: {} }), round: "1" } });
+  const r3 = answerQuestion(s, q3.qid, undefined, true);
+  assert.match(r3.question!.outcome!, /I went with “For a person”/);
+  assert.equal(questionsOf(s).filter((q) => q.source === "interview" && !q.answer && !q.skipped).length, 0);
+  deleteSession(s.id);
+});
+test("a case only a person can check is kept out of a run", async () => {
+  const { FOR_A_PERSON } = await import("../src/session/execution.js");
+  assert.ok(FOR_A_PERSON.test("For a person to check: an inbox for Vendor A is open."));
+  assert.ok(!FOR_A_PERSON.test("The RFQ is Live. A person has quoted."));
+});

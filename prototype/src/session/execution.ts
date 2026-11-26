@@ -15,6 +15,8 @@ import { enqueue, waitingFor } from "./nightQueue.js";
 
 
 export type Scope = "all" | "p0p1" | "sections";
+/** the first words of the pre-conditions of a case only a person can check (prompts/qa-method.md, "write") */
+export const FOR_A_PERSON = /^\s*for a person to check\b/i;
 export type ExecEvent = SheetEvent | { type: "queued"; sheet: string; ids: string[]; note: string } | { type: "error"; why: string };
 
 function frozenSheet(s: Session): string | null {
@@ -31,7 +33,10 @@ export async function runExecution(s: Session, scope: Scope, sections: string[] 
   const sheet = frozenSheet(s);
   if (!sheet) { emit({ type: "error", why: "Approve the cases first: the run takes the approved, frozen sheet." }); return s; }
   if (!s.env || s.env.kind !== "uat") { emit({ type: "error", why: "The run needs a company on Procol's UAT (the start states are built from its database)." }); return s; }
-  const all = sheetCases(sheet);
+  // a case written "For a person to check" (an email's text, another person's screen) is never run by the platform
+  const everything = sheetCases(sheet);
+  const all = everything.filter((c) => !FOR_A_PERSON.test(c.preconditions));
+  if (all.length < everything.length) emit({ type: "line", id: "run", line: `${everything.length - all.length} case(s) are for a person to check, so they are left out this time.` });
   let { now, later } = pick(all, scope, sections);
   if (!now.length) { emit({ type: "error", why: `Nothing to run for scope "${scope}"${sections?.length ? ` (${sections.join(", ")})` : ""}: the sheet has ${all.length} case(s).` }); return s; }
   if (later.length && overnightRest) { enqueue({ sheet, ids: later.map((c) => c.id), companyId: s.env.companyId, sessionId: s.id }); emit({ type: "queued", sheet, ids: later.map((c) => c.id), note: `${later.length} case(s) queued for the night runner.` }); }

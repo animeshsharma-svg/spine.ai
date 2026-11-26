@@ -21,6 +21,7 @@ import { defectsFor, existingFor, jsonOf } from "../agents/deriveCases.js";
 import { settingsCatalog } from "../checks/companySettings.js";
 import { advance, updateSession, type Session } from "./store.js";
 import { askLater, chosenValues, onAnswer, plural, type SessionQuestion } from "./questions.js";
+import { knowledgeFor, knowledgeText, method } from "./skill.js";
 
 export interface Feature {
   id: string; name: string; what: string; existing?: number; off?: string;
@@ -56,6 +57,8 @@ export interface Understanding {
   grounding: { settings: Array<{ key: string; name: string; now?: unknown }>; off: Array<{ feature: string; why: string }>; defects: Array<{ ticket: string; title: string }>; existing: number; figmaLabels: number };
   /** what the model could not do, in words (a part that did not parse, a merge that fell back) */
   notes: string[];
+  /** what the tester told the platform in the interview, question and answer (session/interview.ts) */
+  said?: string[];
 }
 
 export type UnderstandEvent =
@@ -86,11 +89,21 @@ Rules of the reading: never invent a rule — every rule quotes the PRD phrase i
 const TOUCHED = `You are a senior QA engineer. The requirement below changes something in an existing product. List ONLY these flows, as JSON {"flows":[{"name":"…","role":"…","layer":"browser|api|both","preconditions":["…"],"steps":["user actions as the screen names them"],"endState":"what is true at the end"}]}:
 1. every EXISTING user action the change runs through that the requirement names (where the changed list / filter / message is used — a single and a bulk path, or two screens, are one flow each);
 2. one regression flow for each thing the requirement says must stay unchanged (do the old action, see the old result).
-Do not repeat these flows the reading already has: {{HAVE}}. At most 6 flows. JSON only.`;
-async function touchedFlows(text: string, have: Flow[]): Promise<Flow[]> {
-  const raw = jsonOf(await chat([{ role: "system", content: TOUCHED.replace("{{HAVE}}", have.map((f) => `"${f.name}"`).join(", ") || "none") }, { role: "user", content: `REQUIREMENT:\n${text.slice(0, 40_000)}` }], { tier: "fast", temperature: 0.1, maxTokens: 4000 }).catch(() => "")) as { flows?: unknown[] } | null;
+Each flow: one goal of one person (never "the system"), 3 to 8 steps, with "module" set to the name of the feature it belongs to — one of: {{FEATURES}} — or a new short name when it belongs to none.
+Do not repeat these flows the reading already has: {{HAVE}}. At most 5 flows. JSON only.`;
+async function touchedFlows(text: string, have: Flow[], features: Feature[]): Promise<Flow[]> {
+  const raw = jsonOf(await chat([{ role: "system", content: TOUCHED.replace("{{HAVE}}", have.map((f) => `"${f.name}"`).join(", ") || "none").replace("{{FEATURES}}", features.map((f) => `"${f.name}"`).join(", ") || "none") }, { role: "user", content: `REQUIREMENT:\n${text.slice(0, 40_000)}` }], { tier: "fast", temperature: 0.1, maxTokens: 4000 }).catch(() => "")) as { flows?: unknown[] } | null;
   const seen = new Set(have.map((f) => f.name.toLowerCase()));
-  return arr<any>(raw?.flows).map((f, i): Flow => ({ id: `FL${have.length + i + 1}`, name: clean(f?.name), feature: have[0]?.feature ?? "F1", role: clean(f?.role) || have[0]?.role || "buyer", layer: (["browser", "api", "both"].includes(f?.layer) ? f.layer : "browser") as Flow["layer"], preconditions: arr<unknown>(f?.preconditions).map(clean).filter(Boolean), steps: arr<unknown>(f?.steps).map(clean).filter(Boolean), endState: clean(f?.endState) }))
+  // a flow goes under the feature it names; one that names a new module gets a feature of its own, after the others
+  const featureOf = (name: string): string => {
+    const n = clean(name).toLowerCase();
+    const hit = features.find((x) => x.name.toLowerCase() === n) ?? (n ? features.find((x) => x.name.toLowerCase().includes(n) || n.includes(x.name.toLowerCase())) : undefined);
+    if (hit) return hit.id;
+    const fresh: Feature = { id: `F${features.length + 1}`, name: clean(name) || "What must keep working", what: "" };
+    features.push(fresh);
+    return fresh.id;
+  };
+  return arr<any>(raw?.flows).filter((f) => arr<unknown>(f?.steps).length <= 9 && !/^(the )?system$/i.test(clean(f?.role))).map((f, i): Flow => ({ id: `FL${have.length + i + 1}`, name: clean(f?.name), feature: featureOf(f?.module), role: clean(f?.role) || have[0]?.role || "buyer", layer: (["browser", "api", "both"].includes(f?.layer) ? f.layer : "browser") as Flow["layer"], preconditions: arr<unknown>(f?.preconditions).map(clean).filter(Boolean), steps: arr<unknown>(f?.steps).map(clean).filter(Boolean), endState: clean(f?.endState) }))
     .filter((f) => f.name && f.steps.length && !seen.has(f.name.toLowerCase())).slice(0, 6);
 }
 
@@ -189,7 +202,9 @@ async function ground(s: Session, c: Omit<Understanding, "version" | "at" | "gro
   const offList = (s.env?.snapshot?.gates?.offList ?? []) as Array<{ feature: string; why: string }>;
   // a feature is "off" only when the gate's name and the feature's name share most of their meaningful words
   const sig = (t: string) => new Set(t.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 3 && !["vendor", "buyer", "event", "feature", "level"].includes(w)));
-  const overlap = (a: string, b: string) => { const x = sig(a), y = sig(b); if (!x.size || !y.size) return 0; let n = 0; for (const w of x) if (y.has(w)) n++; return n / Math.min(x.size, y.size); };
+  // …and at least two of them: one shared word ("creation" in "RFQ 2 creation" and "PO creation") called a feature off
+  // for a gate that has nothing to do with it (26 Nov)
+  const overlap = (a: string, b: string) => { const x = sig(a), y = sig(b); if (!x.size || !y.size) return 0; let n = 0; for (const w of x) if (y.has(w)) n++; return n < 2 && Math.max(x.size, y.size) > 1 ? 0 : n / Math.min(x.size, y.size); };
   const off = offList.filter((o) => c.features.some((f) => overlap(f.name, o.feature) >= 0.6)).slice(0, 6);
   for (const f of c.features) { const o = off.find((x) => overlap(f.name, x.feature) >= 0.6); if (o) f.off = o.why; }
   // what the catalog already has, per feature
@@ -201,7 +216,22 @@ async function ground(s: Session, c: Omit<Understanding, "version" | "at" | "gro
 }
 
 /** Read the PRD and write the card. Moves the session to "sanity" when the card has at least one flow. */
-export async function runUnderstanding(s: Session, prdText: string, figmaLabels: string[], emit: (e: UnderstandEvent) => void): Promise<Session> {
+/**
+ * The team's method for reading a requirement (prompts/qa-method.md, part "read") and what it already knows about
+ * this part of Procol (prompts/knowledge/) — added to the reading's prompt. The notes help name flows and states the
+ * way Procol does and spot what the document leaves open; a rule still comes from the document only.
+ */
+function skillFor(text: string): string {
+  const how = method("read");
+  const kn = knowledgeFor(text.slice(0, 6000));
+  return [
+    how ? `\n\nHOW THE TEAM READS A REQUIREMENT (follow this):\n${how}` : "",
+    kn.length ? `\n\nWHAT THE TEAM ALREADY KNOWS ABOUT THIS PART OF PROCOL (use it to name flows, states and screens correctly and to notice what the document leaves open; never turn a note into a rule — rules quote the document):\n${knowledgeText(kn)}` : "",
+  ].join("");
+}
+
+/** `opts.askOpen: false` — the caller asks its own questions about the document (the home screen's interview). */
+export async function runUnderstanding(s: Session, prdText: string, figmaLabels: string[], emit: (e: UnderstandEvent) => void, opts: { askOpen?: boolean } = {}): Promise<Session> {
   const say = (line: string) => emit({ type: "line", line });
   const notes: string[] = [];
   const text = prdText.trim();
@@ -211,7 +241,7 @@ export async function runUnderstanding(s: Session, prdText: string, figmaLabels:
   let raw: any = null;
   if (ps.length === 1) {
     say(`Reading the requirement (${text.length.toLocaleString("en-IN")} characters) the way a tester reads it: features, roles, flows, rules with their source, states, data, and what it leaves unsaid…`);
-    raw = jsonOf(await chat([{ role: "system", content: SYSTEM }, { role: "user", content: `REQUIREMENT:\n${text}${labels}` }], { tier: "reason", temperature: 0.1, maxTokens: 14000 }).catch((e) => { notes.push(`the model could not be asked: ${String(e.message).slice(0, 120)}`); return ""; }));
+    raw = jsonOf(await chat([{ role: "system", content: SYSTEM + skillFor(text) }, { role: "user", content: `REQUIREMENT:\n${text}${labels}` }], { tier: "reason", temperature: 0.1, maxTokens: 14000, timeoutMs: 170_000 }).catch((e) => { notes.push(`the model could not be asked: ${String(e.message).slice(0, 120)}`); return ""; }));
     if (!raw) {
       say("The careful reading did not come back as JSON; asking once more on the fast tier.");
       raw = jsonOf(await chat([{ role: "system", content: SYSTEM }, { role: "user", content: `REQUIREMENT:\n${text.slice(0, 12000)}${labels}` }], { tier: "fast", temperature: 0.1, maxTokens: 12000 }).catch(() => ""));
@@ -224,12 +254,14 @@ export async function runUnderstanding(s: Session, prdText: string, figmaLabels:
       if (j) partial.push(j); else notes.push(`part ${i + 1} did not parse and was skipped`);
       say(`Part ${i + 1} of ${ps.length} read${j ? "" : " (nothing usable)"}.`);
     }
-    raw = jsonOf(await chat([{ role: "system", content: MERGE }, { role: "user", content: `PARTS:\n${JSON.stringify(partial).slice(0, 60_000)}${labels}` }], { tier: "reason", temperature: 0.1, maxTokens: 14000 }).catch(() => ""));
+    raw = jsonOf(await chat([{ role: "system", content: MERGE + skillFor(text) }, { role: "user", content: `PARTS:\n${JSON.stringify(partial).slice(0, 60_000)}${labels}` }], { tier: "reason", temperature: 0.1, maxTokens: 14000 }).catch(() => ""));
     if (!raw && partial.length) { notes.push("the merge did not parse; the parts were joined without the model"); raw = { title: "Requirement", features: partial.flatMap((p) => p.features ?? []), roles: partial.flatMap((p) => p.roles ?? []), flows: partial.flatMap((p) => p.flows ?? []), rules: partial.flatMap((p) => p.rules ?? []), states: partial.flatMap((p) => p.states ?? []), data: partial.flatMap((p) => p.data ?? []), outOfScope: partial.flatMap((p) => p.outOfScope ?? []), assumptions: partial.flatMap((p) => p.assumptions ?? []), questions: partial.flatMap((p) => p.questions ?? []) }; }
   }
   if (!raw) { emit({ type: "error", why: "The requirement could not be read: the model gave no usable answer twice. Try again in a minute, or paste a shorter part." }); return s; }
   const c = normalise(raw, figmaLabels);
-  const touched = await touchedFlows(text, c.flows).catch(() => [] as Flow[]);
+  // what Procol does by itself is not a flow of its own (the method): it stays as the end of the flow before it
+  c.flows = c.flows.filter((f) => !/^(the )?(system|procol|platform)$/i.test(f.role.trim()) || c.flows.length <= 2);
+  const touched = await touchedFlows(text, c.flows, c.features).catch(() => [] as Flow[]);
   if (touched.length) { c.flows.push(...touched); say(`${touched.length} more flow(s) the change runs through: ${touched.map((f) => f.name).join("; ")}.`); }
   say(`${c.features.length} feature(s), ${c.roles.length} role(s), ${c.flows.length} flow(s), ${c.rules.length} rule(s) with their source, ${c.questions.length} question(s) from the text.`);
   say("Grounding the card: the company settings the rules name, the features this environment has off, the cases already written, what broke before in this module…");
@@ -239,7 +271,7 @@ export async function runUnderstanding(s: Session, prdText: string, figmaLabels:
   updateSession(s, (f) => { f.understanding = card as unknown as Record<string, unknown>; });
   emit({ type: "understanding", card });
   emit({ type: "questions", questions: card.questions });
-  askAboutCard(s, card, say);
+  askAboutCard(s, card, say, opts.askOpen !== false);
   if (card.flows.length) advance(s, "requirement"); else say("No flow could be read from the requirement, so the sanity step cannot start yet; answer the questions or give more of the PRD.");
   return s;
 }
@@ -251,7 +283,7 @@ export async function runUnderstanding(s: Session, prdText: string, figmaLabels:
  *   • each feature the test company has switched off: switch it on for the runs, leave it out, or test it as it is.
  * None of these waits: the tester answers when ready, and the answer is applied by the appliers below.
  */
-function askAboutCard(s: Session, card: Understanding, say: (l: string) => void): void {
+function askAboutCard(s: Session, card: Understanding, say: (l: string) => void, askOpen = true): void {
   const company = s.env?.companyName ?? (s.env?.companyId ? `company ${s.env.companyId}` : "the test company");
   if (card.flows.length) {
     askLater(s, {
@@ -267,8 +299,8 @@ function askAboutCard(s: Session, card: Understanding, say: (l: string) => void)
   const open = card.questions.filter((x) => !x.answer && !x.skipped);
   const weight = (q: Question) => ["permission", "limit", "state", "setting", "default", "scope", "data", "other"].indexOf(q.kind) + (q.from === "rule" ? 10 : 0);
   const onScreen = [...open].sort((a, b) => weight(a) - weight(b)).slice(0, ASK_ON_SCREEN);
-  if (open.length > onScreen.length) say(`${plural(onScreen.length, "question")} asked on screen (the ones that change what a test expects); ${open.length - onScreen.length} more are on the card if you want to answer them.`);
-  for (const q of onScreen) {
+  if (askOpen && open.length > onScreen.length) say(`${plural(onScreen.length, "question")} asked on screen (the ones that change what a test expects); ${open.length - onScreen.length} more are on the card if you want to answer them.`);
+  for (const q of askOpen ? onScreen : []) {
     askLater(s, {
       step: "requirement", source: "prd", kind: "text",
       text: q.text, why: q.why,

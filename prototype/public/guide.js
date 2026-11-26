@@ -210,7 +210,7 @@
   function summary(key, state) {
     const v = G.view; if (!v || state === "todo") return "";
     if (key === "where") return v.where && !v.where.error ? `${v.where.company} · ${v.where.place}` : "";
-    if (key === "what") return v.what ? v.what.file || v.what.title : "";
+    if (key === "what") return v.what ? v.what.file || (v.what.brief ? `“${v.what.brief}”` : v.what.title) : "";
     if (key === "plan") return v.plan ? `${plural(G.form.flows ? G.form.flows.size : v.plan.modules.reduce((n, m) => n + m.flows.filter((f) => f.on).length, 0), "flow")} · ${plural(v.plan.rules.length, "rule")}` : "";
     if (key === "check") { const L = G.live; if (L?.action === "auto" && Object.keys(L.flows).length) { const all = Object.values(L.flows).filter((f) => !/^Stopped before/.test(f.why || "")); return all.length ? `${all.filter((f) => f.state === "works" || f.state === "partly").length} of ${all.length} work` : "Skipped"; } return v.check ? `${v.check.works} of ${v.check.total} work` : "Skipped"; }
     if (key === "cases") return v.cases ? plural(v.cases.total, "test case") : "";
@@ -230,14 +230,24 @@
     const many = Q.kind === "many"; const sug = String(Q.suggested || "").split(",").filter(Boolean);
     const typed = Q.kind === "text" || !Q.options.length;
     const picked = G.form[`q:${Q.qid}`] || sug;
+    const talk = Q.source === "interview"; // asked before testing: a choice, or the tester's own words
+    const rows = !many && Q.options.some((o) => o.means); // choices that say what they lead to are shown as rows
+    const mine = qs.filter((q) => q.source === "interview");
     return (
       `<div class="gd-ask${Q.blocking ? " waiting" : ""}" data-qid="${h(Q.qid)}">` +
       `<p class="gd-ask-q">${h(Q.text)}</p>${Q.why ? `<p class="gd-ask-why">${h(Q.why)}</p>` : ""}` +
       (typed ? `<form class="gd-ask-form" data-form="answer"><input id="gd-q-${h(Q.qid)}" type="text" data-f="qa:${h(Q.qid)}" value="${h(G.form[`qa:${Q.qid}`] || "")}" placeholder="Your answer" aria-label="Your answer" autocomplete="off"><button type="submit" class="gd-btn small primary">Answer</button></form>` : "") +
-      (Q.options.length ? `<div class="gd-opts">${Q.options.map((o) => `<button type="button" class="gd-opt${!typed && !many && sug.includes(o.value) ? " best" : ""}${many && picked.includes(o.value) ? " on" : ""}" data-act="${many ? "q-tick" : "q-pick"}" data-v="${h(o.value)}" title="${h(o.means)}">${h(o.label)}</button>`).join("")}${many ? `<button type="button" class="gd-btn small primary" data-act="q-many">Use these</button>` : ""}</div>` : "") +
-      `<p class="gd-ask-foot">${Q.deadlineAt ? `<span class="gd-wait" data-deadline="${h(Q.deadlineAt)}">${h(waitWords(Q))}</span>` : ""}${qs.length > 1 ? `<span>${qs.length - 1} more after this</span>` : ""}${!Q.blocking ? `<button type="button" class="gd-link" data-act="q-skip">Skip</button>${qs.length > 1 ? `<button type="button" class="gd-link" data-act="q-skip-all">Skip all</button>` : ""}` : ""}</p>` +
+      (Q.options.length ? `<div class="gd-opts${rows ? " rows" : ""}">${Q.options.map((o) => `<button type="button" class="gd-opt${!typed && !many && sug.includes(o.value) ? " best" : ""}${many && picked.includes(o.value) ? " on" : ""}" data-act="${many ? "q-tick" : "q-pick"}" data-v="${h(o.value)}"${rows ? "" : ` title="${h(o.means)}"`}>${rows ? `<b>${h(o.label)}${!typed && sug.includes(o.value) ? `<i>Suggested</i>` : ""}</b>${o.means ? `<small>${h(o.means)}</small>` : ""}` : h(o.label)}</button>`).join("")}${many ? `<button type="button" class="gd-btn small primary" data-act="q-many">Use these</button>` : ""}</div>` : "") +
+      (talk ? `<form class="gd-ask-form" data-form="answer"><input id="gd-q-${h(Q.qid)}" type="text" data-f="qa:${h(Q.qid)}" value="${h(G.form[`qa:${Q.qid}`] || "")}" placeholder="Or say it in your own words" aria-label="Your own answer" autocomplete="off"><button type="submit" class="gd-btn small">Answer</button></form>` : "") +
+      `<p class="gd-ask-foot">${Q.deadlineAt ? `<span class="gd-wait" data-deadline="${h(Q.deadlineAt)}">${h(waitWords(Q))}</span>` : ""}${qs.length > 1 ? `<span>${qs.length - 1} more after this</span>` : ""}${!Q.blocking && !talk ? `<button type="button" class="gd-link" data-act="q-skip">Skip</button>${qs.length > 1 ? `<button type="button" class="gd-link" data-act="q-skip-all">Skip all</button>` : ""}` : ""}${talk && mine.length ? `<button type="button" class="gd-link" data-act="q-skip-all">${mine.length > 1 ? "Go with your suggestions for all" : "Go with your suggestion"}</button>` : ""}</p>` +
       `</div>`
     );
+  }
+  /** What was asked before testing and what the tester said: the conversation so far, one line each. */
+  function talkTrail() {
+    const list = G.view?.talk || [];
+    if (!list.length && !G.form.thinking) return "";
+    return `<ul class="gd-talk">${list.map((x) => `<li>${icon("check")}<span><b>${h(x.q)}</b> ${h(x.a)}${x.did && !/^Got it\.$/.test(x.did) ? `<small>${h(x.did.replace(/^Got it: /, "").replace(/^./, (c) => c.toUpperCase()))}</small>` : ""}</span></li>`).join("")}${G.form.thinking ? `<li class="now"><i class="gd-spin" aria-hidden="true"></i><span>Thinking about your answer</span></li>` : ""}</ul>`;
   }
   function waitWords(Q) {
     const s = Math.max(0, Math.round((new Date(Q.deadlineAt).getTime() - Date.now()) / 1000));
@@ -260,8 +270,23 @@
     const Q = G.questions.find((q) => q.qid === qid); if (!Q) return;
     G.questions = G.questions.filter((q) => q.qid !== qid);
     delete G.form[`qa:${qid}`]; delete G.form[`q:${qid}`];
+    if (Q.source === "interview" && !skip && !option) G.form.typedAnswer = true;
     paint();
     try { await json("POST", `/api/session/${sid()}/questions/answer`, skip ? { qid, skip: true } : { qid, answer, option: !!option }); } catch { /* answered meanwhile, or its time ran out */ }
+    if (Q.source !== "interview" || G.live) return;
+    await replan();
+    // every question answered, and one in the tester's own words: think once more, maybe ask a little more
+    if (G.form.typedAnswer && !G.questions.some((q) => q.source === "interview")) {
+      G.form.typedAnswer = false; G.form.thinking = true; paint();
+      try { const d = await json("POST", `/api/session/${sid()}/interview/more`, {}); if (d.view) setView(d.view); } catch { /* nothing more to ask */ }
+      G.form.thinking = false; paint();
+    }
+  }
+  /** The plan as it stands after an answer: its ticks and its depth come from the server again. */
+  async function replan() {
+    await loadView();
+    if (G.view?.plan) { G.form.flows = new Set(G.view.plan.modules.flatMap((m) => m.flows.filter((f) => f.on).map((f) => f.id))); G.form.depth = G.view.plan.depth; }
+    paint();
   }
 
   // ── 1 · where ────────────────────────────────────────────────────────────
@@ -284,15 +309,15 @@
   function whatBody() {
     const L = G.live?.action === "read" ? G.live : null; const w = G.view?.what; const f = G.form;
     if (L) return working(L.text || "Reading the document") + notes(L);
-    if (w && !f.again) return `<h2 class="gd-q">${h(w.title)}</h2><p class="gd-p">${h(w.summary)}</p>${w.extras.length ? `<p class="gd-small">Also given: ${h(w.extras.join(", "))}</p>` : ""}<div class="gd-acts"><button type="button" class="gd-btn" data-act="again">${icon("upload")}Give another document</button></div>`;
+    if (w && !f.again) return `<h2 class="gd-q">${h(w.title)}</h2>${w.brief ? `<p class="gd-msg warn">You asked: “${h(w.brief)}”. No document was given, so I worked from what I know of Procol.</p>` : ""}<p class="gd-p">${h(w.summary)}</p>${w.extras.length ? `<p class="gd-small">Also given: ${h(w.extras.join(", "))}</p>` : ""}<div class="gd-acts"><button type="button" class="gd-btn" data-act="again">${icon("upload")}Give another document</button></div>`;
     const prd = G.files.find((x) => KIND_OF(x.name) === "prd");
     return (
       `<h2 class="gd-q">What should I test?</h2>` +
       `<label class="gd-drop" id="gd-drop"><input type="file" id="gd-file" multiple accept=".pdf,.docx,.md,.markdown,.txt,.xlsx,.xls,.csv,.png,.jpg,.jpeg" hidden>${icon("upload")}<b>Drop the requirement document</b><span>PDF, Word or text</span></label>` +
       (G.files.length ? `<div class="gd-files">${G.files.map((x, i) => `<span class="gd-file">${h(x.name)}<small>${{ prd: "document", sheet: "your test cases", frame: "screen design" }[KIND_OF(x.name)]}</small><button type="button" data-act="unfile" data-i="${i}" aria-label="Remove ${h(x.name)}">${icon("x")}</button></span>`).join("")}</div>` : "") +
-      (f.paste ? `<textarea id="gd-text" class="gd-text" data-f="text" rows="7" placeholder="Paste the requirement here" aria-label="The requirement's text">${h(f.text || "")}</textarea>` : "") +
+      `<textarea id="gd-text" class="gd-text${(f.text || "").length > 160 ? " tall" : ""}" data-f="text" rows="2" placeholder="…or just tell me what to test" aria-label="What to test, in your own words, or the requirement's text">${h(f.text || "")}</textarea>` +
       (f.figmaOn ? `<label class="gd-field"><span>Figma link</span><input id="gd-figma" type="text" inputmode="url" data-f="figma" value="${h(f.figma || "")}" placeholder="https://www.figma.com/design/…" autocomplete="off"></label>` : "") +
-      `<div class="gd-acts">${prd || (f.text || "").trim().length >= 80 ? `<button type="button" class="gd-btn primary" data-act="read">Read it ${icon("arrow-right")}</button>` : ""}${f.paste ? "" : `<button type="button" class="gd-link" data-act="paste">Paste text instead</button>`}${f.figmaOn ? "" : `<button type="button" class="gd-link" data-act="figma">Add a Figma link</button>`}${w ? `<button type="button" class="gd-link" data-act="keep">Keep the one I gave</button>` : ""}</div>` +
+      `<div class="gd-acts">${prd || (f.text || "").trim().length >= 8 ? `<button type="button" class="gd-btn primary" data-act="read">${prd || (f.text || "").trim().length > 500 ? "Read it" : "Go"} ${icon("arrow-right")}</button>` : ""}${f.figmaOn ? "" : `<button type="button" class="gd-link" data-act="figma">Add a Figma link</button>`}${w ? `<button type="button" class="gd-link" data-act="keep">Keep the one I gave</button>` : ""}</div>` +
       `<p class="gd-small">You can drop your own test cases (Excel) and screen designs with it.</p>`
     );
   }
@@ -300,7 +325,7 @@
   function addFiles(list) {
     for (const x of list) { const k = KIND_OF(x.name); if (!k) { G.err = `I can't read “${x.name}”. Give a PDF, Word, text, Excel or picture file.`; continue; } if (k === "prd") G.files = G.files.filter((y) => KIND_OF(y.name) !== "prd"); if (k === "sheet") G.files = G.files.filter((y) => KIND_OF(y.name) !== "sheet"); G.files.push(x); }
     // a document alone is enough to start reading
-    if (list.length && G.files.some((x) => KIND_OF(x.name) === "prd") && !G.form.paste && !G.form.figmaOn) return read();
+    if (list.length && G.files.some((x) => KIND_OF(x.name) === "prd") && !(G.form.text || "").trim() && !G.form.figmaOn) return read();
     paint();
   }
   async function read() {
@@ -325,9 +350,10 @@
     const canRun = v.where?.canRun !== false;
     return (
       `<h2 class="gd-q">Here's what I'll test</h2>${v.what?.summary ? `<p class="gd-p">${h(v.what.summary)}</p>` : ""}` +
+      (v.what?.brief ? `<p class="gd-msg warn">No document was given. This plan is from what I know of Procol: read it before you start.</p>` : "") +
+      talkTrail() + ask("plan") +
       `<div class="gd-mods">${p.modules.map((m) => `<section class="gd-mod"><h3><label class="gd-tick"><input type="checkbox" data-act="mod" data-id="${h(m.id)}"${m.flows.every((f) => ticks.has(f.id)) ? " checked" : ""} aria-label="All flows of ${h(m.name)}"><span>${h(m.name)}</span></label>${m.off ? `<span class="tag-v tag-warn">switched off here</span>` : ""}</h3>${m.flows.map((f) => { const open = G.open.has(`f:${f.id}`); return `<div class="gd-flow${open ? " open" : ""}"><label class="gd-tick"><input type="checkbox" data-act="flow" data-id="${h(f.id)}"${ticks.has(f.id) ? " checked" : ""}><span>${h(f.name)}</span></label><button type="button" class="gd-more" data-act="fold" data-k="f:${h(f.id)}" aria-expanded="${open}" aria-label="The steps of ${h(f.name)}">${plural(f.steps.length, "step")}${icon("chevron-down")}</button>${open ? `<ol class="gd-steplist">${f.steps.map((s) => `<li>${h(s)}</li>`).join("")}</ol>${f.ends ? `<p class="gd-ends">${icon("circle-check")}${h(f.ends)}</p>` : ""}` : ""}</div>`; }).join("")}</section>`).join("")}</div>` +
       (p.rules.length ? `<div class="gd-fold${G.open.has("rules") ? " open" : ""}"><button type="button" class="gd-more wide" data-act="fold" data-k="rules" aria-expanded="${G.open.has("rules")}">${icon("list-checks")}and ${plural(p.rules.length, "rule")} from the document${icon("chevron-down")}</button>${G.open.has("rules") ? `<ul class="gd-rules">${p.rules.map((r) => `<li>${h(r)}</li>`).join("")}</ul>` : ""}</div>` : "") +
-      ask("plan") +
       `<div class="gd-depth" role="group" aria-label="How deep">${DEPTHS.map(([k, l, t]) => `<button type="button" class="${depth === k ? "on" : ""}" data-act="depth" data-v="${k}" aria-pressed="${depth === k}" title="${h(t)}">${h(l)}</button>`).join("")}<span class="gd-small">${h(DEPTHS.find((d) => d[0] === depth)[2])}</span></div>` +
       `<div class="gd-acts"><button type="button" class="gd-btn primary big" data-act="start"${n ? "" : " disabled"}>${canRun ? "Start testing" : "Write the test cases"} ${icon("arrow-right")}</button><span class="gd-small">${canRun ? `I try ${n === 1 ? "the flow" : `each of the ${n} flows`} once, then write the test cases.` : "I can only try flows on Procol's UAT."}${redo ? " This replaces the test cases I wrote before." : ""}</span></div>`
     );
@@ -362,7 +388,7 @@
   function caseRow(c, editable) {
     const open = G.open.has(`c:${c.id}`); const ed = G.form.edit === c.id;
     return (
-      `<li class="gd-case${open ? " open" : ""}"><div class="gd-case-line"><button type="button" class="gd-case-t" data-act="fold" data-k="c:${h(c.id)}" aria-expanded="${open}">${icon("chevron-right")}<span>${h(c.title)}</span></button>${c.toConfirm ? `<span class="tag-v tag-warn">needs your answer</span>` : ""}${c.kind ? `<span class="tag-v tag-grey">${h(c.kind)}</span>` : ""}${editable ? `<button type="button" class="gd-x" data-act="drop" data-id="${h(c.id)}" aria-label="Remove this test case" title="Remove">${icon("x")}</button>` : ""}</div>` +
+      `<li class="gd-case${open ? " open" : ""}"><div class="gd-case-line"><button type="button" class="gd-case-t" data-act="fold" data-k="c:${h(c.id)}" aria-expanded="${open}">${icon("chevron-right")}<span>${h(c.title)}</span></button>${c.toConfirm ? `<span class="tag-v tag-warn">needs your answer</span>` : ""}${c.manual ? `<span class="tag-v tag-warn" title="I cannot see this from here, so it is written for a person">For a person</span>` : ""}${c.kind ? `<span class="tag-v tag-grey">${h(c.kind)}</span>` : ""}${editable ? `<button type="button" class="gd-x" data-act="drop" data-id="${h(c.id)}" aria-label="Remove this test case" title="Remove">${icon("x")}</button>` : ""}</div>` +
       (open
         ? ed
           ? `<form class="gd-case-body" data-form="edit" data-id="${h(c.id)}"><label class="gd-field"><span>Test case</span><input id="gd-e-title" type="text" data-f="e:title" value="${h(G.form["e:title"] ?? c.title)}"></label><label class="gd-field"><span>Steps, one a line</span><textarea id="gd-e-steps" data-f="e:steps" rows="${Math.min(12, c.steps.length + 1)}">${h(G.form["e:steps"] ?? c.steps.join("\n"))}</textarea></label><label class="gd-field"><span>You should see</span><textarea id="gd-e-exp" data-f="e:expected" rows="3">${h(G.form["e:expected"] ?? c.expected)}</textarea></label><div class="gd-acts"><button type="submit" class="gd-btn small primary">Save</button><button type="button" class="gd-link" data-act="edit-cancel">Cancel</button></div></form>`
@@ -484,7 +510,7 @@
     if (act_ === "q-tick") { const Q = G.questions.find((q) => q.qid === qid); const set = new Set(f[`q:${qid}`] || String(Q?.suggested || "").split(",").filter(Boolean)); set.has(b.dataset.v) ? set.delete(b.dataset.v) : set.add(b.dataset.v); f[`q:${qid}`] = [...set]; return paint(); }
     if (act_ === "q-many") { const Q = G.questions.find((q) => q.qid === qid); return answerQ(qid, (f[`q:${qid}`] || String(Q?.suggested || "").split(",").filter(Boolean)).join(","), false); }
     if (act_ === "q-skip") return answerQ(qid, "", true);
-    if (act_ === "q-skip-all") { for (const q of qFor(shown()).filter((x) => !x.blocking)) answerQ(q.qid, "", true); return; }
+    if (act_ === "q-skip-all") { for (const q of qFor(shown()).filter((x) => !x.blocking)) await answerQ(q.qid, "", true); return; }
     // cases
     if (act_ === "drop") { try { await json("POST", `/api/session/${sid()}/review`, { drops: [b.dataset.id] }); await loadView(); } catch (er) { G.err = er.message; } return paint(); }
     if (act_ === "edit") { f.edit = b.dataset.id; delete f["e:title"]; delete f["e:steps"]; delete f["e:expected"]; return paint(); }
@@ -509,10 +535,10 @@
   function onInput(e) {
     const t = e.target; if (!root().contains(t)) return;
     if (t.dataset.f) {
-      const before = (G.form.text || "").trim().length >= 80;
+      const before = (G.form.text || "").trim().length >= 8;
       G.form[t.dataset.f] = t.value;
       // the Read button appears once there is enough text to read
-      if (t.dataset.f === "text" && before !== (t.value.trim().length >= 80)) paint();
+      if (t.dataset.f === "text" && (before !== (t.value.trim().length >= 8) || (t.value.length > 160) !== t.classList.contains("tall"))) paint();
     }
   }
   async function onChange(e) {

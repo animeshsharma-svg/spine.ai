@@ -22,6 +22,7 @@ import { join } from "node:path";
 import { advance, updateSession, SESSIONS_DIR, type Session } from "./store.js";
 import type { Flow, Rule, Understanding } from "./understanding.js";
 import { configsFor, leadIn, STARTS_UNPUBLISHED } from "./sanity.js";
+import { knowledgeFor, knowledgeText, knownTraps, method } from "./skill.js";
 import { askLater, onAnswer } from "./questions.js";
 import { exemplarCases, PLAIN_RULES } from "../ai/plainWords.js";
 import { STYLE_GUIDE, styleExamplesText } from "../agents/caseStyle.js";
@@ -155,6 +156,17 @@ export function pairInviteCases(rows: GenCase[]): GenCase[] {
   return out;
 }
 
+const subjectOf = (card: Understanding) => `${card.title} ${card.summary} ${card.features.map((f) => f.name).join(" ")}`;
+/** The team's way of writing a case (prompts/qa-method.md, part "write") and its notes on this part of Procol. */
+function skillFor(card: Understanding): string {
+  const how = method("write");
+  const kn = knowledgeFor(subjectOf(card));
+  return [
+    how ? `\n\nHOW THE TEAM WRITES A TEST CASE (this overrides anything above that disagrees):\n${how}` : "",
+    kn.length ? `\n\nWHAT THE TEAM ALREADY KNOWS ABOUT THIS PART OF PROCOL (for the right screen names, states and order; an expected result still comes from the document, except in a case you are told to write from "known behaviour"):\n${knowledgeText(kn)}` : "",
+  ].join("");
+}
+
 /** The model writes the words for a section; the skeleton (what to cover) is given by code. */
 async function askCases(card: Understanding, kind: Kind, skeleton: string, max: number, tier: "fast" | "reason"): Promise<GenCase[]> {
   const user = [
@@ -164,13 +176,16 @@ async function askCases(card: Understanding, kind: Kind, skeleton: string, max: 
     `RULES:\n${ruleLines(card.rules)}`,
     card.states.length ? `STATES: ${card.states.map((s) => `${s.name} (enters: ${s.enters}; leaves: ${s.leaves})`).join("; ")}` : "",
     card.data.length ? `DATA: ${card.data.map((d) => `${d.field} (${d.type}${d.constraints ? `; ${d.constraints}` : ""})`).join("; ")}` : "",
+    // what the tester said when asked before testing (session/interview.ts): it binds every case
+    card.said?.length ? `THE TESTER TOLD YOU (follow it in every case):\n${card.said.map((x) => `- ${x}`).join("\n")}` : "",
     `KIND OF CASES TO WRITE: ${kind} — ${KIND_BASIS[kind]}`,
     // the team's own voice: three of their hand-written cases about similar screens (data/plain-style.json)
     (() => { const ex = exemplarCases(`${card.module} ${card.title} ${kind}`, 3); return ex.length ? `WRITE IN THE TEAM'S OWN VOICE. Three of their cases, as examples of wording only (not of content):\n${ex.map((c, i) => `${i + 1}. Title: ${c.title}\n   Pre-conditions: ${c.preconditions.slice(0, 200)}\n   Steps: ${c.steps.slice(0, 500)}\n   Expected: ${c.expected.slice(0, 300)}`).join("\n")}\n${PLAIN_RULES}` : PLAIN_RULES; })(),
     `WRITE EXACTLY THESE, one case each, in this order (skip one only if the PRD makes it impossible, and say so in "why"):\n${skeleton}`,
     `At most ${max} cases.`,
   ].filter(Boolean).join("\n\n");
-  let raw = await chat([{ role: "system", content: SYSTEM }, { role: "user", content: user }], { tier, temperature: 0.2, maxTokens: 6000 }).catch(() => "");
+  const sys = SYSTEM + skillFor(card);
+  let raw = await chat([{ role: "system", content: sys }, { role: "user", content: user }], { tier, temperature: 0.2, maxTokens: 6000 }).catch(() => "");
   let j = jsonOf(raw);
   let list: any[] = Array.isArray(j) ? j : j && typeof j === "object" ? (Object.values(j).find((v) => Array.isArray(v)) as any[]) ?? [] : [];
   if (!list.length && raw) {
@@ -179,7 +194,7 @@ async function askCases(card: Understanding, kind: Kind, skeleton: string, max: 
     if (start >= 0) { let depth = 0, from = -1; for (let i = start + 1; i < raw.length; i++) { const ch = raw[i]; if (ch === "{") { if (depth === 0) from = i; depth++; } else if (ch === "}") { depth--; if (depth === 0 && from >= 0) { try { list.push(JSON.parse(raw.slice(from, i + 1))); } catch { /* skip */ } from = -1; } } } }
   }
   if (!list.length) {
-    raw = await chat([{ role: "system", content: SYSTEM }, { role: "user", content: user }], { tier: "fast", temperature: 0.2, maxTokens: 5000 }).catch(() => "");
+    raw = await chat([{ role: "system", content: sys }, { role: "user", content: user }], { tier: "fast", temperature: 0.2, maxTokens: 5000 }).catch(() => "");
     j = jsonOf(raw);
     list = Array.isArray(j) ? j : j && typeof j === "object" ? (Object.values(j).find((v) => Array.isArray(v)) as any[]) ?? [] : [];
   }
@@ -355,7 +370,9 @@ export async function runGeneration(s: Session, kinds: Kind[], depth: Depth, emi
     let existing = 0;
     const ids: string[] = [];
     for (const r of rows) {
-      if (seen.has(r.title.toLowerCase()) || written.some((w) => sameTitle(w.title, r.title))) continue;
+      // two cases are the same only when they come from the same flow or rule: "The vendor accepts the counter offer"
+      // and "The vendor declines the counter offer" share most of their words and are different cases (26 Nov)
+      if (seen.has(r.title.toLowerCase()) || written.some((w) => w.source === r.source && sameTitle(w.title, r.title))) continue;
       seen.add(r.title.toLowerCase());
       const twin = existingFor(r.title, 5).find((e) => sameTitle(e.title, r.title));
       if (twin) { r.existing = twin.id; existing++; }
@@ -402,6 +419,11 @@ export async function runGeneration(s: Session, kinds: Kind[], depth: Depth, emi
     emit({ type: "section-done", kind, count: ids.length, existing, note });
     if (!rows.length) notes.push(`${kind}: the model gave no usable cases`);
     if (pi === picked.length - 1 && depth !== "quick") for (const extra of coveragePasses(card, picked, written, max)) passes.push(extra);
+    // …and what the team knows tends to go wrong in this part of Procol: one case each (prompts/knowledge/)
+    if (pi === picked.length - 1 && depth !== "quick") {
+      const traps = knownTraps(knowledgeFor(subjectOf(card))).slice(0, 6);
+      if (traps.length) passes.push({ kind: "error-guessing", basis: "Known behaviour — what the team has seen go wrong in this part of Procol", skeleton: traps.map((x) => `known: "${x}" — one case that would catch this on the feature under test, starting from the state where it shows; its source is exactly "known behaviour: ${x}". Skip it (write nothing) if the feature under test cannot show it.`) });
+    }
   }
   if (written.length) addSheetCases(written.map(({ kind: _k, existing, ...c }) => ({ ...c, status: "", twin: existing, reference: `generated for session ${s.id}; ${c.source}` })), sheet);
   const generation: Generation = { at: new Date().toISOString(), kinds: picked, depth, sheet, sections, total: written.length, existing: written.filter((w) => w.existing).length, notes };

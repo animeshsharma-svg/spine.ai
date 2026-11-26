@@ -51,7 +51,7 @@ import { approve, dropCases, editCase, mergeSheet, reviewState } from "../sessio
 import { report, rerunCase, runExecution, type Scope } from "../session/execution.js";
 import { onLlmWait } from "../ai/llm.js";
 import { answerQuestion as answerOnScreen, openQuestions, questionsOf, subscribe } from "../session/questions.js";
-import { answerRunner, guideSheet, guideView, plainError, plainQuestion, runAuto, runGo, runRead, runRecheck, runWhere, stopNow, type Say } from "../session/guide.js";
+import { answerRunner, guideSheet, guideView, plainError, runMore, plainQuestion, runAuto, runGo, runRead, runRecheck, runWhere, stopNow, type Say } from "../session/guide.js";
 import { attach, begin, busyOf, end, push } from "../session/live.js";
 import { updateSession } from "../session/store.js";
 
@@ -91,6 +91,11 @@ export const handle: RouteHandler = async (ctx) => {
 
   // ── the home screen's guide ──
   if (action === "guide" && m === "GET") return ctx.json(guideView(s, busyOf(s.id))), true;
+  if (action === "interview/more" && m === "POST") {
+    // the tester answered in their own words: think once more (at most two follow-up questions, often none)
+    const asked = await runMore(s);
+    return ctx.json({ asked, view: guideView(s, busyOf(s.id)) }), true;
+  }
   if (action === "sheet" && m === "GET") {
     // the session's test cases as one Excel sheet, in the team's hand-written layout (with the results once run)
     try {
