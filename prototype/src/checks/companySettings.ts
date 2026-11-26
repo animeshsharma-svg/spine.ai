@@ -55,6 +55,20 @@ function approvedSettingCompanies(): number[] {
   }
 }
 
+/**
+ * A test workspace the platform knows (config/qa-workspaces.json). Only there may a tester allow the switch for ONE
+ * run (the "grant"): never on a company nobody named.
+ */
+export function knownTestCompany(companyId: number): boolean {
+  if (ALLOWED.includes(companyId)) return true;
+  try {
+    const j = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "..", "config", "qa-workspaces.json"), "utf8"));
+    return (j.approved ?? []).some((a: any) => Number(a.companyId) === companyId);
+  } catch {
+    return false;
+  }
+}
+
 export const ALLOWED = [
   ...(process.env.SETTINGS_ALLOWED_COMPANIES ?? "198678").split(",").map((s) => Number(s.trim())).filter(Boolean),
   ...approvedSettingCompanies(),
@@ -120,6 +134,21 @@ function gateKeys(): Map<string, string> {
     /* no map */
   }
   return out;
+}
+
+/**
+ * A case names a setting loosely ("open_tenders" where Procol's key is enable_open_tender_events): the ONE catalogue
+ * key that carries every word of the name. Null when none or several fit — a guess is never made.
+ */
+export async function nearestSettingKey(name: string): Promise<string | null> {
+  const all = await settingsCatalog();
+  if (all.some((x) => x.key === name)) return name;
+  // words that only say "this is a switch": they may differ between the name and the key
+  const filler = new Set(["enabl", "enable", "allow", "is", "the", "for", "in", "of", "event", "show", "has", "can"].map(stem));
+  const want = [...words(name)].filter((w) => !filler.has(w));
+  if (want.length < 2) return null; // one word ("offline", "publish") fits too many things
+  const fits = all.filter((x) => { const have = [...words(x.key)].filter((w) => !filler.has(w)); return want.every((w) => have.includes(w)) && have.every((w) => want.includes(w)); });
+  return fits.length === 1 ? fits[0].key : null;
 }
 
 function readMap(): Record<string, NeededSetting[] | { none: string }> {
@@ -211,7 +240,7 @@ function writePending(p: Pending): void {
   writeFileSync(PENDING, JSON.stringify(p, null, 1));
 }
 
-const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+export const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 /** Switch it through the app; true when the app's own answer shows the new value saved. */
 async function setValue(companyId: number, key: string, value: unknown): Promise<boolean> {
   const client = await openClientContext(companyId);
@@ -235,8 +264,7 @@ async function settled(companyId: number, key: string, value: unknown): Promise<
  * Make the company match the settings, run `work`, then put every changed setting back. Returns what was
  * changed (for the report). Refuses companies not in ALLOWED.
  */
-export async function withSettings<T>(companyId: number, needed: NeededSetting[], caseId: string, onLine: (l: string) => void, work: () => Promise<T>): Promise<{ result: T; changed: Array<{ key: string; from: unknown; to: unknown }> } | { refused: string }> {
-  if (!ALLOWED.includes(companyId)) return { refused: `company ${companyId} is not one the agent may reconfigure (allowed: ${ALLOWED.join(", ")})` };
+export async function withSettings<T>(companyId: number, needed: NeededSetting[], caseId: string, onLine: (l: string) => void, work: () => Promise<T>, grant = false): Promise<{ result: T; changed: Array<{ key: string; from: unknown; to: unknown }> } | { refused: string }> {
   const cat = await settingsCatalog();
   const known = new Set(cat.map((x) => x.key));
   const unknown = needed.filter((n) => !known.has(n.key)).map((n) => n.key);
@@ -251,6 +279,13 @@ export async function withSettings<T>(companyId: number, needed: NeededSetting[]
   const blocked = settingBlockers();
   const stuck = needed.filter((n) => blocked[n.key]);
   if (stuck.length) return { refused: `BLOCKED — ${stuck.map((n) => `${n.key}: ${blocked[n.key]}`).join("; ")}` };
+  // WHAT REALLY HAS TO CHANGE. A company that already has every needed value needs no switch and no permission
+  // (26 Nov: 418 cases on a company the agent may not reconfigure were refused before anyone looked — most of them
+  // needed values the company already had).
+  const toChange: NeededSetting[] = [];
+  for (const n of needed) if (!same((await currentValue(companyId, n.key)).value, n.value)) toChange.push(n);
+  if (toChange.length && !ALLOWED.includes(companyId) && !(grant && knownTestCompany(companyId)))
+    return { refused: `company ${companyId} is not one the agent may reconfigure (allowed: ${ALLOWED.join(", ")}) — it would need ${toChange.map((n) => `${n.key} = ${JSON.stringify(n.value)}`).join(", ")}` };
   const changed: Array<{ key: string; from: unknown; to: unknown }> = [];
   try {
     for (const n of needed) {

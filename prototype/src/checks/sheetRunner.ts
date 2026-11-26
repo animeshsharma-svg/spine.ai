@@ -25,11 +25,13 @@ import { contextForPlan } from "../ui/prepareForPlan.js";
 import { VALUE_KEYS } from "../agents/screenModel.js";
 import { stepWords, expectedWords } from "../agents/journeyCases.js";
 import { addToBacklog, clearFromBacklog, screenFor, stuckSince, teachStuck, type ScreenGround } from "./selfRepair.js";
-import { isSettingKey, settingsFor, withSettings } from "./companySettings.js";
+import { ALLOWED, currentValue, isSettingKey, knownTestCompany, nearestSettingKey, same, settingBlockers, settingsCatalog, settingsFor, withSettings } from "./companySettings.js";
 import { parseConfigs } from "../agents/caseStyle.js";
 import { plainBug } from "../ai/plainWords.js";
 import { oracleText, understandCase, type CaseUnderstanding } from "../agents/caseUnderstanding.js";
 import { prdForSheet } from "./prdDocs.js";
+import { storedApiPlan, planSpeaksForCase } from "./compiledPlans.js";
+import { appAnswers, causeOf, groupBlocks, modelAnswers, waitFor, type BlockGroup } from "./runBlocks.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const RUNS = join(here, "..", "..", "data", "sheet-runs");
@@ -47,6 +49,8 @@ export interface SheetBug {
   shots: Shot[];
 }
 export interface SheetRunCase {
+  /** the model did not write this case's steps just now; it ran from the ones saved earlier (counts towards "the model is not answering") */
+  modelMissed?: boolean;
   id: string;
   title: string;
   module: string;
@@ -86,6 +90,8 @@ export interface SheetRun {
   status: "running" | "done" | "stopped";
   total: number;
   cases: SheetRunCase[];
+  /** why cases did not run, one line per cause (runBlocks.ts) — written when the run ends */
+  blocks?: BlockGroup[];
 }
 export type SheetEvent =
   | { type: "case-start"; id: string; title: string; index: number; total: number }
@@ -94,6 +100,8 @@ export type SheetEvent =
   | { type: "spot"; spot: unknown }
   /** the run of a case asks the tester something (and, with `answered`, stopped waiting): {runId, n, question, detail?, options?, answered?} */
   | { type: "tester"; id: string; ask: Record<string, unknown> }
+  /** the same thing is stopping case after case: said ONCE, with what the run does about it */
+  | { type: "block"; cause: "model" | "network"; say: string; waiting?: number }
   | { type: "case-done"; result: SheetRunCase }
   | { type: "done"; run: SheetRun };
 
@@ -112,6 +120,7 @@ export function stopSheetRun(id: string): boolean {
 }
 
 function save(run: SheetRun): void {
+  if (run.id.startsWith("sheet-test-")) return; // a unit test's run (doubles) leaves no file
   mkdirSync(RUNS, { recursive: true });
   writeFileSync(join(RUNS, `${run.id}.json`), JSON.stringify(run, null, 1));
 }
@@ -156,19 +165,195 @@ function beforeAfterShots(planRunId: string | undefined, have: Shot[]): Shot[] {
   return out.filter((s) => !have.some((h) => h.file === s.file));
 }
 
-export async function runSheetCases(cases: SheetCase[], opts: { companyId: number; sheet: string; headed?: boolean; repair?: boolean | "light"; understand?: boolean; emit: (e: SheetEvent) => void }): Promise<SheetRun> {
+/**
+ * BEFORE THE RUN — what stands between these cases and a real run on this company, as groups.
+ *
+ * Read from the cases themselves and from the company as it is now (nothing is changed, no model is asked for
+ * the cases): which settings would have to be switched and whether that is allowed here, how many cases have
+ * saved steps and how many the model still has to write, which start from an event no run can build, which are
+ * for a person. The home guide and the Run tests page ask ONE question from it instead of finding out case by case.
+ */
+export interface Preflight {
+  total: number;
+  /** saved steps, nothing in the way */
+  ready: number;
+  /** the model writes their steps during the run */
+  toWrite: number;
+  toWriteIds: string[];
+  /** is the model answering right now? (only asked when some cases need it) */
+  modelUp: boolean | null;
+  modelWhy?: string;
+  forPerson: string[];
+  noStart: string[];
+  /** a setting that differs from what cases need: can = "yes" (switched and put back), "ask" (only with the tester's yes for this run), "no" (cannot be switched here) */
+  settings: Array<{ key: string; name: string; needs: unknown; now: unknown; can: "yes" | "ask" | "no"; why: string; ids: string[] }>;
+}
+export async function preflight(cases: SheetCase[], companyId: number): Promise<Preflight> {
+  const out: Preflight = { total: cases.length, ready: 0, toWrite: 0, toWriteIds: [], modelUp: null, forPerson: [], noStart: [], settings: [] };
+  const cat = await settingsCatalog().catch(() => []);
+  const blockers = settingBlockers();
+  const now = new Map<string, unknown>();
+  const want = new Map<string, { key: string; needs: unknown; ids: string[] }>();
+  for (const c of cases) {
+    if (/^\s*for a person to check\b/i.test(c.preconditions)) { out.forPerson.push(c.id); continue; }
+    if (c.layer === "ui" && sheetPrep(c)?.unbuilt) { out.noStart.push(c.id); continue; }
+    const listed = parseConfigs(c.configs);
+    for (const n of listed) { const real = await nearestSettingKey(n.key).catch(() => null); if (real) n.key = real; }
+    if (c.layer === "ui")
+      for (const st of planFor(c)?.plan?.steps ?? [])
+        if (st.step === "require_setting" && typeof st.args?.key === "string" && !listed.some((n) => n.key === st.args!.key) && cat.some((x) => x.key === st.args!.key))
+          listed.push(...parseConfigs(`${st.args.key} = ${String(st.args.value ?? "On")}`));
+    for (const n of listed) {
+      const mark = `${n.key}=${JSON.stringify(n.value)}`;
+      const w = want.get(mark) ?? { key: n.key, needs: n.value, ids: [] };
+      w.ids.push(c.id);
+      want.set(mark, w);
+    }
+    if (hasSavedSteps(c)) out.ready++;
+    else { out.toWrite++; if (out.toWriteIds.length < 2000) out.toWriteIds.push(c.id); }
+  }
+  for (const w of want.values()) {
+    const def = cat.find((x) => x.key === w.key);
+    if (!now.has(w.key)) now.set(w.key, def ? (await currentValue(companyId, w.key).catch(() => ({ value: undefined }))).value : undefined);
+    const cur = now.get(w.key);
+    if (def && same(cur, w.needs)) continue; // already so: nothing to switch
+    const [can, why]: ["yes" | "ask" | "no", string] = !def
+      ? ["no", "Procol has no setting by this name"]
+      : def.hidden
+      ? ["no", "only a Procol employee can change it"]
+      : blockers[w.key]
+      ? ["no", "Procol did not take this change when it was tried before"]
+      : ALLOWED.includes(companyId)
+      ? ["yes", "switched for the case and put back after it"]
+      : knownTestCompany(companyId)
+      ? ["ask", "settings are not switched on this company unless you say so for this run"]
+      : ["no", "this company is not a test workspace I know"];
+    out.settings.push({ key: w.key, name: def?.name || w.key, needs: w.needs, now: cur, can, why, ids: w.ids });
+  }
+  out.settings.sort((a, b) => b.ids.length - a.ids.length);
+  if (out.toWrite) { const m = await modelAnswers(); out.modelUp = m.ok; if (!m.ok) out.modelWhy = m.why; }
+  return out;
+}
+
+/** The same, as the few plain sentences and the ONE question a tester reads before the run. */
+export interface PreflightView {
+  /** nothing to decide and nothing left out */
+  clear: boolean;
+  lines: string[];
+  /** settings on a company where the switch needs the tester's yes for this run */
+  ask?: { text: string; why: string; ids: string[] };
+  /** left out whatever the answer, with the reason */
+  out: Array<{ why: string; ids: string[] }>;
+}
+export function preflightWords(p: Preflight, company = "this company"): PreflightView {
+  const n = (x: number, w = "case") => `${x.toLocaleString("en-IN")} ${w}${x === 1 ? "" : "s"}`;
+  const val = (v: unknown) => (v === true ? "On" : v === false ? "Off" : String(v));
+  const names = (list: Preflight["settings"]) => { const seen = [...new Set(list.map((s) => `${s.name} ${val(s.needs)}`))]; return seen.slice(0, 4).join(", ") + (seen.length > 4 ? ` and ${seen.length - 4} more` : ""); };
+  const idsOf = (list: Preflight["settings"]) => [...new Set(list.flatMap((s) => s.ids))];
+  const no = p.settings.filter((s) => s.can === "no");
+  const noIds = new Set(idsOf(no));
+  const ask = p.settings.filter((s) => s.can === "ask");
+  const askIds = idsOf(ask).filter((id) => !noIds.has(id));
+  const yes = p.settings.filter((s) => s.can === "yes");
+  const yesIds = idsOf(yes).filter((id) => !noIds.has(id));
+  const v: PreflightView = { clear: true, lines: [], out: [] };
+  if (p.ready) v.lines.push(`${n(p.ready)} can start straight away.`);
+  if (p.toWrite && p.modelUp !== false) v.lines.push(`${n(p.toWrite)}: I write the steps as I go.`);
+  if (p.toWrite && p.modelUp === false) { v.clear = false; v.lines.push(`The model that writes the steps is not answering (${p.modelWhy}). ${n(p.toWrite)} wait for it and run when it is back${p.ready ? `; the other ${p.ready.toLocaleString("en-IN")} run now` : ""}.`); }
+  if (yesIds.length) v.lines.push(`${n(yesIds.length)} need a setting switched (${names(yes)}). I switch it for the case and put it back.`);
+  if (noIds.size) {
+    v.clear = false;
+    const whys = [...new Set(no.map((s) => s.why))];
+    for (const w of whys) { const part = no.filter((s) => s.why === w); const ids = idsOf(part); v.out.push({ why: `It needs ${names(part)} — ${w}.`, ids }); v.lines.push(`${n(ids.length)} left out: ${ids.length === 1 ? "it needs" : "they need"} ${names(part)}, and ${w}.`); }
+  }
+  if (p.noStart.length) { v.clear = false; v.out.push({ why: "It starts from an event I cannot build yet.", ids: p.noStart }); v.lines.push(`${n(p.noStart.length)} left out: ${p.noStart.length === 1 ? "it starts" : "they start"} from an event I cannot build yet.`); }
+  if (p.forPerson.length) v.lines.push(`${n(p.forPerson.length)} ${p.forPerson.length === 1 ? "is" : "are"} for a person to check, so not run.`);
+  if (askIds.length) {
+    v.clear = false;
+    v.ask = {
+      text: `${n(askIds.length)} need a setting switched on ${company}. May I switch it for this run?`,
+      why: `${ask.length === 1 ? "The setting" : "The settings"}: ${names(ask)}. Each one is switched for its case and put back straight after.`,
+      ids: askIds,
+    };
+  }
+  return v;
+}
+
+/** cases whose steps the model did not write just now, so they ran from the saved ones (read once by the run loop) */
+const modelMissed = new Set<string>();
+
+/** Can this case run without the model writing its steps? UI: a saved plan of this very case; API: a saved, validated plan. */
+export function hasSavedSteps(c: SheetCase): boolean {
+  if (c.layer === "api") return !!savedApiPlan(c);
+  const st = planFor(c);
+  const sp = sheetPrep(c);
+  return !!st && st.meta.source !== "fallback" && !!st.plan?.steps?.length && (st.meta.state ?? "none") === (sp?.prepared && !sp.unbuilt ? sp.state : "none");
+}
+/** The saved API plan of this very case (same id AND title), validated when it was stored. */
+function savedApiPlan(c: SheetCase) {
+  const sp = storedApiPlan(c.id);
+  return sp && sp.meta.validated && sp.plan && (!sp.meta.title || sp.meta.title.trim() === c.title.trim()) && sp.meta.coverage !== "none" ? sp : undefined;
+}
+
+export async function runSheetCases(cases: SheetCase[], opts: { companyId: number; sheet: string; headed?: boolean; repair?: boolean | "light"; understand?: boolean; /** the tester said, for THIS run: switch the settings the cases need on this company and put them back */ switchSettings?: boolean; /** stand-ins for the unit tests of the same-cause rule (scripts/session-unit-tests.ts) — never set by the app */ doubles?: { runCase: (c: SheetCase, modelDown: boolean) => Promise<{ status: SheetVerdict; why: string }>; model: () => Promise<{ ok: boolean; why: string }>; app: () => Promise<{ ok: boolean; why: string }>; minuteMs: number; noSave?: boolean }; emit: (e: SheetEvent) => void }): Promise<SheetRun> {
   if (active) throw new Error(`a sheet run is already going (${active.id}) — wait for it or stop it`);
-  const run: SheetRun = { id: `sheet-${Date.now().toString(36)}`, sheet: opts.sheet, companyId: opts.companyId, startedAt: new Date().toISOString(), status: "running", total: cases.length, cases: [] };
+  const run: SheetRun = { id: `sheet-${opts.doubles ? "test-" : ""}${Date.now().toString(36)}`, sheet: opts.sheet, companyId: opts.companyId, startedAt: new Date().toISOString(), status: "running", total: cases.length, cases: [] };
   let stopped = false;
   let stopChild: (() => void) | null = null;
   active = { id: run.id, stop: () => { stopped = true; stopChild?.(); } };
   save(run);
+  // THE SAME REASON AGAIN AND AGAIN (runBlocks.ts). Two reasons are about the moment and not about the case: the
+  // model that writes the steps is not answering, or the test site cannot be reached. After three cases in a row
+  // stopped by one of them the run asks whether it is still so. Model: cases with saved steps go on, the others
+  // are put aside and run when it answers again. Site: the run waits. Either way the tester reads it ONCE.
+  const queue: Array<{ c: SheetCase; i: number; again?: boolean }> = cases.map((c, i) => ({ c, i }));
+  const aside: SheetCase[] = []; // waiting for the model
+  const streak = { model: [] as string[], network: [] as string[] };
+  let modelDown = "";
+  let modelAskedAt = 0;
+  let netWaits = 0;
+  let asideRounds = 0;
+  const say = (cause: "model" | "network", text: string, waiting?: number) => opts.emit({ type: "block", cause, say: text, ...(waiting ? { waiting } : {}) });
+  const WAIT_MIN = Number(process.env.SHEET_BLOCK_WAIT_MIN ?? 15);
+  const askModel = opts.doubles?.model ?? modelAnswers;
+  const askApp = opts.doubles?.app ?? (() => appAnswers(opts.companyId));
+  const MIN_MS = opts.doubles?.minuteMs ?? 60_000;
+  /** Take the just-recorded results of these cases back out: they are run again, or reported as one group. */
+  const takeBack = (ids: string[]) => {
+    const back = run.cases.filter((r) => ids.includes(r.id)).map((r) => r.case!).filter(Boolean);
+    run.cases = run.cases.filter((r) => !ids.includes(r.id));
+    return back;
+  };
   try {
-    for (let i = 0; i < cases.length; i++) {
-      const c = cases[i];
+    for (let qi = 0; qi < queue.length || aside.length; qi++) {
+      if (qi >= queue.length) {
+        // the sheet is through and cases are still waiting for the model: give it time, then run them — or say so ONCE
+        asideRounds++;
+        const back = !stopped && asideRounds <= 2 && (modelDown ? await waitFor(askModel, /budget/.test(modelDown) ? Math.min(WAIT_MIN, 3) : WAIT_MIN, (l) => say("model", l, aside.length), `${aside.length} case${aside.length === 1 ? " is" : "s are"} waiting for the model (${modelDown}).`, () => stopped, MIN_MS) : true);
+        if (back) {
+          modelDown = "";
+          say("model", `The model is answering again — running the ${aside.length} case${aside.length === 1 ? "" : "s"} that waited.`);
+          queue.push(...aside.splice(0).map((w) => ({ c: w, i: cases.indexOf(w), again: true })));
+          qi--;
+          continue;
+        }
+        const why = `The model that turns steps into actions was not answering during this run (${modelDown || "it stopped again"}). This case has no saved steps, so it could not start. Nothing is wrong with the case: run it again.`;
+        for (const w of aside.splice(0)) { const r = base(w, "Not run", stopped ? "The run was stopped before this case." : why, 0); run.cases.push(r); opts.emit({ type: "case-done", result: r }); }
+        save(run);
+        break;
+      }
+      const { c, i } = queue[qi];
       if (stopped) {
         run.cases.push(base(c, "Not run", "The run was stopped before this case.", 0));
         continue;
+      }
+      if (modelDown) {
+        // ask again every ten minutes; meanwhile a case that needs the model waits, one with saved steps runs
+        if (Date.now() - modelAskedAt > 10 * 60_000) {
+          modelAskedAt = Date.now();
+          if ((await askModel()).ok) { modelDown = ""; say("model", "The model is answering again."); }
+        }
+        if (modelDown && !hasSavedSteps(c)) { aside.push(c); continue; }
       }
       opts.emit({ type: "case-start", id: c.id, title: c.title, index: i + 1, total: cases.length });
       const line = (l: string) => opts.emit({ type: "line", id: c.id, line: mask(l) });
@@ -178,7 +363,7 @@ export async function runSheetCases(cases: SheetCase[], opts: { companyId: numbe
       try {
         // Read the case first (the runner prompt + the sheet's PRD): its checks, what the PRD says must be true,
         // and anything it needs that this run cannot use. The PRD is the judge, never the code under test.
-        if (opts.understand !== false) {
+        if (opts.understand !== false && !modelDown) {
           const prd = prdForSheet(opts.sheet);
           line(prd ? `Reading the case against the PRD "${prd.name}"…` : "Reading the case…");
           u = await understandCase(c, prd).catch(() => null);
@@ -188,6 +373,8 @@ export async function runSheetCases(cases: SheetCase[], opts: { companyId: numbe
         // A case that needs a company set up a certain way: its "Configs Needed" names the settings (else they are
         // looked up from the pre-condition's words); switch them for this case, switch them back.
         const listed = parseConfigs(c.configs);
+        // a setting the case names loosely is read as the one Procol setting that carries all its words
+        for (const n of listed) { const real = await nearestSettingKey(n.key).catch(() => null); if (real && real !== n.key) { line(`"${n.key}" is read as Procol's setting ${real}.`); n.key = real; } }
         // …and the settings its stored plan asks for (require_setting{key}) — the compiler writes one for a
         // needed setting instead of calling it a gap (12 Nov: 181 sourcing cases were partial for this alone)
         if (c.layer === "ui")
@@ -196,8 +383,8 @@ export async function runSheetCases(cases: SheetCase[], opts: { companyId: numbe
               listed.push(...parseConfigs(`${st.args.key} = ${String(st.args.value ?? "On")}`).map((n) => ({ ...n, why: "the case's plan needs it (require_setting)" })));
         // a stop must also end the repairs and the second opinions of the case in hand, not only skip the next cases
         // (24 Nov: "skip the rest" during a repair waited for a whole new attempt, event build and all)
-        const caseOpts = { ...opts, applied: listed.map((n) => n.key), stopped: () => stopped };
-        const runOne = () => (cc.layer === "api" ? runApiCase(cc, opts.companyId, line) : runUiWithRepair(cc, caseOpts, line, (s) => (stopChild = s), (e) => opts.emit(e)));
+        const caseOpts = { ...opts, applied: listed.map((n) => n.key), stopped: () => stopped, modelDown: !!modelDown, grant: opts.switchSettings === true };
+        const runOne = () => opts.doubles ? opts.doubles.runCase(cc, !!modelDown).then((d) => base(cc, d.status, d.why, 0)) : (cc.layer === "api" ? runApiCase(cc, opts.companyId, line, !!modelDown) : runUiWithRepair(cc, caseOpts, line, (s) => (stopChild = s), (e) => opts.emit(e)));
         // The single-stage drawer re-renders when its event type is changed and loses the choice (the drawer
         // "closed before Save"): 6 cases in a row on 10 Nov, 20 min each. The create screen opens with the
         // company's default event type, so a case whose plan configures one (rfq / rfp / auction — the values
@@ -206,7 +393,7 @@ export async function runSheetCases(cases: SheetCase[], opts: { companyId: numbe
         // over the sheet's own default_event_type line (13 Nov, SRC-AUC-006: the sheet said "auction" because the
         // case is about an auction, but the plan reaches Dutch through an RFQ that is converted — its first screen
         // is the RFQ's, and opening it as an auction lost the RFQ choice in the drawer).
-        if (c.layer === "ui") await ensureStoredTextPlan(c, line, opts.companyId);
+        if (c.layer === "ui" && !modelDown && !opts.doubles) await ensureStoredTextPlan(c, line, opts.companyId);
         if (c.layer === "ui") {
           const planned = planFor(c)?.plan?.steps?.find((st: { step: string; args?: Record<string, unknown> }) => st.step === "configure_single_stage")?.args?.eventType;
           if (typeof planned === "string" && ["rfq", "rfp", "auction"].includes(planned)) {
@@ -224,7 +411,7 @@ export async function runSheetCases(cases: SheetCase[], opts: { companyId: numbe
             addToBacklog(c, "starting event not built", r.why, ["looked for a matching company setting"]);
           } else {
             line(`This case needs ${setting} — that is the company setting ${needed.map((n) => `${n.key} = ${JSON.stringify(n.value)}`).join(", ")}.`);
-            const out = await withSettings(opts.companyId, needed, c.id, line, runOne);
+            const out = await withSettings(opts.companyId, needed, c.id, line, runOne, opts.switchSettings === true);
             if ("refused" in out) {
               r = /^BLOCKED/.test(out.refused)
                 ? base(c, "Not run", `Blocked: it needs ${needed.map((n) => `${n.key} = ${JSON.stringify(n.value)}`).join(", ")}, and that setting cannot be switched on the test company (${out.refused.replace(/^BLOCKED — /, "")}). Run it on a company already set up that way.`, 0)
@@ -240,6 +427,7 @@ export async function runSheetCases(cases: SheetCase[], opts: { companyId: numbe
         r = base(c, "Couldn't tell", `The run broke before it could finish: ${mask((e as Error).message)}.`, 0);
       }
       r.case = c;
+      if (modelMissed.delete(c.id)) r.modelMissed = true;
       if (u) {
         r.understanding = u;
         if (u.difference && !/^Blocked/.test(r.why)) r.why += ` Note: the case differs from the PRD (${u.difference}); it was judged by the PRD — correct the case.`;
@@ -260,8 +448,51 @@ export async function runSheetCases(cases: SheetCase[], opts: { companyId: numbe
       run.cases.push(r);
       save(run);
       opts.emit({ type: "case-done", result: r });
+      // Is it the same passing reason for the third time running? A case that ran from its saved steps says nothing
+      // about the model either way (it neither counts nor clears the count) — unless it had to fall back to them.
+      const blockedBy = stopped ? null : causeOf(r.status, r.why);
+      let cause: "model" | "network" | null = null;
+      if (blockedBy === "network") { streak.model = []; streak.network.push(c.id); if (streak.network.length >= 3) cause = "network"; }
+      else {
+        streak.network = [];
+        if (blockedBy === "model" || r.modelMissed) { streak.model.push(c.id); if (streak.model.length >= 3) cause = "model"; }
+        else if (!hasSavedSteps(c)) streak.model = [];
+      }
+      if (!cause) continue;
+      // only the cases this reason really stopped are taken back (one that fell back to its saved steps has its result)
+      const ids = (cause === "model" ? streak.model : streak.network).splice(0).filter((id) => { const x = run.cases.find((rc) => rc.id === id); return !!x && causeOf(x.status, x.why) === cause; });
+      if (cause === "model") {
+        const m = await askModel();
+        modelAskedAt = Date.now();
+        if (m.ok) continue; // the model answers: these three could not be written for their own reasons
+        modelDown = m.why;
+        const back = takeBack(ids);
+        aside.push(...back.filter((b) => !hasSavedSteps(b)));
+        // a case with saved steps is run from them straight away
+        queue.splice(qi + 1, 0, ...back.filter((b) => hasSavedSteps(b)).map((b) => ({ c: b, i: cases.indexOf(b), again: true })));
+        say("model", `The model that turns steps into actions is not answering (${m.why}). Cases with saved steps keep running. The others wait and run when it answers again.`, aside.length);
+        save(run);
+      } else {
+        if ((await askApp()).ok) { queue.splice(qi + 1, 0, ...takeBack(ids).map((b) => ({ c: b, i: cases.indexOf(b), again: true }))); continue; } // reachable again already: those three get their turn again
+        netWaits++;
+        const back = netWaits <= 3 && (await waitFor(askApp, WAIT_MIN, (l) => say("network", l), "The test site cannot be reached (is the VPN on?). The run is waiting — no case is being marked.", () => stopped, MIN_MS));
+        const again = takeBack(ids);
+        if (back) {
+          say("network", `The test site is back — carrying on from the ${again.length} cases it interrupted.`);
+          queue.splice(qi + 1, 0, ...again.map((b) => ({ c: b, i: cases.indexOf(b), again: true })));
+        } else if (!stopped) {
+          // not coming back: one reason for everything left, and the run ends here instead of marking each for hours
+          const why = `The test site could not be reached (waited ${WAIT_MIN} minutes). The run stopped here. Check the VPN and run these again.`;
+          const left = [...again, ...queue.slice(qi + 1).map((q) => q.c), ...aside.splice(0)];
+          for (const w of left) run.cases.push(base(w, "Not run", why, 0));
+          say("network", `The test site did not come back. ${left.length} cases were not run.`);
+          save(run);
+          break;
+        }
+      }
     }
   } finally {
+    run.blocks = groupBlocks(run.cases);
     run.status = stopped ? "stopped" : "done";
     run.endedAt = new Date().toISOString();
     save(run);
@@ -292,10 +523,10 @@ export function companySetting(pre: string): string | null {
   return m ? m[1].trim().replace(/^(a|the) /i, "a ") : null;
 }
 
-async function runUiWithRepair(c: SheetCase, opts: { companyId: number; headed?: boolean; repair?: boolean | "light"; applied?: string[]; stopped?: () => boolean }, line: (l: string) => void, setStop: (s: () => void) => void, emit: (e: SheetEvent) => void): Promise<SheetRunCase> {
+async function runUiWithRepair(c: SheetCase, opts: { companyId: number; headed?: boolean; repair?: boolean | "light"; applied?: string[]; stopped?: () => boolean; modelDown?: boolean; grant?: boolean }, line: (l: string) => void, setStop: (s: () => void) => void, emit: (e: SheetEvent) => void): Promise<SheetRunCase> {
   const t0 = Date.now();
   const r = await runUiCase(c, opts, line, setStop, emit);
-  if (opts.repair === false) return r;
+  if (opts.repair === false || opts.modelDown) return r; // a repair is the model's work: none while it is not answering
   if (opts.stopped?.()) return { ...r, status: r.status === "Pass" || r.status === "Fail" ? r.status : "Not run", why: r.status === "Pass" || r.status === "Fail" ? r.why : "The run was stopped before this case finished." };
   // A failure at a generic check (text / visible / value / count) may be the plan's own mistake (it read the
   // wrong control): get a second opinion — steps rebuilt from the photographed screen — before calling it a bug.
@@ -411,7 +642,7 @@ async function ensureStoredTextPlan(c: SheetCase, line: (l: string) => void, com
   if (compiled) savePlanFor(c, sp, compiled);
 }
 
-async function runUiCase(c: SheetCase, opts: { companyId: number; headed?: boolean; applied?: string[]; stopped?: () => boolean }, line: (l: string) => void, setStop: (s: () => void) => void, emit: (e: SheetEvent) => void, ground?: ScreenGround, precompiled?: Compiled): Promise<SheetRunCase> {
+async function runUiCase(c: SheetCase, opts: { companyId: number; headed?: boolean; applied?: string[]; stopped?: () => boolean; modelDown?: boolean; grant?: boolean }, line: (l: string) => void, setStop: (s: () => void) => void, emit: (e: SheetEvent) => void, ground?: ScreenGround, precompiled?: Compiled): Promise<SheetRunCase> {
   const sp = sheetPrep(c);
   if (sp?.unbuilt) return { ...base(c, "Not run", `It starts from this: ${sp.why} ${sp.unbuilt[0].toUpperCase() + sp.unbuilt.slice(1)}. Run its set-up case first and give that event's title, or run it by hand.`, 0), startedFrom: sp.why };
   const prose = sheetCaseProse(c);
@@ -420,23 +651,35 @@ async function runUiCase(c: SheetCase, opts: { companyId: number; headed?: boole
   // newer than the compiler and the step catalog, and was compiled for the same start state. A repair
   // (ground) or a stale plan compiles afresh, as before. Saves the 20–60 s and the model call per case.
   const stored = !ground && !precompiled ? storedTextPlan(c.id) : undefined;
-  const reuse = stored && planIsFor(stored, c) && stored.meta.source !== "fallback" && textPlanIsFresh(stored) && (stored.meta.state ?? "none") === (sp?.prepared && !sp.unbuilt ? sp.state : "none") && stored.plan?.steps?.length;
-  if (reuse) line(`Plan reused from the stored compile (${stored!.meta.compiledAt.slice(0, 16).replace("T", " ")} UTC, ${stored!.meta.coverage}).`);
-  const compiled: Compiled = precompiled
+  // The saved steps of this very case for the same start state — fresh or not. A fresh one is reused as before.
+  // An older one (saved before the step catalog last changed) is the fallback when the model does not answer:
+  // 24 Nov, 373 cases read "the model gave no usable plan" while their saved steps sat on disk.
+  const saved = stored && planIsFor(stored, c) && stored.meta.source !== "fallback" && (stored.meta.state ?? "none") === (sp?.prepared && !sp.unbuilt ? sp.state : "none") && stored.plan?.steps?.length ? stored : undefined;
+  const fromSaved = (): Compiled => ({ plan: lintPlan(structuredClone(saved!.plan), prose).plan, coverage: saved!.meta.coverage, gaps: saved!.meta.gaps, warnings: saved!.meta.warnings, source: saved!.meta.source as "llm" | "fallback", errors: [] as string[] });
+  const reuse = !!saved && (textPlanIsFresh(saved) || !!opts.modelDown);
+  if (reuse) line(`Plan reused from the stored compile (${saved!.meta.compiledAt.slice(0, 16).replace("T", " ")} UTC, ${saved!.meta.coverage})${textPlanIsFresh(saved!) ? "" : " — saved before the latest step changes; used because the model is not answering"}.`);
+  let fellBack = false;
+  let compiled: Compiled = precompiled
     ? precompiled
     : reuse
     // a stored plan goes through today's repairs too: they fix a plan's shape, and a plan stored before a repair existed
     // would otherwise keep failing for it (20 Nov, SSR-011: click Create Event + expect_navigated, stored that morning)
-    ? { plan: lintPlan(structuredClone(stored!.plan), prose).plan, coverage: stored!.meta.coverage, gaps: stored!.meta.gaps, warnings: stored!.meta.warnings, source: stored!.meta.source as "llm" | "fallback", errors: [] as string[] }
+    ? fromSaved()
     : await compileTestCase(prose, "events", {
         ...(sp?.prepared ? { prepared: { ...compilePrepared(sp, VALUE_KEYS[sp.state] ?? []), companyId: opts.companyId } } : {}),
         ...(ground ? { screen: { label: ground.label, path: ground.path, controls: ground.controls, headings: ground.headings } } : {}),
       });
+  if (!precompiled && !reuse && !ground && compiled.source === "fallback" && saved) {
+    line(`The model gave no usable steps just now — using the steps saved for this case earlier (${saved.meta.compiledAt.slice(0, 16).replace("T", " ")} UTC).`);
+    compiled = fromSaved();
+    fellBack = true;
+    modelMissed.add(c.id);
+  }
   const plan = compiled.plan as { title?: string; steps: Array<{ step: string; args?: Record<string, unknown> }>; context?: Record<string, unknown> };
   // A fresh compile the model answered is kept in the text-plan store, so the next run (and this run's second
   // attempt) reuse it and the settings switch reads the plan's first create screen (13 Nov: a stale stored plan
   // said "auction" where the fresh compile opened the RFQ screen first)
-  if (!precompiled && !reuse && !ground) savePlanFor(c, sp, compiled);
+  if (!precompiled && !reuse && !ground && !fellBack) savePlanFor(c, sp, compiled);
   if (compiled.source === "fallback") return { ...base(c, "Not run", "The steps could not be turned into browser actions (the model gave no usable plan). Nothing was run in its place.", 0), startedFrom: sp?.why };
   if (compiled.coverage === "none" || !plan.steps.length)
     return { ...base(c, "Not run", `The automation has no step yet for: ${compiled.gaps.join("; ") || "what this case checks"}. Nothing was run in its place.`, 0), startedFrom: sp?.why };
@@ -448,7 +691,7 @@ async function runUiCase(c: SheetCase, opts: { companyId: number; headed?: boole
     const needed = await resolveRequiredSettings(wanted);
     if ("why" in needed) return { ...base(c, "Not run", needed.why, 0), startedFrom: sp?.why };
     line(`This plan needs the company setting ${needed.list.map((n) => `${n.key} = ${JSON.stringify(n.value)}`).join(", ")} — switching it for this case.`);
-    const out = await withSettings(opts.companyId, needed.list, c.id, line, () => runUiCase(c, { ...opts, applied: [...applied, ...needed.marks] }, line, setStop, emit, ground, compiled));
+    const out = await withSettings(opts.companyId, needed.list, c.id, line, () => runUiCase(c, { ...opts, applied: [...applied, ...needed.marks] }, line, setStop, emit, ground, compiled), opts.grant === true);
     if ("refused" in out)
       return {
         ...base(c, "Not run", /^BLOCKED/.test(out.refused) ? `Blocked: it needs ${needed.list.map((n) => `${n.key} = ${JSON.stringify(n.value)}`).join(", ")}, and that setting cannot be switched on the test company (${out.refused.replace(/^BLOCKED — /, "")}).` : `It needs ${needed.list.map((n) => n.key).join(", ")}, but the setting could not be switched: ${out.refused}.`, 0),
@@ -653,10 +896,31 @@ async function runUiCase(c: SheetCase, opts: { companyId: number; headed?: boole
   return r;
 }
 
-async function runApiCase(c: SheetCase, companyId: number, line: (l: string) => void): Promise<SheetRunCase> {
+async function runApiCase(c: SheetCase, companyId: number, line: (l: string) => void, modelDown = false): Promise<SheetRunCase> {
   const prose = `${sheetCaseProse(c)}\n${API_CHECK_GUIDE}`;
-  line("Writing the API test from the case's steps…");
-  const compiled = applyLineItemCount(await compileApiPlan({ text: prose }, { llm: true, allowReason: false }).catch(() => null as any));
+  // The API test saved for this very case (data/compiled-plans/api — written, validated and re-checked earlier) is
+  // used as it is when it speaks for the case: no model call, the same test every run. 24 Nov: 355 cases read
+  // "no valid API plan could be compiled" while their saved test sat on disk.
+  const saved = savedApiPlan(c);
+  const speaks = !!saved && planSpeaksForCase(c.id, sheetCaseProse(c));
+  const fromSaved = () => ({ plan: structuredClone(saved!.plan), coverage: saved!.meta.coverage, gaps: saved!.meta.gaps ?? [], errors: [] as string[] });
+  let compiled: any;
+  let usedSaved = false;
+  if (saved && (speaks || modelDown)) {
+    usedSaved = true;
+    line(`Using the API test saved for this case (${String(saved.meta.compiledAt).slice(0, 10)}, ${saved.meta.coverage}).`);
+    compiled = fromSaved();
+  } else {
+    line("Writing the API test from the case's steps…");
+    compiled = applyLineItemCount(await compileApiPlan({ text: prose }, { llm: true, allowReason: false }).catch(() => null as any));
+    const compiled0Gaps = !!compiled?.gaps?.length && !/no valid API plan could be compiled/.test(compiled.gaps.join(" "));
+    if ((!compiled?.plan || compiled.coverage === "none" || compiled.errors?.length) && saved) {
+      line("It could not be written just now — using the API test saved for this case earlier.");
+      compiled = fromSaved();
+      usedSaved = true;
+      if (!compiled0Gaps) modelMissed.add(c.id);
+    }
+  }
   if (!compiled?.plan || compiled.coverage === "none" || compiled.errors?.length)
     return base(c, "Not run", compiled?.gaps?.length ? `The API test could not be written: ${compiled.gaps.join("; ")}.` : "The API test could not be written from these steps.", 0);
   // a failure is re-checked on a second fresh record before it counts (confirm), so one flaky answer is not a bug
@@ -664,6 +928,12 @@ async function runApiCase(c: SheetCase, companyId: number, line: (l: string) => 
   const h = apiResultInWords(result);
   let status: SheetVerdict = result.verdict === "passed" ? (compiled.gaps?.length ? "Partly checked" : "Pass") : result.verdict === "failed" ? "Fail" : result.verdict === "not run" ? "Not run" : "Couldn't tell";
   let why = h.summary + (status === "Partly checked" ? ` Not covered: ${compiled.gaps.join("; ")}.` : "");
+  // a saved test that is weaker than the case (it only checks that the app answers without an error, or its gap is
+  // the case's own point) never earns the case a Pass
+  if (usedSaved && !speaks && status === "Pass") {
+    status = "Partly checked";
+    why += " The saved API test is weaker than this case: it shows the app answers without an error, not the case's own point. Run it again when the model is answering.";
+  }
   if (status === "Fail" && !h.serverErrors && wrongPlaceOnly(h.failedChecks)) {
     status = "Couldn't tell";
     why = `Every request was answered as expected, but the API test checked the wrong place: it expected the whole reply to be a list, and the app keeps the list inside a field (usually "data"). That check proves nothing about the product. ${h.failedChecks.join("; ")}`;

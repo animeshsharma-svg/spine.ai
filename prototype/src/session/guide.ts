@@ -31,7 +31,7 @@ import { approve } from "./review.js";
 import { report, rerunCase, runExecution } from "./execution.js";
 import { answerQuestion as answerOnScreen, askAndWait, questionsOf, isOpen, type SessionQuestion } from "./questions.js";
 import { followUp, runInterview, settleInterview } from "./interview.js";
-import { knowledgeFor, knowledgeText } from "./skill.js";
+import { knowledgeFor, knowledgeText, touchedBy } from "./skill.js";
 import { chat } from "../ai/llm.js";
 import { existingFor } from "../agents/deriveCases.js";
 import { FOR_A_PERSON } from "./execution.js";
@@ -126,6 +126,9 @@ function plainWhy0(status: string, raw: string): string {
   const stepWords = (x: string) => quoted(soften(x.replace(/\{.*$/, "").replace(/^Check:\s*/i, "").replace(/switch portal \(to: (\w+)(?:, vendor: ([^)]+))?\)?/i, (_m, to: string, v?: string) => `switch to the ${to} side${v ? ` as ${v}` : ""}`).replace(/act as \(who: ([^)]+)\)?/i, "sign in as $1").replace(/\s*\((?:[a-z]+: [^)]*)\)?/gi, "")));
   let m: RegExpMatchArray | null;
 
+  if (/model that turns steps into actions was not answering/i.test(w)) return "I could not think this one through just now — my model was not answering. Nothing is wrong with the case. Run it again.";
+  if (/^The test site could not be reached/i.test(w)) return "The test site could not be reached, so I stopped before this one. Check the VPN and run it again.";
+  if (/is not one the agent may reconfigure/i.test(w)) return "This needs a company setting switched, and I don't switch settings on this company unless you say so.";
   if (/ENETUNREACH|ENOTFOUND|ECONNRE|getaddrinfo|ETIMEDOUT|socket hang up/i.test(w)) return "The connection to the test site dropped while this was running. Check the VPN and try again.";
   if (status === "Pass") {
     if ((m = w.match(/^All (\d+) steps? worked/i))) return `All ${m[1]} steps worked.`;
@@ -221,6 +224,8 @@ export interface GuideView {
     modules: Array<{ id: string; name: string; what: string; off: boolean; flows: Array<{ id: string; name: string; who: string; steps: string[]; ends: string; on: boolean }> }>;
     rules: string[];
     depth: Depth;
+    /** other parts of Procol this can change ("Purchase Order", "Master QCS ranks") — each gets a test case */
+    touches: string[];
   };
   check: null | { flows: Array<{ id: string; name: string; result: FlowResult; why: string }>; works: number; total: number };
   cases: null | { total: number; important: number; depth: string; how: Array<{ label: string; how: string; count: number }>; groups: Array<{ module: string; cases: PlainCase[] }>; frozen: boolean };
@@ -255,6 +260,8 @@ function fromOf(card: Understanding | undefined, source: string): { from: string
   if (/^uploaded\b/i.test(src)) return { from: "Your own sheet", feature: "__own" };
   const known = src.match(/known behaviou?r:\s*(.+?)(?:\s+error-guessing\b.*)?$/i);
   if (known) return { from: `Seen to go wrong before: ${cut(plain(known[1]), 140)}`, feature: "__known" };
+  const side = src.match(/side effect:\s*(.+?)\s*(?:→|->)\s*(.+?)(?:\s+error-guessing\b.*)?$/i);
+  if (side) return { from: `Can also change: ${cut(plain(side[2]), 110)}`, feature: "__side" };
   const fl = card?.flows.find((f) => new RegExp(`\\b${f.id}\\b`).test(src));
   if (fl) return { from: `Flow: ${fl.name}`, feature: fl.feature };
   const r = card?.rules.find((x) => new RegExp(`\\b${x.id}\\b`).test(src));
@@ -327,7 +334,9 @@ export function guideView(s0: Session, busy: { action: string; since: string } |
       id: f.id, name: plain(f.name), what: plain(f.what ?? ""), off: !!f.off && !f.testAnyway,
       flows: card.flows.filter((fl) => fl.feature === f.id || (!known.has(fl.feature) && f === feats[0])).map((fl) => ({ id: fl.id, name: plain(fl.name), who: plain(fl.role || "Buyer"), steps: fl.steps.map((x) => plain(x)), ends: plain(fl.endState ?? ""), on: !fl.skip })),
     })).filter((m) => m.flows.length);
-    plan = { modules, rules: card.rules.map((r) => plain(r.text)), depth: g.depth ?? "standard" };
+    // the other parts of Procol this can change (prompts/side-effects.md), so the plan says it before any case is written
+    const touches = touchedBy(`${card.title} ${card.summary} ${card.features.map((f) => f.name).join(" ")} ${card.flows.filter((f) => !(f as any).skip).map((f) => `${f.name} ${f.steps.join(" ")}`).join(" ")}`, 5);
+    plan = { modules, rules: card.rules.map((r) => plain(r.text)), depth: g.depth ?? "standard", touches };
   }
 
   const sanity = s.sanity as unknown as (SanityResult & { accepted?: boolean }) | undefined;
@@ -346,8 +355,8 @@ export function guideView(s0: Session, busy: { action: string; since: string } |
   if (gen?.total) {
     const rows = sheetCases(genSheet(s)).map((c) => plainCase(c, card, confirm));
     const names = new Map<string, string>((card?.features ?? []).map((f) => [f.id, plain(f.name)]));
-    const SPECIAL: Record<string, string> = { __own: "From your sheet", __answers: "From your answers", __known: "What has gone wrong before" };
-    const order = [...(card?.features ?? []).map((f) => f.id), "__answers", "__known", "", "__own"];
+    const SPECIAL: Record<string, string> = { __own: "From your sheet", __answers: "From your answers", __known: "What has gone wrong before", __side: "What else this can change" };
+    const order = [...(card?.features ?? []).map((f) => f.id), "__answers", "__side", "__known", "", "__own"];
     const groups = order.map((fid) => ({ module: SPECIAL[fid] ?? names.get(fid) ?? "Other checks", cases: rows.filter((r) => (names.has(r.feature) || SPECIAL[r.feature] ? r.feature : "") === fid).map(({ feature: _f, ...r }) => r) })).filter((x) => x.cases.length);
     const how = ((gen.sections ?? []) as Array<{ kind: string; count: number }>).reduce<Array<{ label: string; how: string; count: number }>>((acc, sec) => {
       const k = KIND_PLAIN[sec.kind]; if (!k || !sec.count) return acc;
@@ -668,6 +677,7 @@ export async function runAuto(s: Session, b: { flowIds?: string[]; depth?: Depth
       else if (e.type === "flow-done") { const v = e.flow.verdict; say({ type: "flow-done", id: e.flow.id, result: flowResult(v, e.flow.why), why: flowWhy(e.flow) }); }
       else if (e.type === "frame") say(e);
       else if (e.type === "tester") runnerAsk(e.ask, "sanity", say);
+      else if (e.type === "block") { trail(s, e.say); say({ type: "note", text: plainBlock(e) }); }
       else if (e.type === "line") { trail(s, e.line); const t = plainLine(e.line); if (t) say({ type: "doing", text: t }); }
       else if (e.type === "error") failed = String(e.why ?? "");
     }, { askPerFlow: false, quick: true });
@@ -715,8 +725,8 @@ export async function runAuto(s: Session, b: { flowIds?: string[]; depth?: Depth
   let failed = "";
   const noConfirm = new Map<string, SessionQuestion>();
   await runGeneration(s, DEPTH_KINDS[depth], depth, (e: any) => {
-    if (e.type === "section-start") { const k = KIND_PLAIN[e.kind] ?? { label: e.kind, how: "" }; if (e.planned) say({ type: "section-start", kind: e.kind, label: k.label, how: /^Rule coverage/i.test(e.basis ?? "") ? "one for each rule of the document no test case covered yet" : /^Known behaviour/i.test(e.basis ?? "") ? "what the team has seen go wrong in this part of Procol" : k.how, planned: e.planned }); }
-    else if (e.type === "case") { const { feature, ...c } = plainCase({ ...e.row, sheet: genSheet(s), status: "" } as SheetCase, cardNow, noConfirm); say({ type: "case", case: c, module: feature === "__answers" ? "From your answers" : feature === "__known" ? "What has gone wrong before" : plain(cardNow.features.find((f) => f.id === feature)?.name ?? "Other checks") }); }
+    if (e.type === "section-start") { const k = KIND_PLAIN[e.kind] ?? { label: e.kind, how: "" }; if (e.planned) say({ type: "section-start", kind: e.kind, label: k.label, how: /^Rule coverage/i.test(e.basis ?? "") ? "one for each rule of the document no test case covered yet" : /^Known behaviour/i.test(e.basis ?? "") ? "what the team has seen go wrong in this part of Procol" : /^Side effects/i.test(e.basis ?? "") ? "what this also changes in other parts of Procol, learned from bugs found before" : k.how, planned: e.planned }); }
+    else if (e.type === "case") { const { feature, ...c } = plainCase({ ...e.row, sheet: genSheet(s), status: "" } as SheetCase, cardNow, noConfirm); say({ type: "case", case: c, module: feature === "__answers" ? "From your answers" : feature === "__known" ? "What has gone wrong before" : feature === "__side" ? "What else this can change" : plain(cardNow.features.find((f) => f.id === feature)?.name ?? "Other checks") }); }
     else if (e.type === "section-done") { if (e.count) say({ type: "section-done", kind: e.kind, count: e.count }); }
     else if (e.type === "error") failed = String(e.why ?? "");
     else if (e.type === "line" && /Waiting for the model/.test(e.line)) say({ type: "doing", text: "Waiting my turn to think" });
@@ -762,6 +772,19 @@ export async function runRecheck(s: Session, b: { caseId?: string }, say: Say): 
   }
 }
 
+/** "The same thing is stopping case after case", in the guide's voice. */
+function plainBlock(e: { cause: string; say: string; waiting?: number }): string {
+  const t = String(e.say ?? "");
+  if (e.cause === "model") {
+    if (/answering again/i.test(t)) return /running the (\d+)/.test(t) ? `I can think again — running the ${t.match(/running the (\d+)/)![1]} that waited.` : "I can think again.";
+    if (/Trying again in (\d+) minute/i.test(t)) return `${e.waiting ?? "Some"} test cases are waiting for my model. I try again in ${t.match(/Trying again in (\d+) minute/i)![1]} min.`;
+    return "My model stopped answering. I keep running the test cases I already know the steps for; the others wait and run when it is back.";
+  }
+  if (/is back/i.test(t)) return "The test site is back. Carrying on.";
+  if (/did not come back/i.test(t)) return "The test site did not come back, so I stopped the run here. Check the VPN and run again.";
+  return /Trying again in (\d+) minute/i.test(t) ? `I can't reach the test site (is the VPN on?). I'm waiting — nothing is being marked. I try again in ${t.match(/Trying again in (\d+) minute/i)![1]} min.` : "I can't reach the test site (is the VPN on?). I'm waiting.";
+}
+
 /** A run of the sheet runner, said in plain words. */
 async function drive(s: Session, say: Say, start: (emit: (e: any) => void) => Promise<unknown>, pos?: { index: number; total: number }): Promise<void> {
   let failed = "";
@@ -770,7 +793,9 @@ async function drive(s: Session, say: Say, start: (emit: (e: any) => void) => Pr
     else if (e.type === "case-done") { const r = e.result; say({ type: "case-done", id: r.id, title: caseTitle(r.title), status: STATUS[r.status] ?? r.status, why: plainWhy(r.status, r.why), bug: r.bug ? soften(r.bug.title) : "" }); }
     else if (e.type === "frame") say(e);
     else if (e.type === "tester") runnerAsk(e.ask, "run", say);
-    else if (e.type === "line") { trail(s, e.line); const t = plainLine(e.line); if (t) say({ type: "doing", text: t }); else if (/left out this time|Running all/.test(e.line)) say({ type: "note", text: soften(e.line) }); }
+    // the same thing is stopping case after case: said once, as a note that stays
+    else if (e.type === "block") { trail(s, e.say); say({ type: "note", text: plainBlock(e) }); }
+    else if (e.type === "line") { trail(s, e.line); const t = plainLine(e.line); if (t) say({ type: "doing", text: t }); else if (/left out this time|Running all|Settings will be switched/.test(e.line)) say({ type: "note", text: soften(e.line) }); }
     else if (e.type === "queued") say({ type: "note", text: soften(String(e.note ?? "")) });
     else if (e.type === "error") failed = String(e.why ?? "");
   });

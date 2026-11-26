@@ -22,7 +22,7 @@ import { join } from "node:path";
 import { advance, updateSession, SESSIONS_DIR, type Session } from "./store.js";
 import type { Flow, Rule, Understanding } from "./understanding.js";
 import { configsFor, leadIn, STARTS_UNPUBLISHED } from "./sanity.js";
-import { knowledgeFor, knowledgeText, knownTraps, method } from "./skill.js";
+import { knowledgeFor, knowledgeText, knownTraps, method, sideEffectsFor } from "./skill.js";
 import { askLater, onAnswer } from "./questions.js";
 import { exemplarCases, PLAIN_RULES } from "../ai/plainWords.js";
 import { STYLE_GUIDE, styleExamplesText } from "../agents/caseStyle.js";
@@ -163,7 +163,7 @@ function skillFor(card: Understanding): string {
   const kn = knowledgeFor(subjectOf(card));
   return [
     how ? `\n\nHOW THE TEAM WRITES A TEST CASE (this overrides anything above that disagrees):\n${how}` : "",
-    kn.length ? `\n\nWHAT THE TEAM ALREADY KNOWS ABOUT THIS PART OF PROCOL (for the right screen names, states and order; an expected result still comes from the document, except in a case you are told to write from "known behaviour"):\n${knowledgeText(kn)}` : "",
+    kn.length ? `\n\nWHAT THE TEAM ALREADY KNOWS ABOUT THIS PART OF PROCOL (for the right screen names, states and order; an expected result still comes from the document, except in a case you are told to write from "known behaviour" or from a "side effect", whose expected result is the sentence you are given):\n${knowledgeText(kn)}` : "",
   ].join("");
 }
 
@@ -423,6 +423,11 @@ export async function runGeneration(s: Session, kinds: Kind[], depth: Depth, emi
     if (pi === picked.length - 1 && depth !== "quick") {
       const traps = knownTraps(knowledgeFor(subjectOf(card))).slice(0, 6);
       if (traps.length) passes.push({ kind: "error-guessing", basis: "Known behaviour — what the team has seen go wrong in this part of Procol", skeleton: traps.map((x) => `known: "${x}" — one case that would catch this on the feature under test, starting from the state where it shows; its source is exactly "known behaviour: ${x}". Skip it (write nothing) if the feature under test cannot show it.`) });
+      // …and what this feature's actions also change ELSEWHERE in Procol (prompts/side-effects.md — written from the bugs
+      // found so far, most of which were not on the screen the tester clicked): do the action, open the other place, check it
+      const flowsText = card.flows.filter((f) => !(f as any).skip).map((f) => `${f.name} ${f.steps.join(" ")}`).join(" ");
+      const sides = sideEffectsFor(`${subjectOf(card)} ${flowsText}`, depth === "deep" ? 10 : 6);
+      if (sides.length) passes.push({ kind: "error-guessing", basis: "Side effects — what this also changes in other parts of Procol", skeleton: sides.map((x) => `side effect: when "${x.when}" → check "${x.check}": ${x.should} — one case: do that action through the feature under test (as one of its flows does it), then open ${x.check} and check exactly that, in the words on Procol's screens; its source is exactly "side effect: ${x.when} → ${x.check}". Skip it (write nothing) if no flow of the feature under test does this action.`) });
     }
   }
   if (written.length) addSheetCases(written.map(({ kind: _k, existing, ...c }) => ({ ...c, status: "", twin: existing, reference: `generated for session ${s.id}; ${c.source}` })), sheet);

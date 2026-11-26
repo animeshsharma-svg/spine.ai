@@ -249,6 +249,7 @@ export async function runSanity(s: Session, flowIds: string[] | undefined, emit:
       else if (e.type === "line") emit({ type: "line", line: e.line });
       else if (e.type === "frame") emit({ type: "frame", frame: e.frame });
       else if (e.type === "tester") emit(e);
+      else if (e.type === "block") emit(e as any);
       else if (e.type === "case-done") {
         const r = e.result;
         const f = byCase.get(r.id);

@@ -8,7 +8,8 @@
  * session: tally, bugs, the report and workbook links the Test sheets page already serves.
  */
 import { sheetCases, type SheetCase } from "../checks/sheetCases.js";
-import { loadSheetRun, runSheetCases, type SheetEvent, type SheetRun } from "../checks/sheetRunner.js";
+import { learnFromRun } from "./learn.js";
+import { loadSheetRun, preflight, preflightWords, runSheetCases, type SheetEvent, type SheetRun } from "../checks/sheetRunner.js";
 import { updateSession, type Session } from "./store.js";
 import { askAndWait, plural } from "./questions.js";
 import { enqueue, waitingFor } from "./nightQueue.js";
@@ -43,50 +44,71 @@ export async function runExecution(s: Session, scope: Scope, sections: string[] 
   // cases this company cannot carry: ask before the browser is held (run anyway / leave out / stop)
   const kept = await askAboutUnrunnable(s, now, emit);
   if (!kept) return s;
-  now = kept;
-  const run: SheetRun = await runSheetCases(now, { companyId: s.env.companyId, sheet, headed: false, repair: true, emit });
+  now = kept.cases;
+  const run: SheetRun = await runSheetCases(now, { companyId: s.env.companyId, sheet, headed: false, repair: true, switchSettings: kept.switchSettings, emit });
   updateSession(s, (f) => { const prev = (f.execution as any) ?? { runIds: [] }; f.execution = { ...prev, runIds: [...(prev.runIds ?? []), run.id], lastRunAt: new Date().toISOString() }; });
+  // a bug that showed up somewhere other than where the case clicked is kept as "this action also changes that"
+  await learnFromRun(run, (l) => emit({ type: "line", id: "run", line: l }));
   return s;
 }
 
 /**
- * What this company cannot do for a case: a setting to switch (only done on PROCOL DEMO), a vendor to
- * invite (the company has no QA test vendor). When any case needs one, the platform asks on screen and
- * waits up to five minutes; the suggestion (leave them out) stands when nobody answers. Returns the cases
- * to run, or null when the tester stopped the run.
+ * BEFORE THE RUN — what this company cannot carry, found once and asked once (checks/sheetRunner.ts preflight).
+ *   · a setting that cannot be switched here (only a Procol employee can, or Procol has no such setting), or a start
+ *     the run cannot build: those cases are left out and the reason is said in one line;
+ *   · a setting that CAN be switched but not without the tester's yes on this company: ONE question — switch for
+ *     this run and put back / leave those out / stop. The yes holds for this run only;
+ *   · a vendor to invite where the company has no test vendor: asked as before.
+ * Waits up to five minutes; the suggestion (leave them out) stands when nobody answers. Null when the tester stopped.
  */
-async function askAboutUnrunnable(s: Session, now: SheetCase[], emit: (e: ExecEvent) => void): Promise<SheetCase[] | null> {
+async function askAboutUnrunnable(s: Session, now: SheetCase[], emit: (e: ExecEvent) => void): Promise<{ cases: SheetCase[]; switchSettings: boolean } | null> {
   const company = s.env?.companyName ?? `company ${s.env?.companyId}`;
-  const demo = s.env?.companyId === 198678;
   const noVendor = (s.env?.snapshot?.vendors?.count ?? 0) === 0;
-  const reasons = new Map<string, string>();
-  for (const c of now) {
-    const needsSetting = !!c.configs && c.configs.trim() !== "None" && c.configs.trim() !== "-";
-    const invites = /\b(invite|vendor|supplier)\b/i.test(`${c.steps.join(" ")} ${c.preconditions}`);
-    if (needsSetting && !demo) reasons.set(c.id, "needs a company setting changed, which I only do on PROCOL DEMO");
-    else if (invites && noVendor) reasons.set(c.id, `invites a vendor, and ${company} has no QA test vendor`);
+  const say = (line: string) => emit({ type: "line", id: "run", line });
+  let switchSettings = false;
+  const pf = await preflight(now, s.env!.companyId).then((p) => preflightWords(p, company)).catch(() => null);
+  if (pf) {
+    const gone = new Set(pf.out.flatMap((o) => o.ids));
+    for (const o of pf.out) say(`${plural(o.ids.length, "case")} left out this time: ${o.why}`);
+    now = now.filter((c) => !gone.has(c.id));
+    if (pf.ask) {
+      const a = await askAndWait(s, {
+        step: "run", source: "run", kind: "one", text: pf.ask.text, why: pf.ask.why,
+        options: [
+          { value: "switch", label: "Yes, switch and put back", means: "Only for this run. Each setting goes back right after its case." },
+          { value: "out", label: "Leave those out", means: "The rest run now; these stay “Not run”." },
+          { value: "stop", label: "Stop", means: "Nothing runs." },
+        ],
+        suggested: "out",
+        ref: { caseIds: pf.ask.ids.join(",") },
+      }, 5 * 60_000);
+      const pick = a.answer === null ? "out" : /^stop/i.test(a.answer) ? "stop" : /^(switch|yes)/i.test(a.answer) ? "switch" : "out";
+      if (pick === "stop") { emit({ type: "error", why: "Stopped before the run, as you chose." }); return null; }
+      if (pick === "switch") { switchSettings = true; say(`Settings will be switched on ${company} for this run and put back after each case, as you chose.`); }
+      else { const out = new Set(pf.ask.ids); now = now.filter((c) => !out.has(c.id)); say(`${plural(out.size, "case")} left out this time: they need a setting switched on ${company}.`); }
+    }
   }
-  if (!reasons.size) return now;
-  const distinct = [...new Set(reasons.values())];
-  const a = await askAndWait(s, {
-    step: "run", source: "run", kind: "one",
-    text: `${plural(reasons.size, "case")} of the ${now.length} need something I can't do on ${company}. What should I do with them?`,
-    why: distinct.length === 1 ? `Each of them ${distinct[0]}.` : `Some ${distinct[0]}; others ${distinct[1]}.`,
-    options: [
-      { value: "out", label: "Leave them out this time", means: "The rest run now; these stay “Not run” on the report." },
-      { value: "anyway", label: "Run them anyway", means: "They will most likely come back “Couldn't tell”, with the reason." },
-      { value: "stop", label: "Stop", means: "Nothing runs; fix the company or pick another environment first." },
-    ],
-    suggested: "out",
-    ref: { caseIds: [...reasons.keys()].join(",") },
-  }, 5 * 60_000);
-  const pick = a.answer === null ? "stop" : /^(stop)/i.test(a.answer) ? "stop" : /^(anyway|run)/i.test(a.answer) ? "anyway" : "out";
-  if (pick === "stop") { emit({ type: "error", why: "Stopped before the run, as you chose." }); return null; }
-  if (pick === "anyway") { emit({ type: "line", id: "run", line: `Running all ${now.length}, as you chose; ${reasons.size} will most likely come back “Couldn't tell”.` }); return now; }
-  const kept = now.filter((c) => !reasons.has(c.id));
-  emit({ type: "line", id: "run", line: `${reasons.size} case(s) left out this time (${[...reasons.keys()].slice(0, 8).join(", ")}${reasons.size > 8 ? ", …" : ""}); running ${kept.length}.` });
-  if (!kept.length) { emit({ type: "error", why: "Every case in this scope was left out, so nothing ran." }); return null; }
-  return kept;
+  const reasons = new Map<string, string>();
+  for (const c of now) if (noVendor && /\b(invite|vendor|supplier)\b/i.test(`${c.steps.join(" ")} ${c.preconditions}`)) reasons.set(c.id, `invites a vendor, and ${company} has no QA test vendor`);
+  if (reasons.size) {
+    const a = await askAndWait(s, {
+      step: "run", source: "run", kind: "one",
+      text: `${plural(reasons.size, "case")} of the ${now.length} invite a vendor, and ${company} has no test vendor. What should I do with them?`,
+      options: [
+        { value: "out", label: "Leave them out this time", means: "The rest run now; these stay “Not run” on the report." },
+        { value: "anyway", label: "Run them anyway", means: "They will most likely come back “Couldn't tell”, with the reason." },
+        { value: "stop", label: "Stop", means: "Nothing runs; fix the company or pick another environment first." },
+      ],
+      suggested: "out",
+      ref: { caseIds: [...reasons.keys()].join(",") },
+    }, 5 * 60_000);
+    const pick = a.answer === null ? "stop" : /^(stop)/i.test(a.answer) ? "stop" : /^(anyway|run)/i.test(a.answer) ? "anyway" : "out";
+    if (pick === "stop") { emit({ type: "error", why: "Stopped before the run, as you chose." }); return null; }
+    if (pick === "anyway") say(`Running all ${now.length}, as you chose; ${reasons.size} will most likely come back “Couldn't tell”.`);
+    else { now = now.filter((c) => !reasons.has(c.id)); say(`${reasons.size} case(s) left out this time (${[...reasons.keys()].slice(0, 8).join(", ")}${reasons.size > 8 ? ", …" : ""}); running ${now.length}.`); }
+  }
+  if (!now.length) { emit({ type: "error", why: "Every case in this scope was left out, so nothing ran." }); return null; }
+  return { cases: now, switchSettings };
 }
 
 /** Run one case again, alone, on a fresh event (a failure is confirmed this way before it is a bug). */

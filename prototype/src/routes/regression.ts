@@ -10,7 +10,8 @@
  */
 import type { RouteHandler } from "./index.js";
 import { buildSuite, loadSuite, runOrder, runRow, suiteCase, STAGES } from "../regression/suite.js";
-import { activeSheetRun, listSheetRuns, runSheetCases } from "../checks/sheetRunner.js";
+import { learnFromRun } from "../session/learn.js";
+import { activeSheetRun, listSheetRuns, preflight, preflightWords, runSheetCases } from "../checks/sheetRunner.js";
 import { sheetPrep } from "../checks/sheetCases.js";
 import { restorePendingSettings } from "../checks/companySettings.js";
 
@@ -47,6 +48,20 @@ export const handle: RouteHandler = async (ctx) => {
   if (ctx.path === "/api/regression/runs") {
     return ctx.json({ runs: listSheetRuns().filter((r) => String((r as { sheet?: string }).sheet ?? "").startsWith("regression-")) }), true;
   }
+  // BEFORE THE RUN: what stands in the way of the ticked cases on this company, in groups (nothing is changed)
+  if (ctx.path === "/api/regression/preflight" && m === "POST") {
+    const b = await ctx.body();
+    const keys: string[] = Array.isArray(b?.keys) ? b.keys.map(String) : [];
+    const companyId = Number(b?.companyId) || 198678;
+    const rows = runOrder(keys).ids.map((k) => runRow(k)).filter((r): r is NonNullable<typeof r> => !!r);
+    if (!rows.length) return ctx.json({ why: "Nothing is ticked — tick at least one case." }, 400), true;
+    try {
+      const p = await preflight(rows, companyId);
+      return ctx.json({ view: preflightWords(p), counts: { total: p.total, ready: p.ready, toWrite: p.toWrite, modelUp: p.modelUp } }), true;
+    } catch (e) {
+      return ctx.json({ why: String((e as Error).message).slice(0, 200) }, 500), true;
+    }
+  }
   if (ctx.path === "/api/regression/run" && m === "POST") {
     const b = await ctx.body();
     const keys: string[] = Array.isArray(b?.keys) ? b.keys.map(String) : [];
@@ -59,15 +74,19 @@ export const handle: RouteHandler = async (ctx) => {
       if (!keys.length) { emit({ type: "error", why: "Nothing is ticked — tick at least one case." }); return out.end(), true; }
       if (activeSheetRun()) { emit({ type: "error", why: `A run is already going (${activeSheetRun()}) — wait for it or stop it on Test sheets.` }); return out.end(), true; }
       const order = runOrder(keys);
-      const rows = order.ids.map((k) => runRow(k)).filter((r): r is NonNullable<typeof r> => !!r);
+      // cases the tester left out before the run (a setting that cannot be switched here, or one they said no to)
+      const leaveOut = new Set<string>(Array.isArray(b?.leaveOut) ? b.leaveOut.map(String) : []);
+      const rows = order.ids.map((k) => runRow(k)).filter((r): r is NonNullable<typeof r> => !!r).filter((r) => !leaveOut.has(r.id));
+      if (leaveOut.size) emit({ type: "line", line: `${leaveOut.size} case(s) left out, as chosen before the run.` });
       emit({ type: "order", ids: order.ids, setupCases: order.setupCases, unknown: order.unknown, total: rows.length, note: `${rows.length} case(s), set-up first, then the flow's stages in order, P0 first.` });
       if (!rows.length) { emit({ type: "error", why: "None of the ticked keys is a case the runner can take." }); return out.end(), true; }
       await restorePendingSettings().catch(() => undefined);
       const sheet = `regression-${Date.now().toString(36)}`;
-      const run = await runSheetCases(rows, { companyId, sheet, headed: !!b?.headed, repair: true, emit });
+      const run = await runSheetCases(rows, { companyId, sheet, headed: !!b?.headed, repair: true, switchSettings: b?.switchSettings === true, emit });
       const tally: Record<string, number> = {};
       for (const c of run.cases) tally[c.status] = (tally[c.status] ?? 0) + 1;
-      emit({ type: "finished", run: run.id, sheet, tally, bugs: run.cases.filter((c) => c.bug).map((c) => ({ caseId: c.id, title: c.bug!.title })), bugsLink: `#/bugs?run=${run.id}`, report: `/api/sheets/report?run=${run.id}`, workbook: `/api/sheets/export?run=${run.id}` });
+      await learnFromRun(run, (l) => emit({ type: "line", line: l }));
+      emit({ type: "finished", run: run.id, sheet, tally, blocks: (run.blocks ?? []).map((g) => ({ title: g.title, fix: g.fix, count: g.count })), bugs: run.cases.filter((c) => c.bug).map((c) => ({ caseId: c.id, title: c.bug!.title })), bugsLink: `#/bugs?run=${run.id}`, report: `/api/sheets/report?run=${run.id}`, workbook: `/api/sheets/export?run=${run.id}` });
     } catch (e) {
       emit({ type: "error", why: String((e as Error).message).slice(0, 300) });
     } finally {

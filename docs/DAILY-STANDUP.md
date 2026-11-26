@@ -212,3 +212,23 @@ Files: `prototype/src/session/guide.ts`, `live.ts`, `routes/guidedSession.ts`, `
 **Not done:** the cases from these two sessions were written, not run; reading takes about 2 minutes with the method in the prompt.
 
 Files: `prompts/qa-method.md`, `prompts/knowledge/*.md`, `src/session/skill.ts`, `src/session/interview.ts`, edits in `understanding.ts`, `generation.ts`, `guide.ts`, `execution.ts`, `public/guide.js`; `scripts/guide-try.py` drives a session from the terminal; unit tests 26 pass.
+
+## 2026-11-26 (2) — Animesh: "could not run" is read as causes, and bugs teach what else to check
+
+**Why so much did not run.** The 18-hour regression run on Blue Star (3,389 cases) really ran 201. The rest were marked one by one for three reasons: the model that turns steps into actions had stopped answering (2,371), a setting "could not be switched" (547 — most needed a value the company already had), and the test site dropped off the network (119). Nothing noticed that the same reason kept coming back.
+
+**What changed in the runner.**
+- A case's saved steps are used when the model does not answer: 355 API cases and 373 screen cases had saved steps on disk and were still marked "could not be written". A saved API test that speaks for the case is now used straight away, with no model call. A saved test weaker than the case never earns a Pass.
+- Settings are compared with what the company has before anything is refused. A company that already has the value needs no switch and no permission.
+- After three cases in a row are stopped by the model or by the network, the run asks whether it is still so. Model: cases with saved steps go on, the others wait and run when it answers again; if it does not come back they get ONE reason. Network: the run waits (1, 2, 4, 8 minutes), carries on when the site is back, or stops with one reason instead of marking every case for hours.
+- A setting named loosely in a case ("open_tenders") is read as the one Procol setting it means.
+
+**Before the run, one look and one question.** `preflight` reads the ticked cases against the company as it is now: how many can start straight away, how many the model still writes, which need a setting switched (and whether that is allowed here), which need a setting only a Procol employee can change. The Run tests page shows this as a "Before I run" box; the Home guide asks the same single question. On a test company where settings are not switched by default, the tester can say "Yes, switch and put back" for that run only. Each run ends with "Why some did not run": one line per cause, with what to do.
+
+**Bugs teach what else to check.** `prompts/side-effects.md` has 47 rows written from the bugs found so far: when someone does this, check that other place (reject a bid → Price Cap; partial award → Purchase Order quantity; counter offer on one line → the vendor's other lines). The plan on Home says "This can also change: …", and the cases get a group "What else this can change". After a run, each new bug is read once and kept as a new row on this machine; 12 rows were learned from the saved runs' bugs.
+
+**Seen live (PROCOL DEMO).** 14 API cases that read "could not be written" on 24 Nov: all 14 ran now (2 passed, 2 partly, 3 failed, 7 could not tell — each with its own reason; the 3 failures are not checked by hand yet). Cases refused for settings now run to their own real reasons. From one sentence ("Reject a vendor's bid and reject a participant in an RFQ later converted to an auction") the plan named Price Cap and the other vendors' ranks, and four side-effect cases were written, among them "Rejecting one bid does not remove another vendor's equal price from the Price Cap check".
+
+**Not done:** a long run with the model really down has only been tried with stand-ins (unit tests), not live; the settings "yes for this run" was not used on a real company (only PROCOL DEMO was switched); the learned rows are not reviewed by a person.
+
+Files: `src/checks/runBlocks.ts` (new), `src/checks/sheetRunner.ts`, `src/checks/companySettings.ts`, `src/routes/regression.ts`, `public/regression.js`, `src/session/execution.ts`, `guide.ts`, `skill.ts`, `learn.ts` (new), `generation.ts`, `understanding.ts`, `prompts/side-effects.md` (new), `scripts/rerun-blocked.ts`, `scripts/learn-side-effects.ts`; unit tests 32 pass.

@@ -275,7 +275,7 @@ test("a saved draft is never published on a QA-only run, and every publish is ch
 });
 test("a stored plan is reused only for the case it was compiled for (24 Nov: every session's SAN-001)", async () => {
   const src = (await import("node:fs")).readFileSync(new URL("../src/checks/sheetRunner.ts", import.meta.url), "utf8");
-  assert.ok(/const reuse = stored && planIsFor\(stored, c\)/.test(src));
+  assert.ok(/const saved = stored && planIsFor\(stored, c\)/.test(src));
   assert.ok(/if \(stored && planIsFor\(stored, c\)/.test(src));
 });
 
@@ -325,4 +325,115 @@ test("a case only a person can check is kept out of a run", async () => {
   const { FOR_A_PERSON } = await import("../src/session/execution.js");
   assert.ok(FOR_A_PERSON.test("For a person to check: an inbox for Vendor A is open."));
   assert.ok(!FOR_A_PERSON.test("The RFQ is Live. A person has quoted."));
+});
+
+// ── the same reason again and again (src/checks/runBlocks.ts + the sheet runner) ──────────────────────────────
+const blockCase = (id: string, title = id, layer = "api") => ({ id, sheet: "unit", module: "m", scenario: "", title, role: "", portal: "", preconditions: "", configs: "None", testData: "", steps: ["do it"], expected: "it is done", priority: "P2", layer }) as any;
+const NO_MODEL = "The API test could not be written: no valid API plan could be compiled from the words.";
+test("a reason is read as its cause, and a run's results as one line per cause", async () => {
+  const { causeOf, groupBlocks } = await import("../src/checks/runBlocks.js");
+  assert.equal(causeOf("Not run", NO_MODEL), "model");
+  assert.equal(causeOf("Not run", "The steps could not be turned into browser actions (the model gave no usable plan). Nothing was run in its place."), "model");
+  assert.equal(causeOf("Not run", "The API test could not be written: The case requires a second buyer user whose teams lack trade."), "second-person"); // the model answered and named the gap
+  assert.equal(causeOf("Couldn't tell", "The run broke before it could finish: connect ENETUNREACH 10.0.0.1:443."), "network");
+  assert.equal(causeOf("Not run", "It needs the settings (rfx_project_enabled), but the setting could not be switched: company 68835 is not one the agent may reconfigure (allowed: 198678)."), "setting-here");
+  assert.equal(causeOf("Not run", "Blocked: it needs x = true, and that setting cannot be switched on the test company (x is a hidden setting: only a Procol-employee account may change it)."), "setting-hidden");
+  assert.equal(causeOf("Fail", "ENETUNREACH"), null); // a verdict is never re-read as a block
+  const g = groupBlocks([{ id: "a", status: "Not run", why: NO_MODEL }, { id: "b", status: "Not run", why: NO_MODEL }, { id: "c", status: "Pass", why: "" }, { id: "d", status: "Not run", why: "but the setting could not be switched: company 1 is not one the agent may reconfigure — it would need rfx_project_enabled = true" }]);
+  assert.deepEqual(g.map((x) => [x.cause, x.count]), [["model", 2], ["setting-here", 1]]);
+  assert.equal(g[1].settings![0].key, "rfx_project_enabled");
+  assert.ok(!/api|plan|compile/i.test(g[0].title + g[0].fix));
+});
+test("the model stops answering: cases with saved steps keep running, the rest wait and are told once", async () => {
+  const { runSheetCases } = await import("../src/checks/sheetRunner.js");
+  const { allStoredApiPlans } = await import("../src/checks/compiledPlans.js");
+  const saved = allStoredApiPlans().filter((p) => p.meta.validated && p.meta.coverage !== "none").slice(0, 2).map((p) => blockCase(p.meta.caseId, p.meta.title));
+  assert.equal(saved.length, 2, "two saved API tests to stand on");
+  const cases = [blockCase("U-1"), blockCase("U-2"), saved[0], blockCase("U-3"), blockCase("U-4"), saved[1], blockCase("U-5")];
+  const tried: string[] = [];
+  const events: any[] = [];
+  const run = await runSheetCases(cases, {
+    companyId: 198678, sheet: "unit", understand: false, emit: (e) => events.push(e),
+    doubles: {
+      // a case with saved steps runs from them; one without needs the model, which is down for the whole run
+      runCase: async (c, down) => { tried.push(c.id); return saved.includes(c) && (down || true) ? { status: "Pass", why: "ran from its saved steps" } : { status: "Not run", why: NO_MODEL }; },
+      model: async () => ({ ok: false, why: "the main model did not answer" }), app: async () => ({ ok: true, why: "" }), minuteMs: 1,
+    },
+  });
+  // U-1, U-2, then a case that passes from its saved steps (it does not hide the pattern), then U-3 makes three
+  assert.deepEqual(tried.filter((t) => t.startsWith("U-")), ["U-1", "U-2", "U-3"], `only three are tried one by one, not all (${tried.join(",")})`);
+  assert.deepEqual(run.cases.filter((r) => r.status === "Pass").map((r) => r.id).sort(), saved.map((c) => c.id).sort());
+  const waited = run.cases.filter((r) => r.id.startsWith("U-"));
+  assert.equal(waited.length, 5);
+  assert.ok(waited.every((r) => r.status === "Not run" && /model that turns steps into actions was not answering/.test(r.why)));
+  assert.equal(run.cases.length, cases.length, "every case has exactly one result");
+  assert.ok(events.some((e) => e.type === "block" && e.cause === "model" && /saved steps keep running/.test(e.say)));
+  assert.equal(run.blocks?.[0].cause, "model");
+});
+test("the model comes back: the cases that waited run, and nobody is marked", async () => {
+  const { runSheetCases } = await import("../src/checks/sheetRunner.js");
+  const cases = ["V-1", "V-2", "V-3", "V-4", "V-5"].map((id) => blockCase(id));
+  let up = false;
+  let asked = 0;
+  const run = await runSheetCases(cases, {
+    companyId: 198678, sheet: "unit", understand: false, emit: () => {},
+    doubles: {
+      runCase: async () => (up ? { status: "Pass", why: "ran" } : { status: "Not run", why: NO_MODEL }),
+      model: async () => { if (++asked >= 2) up = true; return { ok: up, why: up ? "" : "the model did not answer" }; },
+      app: async () => ({ ok: true, why: "" }), minuteMs: 1,
+    },
+  });
+  assert.deepEqual(run.cases.map((r) => r.status), ["Pass", "Pass", "Pass", "Pass", "Pass"]);
+  assert.equal(run.blocks?.length, 0);
+});
+test("the test site drops: the run waits; when it does not come back it stops with one reason", async () => {
+  const { runSheetCases } = await import("../src/checks/sheetRunner.js");
+  const cases = Array.from({ length: 40 }, (_, i) => blockCase(`N-${i + 1}`));
+  const tried: string[] = [];
+  const prev = process.env.SHEET_BLOCK_WAIT_MIN;
+  process.env.SHEET_BLOCK_WAIT_MIN = "3";
+  const run = await runSheetCases(cases, {
+    companyId: 198678, sheet: "unit", understand: false, emit: () => {},
+    doubles: { runCase: async (c) => { tried.push(c.id); return { status: "Couldn't tell", why: "The run broke before it could finish: connect ENETUNREACH 10.1.2.3:443." }; }, model: async () => ({ ok: true, why: "" }), app: async () => ({ ok: false, why: "ENETUNREACH" }), minuteMs: 1 },
+  });
+  if (prev === undefined) delete process.env.SHEET_BLOCK_WAIT_MIN; else process.env.SHEET_BLOCK_WAIT_MIN = prev;
+  assert.equal(tried.length, 3, "three cases, then the run asks — it does not try the other 37");
+  assert.equal(run.cases.length, 40);
+  assert.ok(run.cases.every((r) => r.status === "Not run" && /test site could not be reached/.test(r.why)));
+  assert.deepEqual(run.blocks?.map((b) => [b.cause, b.count]), [["network", 40]]);
+});
+
+// ── what one action also changes elsewhere (prompts/side-effects.md) ──────────────────────────────────────────
+test("side effects: the rows load, fit the requirement they are about, and read plainly", async () => {
+  const { sideEffects, sideEffectsFor, touchedBy } = await import("../src/session/skill.js");
+  const seed = sideEffects().filter((r) => !r.learned);
+  assert.ok(seed.length >= 40, `the seed rows are there (${seed.length})`);
+  for (const r of seed) {
+    assert.ok(!/_[a-z]+_|\bapi\b|endpoint|\bRFX-\d|\b\d{5,}\b/i.test(`${r.when} ${r.check} ${r.should}`), `plain words only: ${r.when}`);
+    assert.ok(/^(The|An|A|Two|"|Products|Masking)/.test(r.when), `starts with who or what: ${r.when}`);
+  }
+  const co = sideEffectsFor("Counter offer on a vendor's bid: the buyer sends a lower price, the vendor accepts or declines");
+  assert.ok(co.length >= 3 && co.slice(0, 4).every((r) => /counter offer/i.test(r.when)), co.map((r) => r.when).join(" | "));
+  assert.ok(sideEffectsFor("Reject participant from an auction after bids").some((r) => /Price Cap/.test(r.check)));
+  assert.ok(touchedBy("Partial awarding and Purchase Order creation from a Purchase Request").some((x) => /Purchase (Order|Request)/.test(x)));
+  assert.equal(sideEffectsFor("Change the colour of the login button").length, 0);
+});
+test("before the run: the words name what happens to each group, and ask once", async () => {
+  const { preflightWords } = await import("../src/checks/sheetRunner.js");
+  const v = preflightWords({
+    total: 10, ready: 4, toWrite: 3, toWriteIds: [], modelUp: true, forPerson: [], noStart: ["S-1"],
+    settings: [
+      { key: "default_event_type", name: "Default Event Type", needs: "rfq", now: "auction", can: "ask", why: "x", ids: ["A-1", "A-2"] },
+      { key: "h", name: "In-Principle Approval & Price Recovery", needs: true, now: false, can: "no", why: "only a Procol employee can change it", ids: ["H-1", "A-2"] },
+    ],
+  }, "Blue Star");
+  assert.equal(v.clear, false);
+  assert.deepEqual(v.ask?.ids, ["A-1"], "a case that also needs a setting nobody can switch is left out, not asked about");
+  assert.match(v.ask!.text, /1 case need.* switched on Blue Star/);
+  assert.deepEqual(v.out.map((o) => o.ids), [["H-1", "A-2"], ["S-1"]]);
+  assert.ok(v.lines.some((l) => /only a Procol employee can change it/.test(l)));
+  assert.ok(!v.lines.join(" ").match(/default_event_type|_/), "setting names as on Procol's screen, never keys");
+  const clear = preflightWords({ total: 3, ready: 3, toWrite: 0, toWriteIds: [], modelUp: null, forPerson: [], noStart: [], settings: [{ key: "k", name: "Hide Withdraw", needs: false, now: true, can: "yes", why: "", ids: ["Y-1"] }] });
+  assert.equal(clear.clear, true);
+  assert.equal(clear.ask, undefined);
 });

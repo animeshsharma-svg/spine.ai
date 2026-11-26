@@ -157,3 +157,33 @@ To teach the platform a new feature, add one file there. Try it from the termina
 ```bash
 python3 scripts/guide-try.py "In-Principle Approval on an RFQ"
 ```
+
+## What one action also changes elsewhere (26 Nov 2026)
+
+`side-effects.md` holds one row per pattern: **when** someone does this, **check** that other place, where this
+**should** be true. The rows were written after reading the bugs the team found; most of those were not on the
+screen where the tester clicked. `src/session/skill.ts` loads them (`sideEffectsFor`, `touchedBy`) and they are used
+three times:
+
+| Where | What it does |
+|---|---|
+| the reading (`understanding.ts`) | the reader is told which other places the feature's actions change, so a flow reaches them |
+| the plan (`guide.ts` → Home) | one line: "This can also change: Price Cap, Responses…" |
+| the test cases (`generation.ts`) | one case per row that fits, under "What else this can change" (not at Quick depth) |
+
+A row is only used when one of its own words (the first two in `words:`) is in the requirement, and rows are
+ranked by how much the requirement talks about them.
+
+The platform also **learns rows itself**: after a run, each new bug is read once ("which action, and which other
+place?") and a side effect is kept in `data/learned/side-effects.json` (this machine only, never in git). To read
+the bugs of the saved runs in one go, and to see every row known now:
+
+```bash
+npx tsx scripts/learn-side-effects.ts --max 40
+```
+
+```bash
+npx tsx scripts/learn-side-effects.ts --show
+```
+
+A learned row worth keeping for the team is copied into `side-effects.md` by hand.

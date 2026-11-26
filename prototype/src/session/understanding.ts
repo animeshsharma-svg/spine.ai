@@ -21,7 +21,7 @@ import { defectsFor, existingFor, jsonOf } from "../agents/deriveCases.js";
 import { settingsCatalog } from "../checks/companySettings.js";
 import { advance, updateSession, type Session } from "./store.js";
 import { askLater, chosenValues, onAnswer, plural, type SessionQuestion } from "./questions.js";
-import { knowledgeFor, knowledgeText, method } from "./skill.js";
+import { knowledgeFor, knowledgeText, method, sideEffectsFor } from "./skill.js";
 
 export interface Feature {
   id: string; name: string; what: string; existing?: number; off?: string;
@@ -224,7 +224,9 @@ async function ground(s: Session, c: Omit<Understanding, "version" | "at" | "gro
 function skillFor(text: string): string {
   const how = method("read");
   const kn = knowledgeFor(text.slice(0, 6000));
+  const sides = sideEffectsFor(text.slice(0, 6000), 8);
   return [
+    sides.length ? `\n\nWHAT THIS FEATURE'S ACTIONS ALSO CHANGE ELSEWHERE IN PROCOL (learned from bugs found before; when the document's feature does one of these actions, make sure a flow reaches the place named, so it can be checked — never invent a rule from it):\n${sides.map((x) => `- ${x.when} → ${x.check}: ${x.should}`).join("\n")}` : "",
     how ? `\n\nHOW THE TEAM READS A REQUIREMENT (follow this):\n${how}` : "",
     kn.length ? `\n\nWHAT THE TEAM ALREADY KNOWS ABOUT THIS PART OF PROCOL (use it to name flows, states and screens correctly and to notice what the document leaves open; never turn a note into a rule — rules quote the document):\n${knowledgeText(kn)}` : "",
   ].join("");

@@ -12,7 +12,7 @@
  *
  * Files are read again when they change (their modified time), so an edit shows on the next step without a restart.
  */
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -82,4 +82,86 @@ export function knownTraps(list: Knowledge[]): string[] {
     for (const part of m[1].replace(/\s+/g, " ").split(/;\s+/)) { const p = part.replace(/\.$/, "").trim(); if (p.length > 12) out.push(p[0].toUpperCase() + p.slice(1)); }
   }
   return out;
+}
+
+// ── what one action also changes elsewhere (prompts/side-effects.md + what the runs taught) ──────────────────
+/**
+ * A SIDE EFFECT: do this → that other place must still be right. Written after reading the bugs the team found
+ * (most were not on the screen where the tester clicked). The seed rows are in prompts/side-effects.md; rows the
+ * platform learned from its own runs' bugs are in data/learned/side-effects.json (this machine only).
+ */
+export interface SideEffect { when: string; check: string; should: string; /** every word that adds weight */ words: RegExp; /** the action's own words (the first two): one must be in the requirement */ own: RegExp; group: string; learned?: boolean }
+/** a word starts at a word start ("tat" is not in "status"); it may go on ("reject" fits "rejected") */
+const wordsRe = (alts: string[]) => new RegExp(`\\b(?:${alts.join("|")})`, "i");
+const rowRe = (words: string) => { const alts = words.split("|").map((x) => x.trim()).filter(Boolean); return { words: wordsRe(alts), own: wordsRe(alts.slice(0, 2)) }; };
+const SIDE = join(PROMPTS, "side-effects.md");
+const LEARNED = join(here, "..", "..", "data", "learned", "side-effects.json");
+let sideCache: { key: string; list: SideEffect[] } | null = null;
+
+const mtime = (f: string) => { try { return statSync(f).mtimeMs; } catch { return 0; } };
+export function sideEffects(): SideEffect[] {
+  const key = `${mtime(SIDE)}|${mtime(LEARNED)}`;
+  if (sideCache?.key === key) return sideCache.list;
+  const list: SideEffect[] = [];
+  try {
+    let group = "";
+    for (const block of readFileSync(SIDE, "utf8").split(/\n(?=## |- when:)/)) {
+      const g = block.match(/^## (.+)$/m);
+      if (g) group = g[1].trim();
+      const get = (k: string) => block.match(new RegExp(`^\\s*-?\\s*${k}:\\s*(.+)$`, "m"))?.[1].trim() ?? "";
+      const when = get("when"), check = get("check"), should = get("should"), words = get("words");
+      if (!when || !check || !should || !words) continue;
+      try { list.push({ when, check, should, ...rowRe(words), group }); } catch { /* a row with a broken pattern is skipped */ }
+    }
+  } catch { /* no file: no rows */ }
+  for (const r of readLearned()) { try { list.push({ when: r.when, check: r.check, should: r.should, ...rowRe(r.words), group: "Learned from runs", learned: true }); } catch { /* skipped */ } }
+  sideCache = { key, list };
+  return list;
+}
+
+/**
+ * The rows that fit a text, best first. A requirement talks most about its own subject, so a row scores by how
+ * OFTEN its words appear (a word in the title and summary — the first lines — counts four times more), plus how
+ * many different ones do. A row is considered only when one of its OWN words (the first two in `words`) is there.
+ */
+export function sideEffectsFor(text: string, max = 8): SideEffect[] {
+  const t = String(text ?? "").toLowerCase();
+  const lead = t.slice(0, 400);
+  const score = (r: SideEffect) => {
+    const re = () => new RegExp(r.words.source, "gi");
+    // the row's own words come first in `words` (its first two alternatives): one of them must be there — the rest
+    // ("bid", "award", "auction") are everywhere and only add weight
+    if (!r.own.test(t)) return 0;
+    const all = t.match(re()) ?? [];
+    if (!all.length) return 0;
+    const distinct = new Set(all.map((x) => x.toLowerCase().trim())).size;
+    const inLead = (lead.match(re()) ?? []).length;
+    if (distinct < 2 && all.length < 3 && !inLead) return 0;
+    return Math.min(all.length, 30) + inLead * 4 + distinct * 2;
+  };
+  return sideEffects().map((r) => ({ r, n: score(r) })).filter((x) => x.n >= 4).sort((a, b) => b.n - a.n || Number(!!a.r.learned) - Number(!!b.r.learned)).slice(0, max).map((x) => x.r);
+}
+
+/** The other parts of Procol a requirement can change, as short names for the plan ("Purchase Order", "Master QCS ranks"). */
+export function touchedBy(text: string, max = 6): string[] {
+  const seen: string[] = [];
+  for (const r of sideEffectsFor(text, 12)) { const name = r.check.replace(/\s*\(.*?\)\s*/g, " ").trim(); if (!seen.some((s) => s.toLowerCase() === name.toLowerCase())) seen.push(name); }
+  return seen.slice(0, max);
+}
+
+interface LearnedRow { when: string; check: string; should: string; words: string; from?: string; at?: string }
+function readLearned(): LearnedRow[] {
+  try { const j = JSON.parse(readFileSync(LEARNED, "utf8")); return Array.isArray(j) ? j : []; } catch { return []; }
+}
+/** Keep a row a run taught. False when the same action → place is already known. */
+export function learnSideEffect(row: LearnedRow): boolean {
+  const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9 ]/g, "").replace(/\s+/g, " ").trim();
+  if (!row.when || !row.check || !row.should || !row.words) return false;
+  try { new RegExp(row.words, "i"); } catch { return false; }
+  if (sideEffects().some((r) => norm(r.check) === norm(row.check) && (norm(r.when) === norm(row.when) || norm(r.should) === norm(row.should)))) return false;
+  const all = [...readLearned(), { ...row, at: new Date().toISOString() }];
+  mkdirSync(dirname(LEARNED), { recursive: true });
+  writeFileSync(LEARNED, JSON.stringify(all, null, 1));
+  sideCache = null;
+  return true;
 }
