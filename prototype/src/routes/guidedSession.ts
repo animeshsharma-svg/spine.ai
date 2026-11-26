@@ -51,15 +51,15 @@ import { approve, dropCases, editCase, mergeSheet, reviewState } from "../sessio
 import { report, rerunCase, runExecution, type Scope } from "../session/execution.js";
 import { onLlmWait } from "../ai/llm.js";
 import { answerQuestion as answerOnScreen, openQuestions, questionsOf, subscribe } from "../session/questions.js";
-import { answerRunner, guideSheet, guideView, plainError, runMore, plainQuestion, runAuto, runGo, runRead, runRecheck, runWhere, stopNow, type Say } from "../session/guide.js";
+import { answerRunner, guideSheet, guideView, plainError, runMore, plainQuestion, runAuto, runGo, runRead, runRecheck, runResume, runWhere, stopNow, type Say } from "../session/guide.js";
 import { attach, begin, busyOf, end, push } from "../session/live.js";
 import { updateSession } from "../session/store.js";
 
 /** the home screen's guide (session/guide.ts): each is one streamed step, said in plain words */
-const GUIDE: Record<string, (s: any, b: any, say: Say) => Promise<void>> = { where: runWhere, read: runRead, auto: runAuto, go: runGo, recheck: runRecheck };
+const GUIDE: Record<string, (s: any, b: any, say: Say) => Promise<void>> = { where: runWhere, read: runRead, auto: runAuto, go: runGo, recheck: runRecheck, resume: runResume };
 
 /** only the guided session's own paths; /api/session/reply (the Run screen's chat, routes/session.ts) is not ours */
-const MINE = /^\/api\/session\/(start|list|kinds|env\/profiles|env\/describe|s-[a-z0-9]+(\/[a-z/]+)?)$/;
+const MINE = /^\/api\/session\/(start|list|kinds|env\/profiles|env\/describe|env\/companies|s-[a-z0-9]+(\/[a-z/]+)?)$/;
 
 export const handle: RouteHandler = async (ctx) => {
   if (!MINE.test(ctx.path)) return false;
@@ -74,6 +74,14 @@ export const handle: RouteHandler = async (ctx) => {
   if (ctx.path === "/api/session/list") return ctx.json({ sessions: listSessions(), steps: STEPS }), true;
   if (ctx.path === "/api/session/env/profiles") return ctx.json({ profiles: listProfiles() }), true;
   if (ctx.path === "/api/session/kinds") return ctx.json({ kinds: KINDS.map((k) => ({ kind: k, basis: KIND_BASIS[k] })), depths: ["quick", "standard", "deep"] }), true;
+  // the Home screen's one box: a few letters of a company's name, or its number (companies used before come first)
+  if (ctx.path === "/api/session/env/companies") {
+    const { searchCompanies } = await import("../session/companies.js");
+    const r = await searchCompanies(sp.get("q") ?? "", 8);
+    // companies that buy come first; a company that never created an event is only shown when asked for by number or when nothing else fits
+    const buying = r.hits.filter((x) => x.saved || x.buys);
+    return ctx.json({ hits: (buying.length ? buying : r.hits).slice(0, 7), ...(r.note ? { note: r.note } : {}) }), true;
+  }
   if (ctx.path === "/api/session/env/describe") {
     const d = describeUrl(sp.get("url") ?? "");
     if (!d.ok) return ctx.json({ ok: false, why: d.why }), true;

@@ -18,7 +18,7 @@
  */
 import { loadSession, updateSession, type Session, type Step } from "./store.js";
 
-export type QuestionSource = "company" | "flows" | "prd" | "setting" | "sanity" | "cases" | "run" | "interview";
+export type QuestionSource = "company" | "flows" | "prd" | "setting" | "sanity" | "cases" | "run" | "interview" | /** a case stuck in a run: checks/runAsks.ts */ "stuck";
 export type QuestionKind = "yes-no" | "one" | "many" | "text";
 export interface QuestionOption { value: string; label: string; means?: string }
 

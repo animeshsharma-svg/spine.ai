@@ -233,19 +233,34 @@
           (cant.length ? `<p class="pl-aside rg-aside">${fmt(cant.length)} of the ticked cases cannot run yet (${Object.entries(cant.reduce((o, c) => ((o[c.runnable] = (o[c.runnable] || 0) + 1), o), {})).map(([k, n]) => `${n} ${RUN[k][0].toLowerCase()}`).join(", ")}); they come back “Not run” with the reason.</p>` : "") +
         `</section>` +
         `<section class="pl-sec"><p class="pl-t">Tick helpers use</p><span class="pl-seg">${[["all", "Every case"], ["p0p1", "Critical + High"], ["p0", "Critical only"]].map(([v, l]) => `<label><input type="radio" name="rg-depth" value="${v}"${S.depth === v ? " checked" : ""} /><span>${h(l)}</span></label>`).join("")}</span><p class="pl-aside rg-aside">Ticking a module or a feature ticks its cases of this depth; a ticked case always brings the set-up events it rests on, and never a case it does not depend on.</p></section>` +
-        (S.before ? beforeHtml(S.before) : "") +
         (R ? runHtml(R) : "") +
-        `<div class="pl-foot"><button type="button" class="pl-run" data-act="run"${!picked.length || (R && !R.done) || S.before ? " disabled" : ""}>${R && !R.done ? "Running…" : `Run ${fmt(picked.length)} case${picked.length === 1 ? "" : "s"}${setupCases ? ` + ${setupCases} set-up` : ""}`}</button></div>` +
+        `<div class="pl-foot"><button type="button" class="pl-run" data-act="run"${!picked.length || (R && !R.done) ? " disabled" : ""}>${R && !R.done ? "Running…" : `Run ${fmt(picked.length)} case${picked.length === 1 ? "" : "s"}${setupCases ? ` + ${setupCases} set-up` : ""}`}</button></div>` +
       `</aside>`
     );
   }
 
+  /** The run's question, one at a time: a choice or the tester's own words. The run goes on while it is open. */
+  function askHtml(a, n) {
+    return (
+      `<div class="rg-ask" role="group" aria-label="A question from the run"><p class="rg-q">${h(a.text)}</p><p class="rg-muted">${h(a.why)}</p>` +
+        (a.free ? `<form class="rg-askform" data-askform="${h(a.id)}"><input type="text" placeholder="${h(a.free)}" aria-label="Your answer" autocomplete="off"><button type="submit" class="pl-run rg-small">Answer</button></form>` : "") +
+        `<div class="rg-acts">${a.options.map((o) => `<button type="button" class="${o.value === "out" ? "pl-link" : "pl-run rg-small"}" data-ask="${h(a.id)}" data-v="${h(o.value)}">${h(o.label)}</button>`).join("")}${n > 1 ? `<span class="rg-muted">${n - 1} more after this</span>` : ""}</div>` +
+      `</div>`
+    );
+  }
+  async function answerAsk(id, value) {
+    const R = S.run; if (!R) return;
+    R.asks = R.asks.filter((x) => x.id !== id);
+    render();
+    await fetch("/api/regression/answer", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ask: id, value }) }).catch(() => {});
+  }
   function runHtml(R) {
     const tally = R.tally || {};
     const pills = ["Pass", "Fail", "Partly checked", "Couldn't tell", "Not run"].filter((k) => tally[k]).map((k) => `<span class="rg-pill t-${k.replace(/[^a-z]/gi, "").toLowerCase()}">${tally[k]} ${h(k)}</span>`).join("");
     return (
       `<section class="pl-sec rg-run"><p class="pl-t">${R.done ? "Last run" : "Running"}${R.total ? ` · ${R.doneCount}/${R.total}` : ""}</p>` +
         (R.error ? `<p class="pl-msg rg-bad">${h(R.error)}</p>` : "") +
+        (R.asks && R.asks.length && !R.done ? askHtml(R.asks[0], R.asks.length) : "") +
         (R.block && !R.done ? `<p class="rg-block">${icon("pause")} ${h(R.block)}</p>` : "") +
         (R.current ? `<p class="rg-cur">${icon("loader")} ${h(R.current)}</p>` : "") +
         (R.lines.length ? `<ul class="rg-lines">${R.lines.slice(-4).map((l) => `<li>${h(l)}</li>`).join("")}</ul>` : "") +
@@ -279,44 +294,12 @@
   }
 
   // ── the run ──────────────────────────────────────────────────────────────
-  // Before the run: what stands in the way of the ticked cases on this company — read once, said in a few lines,
-  // and ONE question when a setting needs the tester's yes. Nothing in the way → the run starts at once.
-  async function beforeRun() {
-    const keys = [...pickedCases().map((c) => c.key), ...runSetup().map((n) => n.id)];
-    if (!keys.length) return;
-    S.before = { loading: true };
-    render();
-    try {
-      const j = await fetch("/api/regression/preflight", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ keys, companyId: clientId() }) }).then((r) => r.json());
-      if (!j.view || j.view.clear) { S.before = null; return startRun({}); }
-      S.before = { view: j.view };
-    } catch { S.before = null; return startRun({}); }
-    render();
-  }
-  function beforeHtml(B) {
-    if (B.loading) return `<section class="pl-sec rg-before"><p class="pl-t">Before I run</p><p class="rg-cur">${icon("loader")} Looking at what the cases need here…</p></section>`;
-    const v = B.view;
-    return (
-      `<section class="pl-sec rg-before"><p class="pl-t">Before I run</p>` +
-        `<ul class="rg-lines rg-say">${v.lines.map((l) => `<li>${h(l)}</li>`).join("")}</ul>` +
-        (v.ask
-          ? `<p class="rg-q">${h(v.ask.text)}</p><p class="rg-muted">${h(v.ask.why)}</p>` +
-            `<div class="rg-acts"><button type="button" class="pl-run rg-small" data-before="switch">Yes, switch and put back</button><button type="button" class="pl-link" data-before="leave">Leave those out</button><button type="button" class="pl-link" data-before="cancel">Cancel</button></div>`
-          : `<div class="rg-acts"><button type="button" class="pl-run rg-small" data-before="go">Run</button><button type="button" class="pl-link" data-before="cancel">Cancel</button></div>`) +
-      `</section>`
-    );
-  }
-  function answerBefore(how) {
-    const v = S.before?.view;
-    S.before = null;
-    if (how === "cancel" || !v) return render();
-    const leaveOut = v.out.flatMap((o) => o.ids).concat(how === "leave" && v.ask ? v.ask.ids : []);
-    startRun({ switchSettings: how === "switch", leaveOut });
-  }
+  // The run starts at once. What a case lacks (a setting, a start it cannot build, a step it does not know) is
+  // asked when that case comes up — one question at a time, while the other cases go on.
   async function startRun(choice) {
     const keys = [...pickedCases().map((c) => c.key), ...runSetup().map((n) => n.id)];
     if (!keys.length) return;
-    S.run = { lines: [], results: [], tally: {}, current: "", total: 0, doneCount: 0, done: false, error: null, bugs: [], plainBugs: [], block: "", blocks: [] };
+    S.run = { lines: [], results: [], tally: {}, current: "", total: 0, doneCount: 0, done: false, error: null, bugs: [], plainBugs: [], block: "", blocks: [], asks: [] };
     render();
     try {
       const r = await fetch("/api/regression/run", { method: "POST", headers: { "content-type": "application/json", accept: "text/event-stream" }, body: JSON.stringify({ keys, companyId: clientId(), switchSettings: !!choice?.switchSettings, leaveOut: choice?.leaveOut || [] }) });
@@ -347,6 +330,10 @@
     else if (type === "line") { if (d.line) R.lines.push(d.line); }
     else if (type === "case-done") { const c = d.result || d; R.results.push({ id: c.id, status: c.status, why: String(c.why || "").slice(0, 160) }); R.tally[c.status] = (R.tally[c.status] || 0) + 1; R.doneCount++; R.current = ""; }
     else if (type === "block") { R.block = d.say || ""; }
+    // a test case got stuck on something I can tell it: one question at a time, the run goes on meanwhile
+    else if (type === "ask" && d.ask) { const i = R.asks.findIndex((x) => x.id === d.ask.id); if (i >= 0) R.asks[i] = d.ask; else R.asks.push(d.ask); }
+    else if (type === "answered") { R.asks = R.asks.filter((x) => x.id !== d.ask); if (d.did) R.lines.push(d.did); }
+    else if (type === "waiting") { R.current = `Waiting for your answer on ${d.cases} test case${d.cases === 1 ? "" : "s"}`; }
     else if (type === "finished") { Object.assign(R, { run: d.run, tally: d.tally, bugs: d.bugs, bugsLink: d.bugsLink, report: d.report, workbook: d.workbook, blocks: d.blocks || [], block: "" }); R.done = true; loadPlainBugs(d.run); }
     else if (type === "error") R.error = d.why;
     if (R.results.length % 1 === 0) render();
@@ -388,8 +375,9 @@
     el.querySelector("[data-act=close]")?.addEventListener("click", () => { S.drawer = null; render(); });
     el.querySelectorAll("[data-tick]").forEach((b) => b.addEventListener("click", () => { const k = b.dataset.tick; if (S.picked.has(k)) untick(k); else tick(k); render(); }));
     el.querySelector("[data-act=clear]")?.addEventListener("click", () => { S.picked.clear(); S.pinned.clear(); sweep(); render(); });
-    el.querySelector("[data-act=run]")?.addEventListener("click", beforeRun);
-    el.querySelectorAll("[data-before]").forEach((b) => b.addEventListener("click", () => answerBefore(b.dataset.before)));
+    el.querySelector("[data-act=run]")?.addEventListener("click", () => startRun({}));
+    el.querySelectorAll("[data-ask]").forEach((b) => b.addEventListener("click", () => answerAsk(b.dataset.ask, b.dataset.v)));
+    el.querySelector("[data-askform]")?.addEventListener("submit", (e) => { e.preventDefault(); const v = e.target.querySelector("input").value.trim(); if (v) answerAsk(e.target.dataset.askform, v); });
   }
 
   function route() { if (/^#\/(regression|run-tests)\b/.test(location.hash)) load(false); }

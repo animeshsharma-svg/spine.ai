@@ -437,3 +437,75 @@ test("before the run: the words name what happens to each group, and ask once", 
   assert.equal(clear.clear, true);
   assert.equal(clear.ask, undefined);
 });
+
+// ── ask as you go (src/checks/runAsks.ts + the sheet runner) ─────────────────────────────────────────────────
+process.env.SPINE_HOWTO_FILE = `${process.env.TMPDIR ?? "/tmp"}/spine-unit-how-to-${process.pid}.json`; // what the tests "teach" never reaches the real store
+test("a stuck result becomes one plain question, or stands when nothing can be asked", async () => {
+  const { askFor, needOf } = await import("../src/checks/runAsks.js");
+  const st = { asked: 0, howAsks: 0, company: "Blue Star" };
+  const c = blockCase("Q-1", "Publish is refused with no vendor", "ui");
+  const how = askFor(c, { status: "Couldn't tell", why: 'Step 7 (Check: Publish is refused.) checked the screen after a part that was never done: do on screen (goal: On the draft\'s Participants panel, clear all invited vendors and return to the draft.). — no step for: On the draft\'s Participants panel' }, st)!;
+  assert.equal(how.kind, "how");
+  assert.match(how.text, /I got stuck on “Publish is refused with no vendor”\. How do I do this\?/);
+  assert.match(how.why, /Participants panel, clear all invited vendors/);
+  assert.ok(how.free);
+  const start = askFor(c, { status: "Not run", why: "The automation has no step yet for: The fixed prepared event cannot supply Demo1, Demo2 and Demo3 with quotes of ₹1,000, ₹1,000 and ₹1,100 for Item A.; Without those quotes the rank cannot be checked." }, st)!;
+  assert.equal(start.id, "start");
+  assert.match(start.why, /the event I set up cannot supply Demo1/);
+  const set = askFor(c, { status: "Not run", why: "It needs the settings (x), but the setting could not be switched: company 68835 is not one the agent may reconfigure (allowed: 198678) — it would need default_event_type = \"rfq\"." }, st)!;
+  assert.equal(set.id, "settings");
+  assert.match(set.why, /default event type/);
+  assert.equal(askFor(c, { status: "Not run", why: "Blocked: it needs k_v = true, and that setting cannot be switched on the test company (k_v is a hidden setting: only a Procol-employee account may change it)." }, st)!.kind, "hidden");
+  // a verdict, a passing cause, a third time, a seventh how-question: no question
+  assert.equal(askFor(c, { status: "Fail", why: "no step for: x" }, st), null);
+  assert.equal(askFor(c, { status: "Not run", why: NO_MODEL }, st), null);
+  assert.equal(askFor(c, { status: "Not run", why: "no step for: something to do here" }, { ...st, asked: 2 }), null);
+  assert.equal(askFor(c, { status: "Not run", why: "no step for: something to do here" }, { ...st, howAsks: 6 }), null);
+  assert.equal(needOf("ask tester (need: Provide the DLF QA buyer session for this test.). — no step for"), "Provide the DLF QA buyer session for this test.");
+  for (const q of [how, start, set]) assert.ok(!/_[a-z]|\bAPI\b|locator|step \d/i.test(`${q.text} ${q.why}`), `plain: ${q.text} ${q.why}`);
+});
+test("the run sets a stuck case aside, goes on, and runs it again with the answer", async () => {
+  const { runSheetCases, answerRunAsk } = await import("../src/checks/sheetRunner.js");
+  const cases = [blockCase("A-1", "Remove every invited vendor", "ui"), blockCase("A-2", "A plain case", "ui"), blockCase("A-3", "Needs five quotes", "ui"), blockCase("A-4", "Needs a setting", "ui")];
+  const order: string[] = []; const asks: any[] = []; const events: any[] = [];
+  const run = await runSheetCases(cases, {
+    companyId: 198678, sheet: "unit", understand: false, companyName: "PROCOL DEMO", askWaitMin: 2,
+    onAsk: (a) => { asks.push(a); },
+    emit: (e) => {
+      events.push(e);
+      // the tester answers while the run goes on: the how-question in words, the start with an event, the setting with a yes
+      if (e.type === "ask" && e.ask.kind === "how") setTimeout(() => answerRunAsk(null, e.ask.id, "Open Participants, tick Select all, press Remove"), 5);
+      if (e.type === "ask" && e.ask.kind === "start") setTimeout(() => answerRunAsk(null, e.ask.id, "RFX-2451"), 5);
+      if (e.type === "ask" && e.ask.kind === "settings") setTimeout(() => answerRunAsk(null, e.ask.id, "switch"), 5);
+    },
+    doubles: {
+      runCase: async (c: any) => {
+        order.push(`${c.id}${c.hints?.length ? "+hint" : ""}${c.useEvent ? `@${c.useEvent}` : ""}`);
+        if (c.id === "A-1" && !c.hints?.length) return { status: "Couldn't tell", why: "Step 3 found nothing: do on screen (goal: remove every invited vendor from the Participants panel). — no step for: remove every invited vendor" };
+        if (c.id === "A-3" && !c.useEvent) return { status: "Not run", why: "The automation has no step yet for: The fixed prepared event cannot supply five vendors with quotes." };
+        if (c.id === "A-4" && order.filter((x) => x.startsWith("A-4")).length === 1) return { status: "Not run", why: "It needs the settings (k), but the setting could not be switched: company 1 is not one the agent may reconfigure (allowed: 198678) — it would need some_key = true." };
+        return { status: "Pass", why: "ran" };
+      },
+      model: async () => ({ ok: true, why: "" }), app: async () => ({ ok: true, why: "" }), minuteMs: 400,
+    },
+  });
+  assert.deepEqual(order.slice(0, 4), ["A-1", "A-2", "A-3", "A-4"], "the run goes on past a stuck case");
+  assert.ok(order.includes("A-1+hint") && order.includes("A-3@RFX-2451") && order.filter((x) => x === "A-4").length === 2, order.join(","));
+  assert.deepEqual(run.cases.map((r) => [r.id, r.status]).sort(), [["A-1", "Pass"], ["A-2", "Pass"], ["A-3", "Pass"], ["A-4", "Pass"]]);
+  assert.equal(asks.length, 3);
+  assert.ok(events.some((e) => e.type === "answered" && /Running it again with that/.test(e.did)));
+  const { howTos } = await import("../src/checks/runAsks.js");
+  assert.ok(howTos().some((h) => /Select all, press Remove/.test(h.how)), "what the tester said is kept for the next case");
+});
+test("no answer: the first result stands and keeps its question", async () => {
+  const { runSheetCases } = await import("../src/checks/sheetRunner.js");
+  const run = await runSheetCases([blockCase("B-1", "Stuck", "ui"), blockCase("B-2", "Fine", "ui")], {
+    companyId: 198678, sheet: "unit", understand: false, onAsk: () => {}, askWaitMin: 0, emit: () => {},
+    doubles: { runCase: async (c: any) => (c.id === "B-1" ? { status: "Couldn't tell", why: "no step for: open the hidden drawer of the event" } : { status: "Pass", why: "ran" }), model: async () => ({ ok: true, why: "" }), app: async () => ({ ok: true, why: "" }), minuteMs: 1 },
+  });
+  const b1 = run.cases.find((r) => r.id === "B-1")!;
+  assert.equal(b1.status, "Couldn't tell");
+  assert.equal(b1.ask?.kind, "how");
+  assert.match(b1.why, /I asked about this and had no answer yet/);
+  assert.equal(run.cases.length, 2);
+});

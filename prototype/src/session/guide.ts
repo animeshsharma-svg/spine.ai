@@ -34,7 +34,7 @@ import { followUp, runInterview, settleInterview } from "./interview.js";
 import { knowledgeFor, knowledgeText, touchedBy } from "./skill.js";
 import { chat } from "../ai/llm.js";
 import { existingFor } from "../agents/deriveCases.js";
-import { FOR_A_PERSON } from "./execution.js";
+import { FOR_A_PERSON, resumableCount, resumeWaiting } from "./execution.js";
 import { loadSession, updateSession, SESSIONS_DIR, type Session } from "./store.js";
 import { spawnSync } from "node:child_process";
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -211,14 +211,14 @@ export interface PlainCase {
   after?: string;
   toConfirm?: { qid: string; text: string };
 }
-export interface PlainQuestion { qid: string; step: string; source: string; kind: string; text: string; why: string; options: Array<{ value: string; label: string; means: string }>; suggested: string; blocking: boolean; deadlineAt?: string; ifNoAnswer?: string }
+export interface PlainQuestion { qid: string; step: string; source: string; kind: string; text: string; why: string; options: Array<{ value: string; label: string; means: string }>; suggested: string; blocking: boolean; deadlineAt?: string; ifNoAnswer?: string; /** the tester may answer in their own words: what the box says */ free?: string }
 
 export interface GuideView {
   id: string;
   name: string;
   at: GuideStep;
   busy: { action: string; since: string } | null;
-  where: null | { company: string; place: string; vendors: number; vendorNames: string[]; checkedAt: string; canRun: boolean; error?: string };
+  where: null | { company: string; companyId: number; place: string; /** how many of the company's settings were read */ settings: number; vendors: number; vendorNames: string[]; checkedAt: string; canRun: boolean; error?: string };
   what: null | { title: string; summary: string; file: string; extras: string[]; problems: string[]; /** no document was given: the sentence the tester typed, which the platform worked from */ brief?: string };
   plan: null | {
     modules: Array<{ id: string; name: string; what: string; off: boolean; flows: Array<{ id: string; name: string; who: string; steps: string[]; ends: string; on: boolean }> }>;
@@ -235,6 +235,8 @@ export interface GuideView {
     bugs: Array<{ caseId: string; title: string; severity: string; happened: string; expected: string; shots: Array<{ src: string; caption: string }>; repeat: string; repeatWords: string }>;
     flaky: string[];
     report: string | null; workbook: string | null; bugsLink: string | null; waiting: number;
+    /** test cases that waited for an answer the tester has given now: "resume" runs them */
+    resume: number;
   };
   questions: PlainQuestion[];
   /** what the platform asked before testing and what the tester said, in order (the conversation so far) */
@@ -250,7 +252,7 @@ export function plainQuestion(q: SessionQuestion): PlainQuestion {
   return {
     qid: q.qid, step: q.step, source: q.source, kind: q.kind, text: soften(q.text), why: soften(q.why ?? ""),
     options: (q.options ?? []).map((o) => ({ value: o.value, label: soften(o.label), means: soften(o.means ?? "") })),
-    suggested: q.suggested ?? "", blocking: q.blocking, ...(q.deadlineAt ? { deadlineAt: q.deadlineAt } : {}), ...(q.ifNoAnswer ? { ifNoAnswer: soften(q.ifNoAnswer) } : {}),
+    suggested: q.suggested ?? "", blocking: q.blocking, ...(q.ref?.free ? { free: q.ref.free } : {}), ...(q.deadlineAt ? { deadlineAt: q.deadlineAt } : {}), ...(q.ifNoAnswer ? { ifNoAnswer: soften(q.ifNoAnswer) } : {}),
   };
 }
 
@@ -314,6 +316,7 @@ export function guideView(s0: Session, busy: { action: string; since: string } |
   const company = env?.companyName ?? (env?.companyId ? `company ${env.companyId}` : "the company");
   const where: GuideView["where"] = env ? {
     company, place: env.kind === "uat" ? "UAT" : (() => { try { return new URL(env.url).hostname; } catch { return env.url; } })(),
+    companyId: env.companyId ?? 0, settings: Math.max(env.snapshot?.settings?.flags ?? 0, (env.snapshot?.settings as any)?.catalogue ?? 0),
     vendors: env.snapshot?.vendors?.count ?? 0, vendorNames: env.snapshot?.vendors?.names ?? [], checkedAt: env.snapshot?.at ?? "", canRun: env.kind === "uat",
     ...(env.error && !envOk ? { error: plainEnvError(env.error, company) } : {}),
   } : null;
@@ -387,7 +390,7 @@ export function guideView(s0: Session, busy: { action: string; since: string } |
       };
     });
     const last = rep.runs.at(-1);
-    run = { total: results.length, done: results.filter((r) => r.status !== "Not run yet").length, tally, results, bugs, flaky: rep.flaky.map((f) => f.caseId), report: last?.report ?? null, workbook: last?.workbook ?? null, bugsLink: rep.bugsLink, waiting: rep.queued };
+    run = { total: results.length, done: results.filter((r) => r.status !== "Not run yet").length, tally, results, bugs, flaky: rep.flaky.map((f) => f.caseId), report: last?.report ?? null, workbook: last?.workbook ?? null, bugsLink: rep.bugsLink, waiting: rep.queued, resume: resumableCount(s) };
   }
 
   // the "which flows" question is answered by the plan's own ticks; a case's "to confirm" question sits on its case
@@ -452,6 +455,12 @@ const DAY = 24 * 3600_000;
 
 /** Step 1. A saved place whose check is less than a day old is used as it is; anything else is checked live. */
 export async function runWhere(s: Session, b: EnvInput & { profileId?: string; fresh?: boolean }, say: Say): Promise<void> {
+  // a company picked from the search box: its number is enough — it is on Procol's UAT, and one used before keeps its saved place
+  if (b.companyId && !b.url && !b.profileId) {
+    const known = listProfiles().find((x) => x.kind === "uat" && x.companyId === Number(b.companyId));
+    if (known) b = { ...b, profileId: known.id };
+    else b = { ...b, url: UAT_URL, companyId: Number(b.companyId) };
+  }
   const p = b.profileId ? listProfiles().find((x) => x.id === b.profileId) : undefined;
   if (p && !b.fresh && Date.now() - new Date(p.snapshotAt).getTime() < DAY) {
     useProfile(s, p.id);
@@ -471,6 +480,8 @@ export async function runWhere(s: Session, b: EnvInput & { profileId?: string; f
   });
   if (failed) throw new Error(plainEnvError(failed, company()));
 }
+
+const UAT_URL = "https://cpanel.ag-ri.in";
 
 /** Later steps rest on the document: a new reading starts them again. */
 function resetAfterReading(s: Session): void {
@@ -759,6 +770,13 @@ export async function runGo(s: Session, b: { scope?: string }, say: Say): Promis
   await drive(s, say, (emit) => runExecution(s, b.scope === "p0p1" ? "p0p1" : "all", undefined, false, emit));
 }
 
+/** The tester answered a question after the run ended: the test cases that waited for it run now. */
+export async function runResume(s: Session, _b: unknown, say: Say): Promise<void> {
+  await restorePendingSettings().catch(() => undefined);
+  say({ type: "phase", phase: "run", text: "Running the ones that waited for your answer" });
+  await drive(s, say, (emit) => resumeWaiting(loadSession(s.id) ?? s, emit));
+}
+
 /** Every test case that failed in the last run is run once more, each on a fresh event. */
 export async function runRecheck(s: Session, b: { caseId?: string }, say: Say): Promise<void> {
   const rep = report(loadSession(s.id) ?? s);
@@ -795,6 +813,10 @@ async function drive(s: Session, say: Say, start: (emit: (e: any) => void) => Pr
     else if (e.type === "tester") runnerAsk(e.ask, "run", say);
     // the same thing is stopping case after case: said once, as a note that stays
     else if (e.type === "block") { trail(s, e.say); say({ type: "note", text: plainBlock(e) }); }
+    // a case set aside with a question: the question itself reaches the page through the session's questions
+    else if (e.type === "ask") trail(s, `asked: ${e.ask?.text}`);
+    else if (e.type === "answered") say({ type: "note", text: soften(String(e.did ?? "")) });
+    else if (e.type === "waiting") say({ type: "phase", phase: "run", text: `Waiting for your answer on ${e.cases === 1 ? "1 test case" : `${e.cases} test cases`}` });
     else if (e.type === "line") { trail(s, e.line); const t = plainLine(e.line); if (t) say({ type: "doing", text: t }); else if (/left out this time|Running all|Settings will be switched/.test(e.line)) say({ type: "note", text: soften(e.line) }); }
     else if (e.type === "queued") say({ type: "note", text: soften(String(e.note ?? "")) });
     else if (e.type === "error") failed = String(e.why ?? "");

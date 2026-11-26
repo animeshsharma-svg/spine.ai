@@ -9,9 +9,11 @@
  */
 import { sheetCases, type SheetCase } from "../checks/sheetCases.js";
 import { learnFromRun } from "./learn.js";
-import { loadSheetRun, preflight, preflightWords, runSheetCases, type SheetEvent, type SheetRun } from "../checks/sheetRunner.js";
+import { answerRunAsk, type SheetRunCase } from "../checks/sheetRunner.js";
+import { applyAnswer, type RunAsk } from "../checks/runAsks.js";
+import { loadSheetRun, runSheetCases, type SheetEvent, type SheetRun } from "../checks/sheetRunner.js";
 import { updateSession, type Session } from "./store.js";
-import { askAndWait, plural } from "./questions.js";
+import { askAndWait, askLater, onAnswer, plural, questionsOf, type SessionQuestion } from "./questions.js";
 import { enqueue, waitingFor } from "./nightQueue.js";
 
 
@@ -45,49 +47,82 @@ export async function runExecution(s: Session, scope: Scope, sections: string[] 
   const kept = await askAboutUnrunnable(s, now, emit);
   if (!kept) return s;
   now = kept.cases;
-  const run: SheetRun = await runSheetCases(now, { companyId: s.env.companyId, sheet, headed: false, repair: true, switchSettings: kept.switchSettings, emit });
+  const run: SheetRun = await withAsks(s, () => runSheetCases(now, { companyId: s.env!.companyId, companyName: s.env!.companyName, sheet, headed: false, repair: true, switchSettings: kept.switchSettings, onAsk: (a) => putAsk(s, a), askWaitMin: ASK_WAIT_MIN, emit }));
   updateSession(s, (f) => { const prev = (f.execution as any) ?? { runIds: [] }; f.execution = { ...prev, runIds: [...(prev.runIds ?? []), run.id], lastRunAt: new Date().toISOString() }; });
   // a bug that showed up somewhere other than where the case clicked is kept as "this action also changes that"
   await learnFromRun(run, (l) => emit({ type: "line", id: "run", line: l }));
   return s;
 }
 
+// ── ask as you go: a stuck case asks ONE question on the Home screen and the run goes on (checks/runAsks.ts) ──────
+/** how long a finished run waits for answers still open before it lets the first results stand */
+const ASK_WAIT_MIN = Number(process.env.SHEET_ASK_WAIT_MIN ?? 8);
+/** the sessions whose run is going now: their answers go straight to the run */
+const asking = new Set<string>();
+async function withAsks<T>(s: Session, work: () => Promise<T>): Promise<T> {
+  asking.add(s.id);
+  try { return await work(); } finally { asking.delete(s.id); }
+}
+/** The run's question, on the Home screen. The same topic asked again is the same question (one card, not a stack). */
+function putAsk(s: Session, a: RunAsk): void {
+  askLater(s, { step: "run", source: "stuck", kind: "one", text: a.text, why: a.why, options: a.options, suggested: a.suggested, ref: { ask: a.id, kind: a.kind, ...(a.free ? { free: a.free } : {}), ...(a.need ? { need: a.need } : {}) } });
+}
+onAnswer("stuck", (s, q) => {
+  const value = q.skipped ? "out" : String(q.answer ?? "out");
+  const out = /^(out|skip)$/i.test(value);
+  if (asking.has(s.id) && answerRunAsk(null, String(q.ref?.ask ?? ""), value)) return out ? "Left out." : "Got it. I run it again with that.";
+  return out ? "Left out." : "Got it.";
+});
+
+/** The cases whose latest result still carries a question that has an answer now: what "resume" would run. */
+function resumable(s: Session): Array<{ q: SessionQuestion; items: Array<{ c: SheetCase; r: SheetRunCase }> }> {
+  const ids: string[] = (s.execution as any)?.runIds ?? [];
+  const latest = new Map<string, SheetRunCase>();
+  for (const id of ids) for (const c of loadSheetRun(id)?.cases ?? []) latest.set(c.id, c);
+  const out: Array<{ q: SessionQuestion; items: Array<{ c: SheetCase; r: SheetRunCase }> }> = [];
+  for (const q of questionsOf(s)) {
+    if (q.source !== "stuck" || q.ref?.used || !(q.answer || q.skipped)) continue;
+    const items = [...latest.values()].filter((r) => r.ask?.id === q.ref?.ask && r.case).map((r) => ({ c: r.case as SheetCase, r }));
+    if (items.length) out.push({ q, items });
+  }
+  return out;
+}
+export const resumableCount = (s: Session) => resumable(s).filter((x) => !x.q.skipped && !/^(out|skip)$/i.test(x.q.answer ?? "")).reduce((n, x) => n + x.items.length, 0);
+
+/** The tester answered after the run ended: the cases that waited for that answer run now, changed as the answer says. */
+export async function resumeWaiting(s: Session, emit: (e: ExecEvent) => void): Promise<Session> {
+  const sheet = frozenSheet(s);
+  if (!sheet || !s.env) { emit({ type: "error", why: "There is no run to carry on." }); return s; }
+  const todo: SheetCase[] = [];
+  let grant = false;
+  const used: string[] = [];
+  for (const { q, items } of resumable(s)) {
+    const ask = { id: String(q.ref?.ask), kind: String(q.ref?.kind ?? "how"), text: q.text, why: q.why ?? "", options: [], suggested: "", need: q.ref?.need, caseIds: items.map((x) => x.c.id) } as unknown as RunAsk;
+    const res = applyAnswer(ask, q.skipped ? "out" : String(q.answer ?? "out"), items);
+    if (res.grant) grant = true;
+    todo.push(...res.requeue);
+    used.push(q.qid);
+  }
+  updateSession(s, (f) => { for (const q of (f.questions ?? []) as SessionQuestion[]) if (used.includes(q.qid)) q.ref = { ...(q.ref ?? {}), used: "1" }; });
+  if (!todo.length) { emit({ type: "error", why: "Nothing is waiting for an answer." }); return s; }
+  emit({ type: "line", id: "run", line: `Running the ${todo.length} test case(s) that waited for your answer.` });
+  const run: SheetRun = await withAsks(s, () => runSheetCases(todo, { companyId: s.env!.companyId, companyName: s.env!.companyName, sheet, headed: false, repair: true, switchSettings: grant, onAsk: (a) => putAsk(s, a), askWaitMin: ASK_WAIT_MIN, emit }));
+  updateSession(s, (f) => { const prev = (f.execution as any) ?? { runIds: [] }; f.execution = { ...prev, runIds: [...(prev.runIds ?? []), run.id], lastRunAt: new Date().toISOString() }; });
+  await learnFromRun(run, (l) => emit({ type: "line", id: "run", line: l }));
+  return s;
+}
+
 /**
- * BEFORE THE RUN — what this company cannot carry, found once and asked once (checks/sheetRunner.ts preflight).
- *   · a setting that cannot be switched here (only a Procol employee can, or Procol has no such setting), or a start
- *     the run cannot build: those cases are left out and the reason is said in one line;
- *   · a setting that CAN be switched but not without the tester's yes on this company: ONE question — switch for
- *     this run and put back / leave those out / stop. The yes holds for this run only;
- *   · a vendor to invite where the company has no test vendor: asked as before.
- * Waits up to five minutes; the suggestion (leave them out) stands when nobody answers. Null when the tester stopped.
+ * BEFORE THE RUN — the one thing no answer during the run can mend: cases that invite a vendor on a company with
+ * no test vendor. Asked once (leave out / run anyway / stop). Everything else a case may lack — a setting, a start
+ * the platform cannot build, a step it does not know — is asked when that case comes up, and the run goes on.
  */
 async function askAboutUnrunnable(s: Session, now: SheetCase[], emit: (e: ExecEvent) => void): Promise<{ cases: SheetCase[]; switchSettings: boolean } | null> {
   const company = s.env?.companyName ?? `company ${s.env?.companyId}`;
   const noVendor = (s.env?.snapshot?.vendors?.count ?? 0) === 0;
   const say = (line: string) => emit({ type: "line", id: "run", line });
-  let switchSettings = false;
-  const pf = await preflight(now, s.env!.companyId).then((p) => preflightWords(p, company)).catch(() => null);
-  if (pf) {
-    const gone = new Set(pf.out.flatMap((o) => o.ids));
-    for (const o of pf.out) say(`${plural(o.ids.length, "case")} left out this time: ${o.why}`);
-    now = now.filter((c) => !gone.has(c.id));
-    if (pf.ask) {
-      const a = await askAndWait(s, {
-        step: "run", source: "run", kind: "one", text: pf.ask.text, why: pf.ask.why,
-        options: [
-          { value: "switch", label: "Yes, switch and put back", means: "Only for this run. Each setting goes back right after its case." },
-          { value: "out", label: "Leave those out", means: "The rest run now; these stay “Not run”." },
-          { value: "stop", label: "Stop", means: "Nothing runs." },
-        ],
-        suggested: "out",
-        ref: { caseIds: pf.ask.ids.join(",") },
-      }, 5 * 60_000);
-      const pick = a.answer === null ? "out" : /^stop/i.test(a.answer) ? "stop" : /^(switch|yes)/i.test(a.answer) ? "switch" : "out";
-      if (pick === "stop") { emit({ type: "error", why: "Stopped before the run, as you chose." }); return null; }
-      if (pick === "switch") { switchSettings = true; say(`Settings will be switched on ${company} for this run and put back after each case, as you chose.`); }
-      else { const out = new Set(pf.ask.ids); now = now.filter((c) => !out.has(c.id)); say(`${plural(out.size, "case")} left out this time: they need a setting switched on ${company}.`); }
-    }
-  }
+  // settings are not asked about here any more: the run asks when the first case that needs one comes up (ask as you go)
+  const switchSettings = false;
   const reasons = new Map<string, string>();
   for (const c of now) if (noVendor && /\b(invite|vendor|supplier)\b/i.test(`${c.steps.join(" ")} ${c.preconditions}`)) reasons.set(c.id, `invites a vendor, and ${company} has no QA test vendor`);
   if (reasons.size) {

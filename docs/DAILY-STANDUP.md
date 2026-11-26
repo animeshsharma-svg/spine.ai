@@ -232,3 +232,15 @@ Files: `prompts/qa-method.md`, `prompts/knowledge/*.md`, `src/session/skill.ts`,
 **Not done:** a long run with the model really down has only been tried with stand-ins (unit tests), not live; the settings "yes for this run" was not used on a real company (only PROCOL DEMO was switched); the learned rows are not reviewed by a person.
 
 Files: `src/checks/runBlocks.ts` (new), `src/checks/sheetRunner.ts`, `src/checks/companySettings.ts`, `src/routes/regression.ts`, `public/regression.js`, `src/session/execution.ts`, `guide.ts`, `skill.ts`, `learn.ts` (new), `generation.ts`, `understanding.ts`, `prompts/side-effects.md` (new), `scripts/rerun-blocked.ts`, `scripts/learn-side-effects.ts`; unit tests 32 pass.
+
+## 2026-11-26 (3) — Animesh: one search box for the company, and runs that ask instead of giving up
+
+**The company step is one box.** Home's first step is now "Which company should I test?" with a single search box: type a few letters or the company's number. Companies used before come first; the rest come from Procol's UAT list (read-only). Picking one that was never used adds it: the platform signs in as its buyer, reads its settings and looks for its test vendors — nothing else to fill in. The old buttons and the address form are gone. Seen live: "dlf" → DLF Hospitality → signed in, 535 settings read, about 20 seconds.
+
+**Why test cases written from a requirement did not run.** Of the 160 cases written from requirements and run from Home so far, 84 ended "not run" or "could not tell". Almost all were waiting on something a tester could say in one line: the case needs an event the platform cannot set up (five vendors with given quotes), a step it does not know how to do, a setting that needs a yes, a question it asked during the run that nobody saw in the two minutes it waited.
+
+**So the run asks as it goes.** A stuck case is set aside with one question; the run goes on with the next case; the answer changes the case (the tester's words go to the planner, or the named event is opened instead of built, or settings are switched for the run) and the case runs again. One question at a time, on the same card Home already uses. A question still open at the end stays there, and answering it starts the waiting cases at once. What a tester explains is kept and used the next time a case needs the same thing. The Run tests page works the same way; its "Before I run" box is gone.
+
+**Not done:** building an event with more than two bidding vendors (the builder makes one or two) — for now the platform asks for an event that already has them; the answers kept from testers are not reviewed by anyone.
+
+Files: `src/session/companies.ts` (new), `src/checks/runAsks.ts` (new), `sheetRunner.ts`, `sheetCases.ts`, `src/session/execution.ts`, `guide.ts`, `questions.ts`, `routes/guidedSession.ts`, `routes/regression.ts`, `public/guide.js`, `public/guide.css`, `public/regression.js`, `scripts/ask-try.ts`; unit tests 35 pass.

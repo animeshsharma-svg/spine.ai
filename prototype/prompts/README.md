@@ -187,3 +187,25 @@ npx tsx scripts/learn-side-effects.ts --show
 ```
 
 A learned row worth keeping for the team is copied into `side-effects.md` by hand.
+
+## Ask as you go (26 Nov 2026)
+
+A test case that gets stuck in a run is not written off. It is set aside with **one question**, the run goes on
+with the next case, and the case runs again with the tester's answer (`src/checks/runAsks.ts`, the loop in
+`src/checks/sheetRunner.ts`). What is asked, and what the answer changes:
+
+| The case is stuck because… | The question | The answer changes |
+|---|---|---|
+| a setting must be switched on a company where that needs a yes | May I switch it for this run? | settings are switched for the run and put back |
+| only a Procol employee can switch the setting | Leave it out, or is it on now? | the case is tried again |
+| the platform cannot set up what the case starts from | Is there an event I can use? | the case opens that event instead of building one |
+| the platform does not know how to do a part | How do I do this? | the tester's words go to the planner with the case |
+
+"How do I do this" answers are kept in `data/learned/how-to.json` (this machine only) and given to the planner
+the next time a case needs the same thing. A case is asked about at most twice, and a run asks at most six
+"how" questions; after that the first result stands. A question still open when the run ends stays on Home:
+answering it runs the waiting cases at once. Try it from the terminal:
+
+```bash
+npx tsx scripts/ask-try.ts <session id> SSR-009 --say 'SSR-009=Click Manage Line Items, clear the Quantity cell, click Save'
+```

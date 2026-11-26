@@ -11,7 +11,7 @@
 import type { RouteHandler } from "./index.js";
 import { buildSuite, loadSuite, runOrder, runRow, suiteCase, STAGES } from "../regression/suite.js";
 import { learnFromRun } from "../session/learn.js";
-import { activeSheetRun, listSheetRuns, preflight, preflightWords, runSheetCases } from "../checks/sheetRunner.js";
+import { activeSheetRun, answerRunAsk, listSheetRuns, preflight, preflightWords, runSheetCases } from "../checks/sheetRunner.js";
 import { sheetPrep } from "../checks/sheetCases.js";
 import { restorePendingSettings } from "../checks/companySettings.js";
 
@@ -62,6 +62,12 @@ export const handle: RouteHandler = async (ctx) => {
       return ctx.json({ why: String((e as Error).message).slice(0, 200) }, 500), true;
     }
   }
+  // the tester's answer to a question the run asked (a choice's value, or their own words)
+  if (ctx.path === "/api/regression/answer" && m === "POST") {
+    const b = await ctx.body();
+    const ok = answerRunAsk(activeSheetRun(), String(b?.ask ?? ""), String(b?.value ?? "").slice(0, 600));
+    return ctx.json(ok ? { ok: true } : { ok: false, why: "That run is over. Run the test case again." }, ok ? 200 : 409), true;
+  }
   if (ctx.path === "/api/regression/run" && m === "POST") {
     const b = await ctx.body();
     const keys: string[] = Array.isArray(b?.keys) ? b.keys.map(String) : [];
@@ -82,7 +88,9 @@ export const handle: RouteHandler = async (ctx) => {
       if (!rows.length) { emit({ type: "error", why: "None of the ticked keys is a case the runner can take." }); return out.end(), true; }
       await restorePendingSettings().catch(() => undefined);
       const sheet = `regression-${Date.now().toString(36)}`;
-      const run = await runSheetCases(rows, { companyId, sheet, headed: !!b?.headed, repair: true, switchSettings: b?.switchSettings === true, emit });
+      // ask as you go: a stuck case is set aside with one question (the "ask" event) and the run goes on; the page
+      // answers through POST /api/regression/answer
+      const run = await runSheetCases(rows, { companyId, sheet, headed: !!b?.headed, repair: true, switchSettings: b?.switchSettings === true, onAsk: () => {}, askWaitMin: Number(process.env.SHEET_ASK_WAIT_MIN ?? 5), emit });
       const tally: Record<string, number> = {};
       for (const c of run.cases) tally[c.status] = (tally[c.status] ?? 0) + 1;
       await learnFromRun(run, (l) => emit({ type: "line", line: l }));

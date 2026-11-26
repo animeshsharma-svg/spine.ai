@@ -12,6 +12,7 @@
  *
  * The sourcing sheet (docs/test-cases/Procol-Sourcing-Test-Cases-PR-to-PO.xlsx) is imported on first use.
  */
+import { howTosFor } from "./runAsks.js";
 import { strategyIn, type AuctionStrategy } from "../ui/uiCasePrep.js";
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
@@ -36,6 +37,10 @@ export interface SheetCase {
   preconditions: string;
   /** "Configs Needed": company settings this case needs, `key = On|Off|value — why` per line, or "None". */
   configs?: string;
+  /** what the tester said when the run asked how to do a part of this case (checks/runAsks.ts) — given to the planner with the case */
+  hints?: string[];
+  /** the tester named an event that already is in the state this case starts from: it is opened, nothing is built */
+  useEvent?: string;
   testData: string;
   steps: string[];
   expected: string;
@@ -264,12 +269,22 @@ export function sheetCatalogCases(): CatalogCase[] {
 }
 
 /** The case as the prose the compilers read: every column a tester would read, in order. */
+/** The tester's own words on how to do a part of the case: use them for that part instead of calling it a gap. */
+function howLines(c: SheetCase): string {
+  const own = c.hints ?? [];
+  const before = howTosFor(`${c.title} ${c.steps.join(" ")} ${c.expected}`).filter((h) => !own.some((o) => o.includes(h.how))).map((h) => `${h.need} — a tester said earlier: ${h.how}`);
+  const all = [...own, ...before];
+  return all.length ? `HOW TO DO ONE PART, IN THE TESTER'S WORDS. Each line below is "the part you did not know — how the tester says it is done". KEEP the case's start and EVERY one of its own steps and checks, in their order, exactly as you would without this note; only the part named is done the way the tester says, in the place where that part belongs. Write real steps for it — never a gap, never ask_tester. The tester's words are not a new case and never replace the steps above:\n${all.map((x) => `- ${x}`).join("\n")}` : "";
+}
+
 export function sheetCaseProse(c: SheetCase, companyId = Number(process.env.SHEET_COMPANY_ID) || 198678): string {
   const configs = c.configs && !/^(none|-|)$/i.test(c.configs.trim()) ? c.configs.trim() : "";
   const text = [
     `${c.id} — ${c.title}`,
     `Module: ${c.module}. Scenario: ${c.scenario}. Who: ${c.role} on the ${c.portal}.`,
-    c.preconditions !== "-" ? `Before you start: ${c.preconditions}` : "",
+    c.useEvent
+      ? `Before you start: the event "${c.useEvent}" ALREADY EXISTS in the state this case needs (${c.preconditions}). Open it from the events list (open_event with its name or number) — do not create an event and do not rebuild its bids.`
+      : c.preconditions !== "-" ? `Before you start: ${c.preconditions}` : "",
     // the settings the runner switches for the case — the compiler writes require_setting for them, not a gap
     configs ? `Configs needed (the runner sets these for the case):\n${configs}` : "",
     c.testData !== "-" ? `Test data: ${c.testData}` : "",
@@ -277,6 +292,8 @@ export function sheetCaseProse(c: SheetCase, companyId = Number(process.env.SHEE
     `Expected: ${c.expected}`,
     c.prdRef ? `PRD says: ${c.prdRef}` : "",
     c.oracle ?? "",
+    // what a tester told the platform — for this case when the run asked, or earlier for the same need
+    howLines(c),
   ].filter(Boolean).join("\n");
   return mapTestData(text, companyId);
 }
@@ -469,6 +486,7 @@ function profilePrep(c: SheetCase, p: SheetProfile): SheetPrep | null {
 }
 
 export function sheetPrep(c: SheetCase): SheetPrep | null {
+  if (c.useEvent) return null; // the tester named an event that is already in this state: the steps open it
   if (c.id.startsWith("SRC-SET-")) return null; // the set-up cases build their events through the screens
   const prof = sheetProfile(c.sheet);
   if (prof) {

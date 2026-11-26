@@ -209,7 +209,7 @@
 
   function summary(key, state) {
     const v = G.view; if (!v || state === "todo") return "";
-    if (key === "where") return v.where && !v.where.error ? `${v.where.company} · ${v.where.place}` : "";
+    if (key === "where") return v.where && !v.where.error ? `${v.where.company}${v.where.settings ? ` · ${v.where.settings} settings read` : ""}${v.where.canRun ? ` · ${v.where.vendors ? plural(v.where.vendors, "test vendor") : "no test vendor"}` : ` · ${v.where.place}`}` : "";
     if (key === "what") return v.what ? v.what.file || (v.what.brief ? `“${v.what.brief}”` : v.what.title) : "";
     if (key === "plan") return v.plan ? `${plural(G.form.flows ? G.form.flows.size : v.plan.modules.reduce((n, m) => n + m.flows.filter((f) => f.on).length, 0), "flow")} · ${plural(v.plan.rules.length, "rule")}` : "";
     if (key === "check") { const L = G.live; if (L?.action === "auto" && Object.keys(L.flows).length) { const all = Object.values(L.flows).filter((f) => !/^Stopped before/.test(f.why || "")); return all.length ? `${all.filter((f) => f.state === "works" || f.state === "partly").length} of ${all.length} work` : "Skipped"; } return v.check ? `${v.check.works} of ${v.check.total} work` : "Skipped"; }
@@ -230,7 +230,7 @@
     const many = Q.kind === "many"; const sug = String(Q.suggested || "").split(",").filter(Boolean);
     const typed = Q.kind === "text" || !Q.options.length;
     const picked = G.form[`q:${Q.qid}`] || sug;
-    const talk = Q.source === "interview"; // asked before testing: a choice, or the tester's own words
+    const talk = Q.source === "interview" || !!Q.free; // a choice, or the tester's own words (asked before testing, or by a test case that got stuck)
     const rows = !many && Q.options.some((o) => o.means); // choices that say what they lead to are shown as rows
     const mine = qs.filter((q) => q.source === "interview");
     return (
@@ -238,7 +238,7 @@
       `<p class="gd-ask-q">${h(Q.text)}</p>${Q.why ? `<p class="gd-ask-why">${h(Q.why)}</p>` : ""}` +
       (typed ? `<form class="gd-ask-form" data-form="answer"><input id="gd-q-${h(Q.qid)}" type="text" data-f="qa:${h(Q.qid)}" value="${h(G.form[`qa:${Q.qid}`] || "")}" placeholder="Your answer" aria-label="Your answer" autocomplete="off"><button type="submit" class="gd-btn small primary">Answer</button></form>` : "") +
       (Q.options.length ? `<div class="gd-opts${rows ? " rows" : ""}">${Q.options.map((o) => `<button type="button" class="gd-opt${!typed && !many && sug.includes(o.value) ? " best" : ""}${many && picked.includes(o.value) ? " on" : ""}" data-act="${many ? "q-tick" : "q-pick"}" data-v="${h(o.value)}"${rows ? "" : ` title="${h(o.means)}"`}>${rows ? `<b>${h(o.label)}${!typed && sug.includes(o.value) ? `<i>Suggested</i>` : ""}</b>${o.means ? `<small>${h(o.means)}</small>` : ""}` : h(o.label)}</button>`).join("")}${many ? `<button type="button" class="gd-btn small primary" data-act="q-many">Use these</button>` : ""}</div>` : "") +
-      (talk ? `<form class="gd-ask-form" data-form="answer"><input id="gd-q-${h(Q.qid)}" type="text" data-f="qa:${h(Q.qid)}" value="${h(G.form[`qa:${Q.qid}`] || "")}" placeholder="Or say it in your own words" aria-label="Your own answer" autocomplete="off"><button type="submit" class="gd-btn small">Answer</button></form>` : "") +
+      (talk ? `<form class="gd-ask-form" data-form="answer"><input id="gd-q-${h(Q.qid)}" type="text" data-f="qa:${h(Q.qid)}" value="${h(G.form[`qa:${Q.qid}`] || "")}" placeholder="${h(Q.free || "Or say it in your own words")}" aria-label="Your own answer" autocomplete="off"><button type="submit" class="gd-btn small">Answer</button></form>` : "") +
       `<p class="gd-ask-foot">${Q.deadlineAt ? `<span class="gd-wait" data-deadline="${h(Q.deadlineAt)}">${h(waitWords(Q))}</span>` : ""}${qs.length > 1 ? `<span>${qs.length - 1} more after this</span>` : ""}${!Q.blocking && !talk ? `<button type="button" class="gd-link" data-act="q-skip">Skip</button>${qs.length > 1 ? `<button type="button" class="gd-link" data-act="q-skip-all">Skip all</button>` : ""}` : ""}${talk && mine.length ? `<button type="button" class="gd-link" data-act="q-skip-all">${mine.length > 1 ? "Go with your suggestions for all" : "Go with your suggestion"}</button>` : ""}</p>` +
       `</div>`
     );
@@ -273,6 +273,8 @@
     if (Q.source === "interview" && !skip && !option) G.form.typedAnswer = true;
     paint();
     try { await json("POST", `/api/session/${sid()}/questions/answer`, skip ? { qid, skip: true } : { qid, answer, option: !!option }); } catch { /* answered meanwhile, or its time ran out */ }
+    // a test case that waited for this answer after the run ended: it runs now, nothing more to press
+    if (Q.source === "stuck" && !G.live) { await loadView(); if (G.view?.run?.resume) return act("resume", {}); return paint(); }
     if (Q.source !== "interview" || G.live) return;
     await replan();
     // every question answered, and one in the tester's own words: think once more, maybe ask a little more
@@ -292,15 +294,39 @@
   // ── 1 · where ────────────────────────────────────────────────────────────
   function whereBody() {
     const L = G.live?.action === "where" ? G.live : null; const w = G.view?.where; const f = G.form;
-    if (L) return working(L.text || "Signing in");
-    const curId = w && !w.error ? G.places.find((p) => p.name === w.company)?.id : null;
+    if (L) return working(L.text || "Signing in") + (f.adding ? `<p class="gd-small">${h(f.adding)}: I sign in, read its settings and look for its test vendors. Nothing to fill in.</p>` : "");
     return (
-      `<h2 class="gd-q">Where should I test?</h2>` +
-      `<div class="gd-choices">${G.places.map((p) => `<button type="button" class="gd-choice${p.id === curId ? " on" : ""}" data-act="place" data-id="${h(p.id)}"><b>${h(p.name)}</b><small>${p.uat ? "UAT" : h(hostOf(p.url))}${p.vendors ? ` · ${plural(p.vendors, "test vendor")}` : ""}</small></button>`).join("")}<button type="button" class="gd-choice other${f.elsewhere ? " on" : ""}" data-act="elsewhere"><b>Somewhere else</b><small>Give the address</small></button></div>` +
-      (f.elsewhere ? `<form class="gd-form" data-form="where"><label class="gd-field"><span>Address</span><input id="gd-url" type="text" inputmode="url" data-f="url" value="${h(f.url || "")}" placeholder="https://" autocomplete="off"></label>${f.more ? `<label class="gd-field"><span>Company number</span><input id="gd-company" type="text" inputmode="numeric" data-f="companyId" value="${h(f.companyId || "")}" autocomplete="off"></label><label class="gd-field"><span>API address</span><input id="gd-api" type="text" data-f="apiBaseUrl" value="${h(f.apiBaseUrl || "")}" placeholder="https://…/api" autocomplete="off"></label><label class="gd-field"><span>Name of the saved key</span><input id="gd-key" type="text" data-f="tokenVar" value="${h(f.tokenVar || "")}" autocomplete="off"></label>` : ""}<div class="gd-acts"><button type="submit" class="gd-btn primary">Check it ${icon("arrow-right")}</button>${f.more ? "" : `<button type="button" class="gd-link" data-act="more">More</button>`}</div></form>` : "") +
+      `<h2 class="gd-q">Which company should I test?</h2>` +
+      `<div class="gd-find">${icon("search")}<input id="gd-find" type="text" value="${h(f.find || "")}" placeholder="Search a company, or type its number" autocomplete="off" aria-label="Search a company by name, or type its number" role="combobox" aria-controls="gd-hits" aria-expanded="true"></div>` +
+      `<ul class="gd-hits" id="gd-hits" role="listbox" aria-label="Companies">${hitsHtml()}</ul>` +
       (w && !w.error && w.vendors === 0 && w.canRun ? `<p class="gd-msg warn">No test vendor on ${h(w.company)}, so I can't place bids there.</p>` : "") +
       (w?.error && !G.err ? `<p class="gd-msg bad">${h(w.error)}</p>` : "")
     );
+  }
+  /** The companies under the box: the ones used before when nothing is typed, else what the search found. */
+  function hitsHtml() {
+    const f = G.form; const q = (f.find || "").trim(); const cur = G.view?.where && !G.view.where.error ? G.view.where.companyId : 0;
+    const list = q ? (G.hits?.q === q ? G.hits.hits : null) : G.places.filter((p) => p.uat).slice(0, 6).map((p) => ({ id: p.id, name: p.name, saved: !!p.profileId, profileId: p.profileId, vendors: p.vendors }));
+    if (list == null) return `<li class="gd-hit-note">${icon("loader")}Looking…</li>`;
+    const address = /^(https?:\/\/)?[\w-]+(\.[\w-]+)+(:\d+)?(\/\S*)?$/i.test(q) && !/^\d+$/.test(q);
+    const rows = list.map((c) => `<li role="option"><button type="button" class="gd-hit${c.id === cur ? " on" : ""}" data-act="company" data-id="${h(c.id)}" data-name="${h(c.name)}"${c.profileId ? ` data-profile="${h(c.profileId)}"` : ""}><b>${h(c.name)}</b><small>${h(c.id)}${c.saved ? ` · used before${c.vendors ? ` · ${plural(c.vendors, "test vendor")}` : ""}` : " · new here"}</small></button></li>`).join("");
+    if (address) return `<li role="option"><button type="button" class="gd-hit" data-act="address"><b>Test at ${h(q)}</b><small>another address</small></button></li>`;
+    if (!list.length) return `<li class="gd-hit-note">${/^\d+$/.test(q) ? `No company has the number ${h(q)}.` : G.hits?.note ? h(G.hits.note) : `No company is called that. Try fewer letters, or type its number.`}</li>`;
+    return rows + (q && G.hits?.note ? `<li class="gd-hit-note">${h(G.hits.note)}</li>` : "");
+  }
+  let findTimer = null;
+  function findCompanies() {
+    const q = (G.form.find || "").trim();
+    const list = () => { const el = $("#gd-hits"); if (el) el.innerHTML = hitsHtml(); };
+    clearTimeout(findTimer);
+    if (!q) { G.hits = null; return list(); }
+    list();
+    findTimer = setTimeout(async () => {
+      const r = await json("GET", `/api/session/env/companies?q=${encodeURIComponent(q)}`).catch(() => ({ hits: [], note: "I couldn't search just now." }));
+      if ((G.form.find || "").trim() !== q) return; // the tester typed on
+      G.hits = { q, hits: r.hits || [], note: r.note || "" };
+      list();
+    }, 220);
   }
   const hostOf = (u) => { try { return new URL(u).hostname; } catch { return u || ""; } };
 
@@ -429,7 +455,7 @@
   const tallyOf = (list) => ["Passed", "Failed", "Partly checked", "Could not check", "Not run"].map((k) => [k, list.filter((r) => r.status === k).length]).filter((x) => x[1]);
   const chips = (pairs) => `<div class="gd-tally">${pairs.map(([k, n]) => `<span class="tag-v ${PILL[k]}">${n} ${h(k.toLowerCase())}</span>`).join("")}</div>`;
   function runBody() {
-    const v = G.view; const L = G.live && (G.live.action === "go" || G.live.action === "recheck") ? G.live : null;
+    const v = G.view; const L = G.live && (G.live.action === "go" || G.live.action === "recheck" || G.live.action === "resume") ? G.live : null;
     if (L) {
       const done = L.results.length; const total = L.total || done || 1;
       return (
@@ -491,9 +517,8 @@
     if (act_ === "forget-no") { f.forget = null; return paint(); }
     if (act_ === "forget") { if (b.dataset.id === G.id && G.live) return; await json("DELETE", `/api/session/${encodeURIComponent(b.dataset.id)}`).catch(() => {}); G.form.forget = null; if (b.dataset.id === G.id) { G.id = null; remember(); G.view = null; G.form = {}; G.questions = []; } await loadEarlier(); return paint(); }
     // where
-    if (act_ === "place") { const p = G.places.find((x) => String(x.id) === b.dataset.id); if (!p) return; f.elsewhere = false; return act("where", p.profileId ? { profileId: p.profileId } : { url: p.url, companyId: p.id }); }
-    if (act_ === "elsewhere") { f.elsewhere = !f.elsewhere; G.err = null; paint(); return $("#gd-url")?.focus(); }
-    if (act_ === "more") { f.more = true; return paint(); }
+    if (act_ === "company") { f.adding = b.dataset.profile ? "" : b.dataset.name || ""; f.find = ""; G.hits = null; return act("where", b.dataset.profile ? { profileId: b.dataset.profile } : { companyId: Number(b.dataset.id) }); }
+    if (act_ === "address") { const url = (f.find || "").trim(); f.find = ""; G.hits = null; return act("where", { url }); }
     // what
     if (act_ === "paste") { f.paste = true; paint(); return $("#gd-text")?.focus(); }
     if (act_ === "figma") { f.figmaOn = true; paint(); return $("#gd-figma")?.focus(); }
@@ -523,7 +548,6 @@
     const form = e.target.closest("[data-form]"); if (!form || !root().contains(form)) return;
     e.preventDefault();
     const f = G.form; const kind = form.dataset.form;
-    if (kind === "where") { if (!(f.url || "").trim()) return; return act("where", { url: f.url.trim(), companyId: Number(f.companyId) || undefined, apiBaseUrl: (f.apiBaseUrl || "").trim() || undefined, tokenVar: (f.tokenVar || "").trim() || undefined }); }
     if (kind === "answer") { const qid = form.closest("[data-qid]").dataset.qid; const v = (f[`qa:${qid}`] || "").trim(); if (v) answerQ(qid, v, false); return; }
     if (kind === "confirm") { const qid = form.dataset.qid; const v = (f[`qa:${qid}`] || "").trim(); if (!v) return; try { await json("POST", `/api/session/${sid()}/questions/answer`, { qid, answer: v }); delete f[`qa:${qid}`]; await loadView(); } catch (er) { G.err = er.message; } return paint(); }
     if (kind === "edit") {
@@ -535,12 +559,19 @@
   }
   function onInput(e) {
     const t = e.target; if (!root().contains(t)) return;
+    if (t.id === "gd-find") { G.form.find = t.value; return findCompanies(); }
     if (t.dataset.f) {
       const before = (G.form.text || "").trim().length >= 8;
       G.form[t.dataset.f] = t.value;
       // the Read button appears once there is enough text to read
       if (t.dataset.f === "text" && (before !== (t.value.trim().length >= 8) || (t.value.length > 160) !== t.classList.contains("tall"))) paint();
     }
+  }
+  function onKey(e) {
+    if (e.target?.id !== "gd-find") return;
+    const hits = [...document.querySelectorAll("#gd-hits .gd-hit")];
+    if (e.key === "Enter") { e.preventDefault(); hits[0]?.click(); }
+    else if (e.key === "ArrowDown") { e.preventDefault(); hits[0]?.focus(); }
   }
   async function onChange(e) {
     const t = e.target; if (!root().contains(t)) return;
@@ -568,6 +599,7 @@
     el.addEventListener("click", onClick);
     el.addEventListener("submit", onSubmit);
     el.addEventListener("input", onInput);
+    el.addEventListener("keydown", onKey);
     el.addEventListener("change", onChange);
     for (const t of ["dragover", "dragleave", "drop"]) (el.closest(".view") || el).addEventListener(t, onDrag);
     // an old link to a session (#/s/<id>) opens it here
@@ -583,7 +615,7 @@
   /** for the sidebar's run pill (home.js): what the guide is doing, in a few words; null when it is idle */
   function pill() {
     const L = G.live; if (!L) return null;
-    const title = { where: "Signing in", read: "Reading the document", auto: L.phase === "write" ? "Writing the test cases" : "Trying the flows", go: "Running the test cases", recheck: "Checking again" }[L.action] || "Working";
+    const title = { where: "Signing in", read: "Reading the document", auto: L.phase === "write" ? "Writing the test cases" : "Trying the flows", go: "Running the test cases", recheck: "Checking again", resume: "Running the ones that waited" }[L.action] || "Working";
     const n = Object.values(L.flows).filter((f) => f.state !== "running").length;
     const progress = L.action === "auto" && L.phase !== "write" ? `${n} of ${(G.form.flows || new Set()).size || n} done` : L.phase === "write" ? plural(L.cases.length, "test case") : L.cur ? `${L.cur.index} of ${L.total}` : L.doing || "working";
     return { title, progress };
