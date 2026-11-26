@@ -462,6 +462,10 @@ test("a stuck result becomes one plain question, or stands when nothing can be a
   assert.equal(askFor(c, { status: "Not run", why: "no step for: something to do here" }, { ...st, asked: 2 }), null);
   assert.equal(askFor(c, { status: "Not run", why: "no step for: something to do here" }, { ...st, howAsks: 6 }), null);
   assert.equal(needOf("ask tester (need: Provide the DLF QA buyer session for this test.). — no step for"), "Provide the DLF QA buyer session for this test.");
+  // a stop made on purpose (no real supplier is ever invited) is never turned into a question
+  assert.equal(askFor(c, { status: "Couldn't tell", why: "The automation could not do step 20 (Invite the vendors the product suggests.): could not leave only QA test vendors on the event (0 participant(s), 0 not a QA vendor) — stopping here so no real supplier is invited." }, st), null);
+  const failed = askFor(c, { status: "Couldn't tell", why: 'The automation could not do step 5 (Click the button "Publish Event".): no button "Publish Event" is on screen within 15s (tried role+name). The app did not refuse anything, so this is an automation gap.' }, st)!;
+  assert.match(failed.why, /Publish Event.*it did not work: no button "Publish Event" is on screen/);
   for (const q of [how, start, set]) assert.ok(!/_[a-z]|\bAPI\b|locator|step \d/i.test(`${q.text} ${q.why}`), `plain: ${q.text} ${q.why}`);
 });
 test("the run sets a stuck case aside, goes on, and runs it again with the answer", async () => {

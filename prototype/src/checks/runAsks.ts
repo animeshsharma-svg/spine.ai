@@ -105,8 +105,14 @@ export function askFor(c: SheetCase, r: { status: string; why: string }, st: { a
       suggested: "", free: "The event's name or number, for example RFX-2451", caseIds: [c.id],
     };
   }
-  const need = needOf(why) ?? (cause === "second-person" ? "sign in as the second person this test case needs" : null);
+  // the run stopped itself on purpose (only test vendors may be invited, a real person's record must not be touched):
+  // that is a safety stop, not a gap in what the platform knows — no answer should talk it past one
+  if (/no real suppl|not a QA vendor|only QA test vendors|real vendor|never invited|stopping here so/i.test(why)) return null;
+  let need = needOf(why) ?? (cause === "second-person" ? "sign in as the second person this test case needs" : null);
   if (!need) return null;
+  // "could not do step N (X): reason" — the reason is half of the question
+  const reason = why.match(/could not (?:do|reach the control for) step \d+ \(.+?\):\s*(.+?)(?:\.\s+The app (?:did not refuse|refused nothing)|\.\s*$|$)/i)?.[1];
+  if (reason && !/Timeout \d+ms|locator\./i.test(reason)) need = `${need.replace(/\.$/, "")} (it did not work: ${cut(say(reason), 140)})`;
   const id = `how:${slug(need).slice(0, 56)}`;
   if (st.howAsks >= 6 && !st.openIds?.has(id)) return null;
   return {
