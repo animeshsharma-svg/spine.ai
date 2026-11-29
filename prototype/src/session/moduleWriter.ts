@@ -1,0 +1,370 @@
+/**
+ * THE CASE WRITER, MODULE BY MODULE — the way the team writes a test-case sheet by hand.
+ *
+ * The team's own sheets (In-Principle Approval 194 cases, Serial bidding 121, Tie ranking 132, Template validations 136,
+ * PO Amendment 431 …) share one shape, and spine now writes in it:
+ *   · numbered modules in the order a person meets them, from "0. Set-up" to the screens around the feature;
+ *   · inside a module, short scenario tags and one small check per case, negative cases first;
+ *   · 14 columns: Test Case ID (PREFIX-MOD-001), Module, Scenario, Test Case Title, User Role, Portal, Pre-conditions,
+ *     Configs Needed, Test Data, Test Steps (one action a line, the screen's own labels in quotes), Expected Result
+ *     (what the screen shows), Priority (Critical / High / Medium / Low), Test Type (Positive / Negative / Edge), Status;
+ *   · ONE worked example (the event, the vendors, the line items, the prices, the people) reused by every case.
+ *
+ * How it works:
+ *   1. OUTLINE   — from the reading of the document, the document itself, the product knowledge that fits (src/rag) and
+ *                  the module lists of the team's closest sheets: the modules, the scenarios of each (one line each), the
+ *                  worked example, and what the document leaves open that changes the cases.
+ *   2. ASK       — the open points, one at a time, in plain words, each just before the module it concerns ("as we move
+ *                  on"). A point a tester already answered in an earlier session is looked up instead of asked. Every
+ *                  answer is kept (data/learned/product-answers.json) and binds every case after it.
+ *   3. WRITE     — each module in batches: its scenarios, the document's own sentences about it (the document is
+ *                  searched part by part), the product knowledge about it, and three of the team's cases closest to it
+ *                  as examples of depth and voice.
+ *
+ * Nothing here runs anything; the cases go to the session's sheet like every other generated case.
+ */
+import { chat } from "../ai/llm.js";
+import { houseExamples, knowledgeLines, prdIndex, productSearch, rememberAnswer, type HouseCase } from "../rag/productRag.js";
+import { addSheetCases, sheetCases } from "../checks/sheetCases.js";
+import { askAndWait, onAnswer } from "./questions.js";
+import { method } from "./skill.js";
+import { updateSession, type Session } from "./store.js";
+import type { Understanding } from "./understanding.js";
+import type { Depth, GenEvent } from "./generation.js";
+
+/** cases a sheet gets at each depth — the team's own sheets run 120–430 for one feature */
+export const TARGET: Record<Depth, number> = { quick: 40, standard: 120, deep: 220 };
+/** questions asked while writing (one at a time, each before its module) */
+const ASK_MAX: Record<Depth, number> = { quick: 2, standard: 6, deep: 10 };
+const ASK_WAIT_MS = Number(process.env.SPINE_WRITE_ASK_MS ?? 4 * 60_000);
+const BATCH = 7;
+
+export interface OutlineModule { n: number; name: string; code: string; scope: string; roles: string[]; scenarios: Array<{ tag: string; title: string; type: string; priority: string }> }
+export interface OpenPoint { module: number; question: string; why: string; options: Array<{ value: string; label: string; means?: string }>; suggested: string; topic: string }
+export interface Outline { prefix: string; workedExample: string; setup: string; modules: OutlineModule[]; open: OpenPoint[] }
+
+// ── small helpers ───────────────────────────────────────────────────────────────────────────────────────────
+const clean = (x: unknown) => String(x ?? "").replace(/\s+/g, " ").trim();
+function jsonOf(raw: string): any {
+  const t = String(raw ?? "").replace(/^```(?:json)?\s*|\s*```$/g, "").trim();
+  try { return JSON.parse(t); } catch { /* fall through */ }
+  const a = t.indexOf("{"), b = t.lastIndexOf("}");
+  if (a >= 0 && b > a) { try { return JSON.parse(t.slice(a, b + 1)); } catch { /* fall through */ } }
+  const c = t.indexOf("["), d = t.lastIndexOf("]");
+  if (c >= 0 && d > c) { try { return JSON.parse(t.slice(c, d + 1)); } catch { /* fall through */ } }
+  return null;
+}
+/** the complete objects of a JSON array that was cut short */
+function salvage(raw: string): any[] {
+  const out: any[] = [];
+  const start = raw.indexOf("[");
+  if (start < 0) return out;
+  let depth = 0, from = -1, inStr = false, esc = false;
+  for (let i = start + 1; i < raw.length; i++) {
+    const ch = raw[i];
+    if (inStr) { if (esc) esc = false; else if (ch === "\\") esc = true; else if (ch === '"') inStr = false; continue; }
+    if (ch === '"') { inStr = true; continue; }
+    if (ch === "{") { if (depth === 0) from = i; depth++; }
+    else if (ch === "}") { depth--; if (depth === 0 && from >= 0) { try { out.push(JSON.parse(raw.slice(from, i + 1))); } catch { /* skip */ } from = -1; } }
+  }
+  return out;
+}
+const PRIORITIES = ["Critical", "High", "Medium", "Low"];
+const prio = (x: unknown) => PRIORITIES.find((p) => p.toLowerCase() === clean(x).toLowerCase()) ?? ({ P0: "Critical", P1: "High", P2: "Medium", P3: "Low" } as Record<string, string>)[clean(x).toUpperCase()] ?? "Medium";
+/** "NoRightsAccess" → "No rights access" */
+const words = (x: unknown) => { const s = clean(x).replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ").trim(); return s ? s[0].toUpperCase() + s.slice(1).toLowerCase().replace(/\b(po|pr|rfq|rfp|ir|gst|qcs|erp|sap|api)\b/g, (m) => m.toUpperCase()) : s; };
+const ttype = (x: unknown) => (/neg/i.test(clean(x)) ? "Negative" : /edge|bound/i.test(clean(x)) ? "Edge" : "Positive");
+const stepsOf = (x: unknown): string[] => (Array.isArray(x) ? x : String(x ?? "").split(/\n|(?<=\.)\s+(?=\d+[.)]\s)/)).map((s) => clean(s).replace(/^\d+[.)]\s*/, "")).filter(Boolean);
+const code3 = (name: string) => (clean(name).replace(/^\d+\.\s*/, "").match(/[A-Za-z]+/g) ?? ["MOD"]).filter((w) => !/^(the|and|of|a|an|to|on|in|for|with)$/i.test(w)).map((w) => w[0]).join("").toUpperCase().padEnd(3, "X").slice(0, 3);
+
+function cardText(card: Understanding): string {
+  return [
+    `FEATURE: ${card.title} — ${card.summary}`,
+    card.roles.length ? `WHO: ${card.roles.map((r) => `${r.name} (${r.canDo.join(", ")})`).join("; ")}` : "",
+    `FLOWS (in journey order):\n${card.flows.filter((f) => !f.skip).map((f) => `- ${f.id} ${f.name} [${f.role}] — ${f.steps.join(" → ")}${f.endState ? ` ⇒ ${f.endState}` : ""}`).join("\n")}`,
+    card.rules.length ? `RULES:\n${card.rules.map((r) => `- ${r.id} (${r.kind}) ${r.text}`).join("\n")}` : "",
+    card.states.length ? `STATES: ${card.states.map((s) => `${s.name} (enters: ${s.enters}; leaves: ${s.leaves})`).join("; ")}` : "",
+    card.data.length ? `FIELDS: ${card.data.map((d) => `${d.field} (${d.type}${d.constraints ? `; ${d.constraints}` : ""})`).join("; ")}` : "",
+    card.grounding?.settings?.length ? `COMPANY SETTINGS THAT MATTER: ${card.grounding.settings.map((x) => `${x.name} (${x.key}${x.now !== undefined ? ` — now ${JSON.stringify(x.now)}` : ""})`).join("; ")}` : "",
+    card.outOfScope.length ? `OUT OF SCOPE: ${card.outOfScope.join("; ")}` : "",
+    card.said?.length ? `THE TESTER TOLD YOU (binding):\n${card.said.map((x) => `- ${x}`).join("\n")}` : "",
+  ].filter(Boolean).join("\n\n");
+}
+
+/** how the team's closest sheets are cut into modules: the structure to copy (never the content) */
+function houseModuleLists(q: string): string {
+  const byFeature = new Map<string, Set<string>>();
+  for (const h of productSearch(q, { k: 60, shelves: ["house"] })) {
+    if (!h.meta) continue;
+    const f = h.meta.feature;
+    if (!byFeature.has(f) && byFeature.size >= 3) continue;
+    byFeature.set(f, byFeature.get(f) ?? new Set());
+  }
+  // every module of those features, in their own order
+  const lines: string[] = [];
+  for (const f of byFeature.keys()) {
+    const mods = new Set<string>();
+    for (const h of productSearch(f, { k: 400, shelves: ["house"] })) if (h.meta?.feature === f && h.meta.module) mods.add(h.meta.module);
+    const sorted = [...mods].sort((a, b) => (parseFloat(a) || 0) - (parseFloat(b) || 0));
+    if (sorted.length) lines.push(`"${f}": ${sorted.join(" · ")}`);
+  }
+  return lines.join("\n");
+}
+
+/**
+ * The team's examples lend depth and voice, never content: record numbers, other clients and their people are taken out
+ * before the model sees them (30 Nov 2026: a PO-form case copied "DLF Hospitality" and "RFX-2116" from an example).
+ */
+const CLIENTS = /\b(DLF(?: Hospitality| LIMITED)?|Amity(?: University)?|Blue Star(?: Indirect| Limited)?|Gulbrandsen|GMMCO(?: LIMITED)?|M3M(?: NOIDA)?|Decathlon|AppSecure|Carus|Grasim|Jindal|Moon Beverages|Demo Account 2|Procol Retail)\b/gi;
+export const neutral = (x: string) => String(x ?? "")
+  .replace(/\b(RFX|RFQ|RA|PR|IR|PO)-\d+(\.\d+)?\b/g, "the event").replace(CLIENTS, "the test company")
+  .replace(/\b(Rohan Mehta|Anita Rao|Shivlok|Procol Support)\b/g, "the named user").replace(/\b\d{5,}\b/g, "…");
+const houseCaseText = (c0: HouseCase, i: number) => { const c = Object.fromEntries(Object.entries(c0).map(([k, v]) => [k, neutral(String(v ?? ""))])) as unknown as HouseCase; return `Example ${i + 1} (${c.feature}, module "${c.module}"):
+  Test Case ID: ${c.id} | Scenario: ${c.scenario} | Title: ${c.title} | User Role: ${c.role} | Portal: ${c.portal}
+  Pre-conditions: ${c.pre.slice(0, 350)}
+  Configs Needed: ${c.configs || "-"} | Test Data: ${c.data.slice(0, 250)}
+  Test Steps: ${c.steps.slice(0, 700)}
+  Expected Result: ${c.expected.slice(0, 350)} | Priority: ${c.priority} | Test Type: ${c.type}`; };
+
+// ── 1. the outline ─────────────────────────────────────────────────────────────────────────────────────────────
+const OUTLINE_SYSTEM = `You are the senior QA lead at Procol (a B2B procurement platform: Purchase Requests, sourcing events — RFQ, RFP, reverse auction —, the vendor portal, counter offers, awarding, approvals, Purchase Orders, contracts). You plan a complete test-case sheet for one feature the way the team does it by hand.
+
+Plan the sheet as NUMBERED MODULES in the order a person meets the feature: "0. Set-up" (switches, data, people, what must exist first), then each part of the flow in order (create → configure → publish → vendor side → evaluate → negotiate → award → approve → PO → after), and finish with the screens around it that the feature can change (reports, emails, lists, other event types, regression). Name modules with the screen's own words. Never a code word: no HTTP or error codes (say "the page says you cannot open it"), no ids, no setting keys in titles. Quote a message or tooltip only when the document or the product knowledge gives its exact words; otherwise say what the screen should do ("is refused with a message").
+
+Inside every module list SCENARIOS — one line each, one small check each: a short tag (2–4 words) and the case title in plain words. Cover, for every rule and field: the normal use, every refusal (negative), the limits (edge: empty, zero, the exact limit, one over, past dates, double click, two people at once), who may and may not do it, every state it can be in, what changes on the other side (vendor / approver / buyer), and what the feature changes on other screens. Put the negative scenarios of a module first.
+
+Write the WORKED EXAMPLE once: the test company, the people (named, with their role), the event (type, line items with unit and quantity), the vendors and their prices, the dates — concrete values every case reuses. Use the names the document and the company give; otherwise neutral ones like "QA_Platform Vendor 1".
+
+List what the document leaves OPEN that changes the cases (who may do it, a limit's value, the exact message, what happens next, which setting) — only real gaps a tester would ask the product person, never something the document or the product knowledge you are given already answers. Each as one short question in very simple words (no more than 18 words, the screen's own words, no code words), why it matters in words anyone understands (one short sentence such as "So I know what the screen should say." or "So I test the right people." — never words like assertion, validation, payload, state), two to four answers a tester can pick with what each changes, and the one you would pick.
+
+Answer JSON only:
+{"prefix":"3–4 capital letters for the feature","setup":"one sentence: what must exist before testing","workedExample":"the worked example, several lines","modules":[{"n":0,"name":"0. Set-up","code":"SET","scope":"one sentence","roles":["…"],"scenarios":[{"tag":"…","title":"…","type":"Positive|Negative|Edge","priority":"Critical|High|Medium|Low"}]}],"open":[{"module":2,"question":"…","why":"…","options":[{"value":"a","label":"…","means":"…"}],"suggested":"a","topic":"a few words"}]}`;
+
+export async function outlineFor(card: Understanding, prd: string, depth: Depth, place = ""): Promise<Outline> {
+  const target = TARGET[depth];
+  const subject = `${card.title} ${card.summary} ${card.features.map((f) => f.name).join(" ")}`;
+  const user = [
+    cardText(card),
+    place ? `WHERE IT IS TESTED (use these real names in the worked example, never invented company or vendor names):\n${place}` : "",
+    `THE DOCUMENT (as given):\n${prd.slice(0, 14_000)}${prd.length > 14_000 ? "\n…(the rest is searched part by part when each module is written)" : ""}`,
+    (() => { const k = neutral(knowledgeLines(subject, 8, 500)); return k ? `WHAT PROCOL'S PRODUCT KNOWLEDGE SAYS ABOUT THIS (use it; never ask what it answers):\n${k}` : ""; })(),
+    (() => { const h = houseModuleLists(subject); return h ? `HOW THE TEAM CUT ITS CLOSEST SHEETS INTO MODULES (copy the structure and the depth, not the content):\n${h}` : ""; })(),
+    `SIZE: about ${target} scenarios in all, in ${depth === "quick" ? "5 to 7" : depth === "deep" ? "12 to 16" : "9 to 13"} modules. About a third negative, a fifth edge. Never two scenarios that check the same thing.`,
+  ].filter(Boolean).join("\n\n");
+  const sys = OUTLINE_SYSTEM + (method("write") ? `\n\nTHE TEAM'S WAY OF WRITING (follow it):\n${method("write")}` : "");
+  let j: any = null;
+  for (let attempt = 0; attempt < 2 && !j?.modules?.length; attempt++) {
+    const raw = await chat([{ role: "system", content: sys }, { role: "user", content: user }], { tier: "reason", temperature: 0.2, maxTokens: 14_000, timeoutMs: 240_000 }).catch(() => "");
+    j = jsonOf(raw);
+  }
+  const modules: OutlineModule[] = (Array.isArray(j?.modules) ? j.modules : []).map((m: any, i: number) => {
+    const name = clean(m?.name) || `${i}. Module ${i}`;
+    return {
+      n: Number.isFinite(Number(m?.n)) ? Number(m.n) : i, name: /^\d+\./.test(name) ? name : `${i}. ${name}`, code: (clean(m?.code).toUpperCase().replace(/[^A-Z]/g, "") || code3(name)).slice(0, 4),
+      scope: clean(m?.scope), roles: (Array.isArray(m?.roles) ? m.roles : []).map(clean).filter(Boolean),
+      scenarios: (Array.isArray(m?.scenarios) ? m.scenarios : []).map((x: any) => ({ tag: words(x?.tag), title: clean(x?.title), type: ttype(x?.type), priority: prio(x?.priority) })).filter((x: any) => x.title),
+    };
+  }).filter((m: OutlineModule) => m.scenarios.length);
+  // two modules with one code would give two cases one id
+  const used = new Set<string>();
+  for (const m of modules) { let c = m.code; for (let k = 2; used.has(c); k++) c = `${m.code.slice(0, 3)}${k}`; m.code = c; used.add(c); }
+  const open: OpenPoint[] = (Array.isArray(j?.open) ? j.open : []).map((q: any) => ({
+    module: Number(q?.module) || 0, question: clean(q?.question), why: clean(q?.why), topic: clean(q?.topic),
+    options: (Array.isArray(q?.options) ? q.options : []).map((o: any, i: number) => ({ value: clean(o?.value) || String.fromCharCode(97 + i), label: clean(o?.label), means: clean(o?.means) })).filter((o: any) => o.label).slice(0, 4),
+    suggested: clean(q?.suggested),
+  })).filter((q: OpenPoint) => q.question && q.question.split(/\s+/).length <= 30);
+  const we = j?.workedExample;
+  const worked = Array.isArray(we) ? we.map((x: unknown) => (typeof x === "string" ? x : JSON.stringify(x))).join("\n")
+    : we && typeof we === "object" ? Object.entries(we).map(([k, v]) => `${k}: ${typeof v === "string" ? v : JSON.stringify(v)}`).join("\n") : String(we ?? "").trim();
+  return { prefix: (clean(j?.prefix).toUpperCase().replace(/[^A-Z]/g, "") || code3(card.title)).slice(0, 4), workedExample: worked, setup: clean(j?.setup), modules, open };
+}
+
+/**
+ * A plan below the size the depth asks for is topped up module by module: "list N more scenarios for this module, none
+ * of which repeats these". (30 Nov 2026: a weaker model planned 62 of 120; the team's sheets run 120–430.)
+ */
+export async function topUp(card: Understanding, o: Outline, depth: Depth): Promise<number> {
+  const target = TARGET[depth];
+  let have = o.modules.reduce((n, m) => n + m.scenarios.length, 0);
+  let added = 0;
+  for (let round = 0; round < 2 && have < target * 0.85; round++) {
+    const short = target - have;
+    const per = Math.max(2, Math.ceil(short / o.modules.length));
+    await Promise.all(o.modules.map(async (m) => {
+      const user = `FEATURE: ${card.title} — ${card.summary}\nMODULE: ${m.name} — ${m.scope}\nRULES OF THE FEATURE:\n${card.rules.slice(0, 30).map((r) => `- ${r.text}`).join("\n")}\nSCENARIOS ALREADY IN THIS MODULE (never repeat or reword these):\n${m.scenarios.map((x) => `- ${x.title}`).join("\n")}\n\nList ${per} MORE scenarios for this module that a careful tester would add: missing refusals, limits (empty, zero, the exact limit, one over, past dates, double click, two people at once), who may not do it, other states, the other side (vendor / approver), what it changes on other screens. One small check each, plain words, no code words. JSON only: {"scenarios":[{"tag":"…","title":"…","type":"Positive|Negative|Edge","priority":"Critical|High|Medium|Low"}]}`;
+      const raw = await chat([{ role: "system", content: OUTLINE_SYSTEM }, { role: "user", content: user }], { tier: "fast", temperature: 0.3, maxTokens: 3000, timeoutMs: 120_000 }).catch(() => "");
+      const j = jsonOf(raw);
+      const list = (Array.isArray(j?.scenarios) ? j.scenarios : Array.isArray(j) ? j : []).map((x: any) => ({ tag: words(x?.tag), title: clean(x?.title), type: ttype(x?.type), priority: prio(x?.priority) }))
+        .filter((x: any) => x.title && !m.scenarios.some((y) => y.title.toLowerCase() === x.title.toLowerCase()));
+      m.scenarios.push(...list.slice(0, per + 2));
+      added += Math.min(list.length, per + 2);
+    }));
+    have = o.modules.reduce((n, m) => n + m.scenarios.length, 0);
+  }
+  return added;
+}
+
+// ── 2. ask, one point at a time, just before the module it concerns ────────────────────────────────────────────
+/** A point a tester already answered (in this or an earlier session) is not asked again. */
+function alreadyAnswered(p: OpenPoint): string | null {
+  const best = productSearch(`${p.question} ${p.topic}`, { k: 1, shelves: ["answer"] })[0];
+  if (!best) return null;
+  const want = new Set(p.question.toLowerCase().match(/[a-z]{4,}/g) ?? []);
+  const have = new Set(best.title.toLowerCase().match(/[a-z]{4,}/g) ?? []);
+  const shared = [...want].filter((w) => have.has(w)).length;
+  return shared >= Math.max(3, Math.ceil(want.size * 0.6)) ? best.text : null;
+}
+
+/** words a tester would not say to a colleague */
+const JARGON = /\b(assert\w*|payload|endpoint|api|http|schema|validation\w*|mapped|mapping|state machine|boolean|null|enum|backend|frontend|config\w*|flag|parameter|field value|instance|entity id|trigger(ed)? condition|regex|ui)\b/i;
+/** A question in a colleague's words: short, plain, the screen's own labels. Rewritten once by the model when it is not. */
+export async function plainPoint(p: OpenPoint): Promise<OpenPoint> {
+  const all = `${p.question} ${p.why} ${p.options.map((o) => `${o.label} ${o.means ?? ""}`).join(" ")}`;
+  if (!JARGON.test(all) && p.question.split(/\s+/).length <= 18 && p.why.split(/\s+/).length <= 16) return p;
+  const raw = await chat([{ role: "system", content: "Rewrite this question for a busy colleague in very simple, everyday words: the question at most 15 words, the reason at most 12 words, each answer at most 6 words with what it means at most 12 words. Keep the meaning and the screen's own labels in quotes. No technical words (no assertion, payload, validation, mapped, endpoint, API, field value). JSON only, the same shape." }, { role: "user", content: JSON.stringify({ question: p.question, why: p.why, options: p.options }) }], { tier: "fast", temperature: 0, maxTokens: 700, timeoutMs: 40_000 }).catch(() => "");
+  const j = jsonOf(raw);
+  if (!j?.question) return p;
+  const options = Array.isArray(j.options) && j.options.length === p.options.length ? p.options.map((o, i) => ({ ...o, label: clean(j.options[i]?.label) || o.label, means: clean(j.options[i]?.means) || o.means })) : p.options;
+  return { ...p, question: clean(j.question) || p.question, why: clean(j.why) || p.why, options };
+}
+
+async function askPoint(s: Session, p0: OpenPoint, moduleName: string, emit: (e: GenEvent) => void): Promise<string | null> {
+  const known = alreadyAnswered(p0);
+  if (known) { emit({ type: "line", line: `I looked this up instead of asking: ${known}` }); return known; }
+  const p = await plainPoint(p0);
+  const a = await askAndWait(s, {
+    step: "cases", source: "writing", kind: "one",
+    text: p.question, why: p.why || `It changes the test cases of “${moduleName.replace(/^\d+\.\s*/, "")}”.`,
+    options: p.options.length ? p.options : [{ value: "unsure", label: "I am not sure", means: "I write a case that records what happens." }],
+    suggested: p.suggested || p.options[0]?.value || "",
+    ref: { module: moduleName, topic: p.topic, free: "Or tell me in your own words", options: JSON.stringify(p.options) },
+  }, ASK_WAIT_MS);
+  if (a.answer === null) return null;
+  const label = p.options.find((o) => o.value === a.answer)?.label ?? a.answer;
+  const means = p.options.find((o) => o.value === a.answer)?.means;
+  const said = `${p.question} → ${label}${means ? ` (${means})` : ""}${a.how === "deadline" ? " [no answer in time: my own suggestion]" : ""}`;
+  // only a person's answer is product knowledge for the next session; a suggestion taken at the deadline is not
+  if (a.how === "answered") rememberAnswer({ question: p.question, answer: `${label}${means ? ` — ${means}` : ""}`, topic: p.topic, session: s.id });
+  return said;
+}
+onAnswer("writing", (_s, q) => (q.skipped ? "Skipped — I went with my suggestion." : "Got it. I use this in the test cases from here on."));
+
+// ── 3. write a module ──────────────────────────────────────────────────────────────────────────────────────────
+const WRITE_SYSTEM = `You are a senior QA engineer at Procol writing test cases into the team's sheet, exactly like the examples you are given (same depth, same voice, same columns).
+
+Rules for every case:
+- ONE small check. The title says what is checked, in plain words.
+- Test Steps: numbered, ONE action a line, as a person does it: "Log in to the buyer portal as …", "Open the project from the Projects list", "Click the "Master QCS" tab", "Type 0 in "Award Quantity"". Use the screen's own labels in double quotes. Never a code word, an API, a status code or a database name.
+- Expected Result: what the screen shows — the exact message when the document gives it, the value, the state, who sees what. Never "works correctly".
+- Pre-conditions: what must already be true, concrete (which event, in which state, who is logged in).
+- Use ONLY the company, people, events and values of the worked example. The team's example cases are there for depth and voice: never copy their company, people, event numbers, settings or data.
+- Configs Needed: only a setting THIS case needs, by its name and key and value ("In-Principle Approval = On (in_principle_approval_price_recovery)"), or "None".
+- Test Data: the worked example's concrete values this case uses.
+- User Role and Portal: who does it ("Buyer (event owner)", "Vendor (QA_Platform Vendor 1)", "Approver (step 1)") and where ("Buyer portal", "Vendor portal", "Email").
+- Priority: Critical (money, wrong award or PO, security, data loss), High (main flow), Medium, Low (wording, looks).
+- Test Type: Positive, Negative or Edge.
+- The Expected Result says only what THIS case checks — take the part of the document's sentence that is about it, not the whole sentence.
+- The expected result comes from the document. Where the document says nothing, write "Record what happens — the document does not say" and keep the case.
+- Write the negative cases of the module first.
+
+Answer JSON only: an array, one object per scenario you were given, in the same order:
+[{"scenario":"the tag","title":"…","role":"…","portal":"…","pre":"…","configs":"…","data":"…","steps":["…","…"],"expected":"…","priority":"Critical|High|Medium|Low","type":"Positive|Negative|Edge","prd":"the document's sentence this rests on, or empty"}]`;
+
+async function writeBatch(card: Understanding, o: Outline, m: OutlineModule, batch: OutlineModule["scenarios"], prdParts: string, said: string[]): Promise<any[]> {
+  const q = `${card.title} ${m.name} ${m.scope} ${batch.map((x) => x.title).join(" ")}`;
+  const ex = houseExamples(q, 3);
+  const user = [
+    `FEATURE: ${card.title} — ${card.summary}`,
+    `MODULE: ${m.name} — ${m.scope}${m.roles.length ? ` (who: ${m.roles.join(", ")})` : ""}`,
+    o.setup ? `SET-UP FOR EVERY CASE: ${o.setup}` : "",
+    o.workedExample ? `THE WORKED EXAMPLE (reuse these exact values):\n${o.workedExample}` : "",
+    prdParts ? `WHAT THE DOCUMENT SAYS ABOUT THIS MODULE (quote it for expected results):\n${prdParts}` : "",
+    (() => { const k = neutral(knowledgeLines(q, 4, 450)); return k ? `PRODUCT KNOWLEDGE ABOUT THESE SCREENS:\n${k}` : ""; })(),
+    said.length ? `THE TESTER TOLD YOU (binding for every case):\n${said.map((x) => `- ${x}`).join("\n")}` : "",
+    card.flows.length ? `THE FLOWS OF THE FEATURE (for the right screens and order):\n${card.flows.filter((f) => !f.skip).slice(0, 14).map((f) => `- ${f.name}: ${f.steps.join(" → ")}`).join("\n")}` : "",
+    ex.length ? `THE TEAM'S OWN CASES CLOSEST TO THIS MODULE — copy their depth and voice (not their content):\n${ex.map(houseCaseText).join("\n")}` : "",
+    `WRITE THESE ${batch.length} SCENARIOS, one case each, in this order:\n${batch.map((x, i) => `${i + 1}. [${x.type}, ${x.priority}] ${x.tag}: ${x.title}`).join("\n")}`,
+  ].filter(Boolean).join("\n\n");
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const raw = await chat([{ role: "system", content: WRITE_SYSTEM }, { role: "user", content: user }], { tier: "fast", temperature: 0.25, maxTokens: 9000, timeoutMs: 180_000 }).catch(() => "");
+    let list: any[] = (() => { const j = jsonOf(raw); return Array.isArray(j) ? j : j && typeof j === "object" ? ((Object.values(j).find(Array.isArray) as any[]) ?? []) : []; })();
+    if (!list.length && raw) list = salvage(raw);
+    if (list.length) return list;
+  }
+  return [];
+}
+
+// ── the whole sheet ────────────────────────────────────────────────────────────────────────────────────────────
+export async function runModuleGeneration(s: Session, card: Understanding, prd: string, depth: Depth, emit: (e: GenEvent) => void, fix?: (row: any) => void): Promise<{ total: number; modules: Array<{ name: string; code: string; count: number }>; asked: number; notes: string[] }> {
+  const sheet = `gen-${s.id}`;
+  const notes: string[] = [];
+  emit({ type: "line", line: `Planning the sheet: modules in the order a person meets them, about ${TARGET[depth]} cases (${depth}).` });
+  const env = s.env;
+  const place = env ? [`Company: ${env.companyName ?? `company ${env.companyId}`} on ${env.kind === "uat" ? "Procol's UAT (buyer portal cpanel.ag-ri.in, vendor portal vendor-app.ag-ri.in)" : env.url}.`,
+    env.snapshot?.vendors?.names?.length ? `Test vendors that can bid: ${env.snapshot.vendors.names.slice(0, 4).join("; ")}.` : "No test vendor is set up on this company.",
+    `The buyer is the company's test buyer (call them "the buyer (event owner)"); approvers and other people are named by their role unless the document names them.`].join(" ") : "";
+  const o = await outlineFor(card, prd, depth, place);
+  if (!o.modules.length) throw new Error("I could not plan the modules just now (the model gave no usable outline). Try again in a minute.");
+  const more = await topUp(card, o, depth);
+  if (more) emit({ type: "line", line: `Added ${more} more scenario(s) where the plan was thin.` });
+  emit({ type: "line", line: `Planned ${o.modules.length} modules, ${o.modules.reduce((n, m) => n + m.scenarios.length, 0)} cases; ${o.open.length} point(s) the document leaves open.` });
+  updateSession(s, (f) => { (f as any).outline = { at: new Date().toISOString(), depth, prefix: o.prefix, setup: o.setup, workedExample: o.workedExample, modules: o.modules.map((m) => ({ name: m.name, code: m.code, scope: m.scope, scenarios: m.scenarios.length })), open: o.open }; });
+  const doc = prdIndex(prd);
+  const said = [...(card.said ?? [])];
+  const askMax = ASK_MAX[depth];
+  let asked = 0;
+  const already = sheetCases(sheet);
+  const seen = new Set(already.map((c) => c.title.toLowerCase()));
+  const done: Array<{ name: string; code: string; count: number }> = [];
+  let total = 0;
+  for (const m of o.modules) {
+    // the open points of this module, asked now — one at a time
+    for (const p of o.open.filter((x) => x.module === m.n)) {
+      if (asked >= askMax) break;
+      asked++;
+      const ans = await askPoint(s, p, m.name, emit).catch(() => null);
+      if (ans) said.push(ans);
+    }
+    emit({ type: "section-start", kind: "module" as any, basis: m.name, planned: m.scenarios.length, label: m.name.replace(/^\d+\.\s*/, ""), how: m.scope } as any);
+    const parts = doc.search(`${m.name} ${m.scope} ${m.scenarios.map((x) => `${x.tag} ${x.title}`).join(" ")}`, 4).map((p) => `[part ${p.n}${p.heading ? ` — ${p.heading}` : ""}] ${p.text}`).join("\n");
+    // negative first, as the team writes them
+    const order = [...m.scenarios].sort((a, b) => (a.type === "Negative" ? 0 : a.type === "Edge" ? 1 : 2) - (b.type === "Negative" ? 0 : b.type === "Edge" ? 1 : 2));
+    const batches: Array<typeof order> = [];
+    for (let i = 0; i < order.length; i += BATCH) batches.push(order.slice(i, i + BATCH));
+    const got: any[][] = new Array(batches.length);
+    for (let i = 0; i < batches.length; i += 2) await Promise.all(batches.slice(i, i + 2).map(async (b, k) => { got[i + k] = await writeBatch(card, o, m, b, parts, said); }));
+    let n = 0;
+    const rows = got.flatMap((list, bi) => list.map((c: any, ci: number) => ({ c, plan: batches[bi][ci] })));
+    const written: any[] = [];
+    for (const { c, plan } of rows) {
+      const title = clean(c?.title) || plan?.title || "";
+      const steps = stepsOf(c?.steps);
+      if (!title || steps.length < 2 || !clean(c?.expected) || seen.has(title.toLowerCase())) continue;
+      seen.add(title.toLowerCase());
+      n++; total++;
+      const row = {
+        id: `${o.prefix}-${m.code}-${String(n).padStart(3, "0")}`, module: m.name, scenario: words(c?.scenario) || plan?.tag || "", title,
+        role: clean(c?.role) || m.roles[0] || "Buyer", portal: clean(c?.portal) || "Buyer portal", preconditions: clean(c?.pre) || "-",
+        configs: clean(c?.configs) || "None", testData: clean(c?.data) || "-", steps, expected: clean(c?.expected),
+        priority: prio(c?.priority ?? plan?.priority), testType: ttype(c?.type ?? plan?.type),
+        why: `Module “${m.name}”: ${plan?.title ?? title}`, source: `module: ${m.name}`, layer: "ui" as const,
+        ...(clean(c?.prd) ? { prdRef: clean(c.prd) } : {}),
+      };
+      fix?.(row);
+      written.push(row);
+      emit({ type: "case", row } as any);
+    }
+    if (written.length) addSheetCases(written.map((r) => ({ ...r, status: "", reference: `generated for session ${s.id}; ${r.source}` })) as any, sheet);
+    const note = n < m.scenarios.length ? `${n} of ${m.scenarios.length} planned came back usable` : undefined;
+    if (note) notes.push(`${m.name}: ${note}`);
+    done.push({ name: m.name, code: m.code, count: n });
+    emit({ type: "section-done", kind: "module" as any, count: n, existing: 0, note } as any);
+  }
+  return { total, modules: done, asked, notes };
+}
+
+/** for the dry-run script only: one module's first batch, written as the sheet would get it */
+export async function __writeOne(card: Understanding, o: Outline, m: OutlineModule, prd: string): Promise<any[]> {
+  const parts = prdIndex(prd).search(`${m.name} ${m.scope} ${m.scenarios.map((x) => `${x.tag} ${x.title}`).join(" ")}`, 4).map((p) => `[part ${p.n}${p.heading ? ` — ${p.heading}` : ""}] ${p.text}`).join("\n");
+  return writeBatch(card, o, m, m.scenarios.slice(0, BATCH), parts, card.said ?? []);
+}

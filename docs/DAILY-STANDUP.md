@@ -244,3 +244,17 @@ Files: `src/checks/runBlocks.ts` (new), `src/checks/sheetRunner.ts`, `src/checks
 **Not done:** building an event with more than two bidding vendors (the builder makes one or two) — for now the platform asks for an event that already has them; the answers kept from testers are not reviewed by anyone.
 
 Files: `src/session/companies.ts` (new), `src/checks/runAsks.ts` (new), `sheetRunner.ts`, `sheetCases.ts`, `src/session/execution.ts`, `guide.ts`, `questions.ts`, `routes/guidedSession.ts`, `routes/regression.ts`, `public/guide.js`, `public/guide.css`, `public/regression.js`, `scripts/ask-try.ts`; unit tests 35 pass.
+
+## 2026-11-30 — Animesh: spine writes cases the team's way, asks as it goes, and looks things up first
+
+**No metric tonight.** The model gateway's budget is used up ($250.22 of $250), so the bug-finding measurement could not run on the main model. The 24 PRDs are written and frozen for it (`test-cases/spine-metric/`). While waiting, nine bugs were re-checked as still present on UAT today (product search, PO list filters and amount filter, Master QCS download, vendor GST, counter offer after the end). PB-01 and PB-24 could not be re-checked because PROCOL DEMO's award now goes to two other approvers.
+
+**Product knowledge (RAG).** spine now looks things up before it asks or writes. The index holds 3,717 of the team's own cases, 4,402 pieces of the Notion knowledge base and product notes, 1,632 pieces of what the tester said in the working chats, and what testers answer spine (kept for next time). The bug-hunt chat sits on its own shelf, which metric mode leaves out.
+
+**Cases the team's way.** A new case writer plans numbered modules in the order a person meets the feature, about 120 cases at Standard. It writes each module from the document's own sentences, with the team's closest cases as examples of depth and voice. Every case has the team's 14 columns and one worked example on the real company. Tried on the "Custom Fields and Condition-Based Approval Routing on the PO Form – V2" PRD, using only the weakest fallback model: 105 cases in 10 modules (40 negative, 37 positive, 28 edge).
+
+**Questions as it goes.** Open points are asked one at a time, just before the module they concern, in the chat on Home. Each has a suggested answer, an own-words box and a countdown. Technical wording is rewritten into plain words first, and what a tester answers is kept and found again next time.
+
+**Not done:** nothing was tried on the main model yet (budget). With the fallback model the reading found no rules, so many expected results say "the document does not say".
+
+Files: `src/rag/productRag.ts`, `scripts/build_product_rag.py`, `src/session/moduleWriter.ts` (new); `generation.ts`, `guide.ts`, `interview.ts`, `understanding.ts`, `questions.ts`, `skill.ts`, `test-cases/guide_sheet.py`, `public/guide.js` (company search), `src/session/companies.ts`; unit tests 37 pass.

@@ -125,6 +125,7 @@ export function sideEffects(): SideEffect[] {
  * many different ones do. A row is considered only when one of its OWN words (the first two in `words`) is there.
  */
 export function sideEffectsFor(text: string, max = 8): SideEffect[] {
+  if (process.env.SPINE_METRIC_MODE === "1") return []; // written from the bugs the bug-finding metric measures
   const t = String(text ?? "").toLowerCase();
   const lead = t.slice(0, 400);
   const score = (r: SideEffect) => {

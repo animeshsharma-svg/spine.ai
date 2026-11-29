@@ -260,6 +260,8 @@ export function plainQuestion(q: SessionQuestion): PlainQuestion {
 function fromOf(card: Understanding | undefined, source: string): { from: string; feature: string } {
   const src = String(source ?? "");
   if (/^uploaded\b/i.test(src)) return { from: "Your own sheet", feature: "__own" };
+  const mod = src.match(/^module:\s*(.+?)\s*$/i) ?? src.match(/^module:\s*([^]+?)(?:\s{2,}|$)/i);
+  if (mod) return { from: "", feature: `__mod:${mod[1].trim()}` };
   const known = src.match(/known behaviou?r:\s*(.+?)(?:\s+error-guessing\b.*)?$/i);
   if (known) return { from: `Seen to go wrong before: ${cut(plain(known[1]), 140)}`, feature: "__known" };
   const side = src.match(/side effect:\s*(.+?)\s*(?:→|->)\s*(.+?)(?:\s+error-guessing\b.*)?$/i);
@@ -294,12 +296,13 @@ const caseTitle = (raw: string) => plain(raw).replace(/\s*\((?:vendors invited b
 
 function plainCase(c: SheetCase, card: Understanding | undefined, confirm: Map<string, SessionQuestion>): PlainCase & { feature: string } {
   const kind = String(c.scenario ?? "").split(" — ")[0].trim().toLowerCase();
-  const { from, feature } = fromOf(card, `${c.source ?? ""} ${c.scenario ?? ""}`);
+  // a case written module by module belongs to its module (session/moduleWriter.ts)
+  const { from, feature } = /^module:/i.test(c.source ?? "") ? { from: "", feature: `__mod:${c.module}` } : fromOf(card, `${c.source ?? ""} ${c.scenario ?? ""}`);
   const q = confirm.get(c.id.toUpperCase());
   const own = ownSteps(c, card);
   return {
     id: c.id, title: caseTitle(c.title),
-    kind: KIND_PLAIN[kind]?.label ?? "", from, priority: PRIORITY[c.priority] ?? c.priority, important: /^P[01]$/.test(c.priority),
+    kind: KIND_PLAIN[kind]?.label ?? "", from, priority: PRIORITY[c.priority] ?? c.priority, important: /^(P[01]|Critical|High)$/i.test(c.priority),
     ...(FOR_A_PERSON.test(c.preconditions) ? { manual: true } : {}),
     pre: c.preconditions && c.preconditions !== "-" ? plain(c.preconditions.replace(/^\s*for a person to check\s*[:.—-]?\s*/i, "")).replace(/\s=\s*"([^"]+)"/g, " is “$1”") : "", steps: own.steps.map((x) => plain(x.replace(/^\d+[.)]\s*/, ""))), ...(own.after ? { after: own.after } : {}), expected: plain(c.expected), data: c.testData && c.testData !== "-" ? plain(c.testData) : "",
     ...(q ? { toConfirm: { qid: q.qid, text: soften(q.text) } } : {}), feature,
@@ -360,8 +363,14 @@ export function guideView(s0: Session, busy: { action: string; since: string } |
     const names = new Map<string, string>((card?.features ?? []).map((f) => [f.id, plain(f.name)]));
     const SPECIAL: Record<string, string> = { __own: "From your sheet", __answers: "From your answers", __known: "What has gone wrong before", __side: "What else this can change" };
     const order = [...(card?.features ?? []).map((f) => f.id), "__answers", "__side", "__known", "", "__own"];
-    const groups = order.map((fid) => ({ module: SPECIAL[fid] ?? names.get(fid) ?? "Other checks", cases: rows.filter((r) => (names.has(r.feature) || SPECIAL[r.feature] ? r.feature : "") === fid).map(({ feature: _f, ...r }) => r) })).filter((x) => x.cases.length);
-    const how = ((gen.sections ?? []) as Array<{ kind: string; count: number }>).reduce<Array<{ label: string; how: string; count: number }>>((acc, sec) => {
+    // the team's way (session/moduleWriter.ts): one group per numbered module, in the module order
+    const modular = gen.writer === "modules";
+    const modOrder = modular ? ((gen.modules ?? []) as Array<{ name: string }>).map((m) => m.name) : [];
+    const groups = modular
+      ? [...modOrder, ...new Set(rows.map((r) => r.feature.startsWith("__mod:") ? r.feature.slice(6) : "").filter((x) => x && !modOrder.includes(x)))]
+          .map((name) => ({ module: name, cases: rows.filter((r) => r.feature === `__mod:${name}`).map(({ feature: _f, ...r }) => r) })).filter((x) => x.cases.length)
+      : order.map((fid) => ({ module: SPECIAL[fid] ?? names.get(fid) ?? "Other checks", cases: rows.filter((r) => (names.has(r.feature) || SPECIAL[r.feature] ? r.feature : "") === fid).map(({ feature: _f, ...r }) => r) })).filter((x) => x.cases.length);
+    const how = modular ? [{ label: "The team's way", how: `numbered modules in the order a person meets them, one small check per case, negative cases first, the document's own sentences and the team's own sheets as examples${gen.asked ? `; ${gen.asked} question(s) asked on the way` : ""}`, count: rows.length }] : ((gen.sections ?? []) as Array<{ kind: string; count: number }>).reduce<Array<{ label: string; how: string; count: number }>>((acc, sec) => {
       const k = KIND_PLAIN[sec.kind]; if (!k || !sec.count) return acc;
       const have = acc.find((x) => x.label === k.label); if (have) have.count += sec.count; else acc.push({ label: k.label, how: k.how, count: sec.count });
       return acc;
@@ -432,8 +441,9 @@ export function guideSheet(s0: Session): { body: Buffer; name: string } {
     const pc = plainCase(c, card, new Map());
     const r = results.get(c.id); const b = bugs.get(c.id);
     return {
-      id: c.id, module: pc.feature === "__own" ? "From your sheet" : pc.feature === "__answers" ? "From your answers" : names.get(pc.feature) ?? plain(card?.title ?? ""),
-      scenario: pc.from.replace(/^(Flow|Rule|Your answer):\s*/, ""), title: pc.title,
+      id: c.id, module: pc.feature.startsWith("__mod:") ? c.module : pc.feature === "__own" ? "From your sheet" : pc.feature === "__answers" ? "From your answers" : names.get(pc.feature) ?? plain(card?.title ?? ""),
+      role: c.role ?? "", portal: c.portal ?? "", configs: c.configs && c.configs !== "None" ? c.configs : "None", testType: c.testType ?? "",
+      scenario: pc.feature.startsWith("__mod:") ? c.scenario : pc.from.replace(/^(Flow|Rule|Your answer):\s*/, ""), title: pc.title,
       pre: pc.after ? `Continues from: ${pc.after}.` : pc.pre, steps: pc.steps, data: pc.data, expected: pc.expected, priority: pc.priority,
       actual: b ? b.happened || b.title : r && r.status !== "Not run yet" ? sheetVoice(r.why) : "", status: r ? STATUS_CELL[r.status] ?? "Not Run" : "Not Run",
       remarks: b ? b.repeatWords : /^Record what happens/i.test(pc.expected) ? "The document does not say what should happen here." : "",
@@ -736,8 +746,9 @@ export async function runAuto(s: Session, b: { flowIds?: string[]; depth?: Depth
   let failed = "";
   const noConfirm = new Map<string, SessionQuestion>();
   await runGeneration(s, DEPTH_KINDS[depth], depth, (e: any) => {
-    if (e.type === "section-start") { const k = KIND_PLAIN[e.kind] ?? { label: e.kind, how: "" }; if (e.planned) say({ type: "section-start", kind: e.kind, label: k.label, how: /^Rule coverage/i.test(e.basis ?? "") ? "one for each rule of the document no test case covered yet" : /^Known behaviour/i.test(e.basis ?? "") ? "what the team has seen go wrong in this part of Procol" : /^Side effects/i.test(e.basis ?? "") ? "what this also changes in other parts of Procol, learned from bugs found before" : k.how, planned: e.planned }); }
-    else if (e.type === "case") { const { feature, ...c } = plainCase({ ...e.row, sheet: genSheet(s), status: "" } as SheetCase, cardNow, noConfirm); say({ type: "case", case: c, module: feature === "__answers" ? "From your answers" : feature === "__known" ? "What has gone wrong before" : feature === "__side" ? "What else this can change" : plain(cardNow.features.find((f) => f.id === feature)?.name ?? "Other checks") }); }
+    if (e.type === "section-start" && e.kind === "module") { if (e.planned) say({ type: "section-start", kind: "module", label: e.label ?? e.basis, how: e.how ?? "", planned: e.planned }); }
+    else if (e.type === "section-start") { const k = KIND_PLAIN[e.kind] ?? { label: e.kind, how: "" }; if (e.planned) say({ type: "section-start", kind: e.kind, label: k.label, how: /^Rule coverage/i.test(e.basis ?? "") ? "one for each rule of the document no test case covered yet" : /^Known behaviour/i.test(e.basis ?? "") ? "what the team has seen go wrong in this part of Procol" : /^Side effects/i.test(e.basis ?? "") ? "what this also changes in other parts of Procol, learned from bugs found before" : k.how, planned: e.planned }); }
+    else if (e.type === "case") { const { feature, ...c } = plainCase({ ...e.row, sheet: genSheet(s), status: "" } as SheetCase, cardNow, noConfirm); say({ type: "case", case: c, module: feature.startsWith("__mod:") ? feature.slice(6).replace(/^\d+\.\s*/, "") : feature === "__answers" ? "From your answers" : feature === "__known" ? "What has gone wrong before" : feature === "__side" ? "What else this can change" : plain(cardNow.features.find((f) => f.id === feature)?.name ?? "Other checks") }); }
     else if (e.type === "section-done") { if (e.count) say({ type: "section-done", kind: e.kind, count: e.count }); }
     else if (e.type === "error") failed = String(e.why ?? "");
     else if (e.type === "line" && /Waiting for the model/.test(e.line)) say({ type: "doing", text: "Waiting my turn to think" });

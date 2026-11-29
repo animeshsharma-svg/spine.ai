@@ -18,8 +18,11 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.datavalidation import DataValidation
 
-HEADERS = ["Test ID", "Module", "Scenario", "Test Case", "Preconditions", "Test Steps", "Test Data", "Expected Result", "Priority", "Actual Result", "Status", "Remarks"]
-WIDTHS = [11, 24, 30, 42, 36, 56, 22, 46, 10, 46, 14, 30]
+# the team's own sheet (In-Principle Approval, Serial bidding, Tie ranking, Template validations, 18–26 Nov 2026):
+# Test Case ID | Module | Scenario | Test Case Title | User Role | Portal | Pre-conditions | Configs Needed | Test Data |
+# Test Steps | Expected Result | Priority | Test Type | Status — and, once run, Actual Result and Remarks
+HEADERS = ["Test Case ID", "Module", "Scenario", "Test Case Title", "User Role", "Portal", "Pre-conditions", "Configs Needed", "Test Data", "Test Steps", "Expected Result", "Priority", "Test Type", "Status", "Actual Result", "Remarks"]
+WIDTHS = [14, 26, 18, 44, 18, 13, 38, 30, 32, 60, 46, 10, 11, 13, 44, 28]
 STATUSES = ["Pass", "Fail", "Blocked", "Not Run", "Couldn't Tell", "Observation"]
 COLOURS = {"Pass": "D9EAD3", "Fail": "F4CCCC", "Blocked": "FFF2CC", "Not Run": "EFEFEF", "Couldn't Tell": "EAD1DC", "Observation": "CFE2F3"}
 
@@ -49,9 +52,10 @@ def main(src, out):
     ws.row_dimensions[1].height = 22
     for r, case in enumerate(p.get("cases", []), 2):
         steps = "\n".join(f"{n}. {plain(s)}" for n, s in enumerate(case.get("steps") or [], 1))
-        row = [case.get("id"), case.get("module"), case.get("scenario"), case.get("title"), case.get("pre"), steps, case.get("data"), case.get("expected"), case.get("priority"), case.get("actual"), case.get("status") or "Not Run", case.get("remarks")]
+        row = [case.get("id"), case.get("module"), case.get("scenario"), case.get("title"), case.get("role"), case.get("portal"), case.get("pre"), case.get("configs") or "None",
+               case.get("data"), steps, case.get("expected"), case.get("priority"), case.get("testType"), case.get("status") or "Not Run", case.get("actual"), case.get("remarks")]
         for i, v in enumerate(row, 1):
-            c = ws.cell(r, i, v if i == 6 else plain(v))
+            c = ws.cell(r, i, v if i == HEADERS.index("Test Steps") + 1 else plain(v))
             c.font, c.alignment, c.border = BODY_FONT, WRAP, BORDER
     last = max(2, len(p.get("cases", [])) + 1)
     status_col = get_column_letter(HEADERS.index("Status") + 1)

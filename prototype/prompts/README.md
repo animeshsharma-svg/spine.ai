@@ -209,3 +209,35 @@ answering it runs the waiting cases at once. Try it from the terminal:
 ```bash
 npx tsx scripts/ask-try.ts <session id> SSR-009 --say 'SSR-009=Click Manage Line Items, clear the Quantity cell, click Save'
 ```
+
+## The team's way of writing cases, and product knowledge (30 Nov 2026)
+
+**Case writer** (`src/session/moduleWriter.ts`, used by Home's "Test cases" step; `SPINE_WRITER=kinds` brings back the
+older writer). It writes like the team's own sheets (In-Principle Approval, Serial bidding, Tie ranking, Template
+validations, PO Amendment):
+
+1. **Outline**: numbered modules in the order a person meets the feature ("0. Set-up" … regression), the scenarios of
+   each, one worked example (the real company and its test vendors), and what the document leaves open. About 40 /
+   120 / 220 cases at Quick / Standard / Deep; a thin plan is topped up module by module.
+2. **Ask as it goes**: each open point is asked just before its module, one at a time, in plain words (a guard rewrites
+   any question with technical words). A point a tester answered before is looked up instead of asked.
+3. **Write**: each module in batches, from the document's own sentences about it (the document is searched part by
+   part), the product knowledge about it, and three of the team's closest cases as examples of depth and voice (their
+   company names and record numbers are taken out first).
+
+The Excel sheet has the team's 14 columns: Test Case ID, Module, Scenario, Test Case Title, User Role, Portal,
+Pre-conditions, Configs Needed, Test Data, Test Steps, Expected Result, Priority, Test Type, Status (plus Actual Result
+and Remarks once run).
+
+**Product knowledge** (`src/rag/productRag.ts`): BM25 search over an index built by
+`python3 -P scripts/build_product_rag.py` (local only, `data/rag/`). Shelves: `house` (the team's case sheets),
+`product` (the Notion knowledge base and product notes), `chat` (what the tester said in the working chats), `answer`
+(what testers answered spine, `data/learned/product-answers.json`) and `bug-hunt` (the platform bug-hunt chat).
+The reader, the first questions and the case writer all look things up here before asking or writing.
+
+```bash
+python3 -P scripts/build_product_rag.py
+```
+
+**Metric mode**: `SPINE_METRIC_MODE=1` leaves out the bug-hunt shelf, the side-effects rows (written from the same bugs)
+and the answers given after the metric's PRDs were frozen, so the bug-finding metric stays honest.

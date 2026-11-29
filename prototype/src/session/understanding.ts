@@ -22,6 +22,8 @@ import { settingsCatalog } from "../checks/companySettings.js";
 import { advance, updateSession, type Session } from "./store.js";
 import { askLater, chosenValues, onAnswer, plural, type SessionQuestion } from "./questions.js";
 import { knowledgeFor, knowledgeText, method, sideEffectsFor } from "./skill.js";
+import { knowledgeLines } from "../rag/productRag.js";
+import { neutral } from "./moduleWriter.js";
 
 export interface Feature {
   id: string; name: string; what: string; existing?: number; off?: string;
@@ -225,7 +227,11 @@ function skillFor(text: string): string {
   const how = method("read");
   const kn = knowledgeFor(text.slice(0, 6000));
   const sides = sideEffectsFor(text.slice(0, 6000), 8);
+  // Procol's product knowledge about what the document is about (src/rag: the Notion knowledge base, the team's sheets and
+  // chats, and what testers answered before) — the screens' real names, the order things happen in, who does what
+  const kb = neutral(knowledgeLines(text.slice(0, 4000), 6, 450));
   return [
+    kb ? `\n\nWHAT PROCOL'S PRODUCT KNOWLEDGE SAYS ABOUT THIS (use it for the screens' real names, the order of the flows and who does what; a rule still comes only from the document):\n${kb}` : "",
     sides.length ? `\n\nWHAT THIS FEATURE'S ACTIONS ALSO CHANGE ELSEWHERE IN PROCOL (learned from bugs found before; when the document's feature does one of these actions, make sure a flow reaches the place named, so it can be checked — never invent a rule from it):\n${sides.map((x) => `- ${x.when} → ${x.check}: ${x.should}`).join("\n")}` : "",
     how ? `\n\nHOW THE TEAM READS A REQUIREMENT (follow this):\n${how}` : "",
     kn.length ? `\n\nWHAT THE TEAM ALREADY KNOWS ABOUT THIS PART OF PROCOL (use it to name flows, states and screens correctly and to notice what the document leaves open; never turn a note into a rule — rules quote the document):\n${knowledgeText(kn)}` : "",

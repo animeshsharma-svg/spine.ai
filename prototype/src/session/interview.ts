@@ -18,6 +18,7 @@ import { chat } from "../ai/llm.js";
 import { jsonOf } from "../agents/deriveCases.js";
 import { askLater, isOpen, onAnswer, questionsOf, type SessionQuestion } from "./questions.js";
 import { knowledgeFor, knowledgeText, method } from "./skill.js";
+import { knowledgeLines, rememberAnswer } from "../rag/productRag.js";
 import { updateSession, type Session } from "./store.js";
 import { useProfile } from "./environment.js";
 import type { Understanding } from "./understanding.js";
@@ -36,6 +37,7 @@ const SHAPE = `Answer with JSON only:
   "suggested":0}]}
 "suggested" is the position of the choice you would pick (0 = the first). Put that choice first.
 Every question needs 2 to 4 choices, and at least one choice of every question must change something (drops, rule or depth).
+Write like a colleague talking, in very simple words: the question at most 15 words, one thing only, the screen's own words, never a code word, a setting key or an id; "why" at most 15 words.
 Keep it short: "means" and "rule" are at most 16 words each; leave "rule", "depth" and "place" out of a choice when they are empty.
 If nothing is worth asking, answer {"questions":[]}.`;
 
@@ -88,6 +90,9 @@ function facts(s: Session, card: Understanding): string {
     card.questions.length ? `What the document leaves open (pick at most two that turn a pass into a fail, or none):\n${card.questions.filter((q) => !q.answer && !q.skipped).slice(0, 14).map((q) => `- ${q.text}`).join("\n")}` : "",
     card.outOfScope.length ? `Out of scope, by the document: ${card.outOfScope.join("; ")}` : "",
     kn.length ? `WHAT THE TEAM ALREADY KNOWS ABOUT THIS PART OF PROCOL\n${knowledgeText(kn)}` : "",
+    // the product knowledge base (src/rag): the Notion knowledge base, the team's own sheets and chats, and what testers
+    // answered before — what it says is NOT asked; a question is only for what neither the document nor this answers
+    (() => { const k = knowledgeLines(`${card.title} ${card.summary} ${card.features.map((f) => f.name).join(" ")} ${card.questions.map((q) => q.text).join(" ")}`, 8, 420); return k ? `WHAT I LOOKED UP IN PROCOL'S PRODUCT KNOWLEDGE (never ask what this answers; you may say "I found that …" in a question's why):\n${k}` : ""; })(),
   ].filter(Boolean).join("\n\n");
 }
 
@@ -191,6 +196,8 @@ function apply(s: Session, q: SessionQuestion): string {
     c.said = [...(c.said ?? []), `${q.text} — ${label ?? said}${e.rule && label ? ` (${e.rule})` : ""}`];
     if (e.depth) { f.guide = { ...(f.guide ?? {}), depth: e.depth }; did.push(`${e.depth} depth`); }
   });
+  // a person's answer about the product is kept, so the next session that needs it looks it up instead of asking
+  if (!q.skipped && said) rememberAnswer({ question: q.text, answer: label ? `${label}${e.rule ? ` — ${e.rule}` : ""}` : said, topic: cardOf(s)?.title, session: s.id });
   // "test it where it is switched on": the saved place becomes the company in hand (its last check is reused)
   if (e.place) { const moved = useProfile(s, e.place); if (moved?.env) did.push(`now testing on ${moved.env.companyName ?? "that company"}`); }
   const lead = q.skipped ? `I went with “${label ?? ""}”` : "Got it";

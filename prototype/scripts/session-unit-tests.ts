@@ -1,5 +1,6 @@
 /** The guided session's store and step machine — `npx tsx scripts/session-unit-tests.ts` */
 import { test } from "node:test";
+process.env.SPINE_ANSWERS_FILE = `${process.env.TMPDIR ?? "/tmp"}/spine-unit-answers-${process.pid}.json`; // answers given by the tests never reach the real store
 import assert from "node:assert/strict";
 import { advance, createSession, deleteSession, listSessions, loadSession, reopen, STEPS } from "../src/session/store.js";
 import { describeUrl } from "../src/session/environment.js";
@@ -512,4 +513,29 @@ test("no answer: the first result stands and keeps its question", async () => {
   assert.equal(b1.ask?.kind, "how");
   assert.match(b1.why, /I asked about this and had no answer yet/);
   assert.equal(run.cases.length, 2);
+});
+
+// ── the team's way of writing (session/moduleWriter.ts) and the product knowledge (src/rag/productRag.ts) ────────
+test("the document is searchable part by part, and the examples never bring another client's names", async () => {
+  const { prdIndex, tokens } = await import("../src/rag/productRag.js");
+  const { neutral } = await import("../src/session/moduleWriter.js");
+  const doc = prdIndex("# Purpose\nBuyers award RFQs.\n\n## Award Quantity\nAward Quantity must be greater than 0 and not more than the requested quantity.\n\n## Emails\nApprovers get an email with the proposal value.");
+  assert.equal(doc.parts.length, 3);
+  assert.equal(doc.search("award quantity more than requested", 1)[0].heading, "Award Quantity");
+  assert.equal(doc.search("approver email", 1)[0].heading, "Emails");
+  assert.deepEqual(tokens("Vendors quoted prices"), ["vendor", "quot", "pric"].map((w) => tokens(w)[0]));
+  const n = neutral("DLF Hospitality buyer opens RFX-2116 and PR-162 at Amity University; company 198678");
+  assert.ok(!/DLF|Amity|RFX-2116|PR-162|198678/.test(n), n);
+});
+test("product knowledge: the bug-hunt shelf stays out in metric mode; a tester's answer is found again", async () => {
+  const { productSearch, rememberAnswer, productIndexReady } = await import("../src/rag/productRag.js");
+  rememberAnswer({ question: "Which message shows when the child dropdown has no values?", answer: "No options available", topic: "dependent dropdowns", session: "unit" });
+  const hit = productSearch("child dropdown no values message", { k: 1, shelves: ["answer"] })[0];
+  assert.match(hit?.text ?? "", /No options available/);
+  if (productIndexReady()) {
+    const prev = process.env.SPINE_METRIC_MODE;
+    process.env.SPINE_METRIC_MODE = "1";
+    assert.ok(productSearch("price cap reject bid auction", { k: 30 }).every((h) => h.shelf !== "bug-hunt"));
+    if (prev === undefined) delete process.env.SPINE_METRIC_MODE; else process.env.SPINE_METRIC_MODE = prev;
+  }
 });
