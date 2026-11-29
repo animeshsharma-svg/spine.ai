@@ -77,7 +77,10 @@ export function productSearch(q: string, opts: { k?: number; shelves?: Shelf[]; 
   const idx = index();
   if (idx) {
     const s = bm25(qt, (w) => idx.post[w], idx.n, idx.lens, idx.avgdl);
-    for (const [i, sc] of s) { const d = idx.docs[i]; if (allowed.has(d.shelf)) hits.push({ ...d, score: sc }); }
+    // leave-one-out: SPINE_RAG_EXCLUDE="In_Principle_Approval_Test_Cases.xlsx,…" hides those sheets (to compare spine's sheet
+    // for a document with the team's own sheet for it, spine must not see that sheet)
+    const hide = (process.env.SPINE_RAG_EXCLUDE ?? "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean);
+    for (const [i, sc] of s) { const d = idx.docs[i]; if (allowed.has(d.shelf) && !hide.some((h) => d.source.toLowerCase().includes(h))) hits.push({ ...d, score: sc }); }
   }
   if (allowed.has("answer")) {
     const ans = answers().filter((a) => !metricMode() || !a.afterFreeze);
