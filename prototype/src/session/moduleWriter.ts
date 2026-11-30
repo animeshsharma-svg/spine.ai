@@ -124,6 +124,17 @@ function reqIdf(list: RequiredEntry[]) {
  *  two rare words of the line's own field / message in the text (or one rare + one more + its screen), and at least a
  *  third of the line's own words. Sharing two common words ("award", "proposal") matched almost every case and put
  *  another screen's message into the expected result — checked on 3,161 recorded cases of the metric sessions. */
+/** the values either side of a limit a case should try ("at most 500 characters" → 500 and 501) */
+function boundary(rule?: string): string {
+  const m = (rule ?? "").match(/^(at most|at least|more than|less than)\s+(-?[\d.]+)(\s+(characters|decimals))?/);
+  if (!m) return "";
+  const n = Number(m[2]); if (!Number.isFinite(n)) return "";
+  const step = m[4] ? 1 : Number.isInteger(n) ? 1 : 10 ** -((m[2].split(".")[1] ?? "").length);
+  const fmt = (x: number) => String(Number(x.toFixed(10)));
+  const [ok, bad] = m[1] === "at most" ? [n, n + step] : m[1] === "at least" ? [n, n - step] : m[1] === "more than" ? [n + step, n] : [n - step, n];
+  const unit = m[4] ? ` ${m[4]}` : "";
+  return ` — try ${fmt(ok)}${unit} (allowed) and ${fmt(bad)}${unit} (refused)`;
+}
 export function requiredText(text: string, list: RequiredEntry[] = requiredList(), max = 12): string {
   if (!list.length) return "";
   const { idf, rare } = reqIdf(list);
@@ -154,7 +165,15 @@ export function requiredText(text: string, list: RequiredEntry[] = requiredList(
       const ok = (about.length >= 2 && about.every((w) => t.has(w))) || (head.split(" ").length >= 2 && new RegExp(`\\b${head.replace(/[^\w ]/g, "")}\\b`, "i").test(text));
       return { r, n: ok ? 2 + [...reqWords(r.field)].filter((w) => t.has(w)).length : 0 };
     }
-    const core = reqWords(`${r.field} ${r.message} ${r.side === "limit" ? r.rule ?? "" : ""}`), where = [...reqWords(r.where)].filter((w) => !core.has(w));
+    if (r.side === "limit") {
+      // a fixed input limit has no message: the field's own words and its screen (or a two-word field) in the batch
+      const f = [...reqWords(r.field)], wh = [...reqWords(r.where)];
+      const ok = f.length > 0 && f.every((w) => t.has(w)) && (wh.some((w) => t.has(w)) || f.length >= 2) && /\b(long|short|characters?|limit|maximum|minimum|negative|zero|decimal|more than|less than|above|below|over|under|exceed)/i.test(text);
+      return { r, n: ok ? 1 + f.length : 0 };
+    }
+    // a record's own check ("unit — name"): the record must be in the batch
+    if (r.side === "server" && r.field.includes(" — ") && ![...reqWords(r.field.split(" — ")[0])].every((w) => t.has(w))) return { r, n: 0 };
+    const core = reqWords(`${r.field} ${r.message}`), where = [...reqWords(r.where)].filter((w) => !core.has(w));
     const sc = [...core].filter((w) => t.has(w)), sw = where.filter((w) => t.has(w));
     const rw = sc.filter((w) => !REQ_DOMAIN.has(w) && (idf.get(w) ?? 0) >= rare);
     // a limit message ("cannot be negative", "must be greater than 0") about the same thing: the batch says the same
@@ -177,9 +196,9 @@ export function requiredText(text: string, list: RequiredEntry[] = requiredList(
     : r.side === "gate"
     ? `- ${r.where}: "${r.field}" is greyed out while ${r.when}${r.message ? ` (the screen says "${r.message}")` : ""}`
     : r.side === "limit"
-    ? `- ${r.where}${r.field ? ` — ${r.field}` : ""}: takes ${r.rule}`
+    ? `- ${r.where}${r.field ? ` — ${r.field}` : ""}: takes ${r.rule}${boundary(r.rule)}`
     : r.side === "screen"
-    ? `- ${r.where}${r.field ? ` — ${r.field}` : ""}: "${r.message}"${r.rule ? ` (must be ${r.rule})` : ""}`
+    ? `- ${r.where}${r.field ? ` — ${r.field}` : ""}: "${r.message}"${r.rule ? ` (must be ${r.rule}${boundary(r.rule)})` : ""}`
     : `- the server refuses with "${r.message}"${r.when ? ` when ${r.when}` : ""}`).join("\n");
 }
 
