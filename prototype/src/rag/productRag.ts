@@ -187,7 +187,7 @@ function vectors(): Vecs | null {
   try {
     const meta = JSON.parse(readFileSync(VECTORS.replace(/\.bin$/, ".json"), "utf8"));
     // Scored 30 Nov 2026 on 70 questions (npm run rag:eval) — first hit / first three / first five:
-    //   no vectors 80 / 94 / 94 · the gateway's embedder 84 / 94 / 96 · the local model 86 / 90 / 93.
+    //   no vectors 80 / 94 / 94 · the gateway's embedder 81 / 93 / 96 · the local model 86 / 90 / 93.
     // So the gateway's vectors are used; the local model's only when asked for (SPINE_RAG_MEANING=1): it has to earn its place.
     const wanted = !String(meta.embedder).startsWith("local:") || process.env.SPINE_RAG_MEANING === "1";
     if (wanted && meta.indexBuiltAt === idx.builtAt && meta.n === idx.n) { const buf = readFileSync(VECTORS); v = { n: meta.n, dims: meta.dims, embedder: meta.embedder, data: new Float32Array(buf.buffer, buf.byteOffset, buf.byteLength / 4) }; }
@@ -213,6 +213,17 @@ export async function warmKnowledge(...texts: string[]): Promise<void> {
     if (e && e.length === v.dims) qvec.set(k, Float32Array.from(e));
     if (qvec.size > 400) qvec.delete(qvec.keys().next().value as string);
   }
+  // what the team confirmed must be findable by meaning too, or a lifted piece of the index would pass it
+  await warmFacts(v).catch(() => {});
+}
+/** the meaning of each confirmed fact, belief and session answer (by its text), worked out with the same embedder as the index */
+const fvec = new Map<string, Float32Array>();
+async function warmFacts(v: Vecs): Promise<void> {
+  const texts = [...allFacts().map((f) => f.line), ...answers().map((a) => `${a.question} — the tester answered: ${a.answer}`)].filter((x) => !fvec.has(x)).slice(0, 800);
+  if (!texts.length) return;
+  const { embedFor, embedMany, embedderId } = await import("./embedder.js");
+  if (embedderId() === v.embedder) { const got = await embedMany(texts).catch(() => [] as number[][]); got.forEach((e, i) => { if (e?.length === v.dims) fvec.set(texts[i], Float32Array.from(e)); }); return; }
+  for (const x of texts.slice(0, 60)) { const e = await embedFor(v.embedder, x).catch(() => null); if (e && e.length === v.dims) fvec.set(x, Float32Array.from(e)); }
 }
 /** how much meaning adds to words (0 = words only) */
 const MEANING = Number(process.env.SPINE_RAG_MEANING_WEIGHT ?? 1);
@@ -228,6 +239,8 @@ export function productSearch(q: string, opts: { k?: number; shelves?: Shelf[]; 
   const qw = weighted(qt);
   const qb = bigrams(qt);
   let hits: KnowledgeHit[] = [];
+  let meaning: { qv: Float32Array; top: number; span: number; dims: number } | null = null;
+  const FLOOR = 0.3; // below this two texts are about different things
   const idx = index();
   const mainIdf = (w: string, dfSmall: number, nSmall: number) => {
     const p = idx?.post[w];
@@ -246,11 +259,12 @@ export function productSearch(q: string, opts: { k?: number; shelves?: Shelf[]; 
     const qv = v ? qvec.get(qkey(q)) : undefined;
     if (v && qv && MEANING > 0) {
       const top = Math.max(...s.values(), 1e-9);
+      meaning = { qv, top, span: 0.05, dims: v.dims };
       const cos = new Float32Array(v.n);
       let best = 0;
       for (let i = 0; i < v.n; i++) { let d = 0; const o = i * v.dims; for (let j = 0; j < v.dims; j++) d += qv[j] * v.data[o + j]; cos[i] = d; if (d > best && ok(i)) best = d; }
-      const FLOOR = 0.3; // below this two texts are about different things
       const span = Math.max(0.05, best - FLOOR);
+      meaning.span = span;
       const near = [...cos.keys()].filter((i) => cos[i] > FLOOR && ok(i)).sort((a, b) => cos[b] - cos[a]).slice(0, 60);
       for (const i of near) if (!s.has(i)) s.set(i, 0);
       for (const [i, sc] of s) { const m = Math.max(0, cos[i] - FLOOR) / span; s.set(i, sc + MEANING * top * m); }
@@ -268,8 +282,13 @@ export function productSearch(q: string, opts: { k?: number; shelves?: Shelf[]; 
       const post = new Map<string, Array<[number, number]>>();
       docs.forEach((d, i) => { const tf = new Map<string, number>(); for (const w of d) tf.set(w, (tf.get(w) ?? 0) + 1); for (const [w, c] of tf) post.set(w, [...(post.get(w) ?? []), [i, c]]); });
       const avg = docs.reduce((n, d) => n + d.length, 0) / docs.length;
-      for (const [i, sc] of bm25(qw, (w) => post.get(w), docs.length, docs.map((d) => d.length), avg, plain() ? undefined : (w, df) => mainIdf(w, df, docs.length)))
-        hits.push({ shelf: "answer", kind: small[i].kind, source: small[i].source, title: small[i].title, text: small[i].text, score: sc * small[i].weight });
+      const lex = bm25(qw, (w) => post.get(w), docs.length, docs.map((d) => d.length), avg, plain() ? undefined : (w, df) => mainIdf(w, df, docs.length));
+      small.forEach((a, i) => {
+        let sc = lex.get(i) ?? 0;
+        const fv = meaning ? fvec.get(a.text) : undefined;
+        if (meaning && fv) { let d = 0; for (let j = 0; j < meaning.dims; j++) d += meaning.qv[j] * fv[j]; if (d > FLOOR) sc += MEANING * meaning.top * Math.min(1.2, (d - FLOOR) / meaning.span); }
+        if (sc > 0) hits.push({ shelf: "answer", kind: a.kind, source: a.source, title: a.title, text: a.text, score: sc * a.weight });
+      });
     }
   }
   hits.sort((a, b) => b.score - a.score);

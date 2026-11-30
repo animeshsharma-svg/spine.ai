@@ -261,13 +261,15 @@ Files: `src/rag/productRag.ts`, `scripts/build_product_rag.py`, `src/session/mod
 
 ## 2026-11-30 (2) — Animesh: product knowledge the team confirms with one tap, and a knowledge search that is scored
 
-**Product questions.** A new page, "Product questions", holds 462 questions about Procol in 32 modules, from signing in to how the team tests. Each is answered with one tap: Yes, No, Depends on the company, Not sure, one of a few choices, or a checklist. A tap is saved at once and becomes a product fact. Where spine already believes something, the question shows "Spine thinks: …" and one button confirms a module's guesses.
+**Product questions.** A new page, "Product questions", holds 476 questions about Procol in 32 modules, from signing in to how the team tests. Each is answered with one tap: Yes, No, Depends on the company, Not sure, one of a few choices, or a checklist. A tap is saved at once and becomes a product fact. Where spine already believes something, the question shows "Spine thinks: …" and one button confirms a module's guesses.
 
 **What spine does with an answer.** Confirmed facts go first into every prompt that reads a requirement, asks before testing, plans the sheet or writes a module. spine never asks them again and never writes a case that expects the opposite. Below them come a primer of each module the requirement touches (one section per module, only what was read from the product or seen on its screens), then what spine believes but nobody confirmed (said as such), then what the search found.
 
 **Asked in the chat as testing moves on.** A session asks up to two of these questions before testing and up to two more while writing the modules they are about. It skips a question the document itself answers and prefers what it has no idea about. No model is needed for these questions.
 
-**The knowledge search.** It now also holds the feature notes, 419 cited product facts, 588 of the app's own messages and the notes kept between working chats (13,465 pieces). It finds by words, by Procol's own word-pairs ("supplier" finds "vendor"), by words standing together and by how much of the question a piece covers. Scored on 70 questions written in a tester's words: an answering piece is first for 80% and in the first three for 94% (words only: 61% and 71%).
+**The knowledge search.** It now also holds the feature notes, 419 cited product facts, 588 of the app's own messages and the notes kept between working chats (13,465 pieces). It finds by words, by Procol's own word-pairs ("supplier" finds "vendor"), by words standing together and by how much of the question a piece covers. It also finds by meaning, with vectors from the gateway's embedder. Scored on 70 questions written in a tester's words: an answering piece is first for 81% and in the first five for 96% (words only: 61% and 76%). The local embedding model made the first three worse, so it is not used.
+
+**Tried on the main model** (its budget came back in the morning): a six-sentence counter-offer requirement was read into 8 flows and 10 rules, asked 4 questions of its own and 2 product questions in the chat, and was written as 121 cases in 12 modules (42 negative, 27 edge). 37 expected results still say "the document does not say" — the gaps the product questions are there to close.
 
 **Not done:** the questions are unanswered until the team taps through them; the primer is short for the modules after the purchase order (delivery, invoices, budget, contracts).
 

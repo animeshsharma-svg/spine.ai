@@ -276,5 +276,6 @@ New on the shelves: the feature notes of `prompts/knowledge`, 419 cited product 
 messages (`scripts/export-structured-knowledge.ts`), and the notes kept between working chats.
 Build: `npm run rag:product`. Score: `npm run rag:eval` — 70 questions in a tester's words, each with the words an
 answering piece must hold. 30 Nov 2026, first hit / first three / first five: words only 61 / 71 / 76 %;
-with pairs, lifts and facts 80 / 94 / 94 %; plus the gateway's vectors 84 / 94 / 96 %. The local model's vectors
-(86 / 90 / 93 %) are not used unless `SPINE_RAG_MEANING=1`.
+with pairs, lifts and facts 80 / 94 / 94 %; plus the gateway's vectors 81 / 93 / 96 % (a small gain on this set;
+its real use is a question said in quite other words still finding a confirmed fact first). The local model's
+vectors (86 / 90 / 93 %) are not used unless `SPINE_RAG_MEANING=1`.
