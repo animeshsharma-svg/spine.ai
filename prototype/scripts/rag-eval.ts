@@ -104,6 +104,11 @@ const Q: Array<[string, RegExp[]]> = [
   ["how far above the PR reference price can a bid go", [/tolerance/i, /reference price/i]],
   ["where does Procol check the budget", [/budget/i, /intake/i, /WBS|tolerance/i]],
   ["what happens when the award is more than the WBS budget", [/WBS/i, /exceeds available budget|budget validation/i]],
+  // what the code makes a person fill in (scripts/required_checks.py — 30 Nov)
+  ["what does event creation say when payment terms are left empty", [/payment terms/i, /mandatory|required/i]],
+  ["which fields must be filled to add a vendor", [/vendor/i, /POC name|Business Location|Tax ID/i, /required/i]],
+  ["is a remark needed to reject a participant", [/reject/i, /participant|vendor/i, /remark/i]],
+  ["what must be filled on an intake request", [/intake/i, /title/i, /required/i]],
 ];
 
 const shelves: Shelf[] = ["house", "product", "chat", "answer"]; // the bug-hunt shelf is not counted: the metric runs without it
