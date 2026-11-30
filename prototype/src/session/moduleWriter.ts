@@ -56,7 +56,7 @@ export function refusalsText(list: Array<{ name: string; feature: string; now: "
 
 /** What Procol's code makes a person fill in (knowledge/product/required-fields.json, scripts/required_checks.py) —
  *  the entries whose screen, field and message share at least two real words with the feature, best first. */
-type RequiredEntry = { side: "screen" | "server" | "gate" | "limit" | "email"; module: string; where: string; field: string; message: string; when?: string; rule?: string };
+type RequiredEntry = { side: "screen" | "server" | "gate" | "limit" | "email" | "permission"; module: string; where: string; field: string; message: string; when?: string; rule?: string };
 let REQUIRED: RequiredEntry[] | null = null;
 function requiredList(): RequiredEntry[] {
   if (REQUIRED) return REQUIRED;
@@ -77,6 +77,12 @@ function requiredList(): RequiredEntry[] {
       REQUIRED!.push({ side: "email", module: e.module, where: "email", field: e.purpose, message: e.subject, rule: e.to + (e.fromTemplate ? " (or the company's communication template)" : ""),
         when: e.callers[0] ? `${e.callers[0].by}${e.callers[0].when ? ` when ${e.callers[0].when}` : ""}` : "" });
   } catch { /* no emails file */ }
+  // who may do what (scripts/permissions.py) — the server's policies; a refusal answers "You are not authorized …" (455)
+  try {
+    const p = JSON.parse(readFileSync(join(dir, "permissions.json"), "utf8")) as { refused: string; rules: Array<{ record: string; action: string; who: string[]; settings: string[]; module: string }> };
+    for (const r of p.rules) if (r.who.length && !(r.who.length === 1 && r.who[0] === "anyone in the company"))
+      REQUIRED!.push({ side: "permission", module: r.module, where: r.record, field: r.action, message: p.refused, rule: r.who.join("; ") + (r.settings.length ? ` (settings read: ${r.settings.join(", ")})` : "") });
+  } catch { /* no permissions file */ }
   return REQUIRED!;
 }
 const REQ_GENERIC = /^(screen|shar|part|requir|mandatory|field|valid|enter|select|fill|least|one|atleast|detail|creation|new|buyer|name|must|send|try|again|error|something|went|wrong|click|button|data|value|item|list|page)$/;
@@ -84,6 +90,13 @@ const reqWords = (x: string) => new Set((x.toLowerCase().match(/[a-z]{3,}/g) ?? 
   .map((w) => w.replace(/(ing|ed|es|s)$/, "")).filter((w) => w.length >= 3 && !REQ_GENERIC.test(w)));
 /** Procol's everyday nouns — on a third of the cases of any feature; never enough to tie a case to one code line */
 const REQ_DOMAIN = new Set("award proposal vendor event bid quote order product line quantity price approval approver rfq auction participant cannot status user company project team request purchase start end date time total gross net amount rate number less greater zero negative decimal minimum maximum value current check entri".split(" "));
+/** the server's record names → the words on Procol's screens */
+const PERM_NAMES: Record<string, string> = {
+  "event group": "project event rfx", "trade request": "event rfq auction rfx", "proposal": "award proposal awarding", "bid": "bid quote response",
+  "purchase request": "pr purchase requisition", "purchase order": "po purchase order", "intake request": "intake", "template": "template",
+  "contract": "contract", "vendor": "vendor supplier", "approval request": "approval approve", "invoice": "invoice", "grn": "grn goods receipt",
+  "asn": "asn shipment", "counter offer": "counter offer", "product": "product item catalogue", "category": "category", "user": "user member",
+};
 let REQ_IDF: { idf: Map<string, number>; rare: number } | null = null;
 /** How rare each word is across the code's own lines — a word on most lines ("award", "proposal", "order") says nothing. */
 function reqIdf(list: RequiredEntry[]) {
@@ -105,8 +118,18 @@ export function requiredText(text: string, list: RequiredEntry[] = requiredList(
   const { idf, rare } = reqIdf(list);
   const t = reqWords(text);
   const maily = /\b(e-?mails?|mail|notif\w*)\b/i.test(text);
+  const rightsy = /\b(permission|rights?|roles?|unauthori[sz]ed|not authori[sz]ed|without access|another (company|buyer|team)|other company|collaborator|owner|super admin|admin)\b/i.test(text);
   const scored = list.map((r) => {
-    if (r.side === "email" && !maily) return { r, n: 0 };
+    if ((r.side === "email" && !maily) || (r.side === "permission" && !rightsy)) return { r, n: 0 };
+    if (r.side === "permission") {
+      // every word of the action ("submit", "create clone") and a word of the record in its everyday name
+      const act = [...reqWords(r.field.replace(/\b(record|index|show|all|get|params?|options?)\b/g, ""))];
+      // a record with an everyday name needs one of its words; any other record needs all of its own words
+      const own = [...reqWords(r.where)], alias = PERM_NAMES[r.where] ? [...reqWords(PERM_NAMES[r.where])] : [];
+      const recOk = alias.length ? alias.some((w) => t.has(w)) || own.every((w) => t.has(w)) : own.length > 0 && own.every((w) => t.has(w));
+      const ok = act.length > 0 && act.every((w) => t.has(w)) && recOk;
+      return { r, n: ok ? 2 * act.length + own.filter((w) => t.has(w)).length : 0 };
+    }
     const core = reqWords(`${r.field} ${r.message} ${r.side === "limit" ? r.rule ?? "" : ""}`), where = [...reqWords(r.where)].filter((w) => !core.has(w));
     const sc = [...core].filter((w) => t.has(w)), sw = where.filter((w) => t.has(w));
     const rw = sc.filter((w) => !REQ_DOMAIN.has(w) && (idf.get(w) ?? 0) >= rare);
@@ -114,7 +137,9 @@ export function requiredText(text: string, list: RequiredEntry[] = requiredList(
     const n = sc.reduce((a, w) => a + (idf.get(w) ?? 0), 0) + 0.5 * sw.reduce((a, w) => a + (idf.get(w) ?? 0), 0);
     return { r, n: ok ? n : 0 };
   }).filter((x) => x.n > 0).sort((a, b) => b.n - a.n).slice(0, max);
-  return scored.map(({ r }) => r.side === "email"
+  return scored.map(({ r }) => r.side === "permission"
+    ? `- ${r.where} — ${r.field}: the server looks at ${r.rule}; anyone else is refused with "${r.message}"`
+    : r.side === "email"
     ? `- the email "${r.field}" goes to ${r.rule || "the people the server passes"}${r.message ? `, subject "${r.message}"` : ""}${r.when ? ` — sent by ${r.when}` : ""}`
     : r.side === "gate"
     ? `- ${r.where}: "${r.field}" is greyed out while ${r.when}${r.message ? ` (the screen says "${r.message}")` : ""}`
