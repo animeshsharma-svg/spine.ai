@@ -95,6 +95,12 @@ const Q: Array<[string, RegExp[]]> = [
   ["is a note to the director needed before an award is approved", [/note to director|\bntd\b/i]],
   ["can awarding only part of a line be switched off", [/partial/i, /award/i]],
   ["are remarks mandatory when approving", [/remark/i, /approv/i, /mandatory|required|requires/i]],
+  // what a setting changes, read from the code (scripts/settings_effects.py — 30 Nov)
+  ["what message does a vendor get when bidding the same price as another vendor", [/tie bid/i, /already exists|different price/i]],
+  ["what stops a bid that is above the budget", [/budget tolerance/i, /exceeds/i]],
+  ["what happens when awarding more than the requested quantity", [/over awarding|requested quantity/i, /cannot select|refuses/i]],
+  ["can a PO be made for a vendor with no vendor code", [/vendor code/i, /unable to create order|without vendor code/i]],
+  ["what does the vendor see when a bid fee must be paid first", [/bid fee/i, /action required|registration fee/i]],
 ];
 
 const shelves: Shelf[] = ["house", "product", "chat", "answer"]; // the bug-hunt shelf is not counted: the metric runs without it

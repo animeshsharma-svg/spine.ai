@@ -12,6 +12,8 @@ import json, os, re, collections
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
 cat = json.load(open(os.path.join(ROOT, "data", "learned", "settings-catalog.json")))
 use = json.load(open(os.path.join(ROOT, "data", "learned", "settings-usage.json")))
+_eff = os.path.join(ROOT, "data", "learned", "settings-effects.json")   # scripts/settings_effects.py: words and messages near each use
+eff = json.load(open(_eff)) if os.path.exists(_eff) else {}
 reg = open(os.path.join(ROOT, "knowledge", "product", "00-module-registry.md")).read()
 mod_names = dict(re.findall(r"### (MOD-\d+) — ([^\n]+)", reg))
 feat_names = {}
@@ -98,6 +100,29 @@ for m in sorted(by_mod, key=lambda x: (x == "NONE", int(re.sub(r"\D", "", x) or 
         uniq = lambda xs: list(dict.fromkeys(xs))
         bits.append("Acts on screens: " + ("; ".join(uniq(screen_place(f) for f, _ in sc)) if sc else "none found by name"))
         bits.append("Acts on the server: " + ("; ".join(uniq(server_place(f) for f, _ in sv)) if sv else "none found by name"))
+        e = eff.get(k) or {}
+        seen_s = [x for x in e.get("screen", []) if x["acts"] or x["words"]]
+        if seen_s:
+            parts = []
+            for x in seen_s[:4]:
+                where = x.get("where") or screen_place(x["file"])
+                what = " and ".join(x["acts"]) if x["acts"] else "changes what is shown"
+                near = ", ".join(f'"{w}"' for w in x["words"][:5])
+                parts.append(f"{where}: {what}" + (f" (near {near})" if near else ""))
+            bits.append("What a person sees change: " + "; ".join(uniq(parts)))
+        checks = [c for x in e.get("server", []) for c in x.get("checks", []) if c["refuses"] or c["messages"]]
+        msgs = uniq(m for c in checks for m in c["messages"])
+        refuses = any(c["refuses"] for c in checks)
+        for when in ("on", "off"):
+            cm = uniq(m for c in checks if c["when"] == when and c["refuses"] for m in c["messages"])
+            names = uniq(m for c in checks if c["when"] == when and not c["refuses"] for m in c["messages"] if m not in cm)
+            if cm:
+                bits.append(f"With it {when.upper()}, the server refuses with: " + "; ".join(f'"{m}"' for m in cm[:4]))
+            if names:
+                bits.append(f"With it {when.upper()}, these words appear (a column, field or label it adds): " + "; ".join(f'"{m}"' for m in names[:4]))
+            if not cm and any(c["refuses"] and c["when"] == when for c in checks):
+                bits.append(f"With it {when.upper()}, the server refuses a request (no message text found next to the check)")
+        index[k]["effects"] = {"screen": seen_s[:4], "messages": msgs[:8], "refuses": refuses}
         out.append("\n".join(f"- {b}" for b in bits))
         out.append("")
 os.makedirs(os.path.join(ROOT, "knowledge", "settings"), exist_ok=True)

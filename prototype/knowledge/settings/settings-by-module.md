@@ -16,6 +16,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Additional fields shown on the invite vendor form.
 - Acts on screens: Vendor details screen; Vendors screen
 - Acts on the server: Invitations API; Users API; Vendor registrations API
+- What a person sees change: Vendors screen: changes a column or list (near "Subsidiary Created Successfully"); Vendors screen: changes what is sent
 
 ### Mandatory fields for vendor invite form (`mandatory_fields_for_vendor_invite`)
 - Kind: Company setting · feature FEAT-VM-002 Buyer-Initiated Vendor Invitation
@@ -23,6 +24,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Which fields must be filled before a vendor invitation can be sent.
 - Acts on screens: Vendors screen
 - Acts on the server: Users API
+- What a person sees change: Vendors screen: makes a field required
 
 ### Resend Vendor Invite Enabled (`resend_vendor_invite_enabled`)
 - Kind: Company setting · feature FEAT-VM-002 Buyer-Initiated Vendor Invitation
@@ -93,6 +95,8 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Turns on vendor onboarding, the vetting process before you trade with a supplier.
 - Acts on screens: Prospect icon (shared part); Event creation screen; Vendor details screen
 - Acts on the server: Companies API; Users API; Companies controller filter rules
+- What a person sees change: Prospect icon (shared part): hides or shows part of the screen (near "Prospect - Onboarding pending for this vendor"); Event creation screen: hides or shows part of the screen and changes a column or list (near "Tags", "Country"); Vendors screen: hides or shows part of the screen; Vendor details screen: changes a column or list
+- With it ON, these words appear (a column, field or label it adds): "Score"
 
 ### Vendor Score Config (`vendor_score_widget_config`)
 - Kind: Company setting · feature FEAT-VM-006 Section Weightage and Prequalification Scoring
@@ -185,6 +189,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Shows whether each vendor has synced successfully to the ERP.
 - Acts on screens: read at sign-in for the whole app; Vendor details screen
 - Acts on the server: app/views/api/companies/_company.json.jbuilder
+- What a person sees change: Vendor details screen: hides or shows part of the screen (near "Integration Logs")
 
 ### Vendor Code mandatory on Vendor create (`vendor_code_mandatory_on_vendor_create`)
 - Kind: Company setting · feature FEAT-VM-024 SAP Vendor Master Creation
@@ -213,6 +218,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Lets one vendor hold a different ERP code for each of your legal entities.
 - Acts on screens: read at sign-in for the whole app; Vendor details screen
 - Acts on the server: Companies API; Users API; app/policies/vendor_entity_mapping_policy.rb
+- What a person sees change: Vendor details screen: hides or shows part of the screen
 
 ### Vendor Entity Mapping Table Columns (`vendor_entity_mapping_columns`)
 - Kind: Company setting · feature FEAT-VM-027 Vendor Extension
@@ -300,6 +306,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Bases vendor recommendations on specific products rather than category.
 - Acts on screens: Sidebar (shared part); Vendors screen; read at sign-in for the whole app
 - Acts on the server: Companies API; Users API; Common rules
+- With it ON, these words appear (a column, field or label it adds): "Products"
 
 ### Vendor Recommendation By Intersection (`vendor_recommendation_by_intersection`)
 - Kind: Company setting · feature FEAT-VM-031 Vendor Discovery and EOI
@@ -321,6 +328,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Lets vendors be bulk uploaded without a contact; they are created as prospects only.
 - Acts on screens: none found by name
 - Acts on the server: Company rules; Invitation service; Procol excel service
+- With it OFF, these words appear (a column, field or label it adds): "Invalid City Name"
 
 ### Custom content in vendor invite email (`show_custom_content_vendor_invite_mailer`)
 - Kind: Company setting · feature FEAT-VM-034 Multi-Channel and Broadcast Notifications
@@ -433,6 +441,8 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Lets buyers trade with a vendor before onboarding is complete.
 - Acts on screens: read at sign-in for the whole app; Vendors screen
 - Acts on the server: Users API; app/controllers/concerns/utils.rb; Company rules
+- What a person sees change: Vendors screen: changes what is shown (near "Subsidiary Created Successfully"); Vendors screen: changes what is sent; Vendors screen: hides or shows part of the screen (near "Bulk Upload")
+- With it ON, these words appear (a column, field or label it adds): "Please use the dropdown selector to choose the value"; "Invalid Value for Vendor Code."
 
 ### Auto Onboarding For Self Registered Vendors (`auto_onboarding_for_self_registered_vendors`)
 - Kind: Company setting · feature FEAT-VM-039 Public Self-Registration Link
@@ -461,6 +471,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Raises an error if a document is shared with a vendor who is not onboarded.
 - Acts on screens: none found by name
 - Acts on the server: Flexi module service
+- With it ON, the server refuses with: "Vendor is not onboarded on the platform. Document cannot be shared."
 
 ## MOD-02 — Purchase Requisition
 ### Allow Free Text Material PR Over Integration (`allow_free_text_material_pr`)
@@ -490,6 +501,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Numbers PR items in multiples of ten, as SAP-integrated setups expect.
 - Acts on screens: read at sign-in for the whole app; Order details screen
 - Acts on the server: Users API; Bulk upload engine service; Params generator service
+- What a person sees change: Order details screen: changes a column or list; Purchase requisition screen: changes what is shown (near "Item Number")
 
 ### Custom PR Filters Config (`custom_pr_filter_options`)
 - Kind: Company setting · feature FEAT-PR-002 Configurable PR Dashboard
@@ -532,6 +544,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Lets buyers hold a PR item so it cannot be sourced, and release it later.
 - Acts on screens: read at sign-in for the whole app; Purchase requisition screen
 - Acts on the server: Users API; Purchase requests rules; Company rules
+- What a person sees change: Purchase requisition screen: changes what is shown (near "No line items selected"); Purchase requisition screen: changes a column or list
 
 ### Allow Edit Custom Field in Buffer (`allow_edit_custom_field_in_buffer`)
 - Kind: Company setting · feature FEAT-PR-005 PR Detail View
@@ -553,6 +566,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Shows the activity history on purchase requests and their line items.
 - Acts on screens: read at sign-in for the whole app; Purchase requisition screen
 - Acts on the server: Users API; Company rules; Purchase request rules
+- What a person sees change: Purchase requisition screen: hides or shows part of the screen
 
 ### PR Header Visibility (`pr_header_visibility`)
 - Kind: Company setting · feature FEAT-PR-005 PR Detail View
@@ -672,6 +686,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Stops a reorder exceeding the quantity on the previous order.
 - Acts on screens: Reorder details screen; read at sign-in for the whole app
 - Acts on the server: Users API
+- What a person sees change: Reorder details screen: changes what is shown (near "Please fill quantity for all line items", "Please select Event for all line items")
 
 ### Disable Create Event Button in PR (`disable_create_event_button_in_pr`)
 - Kind: Company setting · feature FEAT-PR-016 Add to Draft RFX from PR
@@ -707,6 +722,8 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Links a sourcing event back to the PRs it came from, for tracking and reporting.
 - Acts on screens: Purchase requisition screen; read at sign-in for the whole app
 - Acts on the server: Event groups API; Users API
+- What a person sees change: Purchase requisition screen: greys it out and hides or shows part of the screen
+- With it OFF, the server refuses a request (no message text found next to the check)
 
 ### Allow PR Amendment (`is_pr_amendment_enabled`)
 - Kind: Company setting · feature FEAT-PR-019 PR Amendment Flow
@@ -714,6 +731,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Lets a PR be amended after creation instead of cancelled and re-raised.
 - Acts on screens: read at sign-in for the whole app; Purchase requisition screen
 - Acts on the server: Users API; Purchase requests rules; Company rules
+- What a person sees change: Purchase requisition screen: changes a column or list
 
 ### Enable PR Bulk Upload (`enable_pr_bulk_upload`)
 - Kind: Company setting · feature FEAT-PR-020 Bulk PR Upload
@@ -728,6 +746,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Lets buyers close PR items bought outside the platform by recording PO details.
 - Acts on screens: Purchase requisition screen; read at sign-in for the whole app
 - Acts on the server: Purchase requests API; Users API
+- With it OFF, the server refuses a request (no message text found next to the check)
 
 ### PR Partial Closure (`is_pr_partial_closure_enabled`)
 - Kind: Company setting · feature FEAT-PR-021 Off-Platform & Partial PR Closure
@@ -742,6 +761,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Returns unfulfilled quantity to the PR when an event closes only partly.
 - Acts on screens: none found by name
 - Acts on the server: Purchase requests API; Event group rules; Purchase requests rules
+- With it ON, the server refuses with: "This Line item is already in Progress for some quantity"
 
 ### PR Collation Enabled (`pr_collation_enabled`)
 - Kind: Company setting · feature FEAT-PR-022 PR Collator
@@ -777,6 +797,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Allows Purchase Requests to be deleted.
 - Acts on screens: Purchase requsition details screen
 - Acts on the server: Users API; Purchase requests rules; app/helpers/approval_workflow/approval_flow_helper.rb
+- What a person sees change: Purchase requsition details screen: hides or shows part of the screen
 
 ### Purchase Request Delete Enabled (`pr_restore_enabled`)
 - Kind: Company setting · feature FEAT-PR-MISC
@@ -841,6 +862,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Hides chosen sheet columns from vendors, keeping them internal.
 - Acts on screens: read at sign-in for the whole app; Templates auction screen
 - Acts on the server: Trade rules; Trade template rules; app/serializers/bid_template_serializer.rb
+- With it ON, the server refuses with: "Update your app to view this"
 
 ### Multi Make Enabled (`multi_make_enabled`)
 - Kind: Company setting · feature FEAT-RFQ-001 RFQ Templates (Line/Global/Formula)
@@ -939,6 +961,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Sets the reasons a user must choose from when unlocking bids.
 - Acts on screens: read at sign-in for the whole app; Order details screen
 - Acts on the server: Trade request model helper rules; app/serializers/trade_template_serializer.rb
+- What a person sees change: Order details screen: hides or shows part of the screen and changes a column or list (near "Send OTP to :", "Select User")
 
 ### Allow Counter Offer Modification (`counter_offer_modification_enabled`)
 - Kind: Company setting · feature FEAT-RFQ-004 Counter Offers
@@ -974,6 +997,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Hides the counter offer option on RFQs.
 - Acts on screens: Data grid (shared part); read at sign-in for the whole app
 - Acts on the server: Users API
+- What a person sees change: Data grid (shared part): changes a column or list
 
 ### Allow price decrease (`is_price_decrease_allowed`)
 - Kind: Template setting · feature FEAT-RFQ-006 Bid Revisions and History
@@ -981,6 +1005,8 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Lets vendors lower their price during a selling event, such as scrap sales.
 - Acts on screens: none found by name
 - Acts on the server: Bids rules; Trade rules; Trade template rules
+- With it ON, the server refuses a request (no message text found next to the check)
+- With it OFF, the server refuses with: "Operation failed"
 
 ### Allow price increase (`is_price_increase_allowed`)
 - Kind: Template setting · feature FEAT-RFQ-006 Bid Revisions and History
@@ -988,6 +1014,8 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Lets vendors raise their price during a buying event.
 - Acts on screens: none found by name
 - Acts on the server: Bids rules; Trade rules; Trade template rules
+- With it ON, the server refuses a request (no message text found next to the check)
+- With it OFF, the server refuses with: "Operation failed"
 
 ### Lock Quote After Submission (`lock_quote_after_submission`)
 - Kind: Template setting · feature FEAT-RFQ-006 Bid Revisions and History
@@ -1044,6 +1072,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Lets two vendors hold the same price; both get the better rank.
 - Acts on screens: none found by name
 - Acts on the server: Bids rules; app/helpers/api/v1/bids_controller_helper.rb
+- With it OFF, the server refuses with: "A bid at this price already exists, please quote a different price."
 
 ### Display Vendor Rank In Auction QCs (`display_vendor_rank_in_auction_qcs`)
 - Kind: Company setting · feature FEAT-RFQ-007 QCS Ranking and L1 Highlighting
@@ -1093,6 +1122,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Lets buyers edit the bidding fields on an event.
 - Acts on screens: Templates auction screen; Data grid (shared part); read at sign-in for the whole app
 - Acts on the server: Users API; Bids rules; Trade request model helper rules
+- What a person sees change: Templates auction screen: greys it out (near "Buyer Editable Field", "Autofill"); Order details screen: hides or shows part of the screen (near "Counter Offer")
 
 ### Allow vendors to download the RFQ/Auction sheet (`allow_vendors_to_download_sheet`)
 - Kind: Company setting · feature FEAT-RFQ-008 Vendor Bid Submission
@@ -1114,6 +1144,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Lets values auto-fill down a column in the bidding sheet, like Excel.
 - Acts on screens: Sheet (shared part); read at sign-in for the whole app
 - Acts on the server: Users API
+- What a person sees change: Sheet (shared part): hides or shows part of the screen
 
 ### Disable Reject Bid during Bidding Time (`disable_reject_bid_in_bidding_time`)
 - Kind: Company setting · feature FEAT-RFQ-008 Vendor Bid Submission
@@ -1156,6 +1187,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Lets buyers upload a bid sheet to enter a vendor's offline quote.
 - Acts on screens: Order details screen; read at sign-in for the whole app
 - Acts on the server: Users API
+- What a person sees change: Order details screen: hides or shows part of the screen
 
 ### Is bid quantity edit allowed for buyer (`is_bid_quantity_edit_allowed_for_buyer`)
 - Kind: Company setting · feature FEAT-RFQ-008 Vendor Bid Submission
@@ -1184,6 +1216,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Requires a remark or attachment when a buyer bids on a vendor's behalf.
 - Acts on screens: Order details screen; read at sign-in for the whole app
 - Acts on the server: Users API; Bids rules; Trade request model helper rules
+- What a person sees change: Order details screen: hides or shows part of the screen (near "Surrogate Bid Reference")
 
 ### Surrogate Bidding in Masked Events (`is_surrogate_bidding_in_masked_events_allowed`)
 - Kind: Template setting · feature FEAT-RFQ-008 Vendor Bid Submission
@@ -1205,6 +1238,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Allows alternate bidding, where vendors quote against an alternative option.
 - Acts on screens: Data grid (shared part); Order recreation (shared part)
 - Acts on the server: Trade rules; Trade template rules; Trade request model helper rules
+- What a person sees change: Data grid (shared part): hides or shows part of the screen; Order details screen: changes a column or list
 
 ### Don't show bidding stats (`show_bidding_stats`)
 - Kind: Template setting · feature FEAT-RFQ-012 Participation Status Tracking
@@ -1247,6 +1281,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Which reference price on the PR the bid tolerance check is measured against.
 - Acts on screens: none found by name
 - Acts on the server: Trade rules; app/helpers/api/proposal_helper.rb
+- With it ON, the server refuses with: "Bid price exceeds the budget tolerance limit"
 
 ### Budget Tolerance Limit (`budget_tolerance_limit`)
 - Kind: Company setting · feature FEAT-RFQ-014 Baseline / Historical Price
@@ -1254,6 +1289,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): How far above the reference price a bid may go before it is rejected.
 - Acts on screens: none found by name
 - Acts on the server: Trade rules; app/helpers/api/proposal_helper.rb
+- With it ON, the server refuses with: "Bid price exceeds the budget tolerance limit"
 
 ### Enable Historical Price Integration (`historical_price_integration_enabled`)
 - Kind: Company setting · feature FEAT-RFQ-014 Baseline / Historical Price
@@ -1275,6 +1311,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Locks the savings baseline and columns when an event is created from a PR.
 - Acts on screens: read at sign-in for the whole app; Event creation screen
 - Acts on the server: Users API
+- What a person sees change: Event creation screen: changes what is shown (near "Please choose a template and add a product", "Add Savings")
 
 ### Last PO widget keys (`last_po_widget_keys`)
 - Kind: Company setting · feature FEAT-RFQ-014 Baseline / Historical Price
@@ -1495,6 +1532,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Lets users group line items into lots that vendors bid on as a bundle.
 - Acts on screens: read at sign-in for the whole app; Order details screen
 - Acts on the server: app/serializers/trade_template_serializer.rb
+- What a person sees change: Order details screen: hides or shows part of the screen (near "Recreate Order", "Split line items into lots")
 
 ### Enable Smart Lot Generation (`is_smart_lots_enabled`)
 - Kind: Company setting · feature FEAT-RA-005 Auction Scope (Line/Lot)
@@ -1516,6 +1554,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Lets the buyer set a floor price, the lowest price a vendor may quote.
 - Acts on screens: none found by name
 - Acts on the server: lib/modules/trade_validation.rb
+- With it OFF, the server refuses with: "You are not allowed to use this functionality"
 
 ### Allow to add price cap (`can_add_ceil_price`)
 - Kind: Template setting · feature FEAT-RA-007 Price Caps and Tick Size
@@ -1523,6 +1562,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Lets the buyer set a price cap, the highest price a vendor may quote.
 - Acts on screens: none found by name
 - Acts on the server: lib/modules/trade_validation.rb
+- With it OFF, the server refuses with: "You are not allowed to use this functionality"
 
 ### restrict tick price (`restrict_tick_price`)
 - Kind: Template setting · feature FEAT-RA-007 Price Caps and Tick Size
@@ -1544,6 +1584,8 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): The time blocks by which a buyer can extend a live event.
 - Acts on screens: read at sign-in for the whole app; Order details screen; Vendor details screen
 - Acts on the server: Trade API; Trade rules
+- What a person sees change: Order details screen: changes what is shown (near "Order time updated"); Vendor details screen: changes what is shown (near "Extend Submission Time")
+- With it ON, the server refuses a request (no message text found next to the check)
 
 ### allow to close order in extra time only (`is_order_allowed_to_close_in_extra_closing_time_only`)
 - Kind: Template setting · feature FEAT-RA-009 Auction Time Controls
@@ -1558,6 +1600,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Sends auctions to a dedicated auction team instead of the creating buyer.
 - Acts on screens: read at sign-in for the whole app; Event creation screen; Orders screen
 - Acts on the server: Trade API; Company rules; app/serializers/event_group/card_serializer.rb
+- What a person sees change: src/redux/orders/selectors.js: greys it out
 
 ### Allow lot creation and scheduling on auctions (`is_lot_scheduling_and_split_on_auction_enabled`)
 - Kind: Company setting · feature FEAT-RA-012 Serial / Sequential Lot Auctions
@@ -1637,6 +1680,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Which version of spend analytics the company runs on.
 - Acts on screens: none found by name
 - Acts on the server: Chart visualization API; Pinboard API
+- With it ON, the server refuses a request (no message text found next to the check)
 
 ### Use Rank L1 For Savings (`use_rank_l1_for_savings`)
 - Kind: Company setting · feature FEAT-ANL-002 Savings & Spend Analytics
@@ -1708,6 +1752,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Lets the approver on a pending request be changed.
 - Acts on screens: Order details screen; read at sign-in for the whole app
 - Acts on the server: Users API; Company rules
+- What a person sees change: Order details screen: changes what is shown (near "No Approval Found")
 
 ### Compulsory remarks whenever approvals are accepted (`is_remark_required_to_accept_approval`)
 - Kind: Template setting · feature FEAT-AE-009 Approver Actions
@@ -1722,6 +1767,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Lets approvers act straight from the email, without logging in.
 - Acts on screens: none found by name
 - Acts on the server: Approval requests API; Users API; app/mailers/approver_invite_mailer.rb
+- With it OFF, the server refuses a request (no message text found next to the check)
 
 ### Mandatory Approval Remarks (`mandatory_approval_remarks`)
 - Kind: Company setting · feature FEAT-AE-009 Approver Actions
@@ -1729,6 +1775,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Controls whether remarks are mandatory on approval actions.
 - Acts on screens: read at sign-in for the whole app; Order details screen
 - Acts on the server: Users API; Screens service
+- What a person sees change: Order details screen: makes a field required (near "Approve")
 
 ### Show Approval Clauses (`show_approval_clauses`)
 - Kind: Company setting · feature FEAT-AE-009 Approver Actions
@@ -1736,6 +1783,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Shows approval clauses on the record; off hides them for this company.
 - Acts on screens: Order details screen; read at sign-in for the whole app
 - Acts on the server: Users API
+- What a person sees change: Order details screen: hides or shows part of the screen
 
 ### Allow Flexi Views For Approvals (`allow_flexi_views_for_approvals`)
 - Kind: Company setting · feature FEAT-AE-010 Approvals Dashboard
@@ -1807,6 +1855,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Marks this event template as connected to an external system.
 - Acts on screens: none found by name
 - Acts on the server: Trade rules; Trade request model helper rules
+- With it ON, the server refuses with: "Unable to create order, Vendor Code is not present."
 
 ### Apply Team Identifiers for RFI or RFQ (`apply_team_identifiers_for_rfi_or_rfp`)
 - Kind: Company setting · feature FEAT-ADM-004 Data-Visibility Scoping
@@ -1828,6 +1877,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Makes an event visible only to its owner and super admins.
 - Acts on screens: none found by name
 - Acts on the server: Event groups API; Users API; Event group rules
+- With it ON, the server refuses a request (no message text found next to the check)
 
 ### Restrict RFP Visibility By Team (`restrict_rfp_visibility_by_team`)
 - Kind: Company setting · feature FEAT-ADM-004 Data-Visibility Scoping
@@ -1849,6 +1899,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Lets managers see every event created by their team members.
 - Acts on screens: Orders screen; read at sign-in for the whole app
 - Acts on the server: none found by name
+- What a person sees change: Orders screen: changes a column or list
 
 ### Remove Sourcing Access for Team Types (`remove_sourcing_access_for_team_types`)
 - Kind: Company setting · feature FEAT-ADM-008 Role-Based Data Restrictions
@@ -1863,6 +1914,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Stops users exporting the vendor list in bulk.
 - Acts on screens: Vendors screen; read at sign-in for the whole app
 - Acts on the server: Users API
+- What a person sees change: Vendors screen: hides or shows part of the screen (near "Add Tag"); Vendors screen: hides or shows part of the screen
 
 ### allowed team types (`allowed_team_types`)
 - Kind: Template setting · feature FEAT-ADM-008 Role-Based Data Restrictions
@@ -1956,6 +2008,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Shows whether each product has synced successfully to the ERP.
 - Acts on screens: Product details (shared part); Product approvals screen
 - Acts on the server: Products API; app/views/api/products/_app_product.json.jbuilder
+- What a person sees change: Product details (shared part): hides or shows part of the screen (near "Updated at", "Integration Status"); Product approvals screen: hides or shows part of the screen (near "Integration Status")
 
 ### integrated data keys vs path (`integrated_data_keys_vs_path`)
 - Kind: Company setting · feature FEAT-MDM-004 ERP-Driven Master Creation
@@ -1985,6 +2038,8 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Generates structured article codes for new materials automatically.
 - Acts on screens: none found by name
 - Acts on the server: Products API; Users API; Products populate rules
+- With it ON, these words appear (a column, field or label it adds): "Material creation template not configured"; "Could not resolve product category"; "Material Type is required"; "%{field} is required"
+- With it OFF, these words appear (a column, field or label it adds): "Failed to generate material code"
 
 ### Material Creation Template ID (`material_creation_template_id`)
 - Kind: Company setting · feature FEAT-MDM-005 Material Codification & Validations
@@ -2007,6 +2062,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Allows the same product code to be used more than once in the catalogue.
 - Acts on screens: none found by name
 - Acts on the server: app/helpers/api/integrations/products_controller_helper.rb; Product rules
+- With it ON, the server refuses with: "The Article Code %{product_code} is already taken under the category %{category_name}!"
 
 ### Category Additional Columns (`category_additional_columns`)
 - Kind: Company setting · feature FEAT-MDM-006 Product Catalog & Bulk Product Upload
@@ -2049,6 +2105,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Stops users exporting the product catalogue in bulk.
 - Acts on screens: Products list screen; read at sign-in for the whole app
 - Acts on the server: Users API
+- What a person sees change: Products list screen: hides or shows part of the screen (near "Refresh Products", "Bulk Upload")
 
 ### Additional fields for buyer hub (`additional_fields_for_buyer_hub`)
 - Kind: Company setting · feature FEAT-MDM-007 Geo & Tax Mapping Master
@@ -2056,6 +2113,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Extra fields on the buyer hub (location) form.
 - Acts on screens: Locations screen; read at sign-in for the whole app
 - Acts on the server: Users API; Buyer hub rules
+- What a person sees change: Locations screen: changes what is shown (near "Name", "Additional fields", "Action", "Location code", "Enter location code")
 
 ### Dedupe City Autocomplete (`dedupe_city_autocomplete`)
 - Kind: Company setting · feature FEAT-MDM-007 Geo & Tax Mapping Master
@@ -2135,6 +2193,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Lets users fix and resubmit a rejected intake request instead of raising a new one.
 - Acts on screens: none found by name
 - Acts on the server: Intake requests API; Intake rules; Company rules
+- With it OFF, the server refuses a request (no message text found next to the check)
 
 ### Carry Intake Variant To PR (`carry_intake_variant_to_pr`)
 - Kind: Company setting · feature FEAT-INTK-005 Approved-Intake Outcomes
@@ -2142,6 +2201,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Carries the variant chosen on an intake line item onto the PR item.
 - Acts on screens: read at sign-in for the whole app; Purchase requisition screen
 - Acts on the server: Users API; Company rules; Intake request rules
+- What a person sees change: Purchase requisition screen: changes what is sent and changes a column or list
 
 ### Intake PR Creation Notification (`intake_pr_creation_notification`)
 - Kind: Company setting · feature FEAT-INTK-005 Approved-Intake Outcomes
@@ -2163,6 +2223,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Lets an approved intake request be converted into a formal Purchase Request.
 - Acts on screens: none found by name
 - Acts on the server: app/helpers/approval_workflow/approval_flow_helper.rb; Intake request rules; Reporting engine service
+- With it ON, these words appear (a column, field or label it adds): "Purchase Request Number"
 
 ### Send new bid mail to intake creator (`send_new_bid_mail_to_intake_creator`)
 - Kind: Company setting · feature FEAT-INTK-005 Approved-Intake Outcomes
@@ -2199,6 +2260,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Puts the PR number into the project title automatically.
 - Acts on screens: read at sign-in for the whole app; utils/index.js; Project creation screen
 - Acts on the server: Trade rules; app/views/api/trade/trade_configurations.json.jbuilder
+- What a person sees change: src/utils/index.js: changes a column or list
 
 ### RFX project Enabled (`rfx_project_enabled`)
 - Kind: Company setting · feature FEAT-RFX-001 RFX Project Creation
@@ -2234,6 +2296,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Sets which event type is pre-selected when a user creates an event.
 - Acts on screens: read at sign-in for the whole app; Project creation screen
 - Acts on the server: Trade rules; app/views/api/trade/trade_configurations.json.jbuilder
+- What a person sees change: src/redux/orders/selectors.js: makes a field required
 
 ### Default Project Stages (`default_project_stages`)
 - Kind: Company setting · feature FEAT-RFX-004 Stage Selection and Configuration
@@ -2291,6 +2354,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Lets super admins reopen a closed event.
 - Acts on screens: read at sign-in for the whole app
 - Acts on the server: Trade request model helper rules
+- What a person sees change: src/redux/orders/selectors.js: makes a field required
 
 ### Operating days (`operating_days`)
 - Kind: Company setting · feature FEAT-RFX-005 Parallel/Sequential Flow and Scheduling
@@ -2312,6 +2376,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Earliest time of day an event may be started.
 - Acts on screens: read at sign-in for the whole app; Manage configurations screen
 - Acts on the server: Office hours rules; App configuration rules
+- What a person sees change: Manage configurations screen: changes what is shown (near "Set Operating time", "This will ensure that event can only be started between specified hours.")
 
 ### Trade force close (`trade_force_close`)
 - Kind: Company setting · feature FEAT-RFX-005 Parallel/Sequential Flow and Scheduling
@@ -2424,6 +2489,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Master switch for the platform's AI features for this company.
 - Acts on screens: Data grid (shared part); Master qcs (shared part); Event creation screen
 - Acts on the server: Users API; Company rules; app/policies/ap_inbox_policy.rb
+- What a person sees change: Data grid (shared part): changes a column or list; Event creation screen: changes what is shown (near "Save")
 
 ### Restricted Clara Access Tools (`restricted_clara_access_tools`)
 - Kind: Company setting · feature FEAT-RFX-008 Clara AI Sourcing Assistant
@@ -2431,6 +2497,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Which tools Clara is not allowed to use.
 - Acts on screens: read at sign-in for the whole app
 - Acts on the server: Users API; Company rules
+- With it OFF, the server refuses a request (no message text found next to the check)
 
 ### Receive mail for User Intent (`receive_mail_for_user_intent`)
 - Kind: Company setting · feature FEAT-RFX-009 Participation Consent and Decline Capture
@@ -2566,6 +2633,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Shows the chat icon in the top bar for messaging from anywhere.
 - Acts on screens: read at sign-in for the whole app; Header screen
 - Acts on the server: Users API
+- What a person sees change: Header screen: hides or shows part of the screen
 
 ### Show Communication Module (`show_communication_module`)
 - Kind: Company setting · feature FEAT-RFX-011 Embedded Communication Module
@@ -2573,6 +2641,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Turns on in-context messaging on projects, PRs and other screens.
 - Acts on screens: read at sign-in for the whole app; Vendor details screen
 - Acts on the server: Users API; Event group rules
+- What a person sees change: Vendor details screen: hides or shows part of the screen
 
 ### Show PR Communication Module (`show_pr_communication_module`)
 - Kind: Company setting · feature FEAT-RFX-011 Embedded Communication Module
@@ -2580,6 +2649,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Shows the messaging module on the Purchase Request screen.
 - Acts on screens: Purchase requsition details screen; read at sign-in for the whole app
 - Acts on the server: Users API
+- What a person sees change: Purchase requsition details screen: hides or shows part of the screen
 
 ### Currencies (`currencies`)
 - Kind: Company setting · feature FEAT-RFX-012 Multi-Currency Bidding
@@ -2587,6 +2657,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): The currencies available to the company, with symbol, precision and number format.
 - Acts on screens: Order recreation (shared part); read at sign-in for the whole app
 - Acts on the server: Users API; Company rules; Ldc certificate rules
+- What a person sees change: Order recreation (shared part): changes what is shown (near "Auction Configurations"); src/redux/orders/helpers.js: changes a column or list; Create order screen: greys it out and hides or shows part of the screen and changes a column or list (near "Select Currencies")
 
 ### Currency Catalogue (`currency_catalogue`)
 - Kind: Company setting · feature FEAT-RFX-012 Multi-Currency Bidding
@@ -2615,6 +2686,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): The currency symbol shown across the platform.
 - Acts on screens: Custom filter (shared part); Order recreation (shared part); read at sign-in for the whole app
 - Acts on the server: Trade API; Users API; Awarded quantity widgets rules
+- What a person sees change: Order recreation (shared part): changes what is shown (near "Starting Price", "Enter starting offer", "Ending Price", "Enter ending offer", "Add Tick Size"); Create contracts screen: changes what is shown (near "Enter price", "GST (%)")
 
 ### Default Precision For Multi Currency Events (`default_multi_currency_precision`)
 - Kind: Company setting · feature FEAT-RFX-012 Multi-Currency Bidding
@@ -2664,6 +2736,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Shows a short, readable reference ID on every event.
 - Acts on screens: read at sign-in for the whole app; Orders screen
 - Acts on the server: Additional requests API; Users API; app/data_models/approved_proposal_report_data_model.rb
+- What a person sees change: Orders screen: changes what is shown (near "Ending at", "or Reference ID", "Enter event title"); Orders screen: hides or shows part of the screen
 
 ### Enable template filter on events list (`enable_template_filter`)
 - Kind: Company setting · feature FEAT-RFX-015 Project Overview Page
@@ -2742,6 +2815,9 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Lets an event be awarded for part of the requested quantity.
 - Acts on screens: read at sign-in for the whole app; Awarding flow screen; Order details screen
 - Acts on the server: Ask ai chats rules; Event group rules; Trade rules
+- What a person sees change: src/redux/orders/selectors.js: greys it out
+- With it ON, the server refuses with: "You cannot select bid with more than requested quantity."
+- With it OFF, the server refuses with: "You cannot select bid with more than requested quantity."
 
 ### Allow to close bid (`is_allowed_to_close_bid`)
 - Kind: Template setting · feature FEAT-RFX-018 Award Decision Metrics & Allocation
@@ -2749,6 +2825,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Lets team members, not just admins, close a bid and move to awarding.
 - Acts on screens: read at sign-in for the whole app
 - Acts on the server: Trade API; Trade rules
+- With it OFF, the server refuses with: "You are not allowed to perform this action"
 
 ### Awarded quantity to order (`is_awarded_quantity_to_order_enabled`)
 - Kind: Company setting · feature FEAT-RFX-018 Award Decision Metrics & Allocation
@@ -2771,6 +2848,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Requires each line item to be awarded in full or not at all.
 - Acts on screens: none found by name
 - Acts on the server: app/helpers/api/proposal_helper.rb
+- With it ON, the server refuses with: "Please ensure all line items are awarded before continuing."
 
 ### Editable partial closing widgets (`editable_partial_closing_widgets`)
 - Kind: Template setting · feature FEAT-RFX-018 Award Decision Metrics & Allocation
@@ -2785,6 +2863,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Asks vendors to confirm when only some of their products are selected.
 - Acts on screens: none found by name
 - Acts on the server: Trade rules; Trade request model helper rules
+- With it ON, the server refuses with: "You cannot close this bid as final quantity exceeds the original quantity"
 
 ### Allow Over Quantity Bid Approval on a Line item (`allow_over_quantity_bid_approval`)
 - Kind: Company setting · feature FEAT-RFX-019 Over-Ordering Config
@@ -2799,6 +2878,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Lets more quantity be awarded than the linked Purchase Request asked for.
 - Acts on screens: Awarding flow screen
 - Acts on the server: Event group rules; app/helpers/api/proposal_helper.rb; Bid trade product rules
+- With it ON, the server refuses with: "You cannot select bid with more than requested quantity."
 
 ### Over quantity awarding to multiple vendors (`over_quantity_awarding_to_multiple_vendors`)
 - Kind: Template setting · feature FEAT-RFX-019 Over-Ordering Config
@@ -2813,6 +2893,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Lets buyers award through a sheet instead of item by item on screen.
 - Acts on screens: Master qcs (shared part); Awarding flow screen; read at sign-in for the whole app
 - Acts on the server: Users API
+- What a person sees change: Master qcs (shared part): hides or shows part of the screen (near "Download Report"); Awarding flow screen: hides or shows part of the screen
 
 ### Default Share of Business Enabled (`default_share_of_business_enabled`)
 - Kind: Company setting · feature FEAT-RFX-020 Share-of-Business / Award via Sheet
@@ -2871,6 +2952,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Groups a service item's activities so vendors respond at service level.
 - Acts on screens: Master qcs (shared part); Awarding flow screen; Event creation screen
 - Acts on the server: Users API; Event group rules
+- What a person sees change: Purchase requisition screen: changes what is sent and changes a column or list; Purchase requisition screen: changes what is shown (near "Purchase Item"); Purchase requisition screen: hides or shows part of the screen
 
 ### Service PR Item Fields to Distribute to Activities (`service_pr_item_fields_to_distribute`)
 - Kind: Company setting · feature FEAT-RFX-023 Service & Hierarchical Events
@@ -2885,6 +2967,8 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Lets events be created and published automatically on a set schedule.
 - Acts on screens: read at sign-in for the whole app
 - Acts on the server: Event groups API; Scheduled jobs API; Trade API
+- With it ON, the server refuses a request (no message text found next to the check)
+- With it OFF, the server refuses a request (no message text found next to the check)
 
 ### Allowed to Clone Project (`allowed_to_clone_project`)
 - Kind: Company setting · feature FEAT-RFX-025 Project Clone / Recreate
@@ -2920,6 +3004,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Allows bid values to be concealed from selected users during an event.
 - Acts on screens: Event creation screen; Project creation screen; read at sign-in for the whole app
 - Acts on the server: Users API; Trade rules
+- What a person sees change: Event creation screen: hides or shows part of the screen; Project creation screen: changes what is sent
 
 ### Enable closed envelope auctions (`closed_envelope_bidding_for_auctions`)
 - Kind: Template setting · feature FEAT-RFX-027 Lock Vendor Addition & Per-Event Masking
@@ -2941,6 +3026,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Prevents vendors being added while an event is being created.
 - Acts on screens: Event creation screen; read at sign-in for the whole app
 - Acts on the server: Users API
+- What a person sees change: Event creation screen: blocks typing or clicking (near "Participants")
 
 ### Show Bidding Stats in Masked Events (`show_bidding_stats_in_masked_events`)
 - Kind: Company setting · feature FEAT-RFX-027 Lock Vendor Addition & Per-Event Masking
@@ -3004,6 +3090,8 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Requires vendors to pay a bid fee before they can access the bid sheet.
 - Acts on screens: none found by name
 - Acts on the server: Event group rules; Vendor payments form checks
+- With it ON, these words appear (a column, field or label it adds): "Action Required: Mandatory Bid Fee"; "This tender requires a Mandatory Bid Registration Fee. Your access will be granted once the client confirms receipt of payment"
+- With it OFF, the server refuses a request (no message text found next to the check)
 
 ### Maximum Line Items Allowed (`allowed_maximum_line_items`)
 - Kind: Company setting · feature FEAT-RFX-MISC
@@ -3098,6 +3186,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): How far above the requested quantity users may award or raise POs.
 - Acts on screens: Project creation screen; Purchase requisition screen; read at sign-in for the whole app
 - Acts on the server: Users API; Event group rules; Trade rules
+- With it ON, the server refuses with: "Quantity should be less than open quantity"
 
 ### Allow Multiple PO on Same Bid (`allow_multiple_po_on_same_bid`)
 - Kind: Company setting · feature FEAT-PO-006 Multiple PO Split
@@ -3112,6 +3201,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Pre-fills a new PO with details from the last order with that vendor.
 - Acts on screens: read at sign-in for the whole app
 - Acts on the server: Orders API; Users API
+- With it OFF, the server refuses a request (no message text found next to the check)
 
 ### Allow PO Retry While In Requested (`allow_po_retry_in_requested`)
 - Kind: Company setting · feature FEAT-PO-009 SAP PO Creation & MQCS Push
@@ -3126,6 +3216,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Lets a PO be created before the vendor's ERP code exists, and retried later.
 - Acts on screens: none found by name
 - Acts on the server: Orders API; Trade rules
+- With it OFF, the server refuses with: "Unable to create order, Vendor Code is not present."
 
 ### PO Retry Wait Minutes (`po_retry_wait_minutes`)
 - Kind: Company setting · feature FEAT-PO-009 SAP PO Creation & MQCS Push
@@ -3248,6 +3339,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Shows the NFA Summary report on the dashboard.
 - Acts on screens: read at sign-in for the whole app
 - Acts on the server: Reports API; Users API
+- With it OFF, the server refuses a request (no message text found next to the check)
 
 ### Show Unlock Bid History (`show_unlock_bid_history`)
 - Kind: Company setting · feature FEAT-RPT-001 NFA / NTD Generation
@@ -3262,6 +3354,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Turns on the Award Recommendation Note report.
 - Acts on screens: Project proposal screen; read at sign-in for the whole app
 - Acts on the server: Users API
+- What a person sees change: Project proposal screen: changes what is shown (near "ARN Report")
 
 ### Add numbering for vendors in NFA Report (`add_numbering_for_vendors`)
 - Kind: Company setting · feature FEAT-RPT-002 Letter of Award / ARN
@@ -3325,6 +3418,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Shows previous order value and currency columns in auction reports.
 - Acts on screens: none found by name
 - Acts on the server: Reporting engine service
+- With it ON, these words appear (a column, field or label it adds): "Purchase Request Number"; "Event Ref ID"; "Contract number"
 
 ### Transactional Report (`transactional_report_enabled`)
 - Kind: Company setting · feature FEAT-RPT-003 Event Reports
@@ -3409,6 +3503,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Includes the remarks vendors wrote with their bids in the comparison report.
 - Acts on screens: none found by name
 - Acts on the server: Reporting engine service
+- With it ON, these words appear (a column, field or label it adds): "Purchase Request Number"; "Event Ref ID"; "Contract number"
 
 ### Show Participants IP in Reports (`show_participants_ip_in_reports`)
 - Kind: Company setting · feature FEAT-RPT-004 QCS / Comparative Reports
@@ -3451,6 +3546,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Restricts bulk report downloads to super admins only.
 - Acts on screens: none found by name
 - Acts on the server: Reports API
+- With it ON, the server refuses a request (no message text found next to the check)
 
 ### Protect Downloaded Report Files (`protect_report_file`)
 - Kind: Company setting · feature FEAT-RPT-008 Report Access & Timing Controls
@@ -3495,6 +3591,8 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Shows contracts held in the ERP inside the Purchase Orders tab.
 - Acts on screens: read at sign-in for the whole app; Purchase orderlist screen
 - Acts on the server: Users API; Reporting engine service
+- What a person sees change: Purchase orderlist screen: changes what is shown (near "PO retry initiated")
+- With it ON, these words appear (a column, field or label it adds): "Contract number"
 
 ### show contract (`show_contract`)
 - Kind: Template setting · feature FEAT-CON-001 Contract Repository
@@ -3510,6 +3608,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Gives planners permissions from their role instead of fixed restrictions.
 - Acts on screens: Communication drawer (shared part); read at sign-in for the whole app
 - Acts on the server: Users API; Trade rules; app/helpers/api/forms_helper.rb
+- What a person sees change: Communication drawer (shared part): greys it out (near "Message Regarding")
 
 ### Full access to Planner (`planner_full_access_enabled`)
 - Kind: Company setting · feature FEAT-PLT-002 Role-Based Access Control (RBAC)
@@ -3610,6 +3709,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Removes the company name from email subjects and body text.
 - Acts on screens: none found by name
 - Acts on the server: app/mailers/application_mailer.rb; app/poro_classes/bid_rejection_email.rb; Notifications service
+- With it ON, these words appear (a column, field or label it adds): "the buyer"
 
 ### Include name in greeting (`include_name_in_greeting`)
 - Kind: Company setting · feature FEAT-PLT-023 Notification Preference Center (Email/SMS/WhatsApp)
@@ -3989,6 +4089,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Read Only Mode
 - Acts on screens: none found by name
 - Acts on the server: lib/modules/trade_validation.rb
+- With it OFF, the server refuses with: "You are not allowed to use this functionality"
 
 ### Price cap allowed (`can_add_floor_quantity`)
 - Kind: Company setting
@@ -3996,6 +4097,7 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Read Only Mode
 - Acts on screens: none found by name
 - Acts on the server: lib/modules/trade_validation.rb
+- With it OFF, the server refuses with: "You are not allowed to use this functionality"
 
 ### Price increase approval (`s`)
 - Kind: Template setting
@@ -4003,6 +4105,9 @@ Every active setting in Procol's settings table (master_configurations), grouped
 - What it does (Procol's words): Buyer approval required when price is increased in BUY order type
 - Acts on screens: assets/header/mac-command.svg; assets/mac-command.svg; assets/verify-link-error.svg
 - Acts on the server: app/assets/javascripts/application.js; app/assets/stylesheets/application.css; app/constants/p2p_constants.rb
+- What a person sees change: Communication drawer (shared part): changes a column or list; Cookie notice (shared part): changes what is shown (near "Cookie notice"); Cookie notice (shared part): changes a column or list; Custom filter (shared part): changes a column or list
+- With it ON, the server refuses a request (no message text found next to the check)
+- With it OFF, the server refuses a request (no message text found next to the check)
 
 ### Quote Details RFP Shadow Compare (`trade_quote_details_rfp_shadow`)
 - Kind: Company setting
