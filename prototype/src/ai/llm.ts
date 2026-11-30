@@ -137,9 +137,12 @@ async function slingringChat(messages: ChatMessage[], opts: ChatOptions): Promis
    * someone watch a spinner. Overridable per environment: a faster day on the
    * gateway only needs SLINGRING_FAST_TIMEOUT_MS raised.
    */
-  const deadline = opts.deadlineMs ?? opts.timeoutMs ?? (opts.tier === "reason" || opts.tier === "long"
+  // SLINGRING_MIN_DEADLINE_MS (default 0, so nothing changes): a floor under every deadline. The bug-finding metric
+  // sets it (600000) so a slow main model is waited for instead of handed to groq — a session another model answered
+  // is void there (30 Nov: the reading step's 170 s and the plan's 240 s each timed out and groq answered).
+  const deadline = Math.max(Number(process.env.SLINGRING_MIN_DEADLINE_MS ?? 0), opts.deadlineMs ?? opts.timeoutMs ?? (opts.tier === "reason" || opts.tier === "long"
     ? Number(process.env.SLINGRING_SLOW_TIMEOUT_MS ?? 90_000)
-    : Number(process.env.SLINGRING_FAST_TIMEOUT_MS ?? 4_000));
+    : Number(process.env.SLINGRING_FAST_TIMEOUT_MS ?? 4_000)));
   // The gateway's HACK26 GPT models are reasoning models that refuse ANY
   // `temperature` ("Unsupported parameter: 'temperature' is not supported with
   // this model", HTTP 400 — verified 2026-10-01 for LUNA and ASTRA). Sending it
