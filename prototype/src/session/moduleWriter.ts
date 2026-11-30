@@ -56,7 +56,7 @@ export function refusalsText(list: Array<{ name: string; feature: string; now: "
 
 /** What Procol's code makes a person fill in (knowledge/product/required-fields.json, scripts/required_checks.py) —
  *  the entries whose screen, field and message share at least two real words with the feature, best first. */
-type RequiredEntry = { side: "screen" | "server" | "gate" | "limit" | "email" | "permission" | "status"; module: string; where: string; field: string; message: string; when?: string; rule?: string };
+type RequiredEntry = { side: "screen" | "server" | "gate" | "limit" | "email" | "permission" | "status"; module: string; where: string; field: string; message: string; when?: string; rule?: string; kind?: string };
 let REQUIRED: RequiredEntry[] | null = null;
 function requiredList(): RequiredEntry[] {
   if (REQUIRED) return REQUIRED;
@@ -71,6 +71,9 @@ function requiredList(): RequiredEntry[] {
   try {
     for (const l of JSON.parse(readFileSync(join(dir, "input-limits.json"), "utf8")) as RequiredEntry[]) REQUIRED!.push(l);
   } catch { /* no limits file */ }
+  // what the code says when something is done twice (knowledge/product/repeat-refusals.json, scripts/repeat_refusals.py)
+  // is NOT given here: matched by words it put another record's "already exists" on most double-click batches
+  // (checked on the metric sessions' batches) — it waits for meaning search after the metric.
   // which emails the server sends, to whom, with what subject (scripts/emails.py)
   try {
     for (const e of JSON.parse(readFileSync(join(dir, "emails.json"), "utf8")) as Array<{ purpose: string; to: string; subject: string; fromTemplate: boolean; module: string; callers: Array<{ by: string; when: string }> }>)
@@ -97,12 +100,13 @@ const reqWords = (x: string) => new Set((x.toLowerCase().match(/[a-z]{3,}/g) ?? 
 /** Procol's everyday nouns — on a third of the cases of any feature; never enough to tie a case to one code line */
 const REQ_DOMAIN = new Set("award proposal vendor event bid quote order product line quantity price approval approver rfq auction participant cannot status user company project team request purchase start end date time total gross net amount rate number less greater zero negative decimal minimum maximum value current check entri".split(" "));
 /** the server's record names → the words on Procol's screens */
-const PERM_NAMES: Record<string, string> = {
-  "event group": "project event rfx", "trade request": "event rfq auction rfx", "proposal": "award proposal awarding", "bid": "bid quote response",
-  "purchase request": "pr purchase requisition", "purchase order": "po purchase order", "intake request": "intake", "template": "template",
-  "contract": "contract", "vendor": "vendor supplier", "approval request": "approval approve", "invoice": "invoice", "grn": "grn goods receipt",
-  "asn": "asn shipment", "counter offer": "counter offer", "product": "product item catalogue", "category": "category", "user": "user member",
+const PERM_NAMES: Record<string, string[]> = {
+  "event group": ["project", "event", "rfx"], "trade request": ["event", "rfq", "auction", "rfx"], "proposal": ["award proposal", "proposal", "awarding"], "bid": ["bid", "quote", "response"],
+  "purchase request": ["purchase requisition", "purchase request", "pr"], "purchase order": ["purchase order", "po"], "intake request": ["intake"], "template": ["template"],
+  "contract": ["contract"], "vendor": ["vendor", "supplier"], "approval request": ["approval"], "invoice": ["invoice"], "grn": ["grn", "goods receipt"],
+  "asn": ["asn", "shipment"], "counter offer": ["counter offer"], "product": ["product", "catalogue"], "category": ["category"], "user": ["user", "member"],
 };
+const aliasHit = (record: string, text: string) => (PERM_NAMES[record] ?? []).some((p) => new RegExp(`\\b${p}s?\\b`, "i").test(text));
 let REQ_IDF: { idf: Map<string, number>; rare: number } | null = null;
 /** How rare each word is across the code's own lines — a word on most lines ("award", "proposal", "order") says nothing. */
 function reqIdf(list: RequiredEntry[]) {
@@ -130,16 +134,16 @@ export function requiredText(text: string, list: RequiredEntry[] = requiredList(
     if ((r.side === "email" && !maily) || (r.side === "permission" && !rightsy)) return { r, n: 0 };
     if (r.side === "status") {
       if (!statusy) return { r, n: 0 };
-      const own = [...reqWords(r.where)], alias = PERM_NAMES[r.where] ? [...reqWords(PERM_NAMES[r.where])] : [];
-      const ok = alias.length ? alias.some((w) => t.has(w)) || own.every((w) => t.has(w)) : own.length > 1 && own.every((w) => t.has(w));
+      const own = [...reqWords(r.where)];
+      const ok = PERM_NAMES[r.where] ? aliasHit(r.where, text) || own.every((w) => t.has(w)) : own.length > 1 && own.every((w) => t.has(w));
       return { r, n: ok ? 1 + own.filter((w) => t.has(w)).length : 0 };
     }
     if (r.side === "permission") {
       // every word of the action ("submit", "create clone") and a word of the record in its everyday name
       const act = [...reqWords(r.field.replace(/\b(record|index|show|all|get|params?|options?)\b/g, ""))];
       // a record with an everyday name needs one of its words; any other record needs all of its own words
-      const own = [...reqWords(r.where)], alias = PERM_NAMES[r.where] ? [...reqWords(PERM_NAMES[r.where])] : [];
-      const recOk = alias.length ? alias.some((w) => t.has(w)) || own.every((w) => t.has(w)) : own.length > 0 && own.every((w) => t.has(w));
+      const own = [...reqWords(r.where)];
+      const recOk = PERM_NAMES[r.where] ? aliasHit(r.where, text) || own.every((w) => t.has(w)) : own.length > 0 && own.every((w) => t.has(w));
       const ok = act.length > 0 && act.every((w) => t.has(w)) && recOk;
       return { r, n: ok ? 2 * act.length + own.filter((w) => t.has(w)).length : 0 };
     }
