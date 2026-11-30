@@ -113,6 +113,9 @@ const Q: Array<[string, RegExp[]]> = [
   ["which setting hides the variant column from vendors", [/variant/i, /hides it|hidden/i]],
   ["can a vendor quote more than the asked quantity", [/over.?quantity|more than the allowed quantity|greater than the mentioned quantity/i]],
   ["can a bid of an unverified vendor be selected", [/unverified/i, /select bid|bid selection/i]],
+  // what a screen greys out and while what (scripts/greyed_out.py — 30 Nov)
+  ["why is Publish Event greyed out", [/Publish Event/i, /greyed out/i, /product added|template/i]],
+  ["when can the buyer use RFQ quotes as initial bids", [/RFQ quotes as initial bids/i, /greyed out|bid count/i]],
 ];
 
 const shelves: Shelf[] = ["house", "product", "chat", "answer"]; // the bug-hunt shelf is not counted: the metric runs without it
