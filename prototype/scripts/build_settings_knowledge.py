@@ -133,5 +133,17 @@ mand = {k: {"name": v["name"], "module": v["module"], "description": v["descript
         if re.search(r"mandatory|required|requires|must be (filled|given)", (k + " " + (v["name"] or "") + " " + v["description"]).lower())
         and not re.search(r"not required|optional", v["description"].lower())}
 json.dump(mand, open(os.path.join(ROOT, "knowledge", "settings", "mandatory-settings.json"), "w"), indent=1)
+# the settings whose own check makes the server refuse something, with the message and the value that triggers it:
+# read per company in the Where step and given to the writer as refusals to test (src/session/environment.ts)
+refusing = {}
+for k, v in index.items():
+    ch = [c for x in (eff.get(k) or {}).get("server", []) for c in x.get("checks", []) if c["refuses"] and c["messages"]]
+    if not ch: continue
+    by_when = {}
+    for c in ch: by_when.setdefault(c["when"], []).extend(m for m in c["messages"] if m not in by_when.get(c["when"], []))
+    refusing[k] = {"name": v["name"], "module": v["module"], "feature": (feat_names.get(v["feature"] or "", "") or ""), "kind": v["kind"],
+                   "default": v["default"], "refusesWhen": {w: ms[:4] for w, ms in by_when.items()}}
+json.dump(refusing, open(os.path.join(ROOT, "knowledge", "settings", "refusing-settings.json"), "w"), indent=1, ensure_ascii=False)
+print(len(refusing), "settings make the server refuse something, with the message")
 print(len(mand), "settings make something mandatory")
 print(len(index), "active settings in", len(by_mod), "modules;", sum(1 for v in index.values() if v["screenFiles"] or v["serverFiles"]), "found in code")

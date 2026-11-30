@@ -67,6 +67,13 @@ const MANDATORY_FILE = join(dirname(fileURLToPath(import.meta.url)), "..", "..",
 function mandatorySettings(): Record<string, { name: string; module: string; description: string }> {
   try { return existsSync(MANDATORY_FILE) ? JSON.parse(readFileSync(MANDATORY_FILE, "utf8")) : {}; } catch { return {}; }
 }
+/** Settings whose own check makes the server refuse something, with the message and the value that triggers it
+ *  (read from Procol's code by scripts/settings_effects.py → scripts/build_settings_knowledge.py). */
+const REFUSING_FILE = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "knowledge", "settings", "refusing-settings.json");
+type Refusing = { name: string; module: string; feature: string; kind: string; default: string; refusesWhen: Partial<Record<"on" | "off", string[]>> };
+function refusingSettings(): Record<string, Refusing> {
+  try { return existsSync(REFUSING_FILE) ? JSON.parse(readFileSync(REFUSING_FILE, "utf8")) : {}; } catch { return {}; }
+}
 /** switched on: a true flag, or a non-empty list of fields */
 const mandatoryOn = (v: unknown) => (Array.isArray(v) ? v.length > 0 : v && typeof v === "object" && Array.isArray((v as any).value) ? (v as any).value.length > 0 : isFlagOn(v));
 
@@ -256,6 +263,15 @@ export async function runEnvironmentStep(s: Session, input: EnvInput, emit: (e: 
     // what this company makes mandatory: each one is a refusal to test and a value every positive case must give
     snapshot.settings.mandatory = Object.entries(mandatorySettings()).filter(([k]) => k in flags && mandatoryOn(flags[k]))
       .map(([k, m]) => ({ key: k, name: m.name, description: m.description, value: flags[k] }));
+    // what makes the server refuse here: each setting's value at this company (its default when the company has none)
+    // decides whether the refusal can be met as things stand or needs the setting switched (a Configs Needed case)
+    snapshot.settings.refusing = Object.entries(refusingSettings()).map(([k, r]) => {
+      const has = k in flags; let v: unknown = has ? flags[k] : r.default;
+      if (typeof v === "string") { try { v = JSON.parse(v); } catch { /* keep the text */ } }
+      const now: "on" | "off" = mandatoryOn(v) ? "on" : "off";
+      const flag = typeof v === "boolean" || r.default === "true" || r.default === "false";   // a switch, not a number or a list
+      return { key: k, name: r.name, module: r.module, feature: r.feature, now, flag, known: has, refusesWhen: r.refusesWhen };
+    });
     if (kind === "uat") {
       // the company's own forms: what its templates make required (bid sheet, intake, PR, PO, onboarding)
       try {

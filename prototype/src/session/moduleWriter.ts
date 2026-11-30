@@ -36,6 +36,20 @@ import type { Understanding } from "./understanding.js";
 import type { Depth, GenEvent } from "./generation.js";
 
 /** cases a sheet gets at each depth — the team's own sheets run 120–430 for one feature */
+/** The settings (from the Where step) whose server check refuses something this feature does — matched on their
+ *  names, feature and messages sharing at least two real words with the feature's own words. */
+const REFUSAL_STOP = new Set("the and for are not but can add any all allow allowed enabled enable setting settings show shown with from this that have will when only more than please your into what which their there been after before same other use used".split(" "));
+export function refusalsText(list: Array<{ name: string; feature: string; now: "on" | "off"; flag?: boolean; known?: boolean; refusesWhen: Partial<Record<"on" | "off", string[]>> }> | undefined, text: string): string {
+  if (!list?.length) return "";
+  const words = (x: string) => new Set((x.toLowerCase().match(/[a-z]{3,}/g) ?? []).filter((w) => !REFUSAL_STOP.has(w)).map((w) => w.replace(/(ing|ed|s)$/, "")));
+  const t = words(text);
+  const pick = list.filter((r) => { let n = 0; for (const w of words(`${r.name} ${r.feature} ${Object.values(r.refusesWhen).flat().join(" ")}`)) if (t.has(w)) n++; return n >= 2; }).slice(0, 8);
+  return pick.map((r) => (["on", "off"] as const).filter((w) => r.refusesWhen[w]?.length).map((w) =>
+    r.flag === false
+      ? `- ${r.name}: refuses ${w === "on" ? "when it is set" : "when it is not set"} with "${r.refusesWhen[w]!.slice(0, 2).join('" / "')}" — it is ${r.now === "on" ? "set" : "not set"} ${r.known === false ? "by Procol's default (this company or its template may differ)" : "here"}, so ${r.now === w ? "this can be met now" : `a case needs "${r.name}" ${w === "on" ? "set to a value" : "cleared"} under Configs Needed`}.`
+      : `- ${r.name}: refuses when it is ${w.toUpperCase()} with "${r.refusesWhen[w]!.slice(0, 2).join('" / "')}" — it is ${r.now.toUpperCase()} ${r.known === false ? "by Procol's default (this company or its template may differ)" : "here"}, so ${r.now === w ? "this can be met now" : `a case needs "${r.name} = ${w === "on" ? "On" : "Off"}" under Configs Needed`}.`).join("\n")).join("\n");
+}
+
 export const TARGET: Record<Depth, number> = { quick: 40, standard: 120, deep: 220 };
 /** questions asked while writing (one at a time, each before its module) */
 const ASK_MAX: Record<Depth, number> = { quick: 2, standard: 6, deep: 10 };
@@ -351,6 +365,7 @@ export async function runModuleGeneration(s: Session, card: Understanding, prd: 
     `The buyer is the company's test buyer (call them "the buyer (event owner)"); approvers and other people are named by their role unless the document names them.`,
     // what this company makes mandatory although the document may never say so (read from its settings in the Where step)
     env.snapshot?.settings?.mandatory?.length ? `\nTHIS COMPANY MAKES THESE MANDATORY (its own settings, switched on — the document may not say so): ${env.snapshot.settings.mandatory.map((m) => `${m.name} — ${m.description}${Array.isArray(m.value) && m.value.length ? ` (${(m.value as unknown[]).slice(0, 6).join(", ")})` : ""}`).join("; ")}. For each one the feature touches: plan a Negative scenario where it is left empty or skipped and the action is refused, and give it in every positive case's steps.` : "",
+    (() => { const r = refusalsText(env.snapshot?.settings?.refusing, `${card.title} ${card.summary} ${card.flows.map((x) => x.name).join(" ")}`); return r ? `\nSETTINGS THAT MAKE THE SERVER REFUSE IN THIS FEATURE (read from Procol's code; this company's value now):\n${r}\nWhere the refusal can be met as things stand, plan a Negative scenario that meets it and expects that exact message. Where it needs the setting the other way, a case may name the setting and the value under Configs Needed — never switch it as a step.` : ""; })(),
     (() => { const f = formsText(env.snapshot?.forms, `${card.title} ${card.summary} ${card.flows.map((x) => x.name).join(" ")}`); return f ? `\nTHIS COMPANY'S OWN FORMS (its templates — the document may not list these fields): \n${f}\nA required field left empty must be refused (a Negative scenario per field the feature touches); every positive case fills it with a real value.` : ""; })(),
   ].join(" ") : "";
   const o = await outlineFor(card, prd, depth, place);
