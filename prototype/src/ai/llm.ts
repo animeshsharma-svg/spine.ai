@@ -158,6 +158,19 @@ async function slingringChat(messages: ChatMessage[], opts: ChatOptions): Promis
   // the next provider changes which model wrote the plan. SLINGRING_429_RETRIES raises the number of
   // waits (backing off 3 s, 6 s, 12 s, 24 s…) before the chain moves on; one retry stays the default.
   const retries429 = Math.max(1, Number(process.env.SLINGRING_429_RETRIES ?? 1));
+  // Node's fetch stops waiting for a response's first byte after 5 minutes ("fetch failed", undici headersTimeout),
+  // whatever the deadline. A long answer (the sheet plan: ~14,000 tokens on the reasoning model) is asked streamed,
+  // so its first bytes come at once — before, it failed at 5 minutes every time and groq answered (30 Nov).
+  if (deadline > 280_000) {
+    try {
+      const text = await slingringStreamed(key, body, deadline, false);
+      if (!text) throw new Error(`${model} returned no content (streamed)`);
+      lastServedModel = model;
+      return text;
+    } catch (err) {
+      throw new Error((err as Error).name === "TimeoutError" ? `slingring did not answer the ${opts.tier ?? "fast"} tier within ${deadline}ms (streamed)` : `${(err as Error).message} (streamed)`);
+    }
+  }
   for (let attempt = 0; attempt <= retries429; attempt++) {
     const stop = AbortSignal.timeout(deadline);
     let res: Response;
@@ -224,7 +237,7 @@ export function slingringOverBudget(): boolean {
 }
 
 /** The same request, streamed: the gateway's empty-answer cache does not catch it. */
-async function slingringStreamed(key: string, body: string, deadline: number): Promise<string> {
+async function slingringStreamed(key: string, body: string, deadline: number, afterEmpty = true): Promise<string> {
   const req = { ...JSON.parse(body), stream: true, stream_options: { include_usage: true } };
   const res = await fetch(`${AI.slingring.baseUrl}/chat/completions`, {
     method: "POST",
@@ -252,7 +265,7 @@ async function slingringStreamed(key: string, body: string, deadline: number): P
       }
     }
   }
-  if (text.trim()) console.log("[llm] slingring answered empty — asked again streamed, and it answered");
+  if (afterEmpty && text.trim()) console.log("[llm] slingring answered empty — asked again streamed, and it answered");
   return text.trim();
 }
 
