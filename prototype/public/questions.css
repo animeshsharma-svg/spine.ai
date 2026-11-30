@@ -1,0 +1,67 @@
+/* Product questions (#/questions, public/questions.js) — tap an answer, it is saved at once. */
+.pq { max-width: 1180px; margin: 0 auto; padding: 22px 24px 60px; font-family: var(--font-sans, system-ui, sans-serif); color: var(--text-strong, var(--ink)); }
+.pq-head { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 24px; margin-bottom: 16px; }
+.pq-head h1 { margin: 0; font: 600 22px/1.2 var(--font-sans, system-ui); text-wrap: balance; }
+.pq-head p { margin: 4px 0 0; font-size: 13.5px; color: var(--text-2, var(--ink-soft)); max-width: 62ch; }
+.pq-total { margin-left: auto; text-align: right; font-size: 13px; color: var(--text-2, var(--ink-soft)); font-variant-numeric: tabular-nums; }
+.pq-total b { display: block; font: 600 20px/1.1 var(--font-sans, system-ui); color: var(--text-strong, var(--ink)); }
+.pq-bar { height: 5px; border-radius: 99px; background: var(--border-subtle, var(--line)); overflow: hidden; }
+.pq-bar i { display: block; height: 100%; background: var(--primary, var(--accent)); border-radius: 99px; transition: width .3s ease; }
+.pq-total .pq-bar { width: 180px; margin-top: 6px; margin-left: auto; }
+
+.pq-know { display: flex; gap: 8px; margin: 0 0 6px; }
+.pq-know input { flex: 1 1 auto; min-width: 0; font: 400 14px/1.3 var(--font-sans, system-ui); padding: 9px 12px; border-radius: 10px; border: 1px solid var(--border-subtle, var(--line)); background: var(--card, var(--panel)); color: inherit; }
+.pq-hits { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 6px; }
+.pq-hits li { padding: 9px 12px; border: 1px solid var(--border-subtle, var(--line)); border-radius: 10px; background: var(--card, var(--panel)); font-size: 13px; line-height: 1.45; }
+.pq-hits li b { display: block; font-weight: 600; }
+.pq-hits li small { display: inline-block; margin-bottom: 2px; font-size: 11px; letter-spacing: .3px; text-transform: uppercase; color: var(--primary-text, var(--accent)); }
+.pq-hits li span { color: var(--text-2, var(--ink-soft)); }
+
+.pq-body { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 18px; align-items: start; margin-top: 12px; }
+.pq-mods { position: sticky; top: 12px; max-height: calc(100vh - 40px); overflow: auto; display: grid; gap: 2px; padding: 6px; border: 1px solid var(--border-subtle, var(--line)); border-radius: 12px; background: var(--card, var(--panel)); }
+.pq-mod { all: unset; box-sizing: border-box; cursor: pointer; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; padding: 7px 10px; border-radius: 8px; font-size: 13px; }
+.pq-mod:hover { background: var(--row-hover, var(--accent-soft)); }
+.pq-mod:focus-visible { outline: 2px solid var(--primary, var(--accent)); outline-offset: -2px; }
+.pq-mod.on { background: var(--primary-tint-1, var(--accent-soft)); font-weight: 600; }
+.pq-mod em { font-style: normal; font-size: 12px; color: var(--text-2, var(--ink-soft)); font-variant-numeric: tabular-nums; }
+.pq-mod.done em { color: var(--success, var(--good, #1a7f4b)); }
+.pq-mod .pq-bar { grid-column: 1 / -1; height: 3px; }
+
+.pq-main { min-width: 0; }
+.pq-mhead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 10px; }
+.pq-mhead h2 { margin: 0; font: 600 17px/1.25 var(--font-sans, system-ui); }
+.pq-mhead .pq-sp { flex: 1 1 auto; }
+.pq-btn { all: unset; box-sizing: border-box; cursor: pointer; padding: 7px 12px; border-radius: 9px; border: 1px solid var(--border-subtle, var(--line)); background: var(--card, var(--panel)); font: 500 13px/1.2 var(--font-sans, system-ui); }
+.pq-btn:hover { border-color: var(--primary, var(--accent)); }
+.pq-btn:focus-visible, .pq-chip:focus-visible { outline: 2px solid var(--primary, var(--accent)); outline-offset: 1px; }
+.pq-btn.on { border-color: var(--primary, var(--accent)); color: var(--primary-text, var(--accent)); }
+.pq-keys { font-size: 12px; color: var(--text-2, var(--ink-soft)); margin: 0 0 10px; }
+.pq-keys kbd { font: 500 11px/1 ui-monospace, monospace; padding: 2px 5px; border: 1px solid var(--border-subtle, var(--line)); border-radius: 5px; background: var(--card, var(--panel)); }
+
+.pq-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border-subtle, var(--line)); border-radius: 12px; background: var(--card, var(--panel)); overflow: hidden; }
+.pq-q { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 4px 8px; padding: 12px 14px; border-top: 1px solid var(--border-subtle, var(--line)); }
+.pq-q:first-child { border-top: 0; }
+.pq-q.cur { box-shadow: inset 3px 0 0 var(--primary, var(--accent)); background: var(--row-hover, transparent); }
+.pq-q .pq-n { font-size: 12px; color: var(--text-2, var(--ink-soft)); padding-top: 3px; font-variant-numeric: tabular-nums; }
+.pq-q.ans .pq-n { color: var(--success, var(--good, #1a7f4b)); font-weight: 700; }
+.pq-qt { margin: 0; font: 500 14.5px/1.4 var(--font-sans, system-ui); }
+.pq-q.ans .pq-qt { color: var(--text-2, var(--ink-soft)); }
+.pq-thinks { font-size: 12px; color: var(--text-2, var(--ink-soft)); margin-left: 8px; white-space: nowrap; }
+.pq-chips { grid-column: 2; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.pq-chip { all: unset; box-sizing: border-box; cursor: pointer; padding: 6px 12px; border-radius: 99px; border: 1px solid var(--border-subtle, var(--line)); font: 500 13px/1.2 var(--font-sans, system-ui); background: var(--card, var(--panel)); transition: background-color .15s, border-color .15s; }
+.pq-chip:hover { border-color: var(--primary, var(--accent)); }
+.pq-chip.guess { border-style: dashed; border-color: var(--primary, var(--accent)); }
+.pq-chip.on { background: var(--primary, var(--accent)); border-color: var(--primary, var(--accent)); color: #fff; }
+.pq-chip.soft { color: var(--text-2, var(--ink-soft)); }
+.pq-chip.soft.on { background: var(--text-2, var(--ink-soft)); border-color: var(--text-2, var(--ink-soft)); color: var(--card, #fff); }
+.pq-chip kbd { font: 500 10.5px/1 ui-monospace, monospace; opacity: .55; margin-left: 6px; }
+.pq-text { display: flex; gap: 6px; }
+.pq-text input, .pq-note input { font: 400 13.5px/1.3 var(--font-sans, system-ui); padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border-subtle, var(--line)); background: var(--card, var(--panel)); color: inherit; width: 200px; }
+.pq-note { grid-column: 2; display: flex; gap: 6px; margin-top: 6px; }
+.pq-note input { flex: 1 1 auto; width: auto; min-width: 0; }
+.pq-link { all: unset; cursor: pointer; font-size: 12px; color: var(--primary-text, var(--accent)); margin-left: 10px; white-space: nowrap; }
+.pq-link:hover { text-decoration: underline; }
+.pq-notetext { grid-column: 2; font-size: 12.5px; color: var(--text-2, var(--ink-soft)); margin: 2px 0 0; }
+.pq-empty { padding: 26px 16px; text-align: center; color: var(--text-2, var(--ink-soft)); font-size: 14px; }
+@media (max-width: 860px) { .pq-body { grid-template-columns: minmax(0, 1fr); } .pq-mods { position: static; max-height: 220px; } .pq-total { margin-left: 0; text-align: left; } .pq-total .pq-bar { margin-left: 0; } }
+@media (prefers-reduced-motion: reduce) { .pq-bar i, .pq-chip { transition: none; } }

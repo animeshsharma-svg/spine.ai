@@ -24,7 +24,8 @@
  * Nothing here runs anything; the cases go to the session's sheet like every other generated case.
  */
 import { chat } from "../ai/llm.js";
-import { houseExamples, knowledgeLines, prdIndex, productSearch, rememberAnswer, type HouseCase } from "../rag/productRag.js";
+import { houseExamples, prdIndex, productBrief, productSearch, rememberAnswer, warmKnowledge, type HouseCase } from "../rag/productRag.js";
+import { answerQuestion, bankMatch, modulesOf, openQuestionsFor, type BankQuestion } from "../rag/productFacts.js";
 import { addSheetCases, sheetCases } from "../checks/sheetCases.js";
 import { askAndWait, onAnswer } from "./questions.js";
 import { method } from "./skill.js";
@@ -143,11 +144,13 @@ Answer JSON only:
 export async function outlineFor(card: Understanding, prd: string, depth: Depth, place = ""): Promise<Outline> {
   const target = TARGET[depth];
   const subject = `${card.title} ${card.summary} ${card.features.map((f) => f.name).join(" ")}`;
+  const about = `${subject} ${card.flows.map((f) => f.name).join(". ")}`;
+  await warmKnowledge(about, subject).catch(() => {});
   const user = [
     cardText(card),
     place ? `WHERE IT IS TESTED (use these real names in the worked example, never invented company or vendor names):\n${place}` : "",
     `THE DOCUMENT (as given):\n${prd.slice(0, 14_000)}${prd.length > 14_000 ? "\n…(the rest is searched part by part when each module is written)" : ""}`,
-    (() => { const k = neutral(knowledgeLines(subject, 8, 500)); return k ? `WHAT PROCOL'S PRODUCT KNOWLEDGE SAYS ABOUT THIS (use it; never ask what it answers):\n${k}` : ""; })(),
+    (() => { const k = productBrief(about, { k: 8, maxChars: 500, clean: neutral }); return k ? `WHAT SPINE KNOWS ABOUT THESE PARTS OF PROCOL (use it to plan modules in the product's real order and to write scenarios for what the feature touches; never list as OPEN something a line "confirmed by the team" answers; a scenario must not expect the opposite of a confirmed line):\n${k}` : ""; })(),
     (() => { const h = houseModuleLists(subject); return h ? `HOW THE TEAM CUT ITS CLOSEST SHEETS INTO MODULES (copy the structure and the depth, not the content):\n${h}` : ""; })(),
     `SIZE: about ${target} scenarios in all, in ${depth === "quick" ? "5 to 7" : depth === "deep" ? "12 to 16" : "9 to 13"} modules. About a third negative, a fifth edge. Never two scenarios that check the same thing.`,
   ].filter(Boolean).join("\n\n");
@@ -207,6 +210,8 @@ export async function topUp(card: Understanding, o: Outline, depth: Depth): Prom
 // ── 2. ask, one point at a time, just before the module it concerns ────────────────────────────────────────────
 /** A point a tester already answered (in this or an earlier session) is not asked again. */
 function alreadyAnswered(p: OpenPoint): string | null {
+  const fact = bankMatch(p.question)?.fact; // confirmed on the page "Product questions"
+  if (fact) return `${fact.question} — ${fact.says} (confirmed by the team)`;
   const best = productSearch(`${p.question} ${p.topic}`, { k: 1, shelves: ["answer"] })[0];
   if (!best) return null;
   const want = new Set(p.question.toLowerCase().match(/[a-z]{4,}/g) ?? []);
@@ -245,8 +250,32 @@ async function askPoint(s: Session, p0: OpenPoint, moduleName: string, emit: (e:
   const said = `${p.question} → ${label}${means ? ` (${means})` : ""}${a.how === "deadline" ? " [no answer in time: my own suggestion]" : ""}`;
   // only a person's answer is product knowledge for the next session; a suggestion taken at the deadline is not
   if (a.how === "answered") rememberAnswer({ question: p.question, answer: `${label}${means ? ` — ${means}` : ""}`, topic: p.topic, session: s.id });
+  // the same thing is a question of the product question bank: a plain Yes / No answers it there too
+  const bank = a.how === "answered" ? bankMatch(p.question)?.q : null;
+  if (bank && bank.options.some((o) => o.toLowerCase() === label.toLowerCase())) answerQuestion(bank.key, [bank.options.find((o) => o.toLowerCase() === label.toLowerCase())!], { from: s.id });
   return said;
 }
+/** product questions (knowledge/product-questions.md) asked while writing, one before the module it is about */
+const BANK_WHILE_WRITING = Number(process.env.SPINE_PRODUCT_ASK_WRITING ?? 2);
+/** One question of the product question bank, asked like any other point; a person's answer becomes a product fact. */
+async function askBank(s: Session, b: BankQuestion, moduleName: string): Promise<string | null> {
+  const labels = b.type === "yn" ? ["Yes", "No", "It depends on the company"] : b.options;
+  const options = [...labels.map((label, i) => ({ value: `o${i + 1}`, label, means: "" })), { value: "unsure", label: "I am not sure", means: "I write a case that records what happens." }];
+  const guess = b.thinks ? labels.findIndex((l) => l.toLowerCase().startsWith(b.thinks!.toLowerCase().slice(0, 6))) : -1;
+  const a = await askAndWait(s, {
+    step: "cases", source: "writing", kind: "one", text: b.text,
+    why: `About “${b.moduleName}” in Procol — the document does not say. I keep your answer and never ask this again.`,
+    options, suggested: guess >= 0 ? `o${guess + 1}` : "unsure", ref: { module: moduleName, topic: b.moduleName, bank: b.key, free: "Or tell me in your own words" },
+  }, ASK_WAIT_MS);
+  if (a.answer === null || a.how !== "answered") return null; // a suggestion taken at the deadline is not product knowledge
+  if (a.answer === "unsure") { answerQuestion(b.key, [], { unsure: true, from: s.id }); return null; }
+  const label = options.find((o) => o.value === a.answer)?.label;
+  const fixed = label === "It depends on the company" ? "Depends on the company" : label;
+  if (fixed && b.options.includes(fixed)) answerQuestion(b.key, [fixed], { from: s.id });
+  else answerQuestion(b.key, [], { note: a.answer, from: s.id });
+  return `${b.text} → ${label ?? a.answer} (confirmed by the tester)`;
+}
+
 onAnswer("writing", (_s, q) => (q.skipped ? "Skipped — I went with my suggestion." : "Got it. I use this in the test cases from here on."));
 
 // ── 3. write a module ──────────────────────────────────────────────────────────────────────────────────────────
@@ -272,6 +301,7 @@ Answer JSON only: an array, one object per scenario you were given, in the same 
 
 async function writeBatch(card: Understanding, o: Outline, m: OutlineModule, batch: OutlineModule["scenarios"], prdParts: string, said: string[]): Promise<any[]> {
   const q = `${card.title} ${m.name} ${m.scope} ${batch.map((x) => x.title).join(" ")}`;
+  await warmKnowledge(q).catch(() => {});
   const ex = houseExamples(q, 3);
   const user = [
     `FEATURE: ${card.title} — ${card.summary}`,
@@ -279,7 +309,7 @@ async function writeBatch(card: Understanding, o: Outline, m: OutlineModule, bat
     o.setup ? `SET-UP FOR EVERY CASE: ${o.setup}` : "",
     o.workedExample ? `THE WORKED EXAMPLE (reuse these exact values):\n${o.workedExample}` : "",
     prdParts ? `WHAT THE DOCUMENT SAYS ABOUT THIS MODULE (quote it for expected results):\n${prdParts}` : "",
-    (() => { const k = neutral(knowledgeLines(q, 4, 450)); return k ? `PRODUCT KNOWLEDGE ABOUT THESE SCREENS:\n${k}` : ""; })(),
+    (() => { const k = productBrief(q, { k: 4, maxChars: 450, clean: neutral, primerModules: 2 }); return k ? `WHAT SPINE KNOWS ABOUT THESE SCREENS (the buttons' and screens' real names; a line "confirmed by the team" decides the expected result where the document is silent — then write that result, not "Record what happens"):\n${k}` : ""; })(),
     said.length ? `THE TESTER TOLD YOU (binding for every case):\n${said.map((x) => `- ${x}`).join("\n")}` : "",
     card.flows.length ? `THE FLOWS OF THE FEATURE (for the right screens and order):\n${card.flows.filter((f) => !f.skip).slice(0, 14).map((f) => `- ${f.name}: ${f.steps.join(" → ")}`).join("\n")}` : "",
     ex.length ? `THE TEAM'S OWN CASES CLOSEST TO THIS MODULE — copy their depth and voice (not their content):\n${ex.map(houseCaseText).join("\n")}` : "",
@@ -313,6 +343,9 @@ export async function runModuleGeneration(s: Session, card: Understanding, prd: 
   const said = [...(card.said ?? [])];
   const askMax = ASK_MAX[depth];
   let asked = 0;
+  let bankAsked = 0;
+  const featureModules = modulesOf(`${card.title}. ${card.summary} ${card.features.map((f) => f.name).join(". ")}`, 4);
+  const answeredBy = [card.summary, ...card.rules.map((r) => r.text), ...prd.split(/\n+/).filter((l) => l.trim().length > 20).slice(0, 400)];
   const already = sheetCases(sheet);
   const seen = new Set(already.map((c) => c.title.toLowerCase()));
   const done: Array<{ name: string; code: string; count: number }> = [];
@@ -324,6 +357,17 @@ export async function runModuleGeneration(s: Session, card: Understanding, prd: 
       asked++;
       const ans = await askPoint(s, p, m.name, emit).catch(() => null);
       if (ans) said.push(ans);
+    }
+    // one product question the document does not answer, when this module is about a part of Procol spine has a gap in
+    if (asked < askMax && bankAsked < BANK_WHILE_WRITING) {
+      const about = `${m.name}. ${m.scope} ${m.scenarios.map((x) => x.title).join(". ")}`;
+      // only about the feature's own part of Procol (its first module) — the rest is answered on the page "Product questions"
+      const b = modulesOf(about, 3).includes(featureModules[0]) ? openQuestionsFor(about, 1, { answeredBy, modules: featureModules.slice(0, 1) })[0] : undefined;
+      if (b && (b.type === "yn" || b.type === "one") && !o.open.some((p) => bankMatch(p.question)?.q.key === b.key)) {
+        asked++; bankAsked++;
+        const ans = await askBank(s, b, m.name).catch(() => null);
+        if (ans) said.push(ans);
+      }
     }
     emit({ type: "section-start", kind: "module" as any, basis: m.name, planned: m.scenarios.length, label: m.name.replace(/^\d+\.\s*/, ""), how: m.scope } as any);
     const parts = doc.search(`${m.name} ${m.scope} ${m.scenarios.map((x) => `${x.tag} ${x.title}`).join(" ")}`, 4).map((p) => `[part ${p.n}${p.heading ? ` — ${p.heading}` : ""}] ${p.text}`).join("\n");

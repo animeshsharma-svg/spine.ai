@@ -1,5 +1,6 @@
 /** The guided session's store and step machine — `npx tsx scripts/session-unit-tests.ts` */
 import { test } from "node:test";
+process.env.SPINE_FACTS_FILE = `${process.env.TMPDIR ?? "/tmp"}/spine-unit-facts-${process.pid}.json`; // nor do the tests' taps on "Product questions"
 process.env.SPINE_ANSWERS_FILE = `${process.env.TMPDIR ?? "/tmp"}/spine-unit-answers-${process.pid}.json`; // answers given by the tests never reach the real store
 import assert from "node:assert/strict";
 import { advance, createSession, deleteSession, listSessions, loadSession, reopen, STEPS } from "../src/session/store.js";
@@ -538,4 +539,74 @@ test("product knowledge: the bug-hunt shelf stays out in metric mode; a tester's
     assert.ok(productSearch("price cap reject bid auction", { k: 30 }).every((h) => h.shelf !== "bug-hunt"));
     if (prev === undefined) delete process.env.SPINE_METRIC_MODE; else process.env.SPINE_METRIC_MODE = prev;
   }
+});
+
+// ── product questions → product facts (src/rag/productFacts.ts) ────────────────────────────────────────────────
+test("product questions: every question has a key of its own and a way to answer; a tap becomes a fact spine reads first", async () => {
+  const { questionBank, answerQuestion, clearAnswer, factsFor, beliefsFor, allFacts, bankMatch, openQuestionsFor, modulesOf, bankProgress } = await import("../src/rag/productFacts.js");
+  const { productSearch, productBrief } = await import("../src/rag/productRag.js");
+  const all = questionBank().flatMap((m) => m.questions);
+  assert.ok(questionBank().length >= 30 && all.length >= 400, `${questionBank().length} modules, ${all.length} questions`);
+  assert.equal(new Set(all.map((q) => q.key)).size, all.length, "two questions share a key");
+  for (const q of all) {
+    assert.ok(q.text.split(/\s+/).length <= 22, `too long for one breath: ${q.text}`);
+    assert.ok(q.type === "text" || q.options.length >= 2, `no choices: ${q.text}`);
+    assert.ok(!/\b(api|endpoint|payload|config|flag|enum|backend|boolean|null)\b/i.test(q.text), `a code word in: ${q.text}`);
+  }
+  const text = "Counter offer on an RFQ: the buyer sends a counter offer after bidding ends and the vendor accepts it in the vendor portal.";
+  assert.equal(modulesOf(text)[0], "CTR");
+  const q = all.find((x) => x.text === "Can a counter offer be sent after the event is awarded?")!;
+  assert.ok(openQuestionsFor(text, 30).some((x) => x.key === q.key));
+  assert.ok(!factsFor(text).includes(q.text));
+  answerQuestion(q.key, ["No"], { note: "the button is hidden" });
+  assert.match(factsFor(text), /Can a counter offer be sent after the event is awarded\? — No \(the button is hidden\)\./);
+  assert.ok(!openQuestionsFor(text, 30).some((x) => x.key === q.key), "an answered question is asked again");
+  assert.equal(bankMatch("Can the buyer send a counter offer after the event has been awarded?")?.fact?.says, "No (the button is hidden).");
+  assert.equal(productSearch("counter offer after the event is awarded", { k: 1, shelves: ["answer"] })[0]?.kind, "confirmed-fact");
+  assert.match(productBrief(text), /CONFIRMED BY THE TEAM[^]*awarded\? — No/);
+  // a checklist says what is true and what is not; "Not sure" is kept but is no fact
+  const m = all.find((x) => x.type === "multi" && x.module === "CTR")!;
+  answerQuestion(m.key, [m.options[0], m.options[1]]);
+  assert.match(allFacts().find((f) => f.key === m.key)!.says, new RegExp(`^Yes: ${m.options[0]}, ${m.options[1]}\\. Not: ${m.options[2]}`));
+  const u = all.find((x) => x.module === "CTR" && !x.thinks && x.key !== q.key && x.type === "yn")!;
+  answerQuestion(u.key, [], { unsure: true });
+  assert.ok(!allFacts().some((f) => f.key === u.key) && bankProgress().answered === 3);
+  // what spine only believes is said as a belief, never as confirmed
+  assert.match(beliefsFor(text), /counter offer/i);
+  for (const k of [q.key, m.key, u.key]) clearAnswer(k);
+  assert.equal(bankProgress().answered, 0);
+});
+test("the product primer has a section for every module of the question bank", async () => {
+  const { questionBank } = await import("../src/rag/productFacts.js");
+  const { primerFor } = await import("../src/rag/productRag.js");
+  const { readFileSync } = await import("node:fs");
+  const primer = readFileSync(new URL("../prompts/product-primer.md", import.meta.url), "utf8");
+  for (const m of questionBank()) assert.ok(new RegExp(`^## ${m.code} · `, "m").test(primer), `no primer section for ${m.code}`);
+  assert.match(primerFor("The buyer sends a counter offer to the vendor; bulk counter offer; revoke counter offer"), /Counter offers:/);
+});
+test("a session asks a few product questions in its chat; the answer becomes a product fact and is never asked again", async () => {
+  const { askProduct } = await import("../src/session/interview.js");
+  const { updateSession } = await import("../src/session/store.js");
+  const { factAnswers, clearAnswer, bankQuestion } = await import("../src/rag/productFacts.js");
+  const s = createSession("unit-product-ask");
+  const card = { title: "Counter offer on an RFQ", summary: "The buyer sends a counter offer to a vendor after bidding ends; the vendor accepts or rejects it in the vendor portal. Bulk counter offer to many vendors.", features: [{ name: "Counter offer" }], flows: [{ id: "F1", name: "Buyer sends a counter offer", role: "Buyer", preconditions: [] }], rules: [], roles: [], questions: [], outOfScope: [] };
+  updateSession(s, (f) => { (f as any).understanding = card; });
+  const n = askProduct(loadSession(s.id)!, card as any);
+  assert.ok(n >= 1 && n <= 3, `asked ${n}`);
+  const asked = questionsOf(s).filter((q) => q.ref?.bank);
+  assert.equal(asked.length, n);
+  for (const q of asked) { assert.equal(q.source, "interview"); assert.ok(q.text.split(/\s+/).length <= 22); assert.ok(q.options!.some((o) => o.label === "I am not sure")); assert.match(q.why ?? "", /never ask this again/); }
+  const first = asked[0];
+  const yes = first.options!.find((o) => o.label === "Yes" || o.value === "o1")!;
+  const r = answerOnScreen(s, first.qid, yes.value);
+  assert.match(r.question?.outcome ?? "", /product fact/);
+  assert.deepEqual(factAnswers()[first.ref!.bank].answer, [bankQuestion(first.ref!.bank)!.options[0]]);
+  assert.ok((loadSession(s.id) as any).understanding.rules.some((x: any) => x.text.startsWith(first.text.replace(/\?$/, ""))), "the answer is a rule of this session too");
+  // the next session does not get the same question
+  const s2 = createSession("unit-product-ask-2");
+  updateSession(s2, (f) => { (f as any).understanding = card; });
+  askProduct(loadSession(s2.id)!, card as any);
+  assert.ok(!questionsOf(s2).some((q) => q.ref?.bank === first.ref!.bank));
+  clearAnswer(first.ref!.bank);
+  deleteSession(s.id); deleteSession(s2.id);
 });

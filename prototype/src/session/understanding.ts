@@ -22,7 +22,7 @@ import { settingsCatalog } from "../checks/companySettings.js";
 import { advance, updateSession, type Session } from "./store.js";
 import { askLater, chosenValues, onAnswer, plural, type SessionQuestion } from "./questions.js";
 import { knowledgeFor, knowledgeText, method, sideEffectsFor } from "./skill.js";
-import { knowledgeLines } from "../rag/productRag.js";
+import { productBrief, warmKnowledge } from "../rag/productRag.js";
 import { neutral } from "./moduleWriter.js";
 
 export interface Feature {
@@ -229,9 +229,9 @@ function skillFor(text: string): string {
   const sides = sideEffectsFor(text.slice(0, 6000), 8);
   // Procol's product knowledge about what the document is about (src/rag: the Notion knowledge base, the team's sheets and
   // chats, and what testers answered before) — the screens' real names, the order things happen in, who does what
-  const kb = neutral(knowledgeLines(text.slice(0, 4000), 6, 450));
+  const kb = productBrief(text.slice(0, 4000), { k: 6, maxChars: 450, clean: neutral });
   return [
-    kb ? `\n\nWHAT PROCOL'S PRODUCT KNOWLEDGE SAYS ABOUT THIS (use it for the screens' real names, the order of the flows and who does what; a rule still comes only from the document):\n${kb}` : "",
+    kb ? `\n\nWHAT SPINE KNOWS ABOUT THESE PARTS OF PROCOL (use it for the screens' real names, the order of the flows, who does what, and to tell a real gap from something already known; a rule of THIS feature still comes only from the document — but where the document is silent and a line "confirmed by the team" answers it, that is not an open question):\n${kb}` : "",
     sides.length ? `\n\nWHAT THIS FEATURE'S ACTIONS ALSO CHANGE ELSEWHERE IN PROCOL (learned from bugs found before; when the document's feature does one of these actions, make sure a flow reaches the place named, so it can be checked — never invent a rule from it):\n${sides.map((x) => `- ${x.when} → ${x.check}: ${x.should}`).join("\n")}` : "",
     how ? `\n\nHOW THE TEAM READS A REQUIREMENT (follow this):\n${how}` : "",
     kn.length ? `\n\nWHAT THE TEAM ALREADY KNOWS ABOUT THIS PART OF PROCOL (use it to name flows, states and screens correctly and to notice what the document leaves open; never turn a note into a rule — rules quote the document):\n${knowledgeText(kn)}` : "",
@@ -247,6 +247,7 @@ export async function runUnderstanding(s: Session, prdText: string, figmaLabels:
   const labels = figmaLabels.length ? `\n\nLABELS ON THE DESIGN'S SCREENS (use these exact words for controls when the PRD and the design agree): ${figmaLabels.slice(0, 150).join(" | ")}` : "";
   const ps = parts(text);
   let raw: any = null;
+  await warmKnowledge(text.slice(0, 4000)).catch(() => {}); // the same text skillFor looks up
   if (ps.length === 1) {
     say(`Reading the requirement (${text.length.toLocaleString("en-IN")} characters) the way a tester reads it: features, roles, flows, rules with their source, states, data, and what it leaves unsaid…`);
     raw = jsonOf(await chat([{ role: "system", content: SYSTEM + skillFor(text) }, { role: "user", content: `REQUIREMENT:\n${text}${labels}` }], { tier: "reason", temperature: 0.1, maxTokens: 14000, timeoutMs: 170_000 }).catch((e) => { notes.push(`the model could not be asked: ${String(e.message).slice(0, 120)}`); return ""; }));

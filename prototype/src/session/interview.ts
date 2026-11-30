@@ -18,7 +18,8 @@ import { chat } from "../ai/llm.js";
 import { jsonOf } from "../agents/deriveCases.js";
 import { askLater, isOpen, onAnswer, questionsOf, type SessionQuestion } from "./questions.js";
 import { knowledgeFor, knowledgeText, method } from "./skill.js";
-import { knowledgeLines, rememberAnswer } from "../rag/productRag.js";
+import { productBrief, rememberAnswer, warmKnowledge } from "../rag/productRag.js";
+import { answerQuestion, bankMatch, bankQuestion, modulesOf, openQuestionsFor } from "../rag/productFacts.js";
 import { updateSession, type Session } from "./store.js";
 import { useProfile } from "./environment.js";
 import type { Understanding } from "./understanding.js";
@@ -72,6 +73,8 @@ async function switches(s: Session, card: Understanding): Promise<string> {
   return `WHERE THE FEATURE IS SWITCHED ON (I looked it up; do not ask whether it is on, ask what to do about it if it is off):\n${lines.join("\n")}`;
 }
 
+/** the words spine looks up in its product knowledge for a requirement */
+const lookUp = (card: Understanding) => `${card.title}. ${card.summary} ${card.features.map((f) => f.name).join(". ")} ${card.questions.map((q) => q.text).join(" ")}`;
 /** What the platform already knows, as the prompt's facts. */
 function facts(s: Session, card: Understanding): string {
   const env = s.env;
@@ -92,7 +95,7 @@ function facts(s: Session, card: Understanding): string {
     kn.length ? `WHAT THE TEAM ALREADY KNOWS ABOUT THIS PART OF PROCOL\n${knowledgeText(kn)}` : "",
     // the product knowledge base (src/rag): the Notion knowledge base, the team's own sheets and chats, and what testers
     // answered before — what it says is NOT asked; a question is only for what neither the document nor this answers
-    (() => { const k = knowledgeLines(`${card.title} ${card.summary} ${card.features.map((f) => f.name).join(" ")} ${card.questions.map((q) => q.text).join(" ")}`, 8, 420); return k ? `WHAT I LOOKED UP IN PROCOL'S PRODUCT KNOWLEDGE (never ask what this answers; you may say "I found that …" in a question's why):\n${k}` : ""; })(),
+    (() => { const k = productBrief(lookUp(card), { k: 8, maxChars: 420 }); return k ? `WHAT I ALREADY KNOW ABOUT THESE PARTS OF PROCOL (never ask what this answers — least of all a line "confirmed by the team"; you may say "I found that …" in a question's why; a line I only believe may be asked about when a pass or fail hangs on it):\n${k}` : ""; })(),
   ].filter(Boolean).join("\n\n");
 }
 
@@ -148,10 +151,45 @@ export async function runInterview(s: Session): Promise<number> {
   const card = cardOf(s);
   if (!card?.flows?.length) return 0;
   const sw = await switches(s, card).catch(() => "");
+  await warmKnowledge(lookUp(card)).catch(() => {});
   const { listProfiles } = await import("./environment.js");
   const places = new Set(listProfiles().map((p) => p.id));
   const raw = await chat([{ role: "system", content: system() }, { role: "user", content: `${facts(s, card)}${sw ? `\n\n${sw}` : ""}\n\nAsk your questions (at most ${MAX}).` }], { tier: "reason", temperature: 0.2, maxTokens: 6000 }).catch(() => "");
-  return ask(s, parse(raw, card, MAX, places), 1);
+  // what the team already confirmed on "Product questions" is never asked again, whatever the model wrote
+  const mine = parse(raw, card, MAX, places).filter((q) => !bankMatch(q.text)?.fact);
+  return ask(s, mine, 1) + askProduct(s, card, mine.map((q) => q.text));
+}
+
+/** how many product questions (knowledge/product-questions.md) one session may ask */
+const PRODUCT_MAX = Number(process.env.SPINE_PRODUCT_ASK ?? 2);
+/**
+ * PRODUCT KNOWLEDGE ASKED AS THE TESTING MOVES ON: the unanswered questions of the product question bank that are
+ * closest to this requirement that the document does not answer itself — two per session here, two more while the
+ * cases are written (moduleWriter.ts) — in the same conversation. An answer becomes a product fact for
+ * every later session (rag/productFacts.ts) and a rule of this one. No model is needed for these.
+ */
+export function askProduct(s: Session, card: Understanding, already: string[] = []): number {
+  const text = `${card.title}. ${card.summary} ${card.features.map((f) => f.name).join(". ")} ${card.flows.map((f) => f.name).join(". ")} ${card.rules.slice(0, 30).map((r) => r.text).join(" ")}`;
+  const seen = new Set(questionsOf(s).map((q) => q.ref?.bank).filter(Boolean));
+  let n = 0;
+  // what the document itself says is not asked: its rules, its summary and its own sentences answer those
+  for (const b of openQuestionsFor(text, PRODUCT_MAX * 3, { answeredBy: [card.summary, ...card.rules.map((r) => r.text), ...card.flows.map((f) => f.name)], modules: modulesOf(text, 2) })) {
+    if (n >= PRODUCT_MAX) break;
+    if (b.type !== "yn" && b.type !== "one") continue;
+    if (seen.has(b.key) || already.some((a) => bankMatch(a)?.q.key === b.key)) continue;
+    const labels = b.type === "yn" ? ["Yes", "No", "It depends on the company"] : b.options;
+    const options = [...labels.map((label, i) => ({ value: `o${i + 1}`, label, means: "" })), { value: "unsure", label: "I am not sure", means: "I write a case that records what happens." }];
+    const thinks = b.thinks ? labels.findIndex((l) => l.toLowerCase().startsWith(b.thinks!.toLowerCase().slice(0, 6))) : -1;
+    const effects: Record<string, Effect> = {};
+    labels.forEach((label, i) => { effects[`o${i + 1}`] = { rule: `${b.text.replace(/\?$/, "")}: ${label}` }; });
+    askLater(s, {
+      step: "requirement", source: "interview", kind: "one", text: b.text,
+      why: `About “${b.moduleName}” in Procol — I keep your answer and never ask this again.${b.thinks && thinks < 0 ? ` I think: ${b.thinks}.` : ""}`,
+      options, suggested: thinks >= 0 ? `o${thinks + 1}` : "unsure", ref: { effects: JSON.stringify(effects), round: "1", bank: b.key },
+    });
+    n++;
+  }
+  return n;
 }
 
 /** After a typed answer: think once more; up to two follow-up questions, or none. Only one such round per reading. */
@@ -162,6 +200,7 @@ export async function followUp(s: Session): Promise<number> {
   if (!mine.length || mine.some(isOpen) || mine.some((q) => q.ref?.round === "2")) return 0;
   const typed = mine.filter((q) => q.answer && !(q.options ?? []).some((o) => o.value === q.answer));
   if (!typed.length) return 0;
+  await warmKnowledge(lookUp(card)).catch(() => {});
   const talk = mine.map((q) => `You asked: ${q.text}\nThey said: ${(q.options ?? []).find((o) => o.value === (q.skipped ? q.suggested : q.answer))?.label ?? q.answer}`).join("\n\n");
   const raw = await chat([
     { role: "system", content: system() },
@@ -196,6 +235,15 @@ function apply(s: Session, q: SessionQuestion): string {
     c.said = [...(c.said ?? []), `${q.text} — ${label ?? said}${e.rule && label ? ` (${e.rule})` : ""}`];
     if (e.depth) { f.guide = { ...(f.guide ?? {}), depth: e.depth }; did.push(`${e.depth} depth`); }
   });
+  // a question of the product question bank: the answer is a product fact from now on (the page "Product questions" shows it)
+  if (q.ref?.bank && !q.skipped && said) {
+    const b = bankQuestion(q.ref.bank);
+    const fixed = label === "It depends on the company" ? "Depends on the company" : label;
+    if (b && picked === "unsure") answerQuestion(b.key, [], { unsure: true, from: s.id });
+    else if (b && fixed && b.options.includes(fixed)) answerQuestion(b.key, [fixed], { from: s.id });
+    else if (b) answerQuestion(b.key, [], { note: said, from: s.id });
+    return picked === "unsure" ? "Noted — I will record what the screen does." : "Got it. I keep this as a product fact and use it from now on.";
+  }
   // a person's answer about the product is kept, so the next session that needs it looks it up instead of asking
   if (!q.skipped && said) rememberAnswer({ question: q.text, answer: label ? `${label}${e.rule ? ` — ${e.rule}` : ""}` : said, topic: cardOf(s)?.title, session: s.id });
   // "test it where it is switched on": the saved place becomes the company in hand (its last check is reused)

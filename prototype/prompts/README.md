@@ -241,3 +241,40 @@ python3 -P scripts/build_product_rag.py
 
 **Metric mode**: `SPINE_METRIC_MODE=1` leaves out the bug-hunt shelf, the side-effects rows (written from the same bugs)
 and the answers given after the metric's PRDs were frozen, so the bug-finding metric stays honest.
+
+## 30 Nov 2026 (2) — product knowledge the team confirms, and a search that is scored
+
+**Product questions** (`knowledge/product-questions.md`, page `#/questions`, `src/rag/productFacts.ts`,
+`src/routes/productQuestions.ts`, `public/questions.js`). 462 questions in 32 modules (Signing in … How the team
+tests), each answered with one tap: Yes / No / Depends on the company / Not sure, one of a few choices, a checklist,
+or one word. A tap is saved at once in `data/learned/product-facts.json` (this machine only) and is a PRODUCT FACT
+from then on. Where spine already believes something (read from the code or seen live) the line carries
+`=> what spine thinks`; the page shows it as a dashed chip and one button confirms every guess of a module.
+A question's key is its module code + its words, so lines can be added or moved; changed words = a new question.
+Beliefs that could only come from a bug the team found are not seeded — the team answers those.
+
+**What every prompt now gets** (`productBrief` in `src/rag/productRag.ts`), strongest first:
+1. CONFIRMED BY THE TEAM — the facts of the modules the requirement touches. Never asked again, never contradicted;
+   the document saying the opposite is the one thing to ask about.
+2. HOW THESE PARTS OF PROCOL WORK — `prompts/product-primer.md`, one section per module (same codes as the
+   question bank), only what was read from the product's code or seen on its screens. Edit the words freely.
+3. WHAT SPINE BELIEVES BUT NOBODY CONFIRMED — said as such; a case standing on one alone says so in its pre-conditions.
+4. LOOKED UP — the search below, each line with where it comes from.
+Used by the reading (`understanding.ts`), the interview (`interview.ts`), the outline and every module batch
+(`moduleWriter.ts`).
+
+**Asked in the chat as testing moves on.** After the interview's own questions a session asks up to three unanswered
+bank questions closest to the requirement (`askProduct`, `SPINE_PRODUCT_ASK`); no model is needed for them. The answer
+is a rule of this session and a fact for every later one. A question the model writes that the bank already answers
+is dropped; a point the module writer wants to ask is looked up in the confirmed facts first.
+
+**The search** (`productSearch`): words (a title word counts three times), Procol's word-pairs ("supplier" finds
+"vendor", "negotiation" finds "counter offer"), words standing together, how much of the question a piece covers,
+confirmed facts first, near-copies dropped; and by meaning, with vectors from the gateway's embedder
+(`data/rag/product-vectors.bin`, a few cents to build; a look-up falls back to words when the gateway does not answer).
+New on the shelves: the feature notes of `prompts/knowledge`, 419 cited product facts and 588 of the app's own
+messages (`scripts/export-structured-knowledge.ts`), and the notes kept between working chats.
+Build: `npm run rag:product`. Score: `npm run rag:eval` — 70 questions in a tester's words, each with the words an
+answering piece must hold. 30 Nov 2026, first hit / first three / first five: words only 61 / 71 / 76 %;
+with pairs, lifts and facts 80 / 94 / 94 %; plus the gateway's vectors 84 / 94 / 96 %. The local model's vectors
+(86 / 90 / 93 %) are not used unless `SPINE_RAG_MEANING=1`.
