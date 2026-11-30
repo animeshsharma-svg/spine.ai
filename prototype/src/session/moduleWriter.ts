@@ -472,6 +472,8 @@ Rules for every case:
 - Test Type: Positive, Negative or Edge.
 - The Expected Result says only what THIS case checks — take the part of the document's sentence that is about it, not the whole sentence.
 - The expected result comes from the document. Where the document says nothing but Procol's own code does (WHAT PROCOL'S CODE SAYS ON THESE SCREENS, below — only a line about the SAME screen and the SAME field or button as the case; a message from another screen or field is not this case's result) or a line confirmed by the team does, the expected result is those exact words — a case that can fail. Only where neither says, write "Record what happens — the document does not say" and keep the case.
+- The steps go all the way to what the case checks: the last step opens the screen where the result shows (the Purchase Order, the vendor's event page, the approval, the report) or does the final action (Publish Event, Submit, Approve). A case that stops before its outcome cannot fail.
+- Where a limit is known (WHAT PROCOL'S CODE SAYS, "try … (allowed) and … (refused)"), the case types exactly those values.
 - Write the negative cases of the module first.
 
 Answer JSON only: an array, one object per scenario you were given, in the same order:
