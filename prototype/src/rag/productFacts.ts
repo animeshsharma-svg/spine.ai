@@ -109,14 +109,21 @@ const said = (q: BankQuestion, a: FactAnswer): string => {
   return a.answer[0] ? `${a.answer[0]}${note}.` : `${a.note}.`;
 };
 export interface Fact { key: string; module: string; moduleName: string; question: string; says: string; line: string; confirmed: boolean; at?: string }
-/** every confirmed fact (a tester answered), then every belief (spine thinks, nobody confirmed) */
+/**
+ * The bug-finding metric (SPINE_METRIC_MODE=1) measures spine without anything written by someone who knew the bugs.
+ * The question bank was written after the 17–26 Nov bug hunt, and some of its questions name the very situation a
+ * bug lives in ("Can the same event be awarded twice in full?"). So in metric mode spine neither asks bank questions
+ * nor uses its unconfirmed guesses; only answers a person gave (confirmed facts) are kept.
+ */
+const metricMode = () => process.env.SPINE_METRIC_MODE === "1";
+/** every confirmed fact (a tester answered), then every belief (spine thinks, nobody confirmed) — no beliefs in metric mode */
 export function allFacts(): Fact[] {
   const ans = factAnswers();
   const out: Fact[] = [];
   for (const m of questionBank()) for (const q of m.questions) {
     const a = ans[q.key];
     if (a) { const s = said(q, a); if (s) out.push({ key: q.key, module: m.code, moduleName: m.name, question: q.text, says: s, line: `[${m.name}] ${q.text} — ${s}`, confirmed: true, at: a.at }); continue; }
-    if (q.thinks) out.push({ key: q.key, module: m.code, moduleName: m.name, question: q.text, says: `${q.thinks}.`, line: `[${m.name}] ${q.text} — ${q.thinks}.`, confirmed: false });
+    if (q.thinks && !metricMode()) out.push({ key: q.key, module: m.code, moduleName: m.name, question: q.text, says: `${q.thinks}.`, line: `[${m.name}] ${q.text} — ${q.thinks}.`, confirmed: false });
   }
   return out;
 }
@@ -181,6 +188,7 @@ const SMALL = new Set(["the", "and", "for", "can", "does", "that", "with", "from
  * rules) is not a gap. What spine has no idea about comes before what it only wants confirmed.
  */
 export function openQuestionsFor(text: string, k = 3, opts: { answeredBy?: string[]; modules?: string[] } = {}): BankQuestion[] {
+  if (metricMode()) return []; // the bank's questions were written by someone who knew the bugs the metric measures
   const ans = factAnswers();
   const mods = opts.modules ?? modulesOf(text, 5);
   const tw = stems(text);
