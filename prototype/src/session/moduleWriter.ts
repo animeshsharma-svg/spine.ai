@@ -30,6 +30,7 @@ import { chat } from "../ai/llm.js";
 import { houseExamples, prdIndex, productBrief, productSearch, rememberAnswer, warmKnowledge, type HouseCase } from "../rag/productRag.js";
 import { lessonsFor, lessonsText } from "../learn/bugLessons.js";
 import { formsText } from "../checks/companyForms.js";
+import { requiredAgainstCodeText } from "../rag/prdRequired.js";
 import { answerQuestion, bankMatch, modulesOf, openQuestionsFor, type BankQuestion } from "../rag/productFacts.js";
 import { addSheetCases, sheetCases } from "../checks/sheetCases.js";
 import { askAndWait, onAnswer } from "./questions.js";
@@ -404,7 +405,8 @@ export async function runModuleGeneration(s: Session, card: Understanding, prd: 
   // what Procol's code makes a person fill in on these screens, whatever the company (the document may not say so)
   const req = requiredText(`${card.title} ${card.summary} ${card.flows.map((x) => x.name).join(" ")}`);
   const placeAndRequired = place + (req ? `\nWHAT PROCOL'S CODE MAKES MANDATORY HERE (the words a person sees when it is left empty; read from the code, not the document):\n${req}\nA Negative case may leave ONE of these empty and expect that exact message (or check a greyed-out control stays greyed out while its condition holds); every Positive case fills them all and meets each gate first, so a step that skips one is wrong.` : "");
-  const o = await outlineFor(card, prd, depth, placeAndRequired);
+  const docReq = requiredAgainstCodeText(prd);   // the document's required fields, each against the code's own check
+  const o = await outlineFor(card, prd, depth, placeAndRequired + (docReq ? `\n${docReq}` : ""));
   if (!o.modules.length) throw new Error("I could not plan the modules just now (the model gave no usable outline). Try again in a minute.");
   const more = await topUp(card, o, depth);
   if (more) emit({ type: "line", line: `Added ${more} more scenario(s) where the plan was thin.` });
