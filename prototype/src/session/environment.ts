@@ -27,6 +27,7 @@ import { readEnvVar } from "../tokenClient.js";
 import { FEATURES } from "../../config/featureTree.js";
 import { advance, updateSession, type EnvironmentProfile, type EnvironmentSnapshot, type Session } from "./store.js";
 import { askAndWait } from "./questions.js";
+import { isFlagOn } from "../checks/companyConfig.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const PROFILES = join(here, "..", "..", "data", "env-profiles.json");
@@ -61,6 +62,14 @@ export const UAT_COMPANIES = [
 ];
 /** hosts that belong to Procol's UAT: the buyer console, the vendor portal, the API, the support console */
 const UAT_HOSTS = /(^|\.)(cpanel|quotes|sec-api|sec-api-v1|console)\.ag-ri\.in$/i;
+/** Settings that make something mandatory (built from Procol's settings table: scripts/build_settings_knowledge.py). */
+const MANDATORY_FILE = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "knowledge", "settings", "mandatory-settings.json");
+function mandatorySettings(): Record<string, { name: string; module: string; description: string }> {
+  try { return existsSync(MANDATORY_FILE) ? JSON.parse(readFileSync(MANDATORY_FILE, "utf8")) : {}; } catch { return {}; }
+}
+/** switched on: a true flag, or a non-empty list of fields */
+const mandatoryOn = (v: unknown) => (Array.isArray(v) ? v.length > 0 : v && typeof v === "object" && Array.isArray((v as any).value) ? (v as any).value.length > 0 : isFlagOn(v));
+
 /** the settings that decide most sourcing cases — read and shown on the card */
 const KEY_SETTINGS = ["default_event_type", "rfx_project_enabled", "lock_vendors_addition_in_event_creation", "enable_bid_masking_for_event", "is_partial_awarding_enabled", "boq_in_erfx_allowed", "counter_offer_modification_enabled", "enable_select_all_items_for_awarding"];
 
@@ -244,6 +253,9 @@ export async function runEnvironmentStep(s: Session, input: EnvInput, emit: (e: 
     }
     snapshot.settings.flags = Object.keys(flags).length;
     for (const k of KEY_SETTINGS) if (k in flags) snapshot.settings.key[k] = flags[k];
+    // what this company makes mandatory: each one is a refusal to test and a value every positive case must give
+    snapshot.settings.mandatory = Object.entries(mandatorySettings()).filter(([k]) => k in flags && mandatoryOn(flags[k]))
+      .map(([k, m]) => ({ key: k, name: m.name, description: m.description, value: flags[k] }));
     if (kind === "uat") {
       try {
         const { settingsCatalog, currentValue } = await import("../checks/companySettings.js");

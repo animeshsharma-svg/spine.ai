@@ -25,6 +25,7 @@
  */
 import { chat } from "../ai/llm.js";
 import { houseExamples, prdIndex, productBrief, productSearch, rememberAnswer, warmKnowledge, type HouseCase } from "../rag/productRag.js";
+import { lessonsFor, lessonsText } from "../learn/bugLessons.js";
 import { answerQuestion, bankMatch, modulesOf, openQuestionsFor, type BankQuestion } from "../rag/productFacts.js";
 import { addSheetCases, sheetCases } from "../checks/sheetCases.js";
 import { askAndWait, onAnswer } from "./questions.js";
@@ -159,6 +160,9 @@ export async function outlineFor(card: Understanding, prd: string, depth: Depth,
     `THE DOCUMENT (as given):\n${prd.slice(0, 14_000)}${prd.length > 14_000 ? "\n…(the rest is searched part by part when each module is written)" : ""}`,
     (() => { const k = productBrief(about, { k: 8, maxChars: 500, clean: neutral }); return k ? `WHAT SPINE KNOWS ABOUT THESE PARTS OF PROCOL (use it to plan modules in the product's real order and to write scenarios for what the feature touches; never list as OPEN something a line "confirmed by the team" answers; a scenario must not expect the opposite of a confirmed line):\n${k}` : ""; })(),
     (() => { const h = houseModuleLists(subject); return h ? `HOW THE TEAM CUT ITS CLOSEST SHEETS INTO MODULES (copy the structure and the depth, not the content):\n${h}` : ""; })(),
+    // bugs found before in these parts of Procol (src/learn/bugLessons.ts; off in metric mode): each one that applies
+    // becomes a planned scenario whose steps reach the situation — a case that fails if the bug comes back
+    lessonsText(about, depth === "deep" ? 12 : 8),
     `SIZE: about ${target} scenarios in all, in ${depth === "quick" ? "5 to 7" : depth === "deep" ? "12 to 16" : "9 to 13"} modules. About a third negative, a fifth edge. Never two scenarios that check the same thing.`,
   ].filter(Boolean).join("\n\n");
   const sys = OUTLINE_SYSTEM + (method("write") ? `\n\nTHE TEAM'S WAY OF WRITING (follow it):\n${method("write")}` : "");
@@ -317,6 +321,10 @@ async function writeBatch(card: Understanding, o: Outline, m: OutlineModule, bat
     o.workedExample ? `THE WORKED EXAMPLE (reuse these exact values):\n${o.workedExample}` : "",
     prdParts ? `WHAT THE DOCUMENT SAYS ABOUT THIS MODULE (quote it for expected results):\n${prdParts}` : "",
     (() => { const k = productBrief(q, { k: 4, maxChars: 450, clean: neutral, primerModules: 2 }); return k ? `WHAT SPINE KNOWS ABOUT THESE SCREENS (the buttons' and screens' real names; a line "confirmed by the team" decides the expected result where the document is silent — then write that result, not "Record what happens"):\n${k}` : ""; })(),
+    (() => {
+      const { lessons } = lessonsFor(q, 4);
+      return lessons.length ? `BUGS FOUND BEFORE HERE — when a scenario below is about one of them, its steps must reach that exact situation (these steps reached it) and its expected result is the right behaviour:\n${lessons.map((l) => `- ${l.area}: when ${l.when} → ${l.should}. Steps that reached it: ${l.steps.join(" → ")}`).join("\n")}` : "";
+    })(),
     said.length ? `THE TESTER TOLD YOU (binding for every case):\n${said.map((x) => `- ${x}`).join("\n")}` : "",
     card.flows.length ? `THE FLOWS OF THE FEATURE (for the right screens and order):\n${card.flows.filter((f) => !f.skip).slice(0, 14).map((f) => `- ${f.name}: ${f.steps.join(" → ")}`).join("\n")}` : "",
     ex.length ? `THE TEAM'S OWN CASES CLOSEST TO THIS MODULE — copy their depth and voice (not their content):\n${ex.map(houseCaseText).join("\n")}` : "",
@@ -339,7 +347,10 @@ export async function runModuleGeneration(s: Session, card: Understanding, prd: 
   const env = s.env;
   const place = env ? [`Company: ${env.companyName ?? `company ${env.companyId}`} on ${env.kind === "uat" ? "Procol's UAT (buyer portal cpanel.ag-ri.in, vendor portal vendor-app.ag-ri.in)" : env.url}.`,
     env.snapshot?.vendors?.names?.length ? `Test vendors that can bid: ${env.snapshot.vendors.names.slice(0, 4).join("; ")}.` : "No test vendor is set up on this company.",
-    `The buyer is the company's test buyer (call them "the buyer (event owner)"); approvers and other people are named by their role unless the document names them.`].join(" ") : "";
+    `The buyer is the company's test buyer (call them "the buyer (event owner)"); approvers and other people are named by their role unless the document names them.`,
+    // what this company makes mandatory although the document may never say so (read from its settings in the Where step)
+    env.snapshot?.settings?.mandatory?.length ? `\nTHIS COMPANY MAKES THESE MANDATORY (its own settings, switched on — the document may not say so): ${env.snapshot.settings.mandatory.map((m) => `${m.name} — ${m.description}${Array.isArray(m.value) && m.value.length ? ` (${(m.value as unknown[]).slice(0, 6).join(", ")})` : ""}`).join("; ")}. For each one the feature touches: plan a Negative scenario where it is left empty or skipped and the action is refused, and give it in every positive case's steps.` : "",
+  ].join(" ") : "";
   const o = await outlineFor(card, prd, depth, place);
   if (!o.modules.length) throw new Error("I could not plan the modules just now (the model gave no usable outline). Try again in a minute.");
   const more = await topUp(card, o, depth);

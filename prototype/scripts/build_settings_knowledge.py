@@ -1,0 +1,86 @@
+#!/usr/bin/env python3
+"""Company settings as product knowledge: one section per product module, one entry per setting — its name, what
+Procol's own description says, default, what it depends on / requires, and WHERE it acts (screens and server rules,
+from scripts/settings_usage.py). No model: every line comes from Procol's database (SELECT) or code (git grep).
+
+  python3 scripts/build_settings_knowledge.py  → knowledge/settings/settings-by-module.md (+ settings-index.json)
+
+The knowledge builder (scripts/build_product_rag.py) indexes knowledge/**.md, so the case writer finds a setting when a
+requirement talks about what it changes, and can name it under "Configs Needed".
+"""
+import json, os, re, collections
+HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
+cat = json.load(open(os.path.join(ROOT, "data", "learned", "settings-catalog.json")))
+use = json.load(open(os.path.join(ROOT, "data", "learned", "settings-usage.json")))
+reg = open(os.path.join(ROOT, "knowledge", "product", "00-module-registry.md")).read()
+mod_names = dict(re.findall(r"### (MOD-\d+) — ([^\n]+)", reg))
+feat_names = {}
+for f in os.listdir(os.path.join(ROOT, "knowledge", "product")):
+    for fid, name in re.findall(r"### (FEAT-[A-Z]+-\d+) — ([^\n]+)", open(os.path.join(ROOT, "knowledge", "product", f)).read()): feat_names[fid] = name
+ITEM = {0: "Template", 1: "Company", 2: "User", None: "?"}  # SUPPORTED_CONFIG_TYPES = ["Template", "Company", "User"] (backend utils.rb)
+# one entry per key: the active global row first, else any row
+rows = {}
+for r in sorted(cat, key=lambda r: (r["status"] != 1, r["company_id"] is not None)):
+    rows.setdefault((r["config_key"], r["item_type"]), r)
+def val(d):
+    if d in (None, {}, []): return ""
+    if isinstance(d, dict) and set(d) == {"value"}: return json.dumps(d["value"])
+    return json.dumps(d)[:120]
+def screens(k):
+    u = use.get(k) or {}
+    files = collections.OrderedDict()
+    for h in u.get("screen", []):
+        files.setdefault(re.sub(r"^src/", "", h["file"]), h["text"])
+    return list(files.items())[:3]
+def server(k):
+    u = use.get(k) or {}
+    files = collections.OrderedDict()
+    for h in u.get("server", []):
+        files.setdefault(h["file"], h["text"])
+    return list(files.items())[:3]
+by_mod = collections.defaultdict(list)
+index = {}
+for (k, it), r in rows.items():
+    if r["status"] != 1: continue
+    m = r.get("category") or "NONE"
+    by_mod[m].append(r)
+    u = use.get(k) or {}
+    index[k] = {"name": r["name"], "kind": ITEM.get(it, it), "module": m, "feature": r.get("sub_category"), "default": val(r["defaults"]),
+                "description": (r["description"] or "").strip(), "dependsOn": r["depends_on"], "requires": r["requires"],
+                "visibleToSuperAdmin": r["visibility"] == 1, "screenFiles": u.get("screenFiles", 0), "serverFiles": u.get("serverFiles", 0)}
+out = ["# Procol company and template settings — what each one is, and where it acts",
+       "",
+       "Every active setting in Procol's settings table (master_configurations), grouped by product module. "
+       "A setting is read per company (or per template) and overrides Procol's default. "
+       "\"Acts on screens\" lists the web app files that read it; \"acts on the server\" lists the backend rules that read it. "
+       "A setting used only by the server changes what is saved or refused, not what is shown. "
+       "A case that depends on a setting names it under \"Configs Needed\" with the value it needs.",
+       ""]
+for m in sorted(by_mod, key=lambda x: (x == "NONE", int(re.sub(r"\D", "", x) or 999))):
+    title = f"{m} — {mod_names.get(m, 'no module given')}" if m != "NONE" else "Settings with no module given"
+    out.append(f"## {title}")
+    for r in sorted(by_mod[m], key=lambda r: (r.get("sub_category") or "", r["name"] or r["config_key"])):
+        k = r["config_key"]
+        feat = r.get("sub_category")
+        head = f"### {r['name'] or k} (`{k}`)"
+        out.append(head)
+        bits = [f"Kind: {ITEM.get(r['item_type'], r['item_type'])} setting" + (f" · feature {feat} {feat_names.get(feat, '')}".rstrip() if feat else ""),
+                f"Default: {val(r['defaults']) or 'none'}" + (" · only Procol staff can change it" if r["visibility"] == 0 else " · a super admin can change it")]
+        if r["description"]: bits.append(f"What it does (Procol's words): {r['description'].strip()}")
+        if r["depends_on"]: bits.append(f"Depends on: {val(r['depends_on'])}")
+        if r["requires"]: bits.append(f"Requires: {val(r['requires'])}")
+        sc, sv = screens(k), server(k)
+        bits.append("Acts on screens: " + ("; ".join(f"{f}" for f, _ in sc) if sc else "none found by name"))
+        bits.append("Acts on the server: " + ("; ".join(f"{f}" for f, _ in sv) if sv else "none found by name"))
+        out.append("\n".join(f"- {b}" for b in bits))
+        out.append("")
+os.makedirs(os.path.join(ROOT, "knowledge", "settings"), exist_ok=True)
+open(os.path.join(ROOT, "knowledge", "settings", "settings-by-module.md"), "w").write("\n".join(out))
+json.dump(index, open(os.path.join(ROOT, "data", "learned", "settings-index.json"), "w"), indent=1)
+# the settings that make something mandatory (or block until something is given): read per company in the Where step
+mand = {k: {"name": v["name"], "module": v["module"], "description": v["description"]} for k, v in index.items()
+        if re.search(r"mandatory|required|requires|must be (filled|given)", (k + " " + (v["name"] or "") + " " + v["description"]).lower())
+        and not re.search(r"not required|optional", v["description"].lower())}
+json.dump(mand, open(os.path.join(ROOT, "knowledge", "settings", "mandatory-settings.json"), "w"), indent=1)
+print(len(mand), "settings make something mandatory")
+print(len(index), "active settings in", len(by_mod), "modules;", sum(1 for v in index.values() if v["screenFiles"] or v["serverFiles"]), "found in code")
