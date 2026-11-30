@@ -56,7 +56,7 @@ export function refusalsText(list: Array<{ name: string; feature: string; now: "
 
 /** What Procol's code makes a person fill in (knowledge/product/required-fields.json, scripts/required_checks.py) —
  *  the entries whose screen, field and message share at least two real words with the feature, best first. */
-type RequiredEntry = { side: "screen" | "server" | "gate" | "limit" | "email" | "permission"; module: string; where: string; field: string; message: string; when?: string; rule?: string };
+type RequiredEntry = { side: "screen" | "server" | "gate" | "limit" | "email" | "permission" | "status"; module: string; where: string; field: string; message: string; when?: string; rule?: string };
 let REQUIRED: RequiredEntry[] | null = null;
 function requiredList(): RequiredEntry[] {
   if (REQUIRED) return REQUIRED;
@@ -83,6 +83,12 @@ function requiredList(): RequiredEntry[] {
     for (const r of p.rules) if (r.who.length && !(r.who.length === 1 && r.who[0] === "anyone in the company"))
       REQUIRED!.push({ side: "permission", module: r.module, where: r.record, field: r.action, message: p.refused, rule: r.who.join("; ") + (r.settings.length ? ` (settings read: ${r.settings.join(", ")})` : "") });
   } catch { /* no permissions file */ }
+  // the statuses a record moves through and what the screen calls them (scripts/statuses.py)
+  try {
+    for (const r of JSON.parse(readFileSync(join(dir, "statuses.json"), "utf8")) as Array<{ record: string; column: string; values: string[]; shown: Record<string, string[]>; setBy: Record<string, Array<{ by: string; when: string }>>; module: string }>)
+      REQUIRED!.push({ side: "status", module: r.module, where: r.record, field: r.column.replace(/_/g, " "), message: "",
+        rule: r.values.filter((v) => !/^(in_active|inactive|active|deleted|hidden|disabled)$/.test(v)).slice(0, 12).map((v) => `${v.replace(/_/g, " ")}${r.shown[v]?.length ? ` (shown "${r.shown[v][0]}")` : ""}${r.setBy[v]?.length ? ` — set by ${r.setBy[v][0].by}` : ""}`).join("; ") });
+  } catch { /* no statuses file */ }
   return REQUIRED!;
 }
 const REQ_GENERIC = /^(screen|shar|part|requir|mandatory|field|valid|enter|select|fill|least|one|atleast|detail|creation|new|buyer|name|must|send|try|again|error|something|went|wrong|click|button|data|value|item|list|page)$/;
@@ -118,9 +124,16 @@ export function requiredText(text: string, list: RequiredEntry[] = requiredList(
   const { idf, rare } = reqIdf(list);
   const t = reqWords(text);
   const maily = /\b(e-?mails?|mail|notif\w*)\b/i.test(text);
+  const statusy = /\b(status|statuses|state|badge)\b/i.test(text);
   const rightsy = /\b(permission|rights?|roles?|unauthori[sz]ed|not authori[sz]ed|without access|another (company|buyer|team)|other company|collaborator|owner|super admin|admin)\b/i.test(text);
   const scored = list.map((r) => {
     if ((r.side === "email" && !maily) || (r.side === "permission" && !rightsy)) return { r, n: 0 };
+    if (r.side === "status") {
+      if (!statusy) return { r, n: 0 };
+      const own = [...reqWords(r.where)], alias = PERM_NAMES[r.where] ? [...reqWords(PERM_NAMES[r.where])] : [];
+      const ok = alias.length ? alias.some((w) => t.has(w)) || own.every((w) => t.has(w)) : own.length > 1 && own.every((w) => t.has(w));
+      return { r, n: ok ? 1 + own.filter((w) => t.has(w)).length : 0 };
+    }
     if (r.side === "permission") {
       // every word of the action ("submit", "create clone") and a word of the record in its everyday name
       const act = [...reqWords(r.field.replace(/\b(record|index|show|all|get|params?|options?)\b/g, ""))];
@@ -137,7 +150,9 @@ export function requiredText(text: string, list: RequiredEntry[] = requiredList(
     const n = sc.reduce((a, w) => a + (idf.get(w) ?? 0), 0) + 0.5 * sw.reduce((a, w) => a + (idf.get(w) ?? 0), 0);
     return { r, n: ok ? n : 0 };
   }).filter((x) => x.n > 0).sort((a, b) => b.n - a.n).slice(0, max);
-  return scored.map(({ r }) => r.side === "permission"
+  return scored.map(({ r }) => r.side === "status"
+    ? `- ${r.where} ${r.field}: ${r.rule}`
+    : r.side === "permission"
     ? `- ${r.where} — ${r.field}: the server looks at ${r.rule}; anyone else is refused with "${r.message}"`
     : r.side === "email"
     ? `- the email "${r.field}" goes to ${r.rule || "the people the server passes"}${r.message ? `, subject "${r.message}"` : ""}${r.when ? ` — sent by ${r.when}` : ""}`
