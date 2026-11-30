@@ -129,6 +129,7 @@ for o in out:
     if o["message"] and re.fullmatch(r"[\w.]+", o["message"]) and "." in o["message"]: continue
     if o["side"] != "limit" and not o["message"]: continue
     if o["message"] and re.match(r"^\^|\$$|^/", o["message"]): continue   # a pattern, not words a person sees
+    if o["message"] and re.search(r"\b[a-z]+_[a-z_]+\b", o["message"]): continue   # names an API parameter (min_records): not on a screen
     if o["side"] == "screen" and not re.search(r"cannot|can'?t|should|must|exceed|valid|not allowed|too |only|at ?least|at most|greater|less|more than|negative|decimal|zero", o["message"], re.I): continue
     k = (o["where"], o["field"], o["message"], o.get("rule", ""))
     if k in seen: continue

@@ -35,8 +35,6 @@ Read from Procol's own code (no model): the messages a person sees when a number
 
 ## Integration Hub
 - the server refuses with "delay.<key> must be a non-negative integer" when not value is a? or value negative?
-- the server refuses with "min_records must be a non-negative integer" when not parameters min records is a? and parameters min records >= 0
-- the server refuses with "max_records must be a non-negative integer" when not parameters max records is a? and parameters max records >= 0
 
 ## Master Data Management
 - the server refuses with "must be exactly <code length> characters for L<level> categories" when category code is given and category code length != code length

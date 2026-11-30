@@ -107,6 +107,7 @@ const PERM_NAMES: Record<string, string[]> = {
   "asn": ["asn", "shipment"], "counter offer": ["counter offer"], "product": ["product", "catalogue"], "category": ["category"], "user": ["user", "member"],
 };
 const aliasHit = (record: string, text: string) => (PERM_NAMES[record] ?? []).some((p) => new RegExp(`\\b${p}s?\\b`, "i").test(text));
+const REQ_LIMIT = new Set("negative zero decimal maximum minimum exceed greater less".split(" "));
 let REQ_IDF: { idf: Map<string, number>; rare: number } | null = null;
 /** How rare each word is across the code's own lines — a word on most lines ("award", "proposal", "order") says nothing. */
 function reqIdf(list: RequiredEntry[]) {
@@ -147,10 +148,23 @@ export function requiredText(text: string, list: RequiredEntry[] = requiredList(
       const ok = act.length > 0 && act.every((w) => t.has(w)) && recOk;
       return { r, n: ok ? 2 * act.length + own.filter((w) => t.has(w)).length : 0 };
     }
+    if (r.side === "email") {
+      // every word of what the email is about ("new counter offer", "event ownership transfer — event assigned")
+      const head = r.field.split(" — ")[0].replace(/\b(new|e-?mail|mail)\b/g, "").trim(), about = [...reqWords(head)];
+      const ok = (about.length >= 2 && about.every((w) => t.has(w))) || (head.split(" ").length >= 2 && new RegExp(`\\b${head.replace(/[^\w ]/g, "")}\\b`, "i").test(text));
+      return { r, n: ok ? 2 + [...reqWords(r.field)].filter((w) => t.has(w)).length : 0 };
+    }
     const core = reqWords(`${r.field} ${r.message} ${r.side === "limit" ? r.rule ?? "" : ""}`), where = [...reqWords(r.where)].filter((w) => !core.has(w));
     const sc = [...core].filter((w) => t.has(w)), sw = where.filter((w) => t.has(w));
     const rw = sc.filter((w) => !REQ_DOMAIN.has(w) && (idf.get(w) ?? 0) >= rare);
-    const ok = (rw.length >= 2 || (rw.length >= 1 && sc.length >= 2 && sw.length >= 1)) && sc.length / Math.max(1, core.size) >= 0.34;
+    // a limit message ("cannot be negative", "must be greater than 0") about the same thing: the batch says the same
+    // limit word and two more of the message's words
+    const lim = sc.find((w) => REQ_LIMIT.has(w)), limitOk = !!lim && sc.length >= 3 && sc.some((w) => !REQ_DOMAIN.has(w) && !REQ_LIMIT.has(w));
+    // a greyed-out button: every word of its label and a word of what greys it out ("not product added")
+    const gateOk = r.side === "gate" && r.field.trim().split(/\s+/).length >= 2 && (() => {
+      const lab = [...reqWords(r.field)]; const cond = [...reqWords(r.when ?? "")].filter((w) => !lab.includes(w) && (!REQ_DOMAIN.has(w) || w === "product"));
+      return new RegExp(`\\b${r.field.trim().replace(/[^\w ]/g, "").replace(/\s+/g, "\\s+")}\\b`, "i").test(text) && cond.some((w) => t.has(w)); })();
+    const ok = (gateOk || limitOk || rw.length >= 2 || (rw.length >= 1 && sc.length >= 2 && sw.length >= 1)) && (gateOk || sc.length / Math.max(1, core.size) >= 0.34);
     const n = sc.reduce((a, w) => a + (idf.get(w) ?? 0), 0) + 0.5 * sw.reduce((a, w) => a + (idf.get(w) ?? 0), 0);
     return { r, n: ok ? n : 0 };
   }).filter((x) => x.n > 0).sort((a, b) => b.n - a.n).slice(0, max);
