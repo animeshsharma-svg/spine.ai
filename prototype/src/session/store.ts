@@ -32,6 +32,8 @@ export interface EnvironmentSnapshot {
   settings: { flags: number; catalogue?: number; hidden?: number; key: Record<string, unknown>;
     /** the company's settings that make something mandatory and are switched on here (knowledge/settings/mandatory-settings.json) */
     mandatory?: Array<{ key: string; name: string; description: string; value: unknown }> };
+  /** the company's own forms (templates) by kind, with the fields most of them require (src/checks/companyForms.ts) */
+  forms?: Array<{ kind: string; forms: number; required: Array<{ name: string; on: number }>; budgetCheck: number }>;
   /** feature gates: how many features the company has on / off / unknown, and the off ones with the reason */
   gates?: { on: number; off: number; unknown: number; offList: Array<{ feature: string; why: string }> };
   /** the QA test vendors the platform may invite on this company */

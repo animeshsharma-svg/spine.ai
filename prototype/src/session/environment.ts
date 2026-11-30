@@ -257,6 +257,11 @@ export async function runEnvironmentStep(s: Session, input: EnvInput, emit: (e: 
     snapshot.settings.mandatory = Object.entries(mandatorySettings()).filter(([k]) => k in flags && mandatoryOn(flags[k]))
       .map(([k, m]) => ({ key: k, name: m.name, description: m.description, value: flags[k] }));
     if (kind === "uat") {
+      // the company's own forms: what its templates make required (bid sheet, intake, PR, PO, onboarding)
+      try {
+        const { companyForms } = await import("../checks/companyForms.js");
+        snapshot.forms = (await withTimeout(companyForms(companyId), 30_000, "reading the company's forms")).map(({ about: _a, ...k }) => k);
+      } catch { /* the forms are a help, not a gate: without the VPN the session goes on */ }
       try {
         const { settingsCatalog, currentValue } = await import("../checks/companySettings.js");
         const cat = await withTimeout(settingsCatalog(), 60_000, "reading the settings catalogue");

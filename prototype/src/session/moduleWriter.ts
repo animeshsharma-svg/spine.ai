@@ -26,6 +26,7 @@
 import { chat } from "../ai/llm.js";
 import { houseExamples, prdIndex, productBrief, productSearch, rememberAnswer, warmKnowledge, type HouseCase } from "../rag/productRag.js";
 import { lessonsFor, lessonsText } from "../learn/bugLessons.js";
+import { formsText } from "../checks/companyForms.js";
 import { answerQuestion, bankMatch, modulesOf, openQuestionsFor, type BankQuestion } from "../rag/productFacts.js";
 import { addSheetCases, sheetCases } from "../checks/sheetCases.js";
 import { askAndWait, onAnswer } from "./questions.js";
@@ -350,6 +351,7 @@ export async function runModuleGeneration(s: Session, card: Understanding, prd: 
     `The buyer is the company's test buyer (call them "the buyer (event owner)"); approvers and other people are named by their role unless the document names them.`,
     // what this company makes mandatory although the document may never say so (read from its settings in the Where step)
     env.snapshot?.settings?.mandatory?.length ? `\nTHIS COMPANY MAKES THESE MANDATORY (its own settings, switched on — the document may not say so): ${env.snapshot.settings.mandatory.map((m) => `${m.name} — ${m.description}${Array.isArray(m.value) && m.value.length ? ` (${(m.value as unknown[]).slice(0, 6).join(", ")})` : ""}`).join("; ")}. For each one the feature touches: plan a Negative scenario where it is left empty or skipped and the action is refused, and give it in every positive case's steps.` : "",
+    (() => { const f = formsText(env.snapshot?.forms, `${card.title} ${card.summary} ${card.flows.map((x) => x.name).join(" ")}`); return f ? `\nTHIS COMPANY'S OWN FORMS (its templates — the document may not list these fields): \n${f}\nA required field left empty must be refused (a Negative scenario per field the feature touches); every positive case fills it with a real value.` : ""; })(),
   ].join(" ") : "";
   const o = await outlineFor(card, prd, depth, place);
   if (!o.modules.length) throw new Error("I could not plan the modules just now (the model gave no usable outline). Try again in a minute.");
