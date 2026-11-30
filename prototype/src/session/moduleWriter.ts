@@ -56,7 +56,7 @@ export function refusalsText(list: Array<{ name: string; feature: string; now: "
 
 /** What Procol's code makes a person fill in (knowledge/product/required-fields.json, scripts/required_checks.py) —
  *  the entries whose screen, field and message share at least two real words with the feature, best first. */
-type RequiredEntry = { side: "screen" | "server" | "gate"; module: string; where: string; field: string; message: string; when?: string };
+type RequiredEntry = { side: "screen" | "server" | "gate" | "limit"; module: string; where: string; field: string; message: string; when?: string; rule?: string };
 let REQUIRED: RequiredEntry[] | null = null;
 function requiredList(): RequiredEntry[] {
   if (REQUIRED) return REQUIRED;
@@ -67,13 +67,17 @@ function requiredList(): RequiredEntry[] {
     for (const g of JSON.parse(readFileSync(join(dir, "greyed-out.json"), "utf8")) as Array<{ where: string; label: string; while: string; says?: string }>)
       REQUIRED!.push({ side: "gate", module: "", where: g.where, field: g.label, message: g.says ?? "", when: g.while });
   } catch { /* no gates file: mandatory fields only */ }
+  // what the code limits on what a person types (scripts/input_limits.py) — decimals, negatives, zero, too long, more than allowed
+  try {
+    for (const l of JSON.parse(readFileSync(join(dir, "input-limits.json"), "utf8")) as RequiredEntry[]) REQUIRED!.push(l);
+  } catch { /* no limits file */ }
   return REQUIRED!;
 }
 const REQ_GENERIC = /^(screen|shar|part|requir|mandatory|field|valid|enter|select|fill|least|one|atleast|detail|creation|new|buyer|name|must|send|try|again|error|something|went|wrong|click|button|data|value|item|list|page)$/;
 const reqWords = (x: string) => new Set((x.toLowerCase().match(/[a-z]{3,}/g) ?? []).filter((w) => !REFUSAL_STOP.has(w))
   .map((w) => w.replace(/(ing|ed|es|s)$/, "")).filter((w) => w.length >= 3 && !REQ_GENERIC.test(w)));
 /** Procol's everyday nouns — on a third of the cases of any feature; never enough to tie a case to one code line */
-const REQ_DOMAIN = new Set("award proposal vendor event bid quote order product line quantity price approval approver rfq auction participant cannot status user company project team request purchase".split(" "));
+const REQ_DOMAIN = new Set("award proposal vendor event bid quote order product line quantity price approval approver rfq auction participant cannot status user company project team request purchase start end date time total gross net amount rate number less greater zero negative decimal minimum maximum value current check entri".split(" "));
 let REQ_IDF: { idf: Map<string, number>; rare: number } | null = null;
 /** How rare each word is across the code's own lines — a word on most lines ("award", "proposal", "order") says nothing. */
 function reqIdf(list: RequiredEntry[]) {
@@ -95,7 +99,7 @@ export function requiredText(text: string, list: RequiredEntry[] = requiredList(
   const { idf, rare } = reqIdf(list);
   const t = reqWords(text);
   const scored = list.map((r) => {
-    const core = reqWords(`${r.field} ${r.message}`), where = [...reqWords(r.where)].filter((w) => !core.has(w));
+    const core = reqWords(`${r.field} ${r.message} ${r.side === "limit" ? r.rule ?? "" : ""}`), where = [...reqWords(r.where)].filter((w) => !core.has(w));
     const sc = [...core].filter((w) => t.has(w)), sw = where.filter((w) => t.has(w));
     const rw = sc.filter((w) => !REQ_DOMAIN.has(w) && (idf.get(w) ?? 0) >= rare);
     const ok = (rw.length >= 2 || (rw.length >= 1 && sc.length >= 2 && sw.length >= 1)) && sc.length / Math.max(1, core.size) >= 0.34;
@@ -104,8 +108,10 @@ export function requiredText(text: string, list: RequiredEntry[] = requiredList(
   }).filter((x) => x.n > 0).sort((a, b) => b.n - a.n).slice(0, max);
   return scored.map(({ r }) => r.side === "gate"
     ? `- ${r.where}: "${r.field}" is greyed out while ${r.when}${r.message ? ` (the screen says "${r.message}")` : ""}`
+    : r.side === "limit"
+    ? `- ${r.where}${r.field ? ` — ${r.field}` : ""}: takes ${r.rule}`
     : r.side === "screen"
-    ? `- ${r.where}${r.field ? ` — ${r.field}` : ""}: "${r.message}"`
+    ? `- ${r.where}${r.field ? ` — ${r.field}` : ""}: "${r.message}"${r.rule ? ` (must be ${r.rule})` : ""}`
     : `- the server refuses with "${r.message}"${r.when ? ` when ${r.when}` : ""}`).join("\n");
 }
 
