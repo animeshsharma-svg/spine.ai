@@ -351,7 +351,7 @@ Rules for every case:
 - Priority: Critical (money, wrong award or PO, security, data loss), High (main flow), Medium, Low (wording, looks).
 - Test Type: Positive, Negative or Edge.
 - The Expected Result says only what THIS case checks — take the part of the document's sentence that is about it, not the whole sentence.
-- The expected result comes from the document. Where the document says nothing, write "Record what happens — the document does not say" and keep the case.
+- The expected result comes from the document. Where the document says nothing but Procol's own code does (WHAT PROCOL'S CODE SAYS ON THESE SCREENS, below) or a line confirmed by the team does, the expected result is those exact words — a case that can fail. Only where neither says, write "Record what happens — the document does not say" and keep the case.
 - Write the negative cases of the module first.
 
 Answer JSON only: an array, one object per scenario you were given, in the same order:
@@ -372,6 +372,7 @@ async function writeBatch(card: Understanding, o: Outline, m: OutlineModule, bat
       const { lessons } = lessonsFor(q, 4);
       return lessons.length ? `BUGS FOUND BEFORE HERE — when a scenario below is about one of them, its steps must reach that exact situation (these steps reached it) and its expected result is the right behaviour:\n${lessons.map((l) => `- ${l.area}: when ${l.when} → ${l.should}. Steps that reached it: ${l.steps.join(" → ")}`).join("\n")}` : "";
     })(),
+    (() => { const r = requiredText(q, undefined, 8); return r ? `WHAT PROCOL'S CODE SAYS ON THESE SCREENS (read from its code; the exact words a person sees — the expected result of a case that leaves one of these empty, or meets the gate):\n${r}` : ""; })(),
     said.length ? `THE TESTER TOLD YOU (binding for every case):\n${said.map((x) => `- ${x}`).join("\n")}` : "",
     card.flows.length ? `THE FLOWS OF THE FEATURE (for the right screens and order):\n${card.flows.filter((f) => !f.skip).slice(0, 14).map((f) => `- ${f.name}: ${f.steps.join(" → ")}`).join("\n")}` : "",
     ex.length ? `THE TEAM'S OWN CASES CLOSEST TO THIS MODULE — copy their depth and voice (not their content):\n${ex.map(houseCaseText).join("\n")}` : "",
