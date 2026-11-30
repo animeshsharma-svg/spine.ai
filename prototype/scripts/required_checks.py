@@ -223,3 +223,22 @@ open(os.path.join(ROOT, "knowledge", "product", "required-fields.md"), "w").writ
 print(f"screen {len(screen)} ({sum(1 for s in screen if s['kind']=='form')} form rules), server {len(server)} "
       f"({sum(1 for s in server if s['kind']!='record')} refusals, {sum(1 for s in server if s['kind']=='record')} record fields), "
       f"modules {len(by)}; need-codes {len(need_codes)}, need-keys {len(need_keys)}, need-translations {len(need_tr)}")
+
+# ── compact list for the case writer (src/session/moduleWriter.ts requiredText) ───────────────────────────────
+VAGUE = re.compile(r"^(required|please (enter|select) here|is a required field|this is (a )?required field\.?|please enter a valid (number|time)|please fill this field first)$", re.I)
+compact, seen_c = [], set()
+for s_ in screen:
+    msg = s_["message"].strip()
+    if VAGUE.match(msg) and not s_["field"]: continue
+    if VAGUE.match(msg): msg = f"{s_['field'].capitalize()} is required"
+    k = (s_["where"], msg)
+    if re.fullmatch(r"[\w.]+", msg) and "." in msg: continue  # an unresolved translation key, not words
+    if k in seen_c or "${" in msg or "{{" in msg and len(msg) < 25: continue
+    seen_c.add(k); compact.append({"side": "screen", "module": s_["module"][1], "where": s_["where"], "field": s_["field"], "message": msg})
+for s_ in server:
+    if s_["kind"] == "record": continue
+    k = ("server", s_["message"])
+    if k in seen_c: continue
+    seen_c.add(k); compact.append({"side": "server", "module": s_["module"][1], "where": "server", "field": "", "message": s_["message"], "when": s_["when"]})
+json.dump(compact, open(os.path.join(ROOT, "knowledge", "product", "required-fields.json"), "w"), indent=0, ensure_ascii=False)
+print(len(compact), "entries for the case writer")

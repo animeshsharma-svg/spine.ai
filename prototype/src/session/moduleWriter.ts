@@ -23,6 +23,9 @@
  *
  * Nothing here runs anything; the cases go to the session's sheet like every other generated case.
  */
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { chat } from "../ai/llm.js";
 import { houseExamples, prdIndex, productBrief, productSearch, rememberAnswer, warmKnowledge, type HouseCase } from "../rag/productRag.js";
 import { lessonsFor, lessonsText } from "../learn/bugLessons.js";
@@ -48,6 +51,28 @@ export function refusalsText(list: Array<{ name: string; feature: string; now: "
     r.flag === false
       ? `- ${r.name}: refuses ${w === "on" ? "when it is set" : "when it is not set"} with "${r.refusesWhen[w]!.slice(0, 2).join('" / "')}" — it is ${r.now === "on" ? "set" : "not set"} ${r.known === false ? "by Procol's default (this company or its template may differ)" : "here"}, so ${r.now === w ? "this can be met now" : `a case needs "${r.name}" ${w === "on" ? "set to a value" : "cleared"} under Configs Needed`}.`
       : `- ${r.name}: refuses when it is ${w.toUpperCase()} with "${r.refusesWhen[w]!.slice(0, 2).join('" / "')}" — it is ${r.now.toUpperCase()} ${r.known === false ? "by Procol's default (this company or its template may differ)" : "here"}, so ${r.now === w ? "this can be met now" : `a case needs "${r.name} = ${w === "on" ? "On" : "Off"}" under Configs Needed`}.`).join("\n")).join("\n");
+}
+
+/** What Procol's code makes a person fill in (knowledge/product/required-fields.json, scripts/required_checks.py) —
+ *  the entries whose screen, field and message share at least two real words with the feature, best first. */
+type RequiredEntry = { side: "screen" | "server"; module: string; where: string; field: string; message: string; when?: string };
+let REQUIRED: RequiredEntry[] | null = null;
+function requiredList(): RequiredEntry[] {
+  if (REQUIRED) return REQUIRED;
+  try { REQUIRED = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "..", "knowledge", "product", "required-fields.json"), "utf8")); }
+  catch { REQUIRED = []; }
+  return REQUIRED!;
+}
+export function requiredText(text: string, list: RequiredEntry[] = requiredList(), max = 12): string {
+  if (!list.length) return "";
+  const words = (x: string) => new Set((x.toLowerCase().match(/[a-z]{3,}/g) ?? []).filter((w) => !REFUSAL_STOP.has(w)).map((w) => w.replace(/(ing|ed|s)$/, ""))
+    .filter((w) => !/^(screen|shar|part|requir|mandatory|field|valid|enter|select|fill|least|one|atleast|detail|creation|new|buyer|name|must|send)$/.test(w)));
+  const t = words(text);
+  const scored = list.map((r) => { let n = 0; for (const w of words(`${r.module} ${r.where} ${r.field} ${r.message}`)) if (t.has(w)) n++; return { r, n }; })
+    .filter((x) => x.n >= 2).sort((a, b) => b.n - a.n).slice(0, max);
+  return scored.map(({ r }) => r.side === "screen"
+    ? `- ${r.where}${r.field ? ` — ${r.field}` : ""}: "${r.message}"`
+    : `- the server refuses with "${r.message}"${r.when ? ` when ${r.when}` : ""}`).join("\n");
 }
 
 export const TARGET: Record<Depth, number> = { quick: 40, standard: 120, deep: 220 };
@@ -368,7 +393,10 @@ export async function runModuleGeneration(s: Session, card: Understanding, prd: 
     (() => { const r = refusalsText(env.snapshot?.settings?.refusing, `${card.title} ${card.summary} ${card.flows.map((x) => x.name).join(" ")}`); return r ? `\nSETTINGS THAT MAKE THE SERVER REFUSE IN THIS FEATURE (read from Procol's code; this company's value now):\n${r}\nWhere the refusal can be met as things stand, plan a Negative scenario that meets it and expects that exact message. Where it needs the setting the other way, a case may name the setting and the value under Configs Needed — never switch it as a step.` : ""; })(),
     (() => { const f = formsText(env.snapshot?.forms, `${card.title} ${card.summary} ${card.flows.map((x) => x.name).join(" ")}`); return f ? `\nTHIS COMPANY'S OWN FORMS (its templates — the document may not list these fields): \n${f}\nA required field left empty must be refused (a Negative scenario per field the feature touches); every positive case fills it with a real value.` : ""; })(),
   ].join(" ") : "";
-  const o = await outlineFor(card, prd, depth, place);
+  // what Procol's code makes a person fill in on these screens, whatever the company (the document may not say so)
+  const req = requiredText(`${card.title} ${card.summary} ${card.flows.map((x) => x.name).join(" ")}`);
+  const placeAndRequired = place + (req ? `\nWHAT PROCOL'S CODE MAKES MANDATORY HERE (the words a person sees when it is left empty; read from the code, not the document):\n${req}\nA Negative case may leave ONE of these empty and expect that exact message; every Positive case fills them all, so a step that skips one is wrong.` : "");
+  const o = await outlineFor(card, prd, depth, placeAndRequired);
   if (!o.modules.length) throw new Error("I could not plan the modules just now (the model gave no usable outline). Try again in a minute.");
   const more = await topUp(card, o, depth);
   if (more) emit({ type: "line", line: `Added ${more} more scenario(s) where the plan was thin.` });
