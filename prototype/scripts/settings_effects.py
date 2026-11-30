@@ -145,10 +145,10 @@ def method_bodies(L):
         i += 1
     return out
 
-def effects_in(repo, path, hit_lines, key):
+def effects_in(repo, path, hit_lines, key, extra=()):
     L = show(repo, path)
     if not L: return None
-    names = set()
+    names = set(extra)
     for h in hit_lines: names |= aliases(key, L[h - 1] if 0 < h <= len(L) else "", repo)
     # a plain name, config["key"], or a method on a record (`request.show_variant_widget?`, `company.flag`) is a use
     rx = re.compile(r"(?<!\w)(" + "|".join(re.escape(n) for n in names) + r")(?:\b|(?<=\?))")
@@ -192,6 +192,37 @@ def screen_name(path):
     m = re.search(r"src/views/([^/]+)", path) or re.search(r"src/components/([^/]+)", path)
     return re.sub(r"(?<!^)([A-Z])", r" \1", m.group(1)).replace("_", " ").strip().capitalize() + (" screen" if "/views/" in path else " (shared part)") if m else path
 
+STORE_NAMES = {}
+def git_grep_screen(name):
+    p = subprocess.run(["git", "-C", REPOS["screen"], "grep", "-I", "-n", "-F", name, "origin/main", "--", "src/views", "src/components"], capture_output=True, text=True)
+    out = collections.defaultdict(list)
+    for l in p.stdout.splitlines():
+        m = re.match(r"origin/main:([^:]+):(\d+):(.*)$", l)
+        if m and re.search(rf"(?<![\w]){re.escape(name)}(?![\w])", m.group(3)) and not re.search(r"__tests__|\.test\.", m.group(1)): out[m.group(1)].append(int(m.group(2)))
+    return out
+@functools.lru_cache(maxsize=4000)
+def _store_hop(path, line):
+    """A setting read in the app's store (src/redux/…): the exported selector it sits in (when small) or the field it
+    fills (`const canCloseBid = … .is_allowed_to_close_bid`), and the screens that use that name."""
+    L = show("screen", path); i = line - 1
+    if not (0 <= i < len(L)): return {}, ()
+    names = []
+    for j in range(i, max(-1, i - 4), -1):
+        m = re.match(r"\s*export\s+const\s+(\w+)\s*=", L[j])
+        if m: names.append(m.group(1)); break
+    for j in range(i, max(-1, i - 3), -1):
+        m = re.match(r"\s*(?:const|let)\s+(\w+)\s*=", L[j]) or re.match(r"\s*(\w+)\s*:\s*[^:]", L[j])
+        if m and m.group(1) not in ("state", "item", "value", "config", "data", "return"): names.append(m.group(1)); break
+    names = [n for n in dict.fromkeys(names) if len(n) > 5]
+    files = collections.defaultdict(list)
+    for n in names[:2]:
+        for f, ls in list(git_grep_screen(n).items())[:6]: files[f] += ls
+    return dict(files), tuple(names)
+def store_hop(path, line, key):
+    files, names = _store_hop(path, line)
+    for f in files: STORE_NAMES[(key, f)] = tuple(set(STORE_NAMES.get((key, f), ())) | set(names))
+    return files
+
 out = {}
 for key, u in usage.items():
     rec = {"screen": [], "server": []}
@@ -201,8 +232,12 @@ for key, u in usage.items():
             p = h["file"]
             if repo == "screen" and re.search(r"src/redux/(user|auth)/", p): continue
             by_file[p].append(h["line"])
-        for p, lines in list(by_file.items())[:12]:
-            e = effects_in(repo, p, lines, key)
+        hop = {}
+        if repo == "screen":
+            for h in u.get("screen", []):
+                if re.search(r"src/redux/", h["file"]): hop.update(store_hop(h["file"], h["line"], key))
+        for p, lines in list(by_file.items())[:12] + [(f, ls) for f, ls in hop.items() if f not in by_file][:8]:
+            e = effects_in(repo, p, lines, key, extra=STORE_NAMES.get((key, p), ()))
             if e and (e["words"] or e["acts"]):
                 if repo == "screen": e["where"] = screen_name(p)
                 rec[repo].append(e)
