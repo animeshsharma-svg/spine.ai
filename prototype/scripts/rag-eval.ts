@@ -101,6 +101,9 @@ const Q: Array<[string, RegExp[]]> = [
   ["what happens when awarding more than the requested quantity", [/over awarding|requested quantity/i, /cannot select|refuses/i]],
   ["can a PO be made for a vendor with no vendor code", [/vendor code/i, /unable to create order|without vendor code/i]],
   ["what does the vendor see when a bid fee must be paid first", [/bid fee/i, /action required|registration fee/i]],
+  ["how far above the PR reference price can a bid go", [/tolerance/i, /reference price/i]],
+  ["where does Procol check the budget", [/budget/i, /intake/i, /WBS|tolerance/i]],
+  ["what happens when the award is more than the WBS budget", [/WBS/i, /exceeds available budget|budget validation/i]],
 ];
 
 const shelves: Shelf[] = ["house", "product", "chat", "answer"]; // the bug-hunt shelf is not counted: the metric runs without it
