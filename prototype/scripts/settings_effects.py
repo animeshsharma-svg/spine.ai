@@ -103,6 +103,19 @@ def server_acts(lines):
     if re.search(r"approval_(workflow|request|route)|ApprovalWorkflow|workflow_id", t): r.append("changes the approval route")
     return r
 
+BLOCK_ACTS = [("hides it from the person", r"[\"']hidden[\"']|\bhide\w*|hidden\s*[:=]\s*true|visible\s*[:=]\s*false"),
+              ("makes it read-only", r"read_?only|editable\s*[:=]\s*false|[\"']disabled[\"']|can_edit\s*[:=]\s*false"),
+              ("narrows what is listed", r"\.where(\.not)?\(|\.reject\s*[{(]|\.select\s*[{(]|\.filter\s*[{(]|\.excluding\("),
+              ("adds columns, fields or rows", r"(headers?|columns?|fields?|rows?|widgets?)\s*(<<|\+=|\.push|\.concat|\.append|\.insert)|\.merge!?\("),
+              ("sends a mail or message", r"(send|deliver)_?\w*mail|Mailer|notif\w*|whatsapp|\bsms\b"),
+              ("changes the approval route", r"approval_(workflow|request|route)|ApprovalWorkflow|workflow_id"),
+              ("skips a step", r"^\s*(next|return)\s*(nil|true|false)?\s*$|\bskip\w*"),
+              ("changes what is saved", r"\.(update|update_columns?|save|create|assign_attributes)[!(\s]"),
+              ("changes an amount or limit", r"(price|amount|quantity|limit|tolerance|percent\w*|rate)\s*[*+/-]?=[^=]")]
+def block_acts(lines):
+    t = "\n".join(lines)
+    return [name for name, rx in BLOCK_ACTS if re.search(rx, t, re.M)]
+
 def aliases(key, text, repo):
     names = {key}
     if repo == "screen":
@@ -137,7 +150,8 @@ def effects_in(repo, path, hit_lines, key):
     if not L: return None
     names = set()
     for h in hit_lines: names |= aliases(key, L[h - 1] if 0 < h <= len(L) else "", repo)
-    rx = re.compile(r"(?<![\w.])(" + "|".join(re.escape(n) for n in names) + r")\b")
+    # a plain name, config["key"], or a method on a record (`request.show_variant_widget?`, `company.flag`) is a use
+    rx = re.compile(r"(?<!\w)(" + "|".join(re.escape(n) for n in names) + r")(?:\b|(?<=\?))")
     uses = [i for i, l in enumerate(L) if rx.search(l)][:40]
     near = lambda w: [l for i in uses for l in L[max(0, i - w): i + w + 1]]
     if repo == "screen":
@@ -162,13 +176,15 @@ def effects_in(repo, path, hit_lines, key):
             hop = []
             for name in {n for x in blk + [l] for n in re.findall(r"(\w+[?!]?)\s*\(", x) + re.findall(r"=\s*(\w+[?!]?)\b", x)}:
                 if name in bodies: hop += bodies[name]
-            q = r"[\"']?\]?"   # config["key"] as well as a plain variable
-            neg = bool(re.search(r"\bunless\b", l)) ^ any(re.search(rf"(!\s*(?:[\w.]+\[[\"'])?{re.escape(n)}\b|\bnot\s+{re.escape(n)}\b|{re.escape(n)}{q}\s*(==\s*false|!=\s*true)|{re.escape(n)}{q}\.(blank|nil)\?)", l) for n in names)
+            q = r"\??[\"']?\]?"   # config["key"], a plain variable, or a method `flag?`
+            neg = bool(re.search(r"\bunless\b", l)) ^ any(re.search(rf"(!\s*\(?\s*(?:[\w.&]+\.|[\w.]+\[[\"'])?{re.escape(n)}\b|\bnot\s+{re.escape(n)}\b|{re.escape(n)}{q}\s*(==\s*false|!=\s*true)|{re.escape(n)}{q}\.(blank|nil)\?)", l) for n in names)
             msgs = server_messages(blk + hop)
             refuses = bool(re.search(r"raise|errors\.add|return\s+\d{2,4}\b|render_error|api_error|halt|forbidden|unprocessable|error_code", "\n".join(blk + hop[:30])))
-            if msgs or refuses: checks.append({"when": "off" if neg else "on", "messages": dedupe(msgs)[:6], "refuses": refuses})
+            did = [a for a in block_acts(blk + hop[:30]) if not (refuses and a == "skips a step")]
+            if msgs or refuses or did: checks.append({"when": "off" if neg else "on", "messages": dedupe(msgs)[:6], "refuses": refuses, "acts": did})
         what = server_acts(near(3))
         words = [m for c in checks for m in c["messages"]]
+        what = dedupe(what + [a for c in checks for a in c.get("acts", [])])
         return {"file": path, "uses": len(uses), "words": dedupe(words)[:12], "acts": what, "checks": checks}
     return {"file": path, "uses": len(uses), "words": dedupe(words)[:12], "acts": what}
 

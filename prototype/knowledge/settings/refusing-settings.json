@@ -1,4 +1,42 @@
 {
+ "resend_vendor_invite_enabled": {
+  "name": "Resend Vendor Invite Enabled",
+  "module": "MOD-01",
+  "feature": "Buyer-Initiated Vendor Invitation",
+  "kind": "Company",
+  "default": "false",
+  "refusesWhen": {
+   "off": [
+    "Resending vendor invites is not enabled for your organization"
+   ]
+  }
+ },
+ "vendor_invitation_v2": {
+  "name": "Vendor Invitation V2",
+  "module": "MOD-01",
+  "feature": "Buyer-Initiated Vendor Invitation",
+  "kind": "Company",
+  "default": "false",
+  "refusesWhen": {
+   "on": [
+    "Incorrect details"
+   ]
+  }
+ },
+ "allow_same_gst_multiple_addresses_vendor_invite": {
+  "name": "Allow same GST multiple addresses vendor invite",
+  "module": "MOD-01",
+  "feature": "Multi-GSTIN-per-PAN Selection",
+  "kind": "Company",
+  "default": "false",
+  "refusesWhen": {
+   "on": [
+    "Vendor with this GST and address already exists",
+    "Incorrect details",
+    "Tax no. already registered with another company"
+   ]
+  }
+ },
  "block_unboarded_vendor_share": {
   "name": "Block Document Share if Vendor Not Onboarded",
   "module": "MOD-01",
@@ -8,6 +46,21 @@
   "refusesWhen": {
    "on": [
     "Vendor is not onboarded on the platform. Document cannot be shared."
+   ]
+  }
+ },
+ "is_pr_amendment_enabled": {
+  "name": "Allow PR Amendment",
+  "module": "MOD-02",
+  "feature": "PR Amendment Flow",
+  "kind": "Company",
+  "default": "false",
+  "refusesWhen": {
+   "on": [
+    "This line item cannot be reopened because it is currently in progress within an active event.",
+    "This item cannot be put on hold because a Purchase Order is already present for the event.",
+    "This item cannot be put on hold because the event is split into lots.",
+    "This item cannot be put on hold because this line item is a part of multiple events."
    ]
   }
  },
@@ -35,6 +88,32 @@
    ]
   }
  },
+ "allow_fixed_quantity_for_bidding": {
+  "name": "Allow fixed quantity for bidding",
+  "module": "MOD-03",
+  "feature": "Bidding Scope Rule",
+  "kind": "Template",
+  "default": "false",
+  "refusesWhen": {
+   "on": [
+    "Bid Quantity should be equal to the Auction Quantity",
+    "Offer Quantity should be equal to the Auction Quantity"
+   ]
+  }
+ },
+ "is_over_quantity_allowed": {
+  "name": "Is over quantity allowed",
+  "module": "MOD-03",
+  "feature": "Bidding Scope Rule",
+  "kind": "Template",
+  "default": "true",
+  "refusesWhen": {
+   "off": [
+    "Quantity cannot be greater than the mentioned quantity.",
+    "Quantity cannot be more than the allowed quantity"
+   ]
+  }
+ },
  "is_price_decrease_allowed": {
   "name": "Allow price decrease",
   "module": "MOD-03",
@@ -43,7 +122,11 @@
   "default": "true",
   "refusesWhen": {
    "off": [
+    "You cannot decrease the price from last valid price, Please resolve error prices first.",
     "Operation failed"
+   ],
+   "on": [
+    "You cannot decrease the price from last valid price, Please resolve error prices first."
    ]
   }
  },
@@ -55,7 +138,11 @@
   "default": "true",
   "refusesWhen": {
    "off": [
+    "You cannot increase the price from last valid price, Please resolve error prices first.",
     "Operation failed"
+   ],
+   "on": [
+    "You cannot increase the price from last valid price, Please resolve error prices first."
    ]
   }
  },
@@ -140,6 +227,18 @@
   "refusesWhen": {
    "on": [
     "The Article Code %{product_code} is already taken under the category %{category_name}!"
+   ]
+  }
+ },
+ "allow_bid_selection_for_unverified_vendor": {
+  "name": "Allow Bid Selection for Unverified Vendor",
+  "module": "MOD-14",
+  "feature": "Award Decision Metrics & Allocation",
+  "kind": "Company",
+  "default": "true",
+  "refusesWhen": {
+   "off": [
+    "You cannot select bid for an unverified vendor."
    ]
   }
  },

@@ -122,6 +122,11 @@ for m in sorted(by_mod, key=lambda x: (x == "NONE", int(re.sub(r"\D", "", x) or 
                 bits.append(f"With it {when.upper()}, these words appear (a column, field or label it adds): " + "; ".join(f'"{m}"' for m in names[:4]))
             if not cm and any(c["refuses"] and c["when"] == when for c in checks):
                 bits.append(f"With it {when.upper()}, the server refuses a request (no message text found next to the check)")
+            # what the server does in the block the setting's own check controls (scripts/settings_effects.py BLOCK_ACTS)
+            did = uniq(a for x in e.get("server", []) for c in x.get("checks", []) if c["when"] == when for a in c.get("acts", []))
+            if did:
+                areas = uniq(server_place(x["file"]) for x in e.get("server", []) if any(c["when"] == when and c.get("acts") for c in x.get("checks", [])))
+                bits.append(f"With it {when.upper()}, the server " + "; ".join(did[:5]) + (f" (in {', '.join(areas[:3])})" if areas else ""))
         index[k]["effects"] = {"screen": seen_s[:4], "messages": msgs[:8], "refuses": refuses}
         out.append("\n".join(f"- {b}" for b in bits))
         out.append("")

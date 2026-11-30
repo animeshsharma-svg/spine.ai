@@ -109,6 +109,10 @@ const Q: Array<[string, RegExp[]]> = [
   ["which fields must be filled to add a vendor", [/vendor/i, /POC name|Business Location|Tax ID/i, /required/i]],
   ["is a remark needed to reject a participant", [/reject/i, /participant|vendor/i, /remark/i]],
   ["what must be filled on an intake request", [/intake/i, /title/i, /required/i]],
+  // what the server does where a setting's own check decides (BLOCK_ACTS — 30 Nov)
+  ["which setting hides the variant column from vendors", [/variant/i, /hides it|hidden/i]],
+  ["can a vendor quote more than the asked quantity", [/over.?quantity|more than the allowed quantity|greater than the mentioned quantity/i]],
+  ["can a bid of an unverified vendor be selected", [/unverified/i, /select bid|bid selection/i]],
 ];
 
 const shelves: Shelf[] = ["house", "product", "chat", "answer"]; // the bug-hunt shelf is not counted: the metric runs without it
