@@ -84,6 +84,17 @@ const Q: Array<[string, RegExp[]]> = [
   ["position of two bidders with equal prices", [/\bties?\b|tied/i, /rank/i]],
   ["sign-off before the winner is final", [/approv/i, /award/i]],
   ["supplier takes the quotation back", [/revoke/i]],
+  // settings, what a company makes mandatory, and the budget check (knowledge/settings, knowledge/product/budget-check-on-intake.md — 30 Nov)
+  ["can the buyer stop vendors being added while creating an event", [/lock vendors? addition/i, /event creation|being created/i]],
+  ["does a vendor have to pay before it can bid", [/bid fee/i, /pay|paid/i]],
+  ["is a remark needed when the buyer bids for a vendor", [/surrogate|on (a vendor's )?behalf/i, /remark|reference|attachment/i]],
+  ["must every new product have an article code", [/article code/i, /mandatory|requires|required/i]],
+  ["is the vendor's ERP code required when adding a vendor", [/vendor.?code|ERP code/i, /mandatory|requires|required/i]],
+  ["how does Procol decide a request is over budget", [/over budget|under budget/i, /balance|allocat/i]],
+  ["which intake fields does the budget check read", [/department/i, /category/i, /total.?cost/i]],
+  ["is a note to the director needed before an award is approved", [/note to director|\bntd\b/i]],
+  ["can awarding only part of a line be switched off", [/partial/i, /award/i]],
+  ["are remarks mandatory when approving", [/remark/i, /approv/i, /mandatory|required|requires/i]],
 ];
 
 const shelves: Shelf[] = ["house", "product", "chat", "answer"]; // the bug-hunt shelf is not counted: the metric runs without it
