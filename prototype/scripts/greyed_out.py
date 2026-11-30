@@ -159,3 +159,11 @@ for where in sorted(by):
     out.append("")
 open(os.path.join(ROOT, "knowledge", "product", "greyed-out.md"), "w").write("\n".join(out))
 print(f"{len(rows)} greyed-out controls with a label and a condition, on {len(by)} screens")
+# compact list for the case writer (src/session/moduleWriter.ts requiredText reads it with the mandatory fields)
+compact, seen_c = [], set()
+for r in rows:
+    k = (r["where"], r["label"], r["while"])
+    if k in seen_c: continue
+    seen_c.add(k); compact.append({"where": r["where"], "label": r["label"], "while": r["while"], "says": r.get("says", "")})
+json.dump(compact, open(os.path.join(ROOT, "knowledge", "product", "greyed-out.json"), "w"), indent=0, ensure_ascii=False)
+

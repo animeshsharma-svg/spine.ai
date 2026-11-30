@@ -55,12 +55,17 @@ export function refusalsText(list: Array<{ name: string; feature: string; now: "
 
 /** What Procol's code makes a person fill in (knowledge/product/required-fields.json, scripts/required_checks.py) —
  *  the entries whose screen, field and message share at least two real words with the feature, best first. */
-type RequiredEntry = { side: "screen" | "server"; module: string; where: string; field: string; message: string; when?: string };
+type RequiredEntry = { side: "screen" | "server" | "gate"; module: string; where: string; field: string; message: string; when?: string };
 let REQUIRED: RequiredEntry[] | null = null;
 function requiredList(): RequiredEntry[] {
   if (REQUIRED) return REQUIRED;
-  try { REQUIRED = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "..", "knowledge", "product", "required-fields.json"), "utf8")); }
-  catch { REQUIRED = []; }
+  const dir = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "knowledge", "product");
+  try { REQUIRED = JSON.parse(readFileSync(join(dir, "required-fields.json"), "utf8")); } catch { REQUIRED = []; }
+  // what a screen greys out until something is done (scripts/greyed_out.py) — a gate a Positive case must meet first
+  try {
+    for (const g of JSON.parse(readFileSync(join(dir, "greyed-out.json"), "utf8")) as Array<{ where: string; label: string; while: string; says?: string }>)
+      REQUIRED!.push({ side: "gate", module: "", where: g.where, field: g.label, message: g.says ?? "", when: g.while });
+  } catch { /* no gates file: mandatory fields only */ }
   return REQUIRED!;
 }
 export function requiredText(text: string, list: RequiredEntry[] = requiredList(), max = 12): string {
@@ -68,9 +73,11 @@ export function requiredText(text: string, list: RequiredEntry[] = requiredList(
   const words = (x: string) => new Set((x.toLowerCase().match(/[a-z]{3,}/g) ?? []).filter((w) => !REFUSAL_STOP.has(w)).map((w) => w.replace(/(ing|ed|s)$/, ""))
     .filter((w) => !/^(screen|shar|part|requir|mandatory|field|valid|enter|select|fill|least|one|atleast|detail|creation|new|buyer|name|must|send)$/.test(w)));
   const t = words(text);
-  const scored = list.map((r) => { let n = 0; for (const w of words(`${r.module} ${r.where} ${r.field} ${r.message}`)) if (t.has(w)) n++; return { r, n }; })
+  const scored = list.map((r) => { let n = 0; for (const w of words(`${r.module} ${r.where} ${r.field} ${r.message} ${r.side === "gate" ? r.when ?? "" : ""}`)) if (t.has(w)) n++; return { r, n }; })
     .filter((x) => x.n >= 2).sort((a, b) => b.n - a.n).slice(0, max);
-  return scored.map(({ r }) => r.side === "screen"
+  return scored.map(({ r }) => r.side === "gate"
+    ? `- ${r.where}: "${r.field}" is greyed out while ${r.when}${r.message ? ` (the screen says "${r.message}")` : ""}`
+    : r.side === "screen"
     ? `- ${r.where}${r.field ? ` — ${r.field}` : ""}: "${r.message}"`
     : `- the server refuses with "${r.message}"${r.when ? ` when ${r.when}` : ""}`).join("\n");
 }
@@ -395,7 +402,7 @@ export async function runModuleGeneration(s: Session, card: Understanding, prd: 
   ].join(" ") : "";
   // what Procol's code makes a person fill in on these screens, whatever the company (the document may not say so)
   const req = requiredText(`${card.title} ${card.summary} ${card.flows.map((x) => x.name).join(" ")}`);
-  const placeAndRequired = place + (req ? `\nWHAT PROCOL'S CODE MAKES MANDATORY HERE (the words a person sees when it is left empty; read from the code, not the document):\n${req}\nA Negative case may leave ONE of these empty and expect that exact message; every Positive case fills them all, so a step that skips one is wrong.` : "");
+  const placeAndRequired = place + (req ? `\nWHAT PROCOL'S CODE MAKES MANDATORY HERE (the words a person sees when it is left empty; read from the code, not the document):\n${req}\nA Negative case may leave ONE of these empty and expect that exact message (or check a greyed-out control stays greyed out while its condition holds); every Positive case fills them all and meets each gate first, so a step that skips one is wrong.` : "");
   const o = await outlineFor(card, prd, depth, placeAndRequired);
   if (!o.modules.length) throw new Error("I could not plan the modules just now (the model gave no usable outline). Try again in a minute.");
   const more = await topUp(card, o, depth);
