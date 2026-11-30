@@ -15,7 +15,7 @@
   const q = (s, el = document) => el.querySelector(s);
   const h = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const root = () => q("#pq-root");
-  const S = { data: null, mod: null, cur: null, onlyOpen: false, hits: null, ask: "", noteFor: null, err: "" };
+  const S = { data: null, mod: null, cur: null, onlyOpen: false, hits: null, ask: "", noteFor: null, err: "", sheetMsg: "" };
   try { S.mod = localStorage.getItem("pq.mod") || null; S.onlyOpen = localStorage.getItem("pq.open") === "1"; } catch { /* fine without */ }
 
   async function api(method, path, body) {
@@ -55,6 +55,7 @@
     el.innerHTML = `<div class="pq">
       <header class="pq-head">
         <div><h1>Product questions</h1><p>Tap an answer — it is saved at once and spine uses it from then on, before it asks, plans or writes. Skip what you do not know with “Not sure”.</p></div>
+        <div class="pq-sheet"><a class="pq-btn" href="/api/product/questions/sheet" download>Download as a sheet</a><label class="pq-btn">Upload the filled sheet<input type="file" accept=".xlsx" data-form="sheet" hidden></label>${S.sheetMsg ? `<span>${h(S.sheetMsg)}</span>` : ""}</div>
         <div class="pq-total"><b>${P.answered} of ${P.total}</b>answered<div class="pq-bar"><i style="width:${pct(P.answered, P.total)}%"></i></div></div>
       </header>
       <form class="pq-know" data-form="know"><input type="search" value="${h(S.ask)}" placeholder="Ask what spine knows — for example: can a vendor revise while a counter offer is waiting" aria-label="Ask what spine knows"><button class="pq-btn" type="submit">Look up</button>${S.hits ? `<button class="pq-btn" type="button" data-act="hide-hits">Close</button>` : ""}</form>
@@ -90,6 +91,17 @@
   async function unsure(key) { const Q = find(key); if (!Q) return; S.cur = key; const p = save(Q, [], { unsure: true }); next(); paint(); await p; paint(); }
   async function clear(key) { const Q = find(key); if (!Q?.answer) return; Q.answer = null; S.cur = key; try { const r = await api("POST", "/api/product/questions/clear", { key }); S.data.progress = r.progress; } catch (e) { S.err = e.message; } paint(); }
 
+  document.addEventListener("change", async (ev) => {
+    const f = ev.target.closest?.('#pq-root input[data-form="sheet"]'); if (!f?.files?.[0]) return;
+    S.sheetMsg = "Reading the sheet…"; paint();
+    try {
+      const b64 = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1] || ""); r.onerror = () => no(new Error("I could not read the file.")); r.readAsDataURL(f.files[0]); });
+      const r = await api("POST", "/api/product/questions/sheet", { data: b64 });
+      S.data = { ...S.data, modules: r.modules, progress: r.progress };
+      S.sheetMsg = r.saved ? `${r.saved} answer${r.saved === 1 ? "" : "s"} saved from the sheet${r.same ? `, ${r.same} already the same` : ""}.` : r.same ? "Nothing new in the sheet — every answer was already saved." : "The sheet had no answers yet.";
+    } catch (e) { S.sheetMsg = e.message; }
+    paint();
+  });
   document.addEventListener("click", async (ev) => {
     const t = ev.target.closest("#pq-root [data-act], #pq-root [data-mod]"); if (!t) return;
     if (t.dataset.mod) { S.mod = t.dataset.mod; S.cur = null; S.noteFor = null; try { localStorage.setItem("pq.mod", S.mod); } catch { /* fine */ } paint(); q(".pq-main")?.scrollIntoView({ block: "nearest" }); return; }
