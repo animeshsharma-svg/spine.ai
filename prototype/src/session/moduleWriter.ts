@@ -69,13 +69,39 @@ function requiredList(): RequiredEntry[] {
   } catch { /* no gates file: mandatory fields only */ }
   return REQUIRED!;
 }
+const REQ_GENERIC = /^(screen|shar|part|requir|mandatory|field|valid|enter|select|fill|least|one|atleast|detail|creation|new|buyer|name|must|send|try|again|error|something|went|wrong|click|button|data|value|item|list|page)$/;
+const reqWords = (x: string) => new Set((x.toLowerCase().match(/[a-z]{3,}/g) ?? []).filter((w) => !REFUSAL_STOP.has(w))
+  .map((w) => w.replace(/(ing|ed|es|s)$/, "")).filter((w) => w.length >= 3 && !REQ_GENERIC.test(w)));
+/** Procol's everyday nouns — on a third of the cases of any feature; never enough to tie a case to one code line */
+const REQ_DOMAIN = new Set("award proposal vendor event bid quote order product line quantity price approval approver rfq auction participant cannot status user company project team request purchase".split(" "));
+let REQ_IDF: { idf: Map<string, number>; rare: number } | null = null;
+/** How rare each word is across the code's own lines — a word on most lines ("award", "proposal", "order") says nothing. */
+function reqIdf(list: RequiredEntry[]) {
+  if (REQ_IDF && list === REQUIRED) return REQ_IDF;
+  const df = new Map<string, number>();
+  for (const r of list) for (const w of reqWords(`${r.where} ${r.field} ${r.message} ${r.when ?? ""}`)) df.set(w, (df.get(w) ?? 0) + 1);
+  const n = list.length + 1, idf = new Map<string, number>();
+  for (const [w, d] of df) idf.set(w, Math.log(n / (1 + d)));
+  const out = { idf, rare: Math.log(n / 7) }; // a rare word is on at most ~6 of the code's lines
+  if (list === REQUIRED) REQ_IDF = out;
+  return out;
+}
+/** The code's lines (mandatory fields, server refusals, greyed-out gates) about the same field or button as the text:
+ *  two rare words of the line's own field / message in the text (or one rare + one more + its screen), and at least a
+ *  third of the line's own words. Sharing two common words ("award", "proposal") matched almost every case and put
+ *  another screen's message into the expected result — checked on 3,161 recorded cases of the metric sessions. */
 export function requiredText(text: string, list: RequiredEntry[] = requiredList(), max = 12): string {
   if (!list.length) return "";
-  const words = (x: string) => new Set((x.toLowerCase().match(/[a-z]{3,}/g) ?? []).filter((w) => !REFUSAL_STOP.has(w)).map((w) => w.replace(/(ing|ed|s)$/, ""))
-    .filter((w) => !/^(screen|shar|part|requir|mandatory|field|valid|enter|select|fill|least|one|atleast|detail|creation|new|buyer|name|must|send)$/.test(w)));
-  const t = words(text);
-  const scored = list.map((r) => { let n = 0; for (const w of words(`${r.module} ${r.where} ${r.field} ${r.message} ${r.side === "gate" ? r.when ?? "" : ""}`)) if (t.has(w)) n++; return { r, n }; })
-    .filter((x) => x.n >= 2).sort((a, b) => b.n - a.n).slice(0, max);
+  const { idf, rare } = reqIdf(list);
+  const t = reqWords(text);
+  const scored = list.map((r) => {
+    const core = reqWords(`${r.field} ${r.message}`), where = [...reqWords(r.where)].filter((w) => !core.has(w));
+    const sc = [...core].filter((w) => t.has(w)), sw = where.filter((w) => t.has(w));
+    const rw = sc.filter((w) => !REQ_DOMAIN.has(w) && (idf.get(w) ?? 0) >= rare);
+    const ok = (rw.length >= 2 || (rw.length >= 1 && sc.length >= 2 && sw.length >= 1)) && sc.length / Math.max(1, core.size) >= 0.34;
+    const n = sc.reduce((a, w) => a + (idf.get(w) ?? 0), 0) + 0.5 * sw.reduce((a, w) => a + (idf.get(w) ?? 0), 0);
+    return { r, n: ok ? n : 0 };
+  }).filter((x) => x.n > 0).sort((a, b) => b.n - a.n).slice(0, max);
   return scored.map(({ r }) => r.side === "gate"
     ? `- ${r.where}: "${r.field}" is greyed out while ${r.when}${r.message ? ` (the screen says "${r.message}")` : ""}`
     : r.side === "screen"
@@ -352,7 +378,7 @@ Rules for every case:
 - Priority: Critical (money, wrong award or PO, security, data loss), High (main flow), Medium, Low (wording, looks).
 - Test Type: Positive, Negative or Edge.
 - The Expected Result says only what THIS case checks — take the part of the document's sentence that is about it, not the whole sentence.
-- The expected result comes from the document. Where the document says nothing but Procol's own code does (WHAT PROCOL'S CODE SAYS ON THESE SCREENS, below) or a line confirmed by the team does, the expected result is those exact words — a case that can fail. Only where neither says, write "Record what happens — the document does not say" and keep the case.
+- The expected result comes from the document. Where the document says nothing but Procol's own code does (WHAT PROCOL'S CODE SAYS ON THESE SCREENS, below — only a line about the SAME screen and the SAME field or button as the case; a message from another screen or field is not this case's result) or a line confirmed by the team does, the expected result is those exact words — a case that can fail. Only where neither says, write "Record what happens — the document does not say" and keep the case.
 - Write the negative cases of the module first.
 
 Answer JSON only: an array, one object per scenario you were given, in the same order:
