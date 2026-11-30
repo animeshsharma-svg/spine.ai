@@ -141,6 +141,13 @@ List what the document leaves OPEN that changes the cases (who may do it, a limi
 Answer JSON only:
 {"prefix":"3–4 capital letters for the feature","setup":"one sentence: what must exist before testing","workedExample":"the worked example, several lines","modules":[{"n":0,"name":"0. Set-up","code":"SET","scope":"one sentence","roles":["…"],"scenarios":[{"tag":"…","title":"…","type":"Positive|Negative|Edge","priority":"Critical|High|Medium|Low"}]}],"open":[{"module":2,"question":"…","why":"…","options":[{"value":"a","label":"…","means":"…"}],"suggested":"a","topic":"a few words"}]}`;
 
+/**
+ * The plan of a whole sheet (~120 scenarios, up to 14,000 tokens) on the reasoning model takes longer than 4 minutes
+ * on the gateway: with 240 s the reasoning model timed out on every session of 30 Nov and groq planned the sheet
+ * instead (seen in the bug-finding metric's server log). It gets 10 minutes; SPINE_OUTLINE_TIMEOUT_MS overrides.
+ */
+const OUTLINE_TIMEOUT_MS = Number(process.env.SPINE_OUTLINE_TIMEOUT_MS ?? 600_000);
+
 export async function outlineFor(card: Understanding, prd: string, depth: Depth, place = ""): Promise<Outline> {
   const target = TARGET[depth];
   const subject = `${card.title} ${card.summary} ${card.features.map((f) => f.name).join(" ")}`;
@@ -157,7 +164,7 @@ export async function outlineFor(card: Understanding, prd: string, depth: Depth,
   const sys = OUTLINE_SYSTEM + (method("write") ? `\n\nTHE TEAM'S WAY OF WRITING (follow it):\n${method("write")}` : "");
   let j: any = null;
   for (let attempt = 0; attempt < 2 && !j?.modules?.length; attempt++) {
-    const raw = await chat([{ role: "system", content: sys }, { role: "user", content: user }], { tier: "reason", temperature: 0.2, maxTokens: 14_000, timeoutMs: 240_000 }).catch(() => "");
+    const raw = await chat([{ role: "system", content: sys }, { role: "user", content: user }], { tier: "reason", temperature: 0.2, maxTokens: 14_000, timeoutMs: OUTLINE_TIMEOUT_MS }).catch(() => "");
     j = jsonOf(raw);
   }
   const modules: OutlineModule[] = (Array.isArray(j?.modules) ? j.modules : []).map((m: any, i: number) => {
