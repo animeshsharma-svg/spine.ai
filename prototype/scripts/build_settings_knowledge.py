@@ -26,6 +26,31 @@ def val(d):
     if d in (None, {}, []): return ""
     if isinstance(d, dict) and set(d) == {"value"}: return json.dumps(d["value"])
     return json.dumps(d)[:120]
+def human(w):
+    w = re.sub(r"[_\-]+", " ", re.sub(r"(?<=[a-z])(?=[A-Z])", " ", w)).strip()
+    return w[:1].upper() + w[1:].lower() if w else w
+def screen_place(path):
+    """the app file → where a person meets it: a screen (views/…), a shared part (components/…), or the whole app"""
+    m = re.match(r"(?:src/)?views/([^/]+)", path)
+    if m: return f"{human(m.group(1))} screen"
+    m = re.match(r"(?:src/)?components/([^/]+)", path)
+    if m: return f"{human(m.group(1))} (shared part)"
+    if re.match(r"(?:src/)?redux/", path): return "read at sign-in for the whole app"
+    return path
+def server_place(path):
+    m = re.match(r"app/controllers/(?:api/)?(?:v\d/)?(.+?)_controller\.rb", path)
+    if m: return f"{human(m.group(1).split('/')[-1])} API"
+    m = re.match(r"app/services/([^/]+)", path)
+    if m: return f"{human(m.group(1).replace('.rb', ''))} service"
+    m = re.match(r"app/models/(?:[^/]+/)*([^/]+)\.rb", path)
+    if m: return f"{human(m.group(1))} rules"
+    m = re.match(r"app/controllers/concerns/(.+?)(?:_controller)?_helper\.rb", path)
+    if m: return f"{human(m.group(1))} rules"
+    m = re.match(r"app/forms/([^/]+)", path)
+    if m: return f"{human(m.group(1))} form checks"
+    m = re.match(r"app/(jobs|workers|sidekiq)/(?:[^/]+/)*([^/]+)\.rb", path)
+    if m: return f"{human(m.group(2))} background job"
+    return path
 def screens(k):
     u = use.get(k) or {}
     files = collections.OrderedDict()
@@ -70,8 +95,9 @@ for m in sorted(by_mod, key=lambda x: (x == "NONE", int(re.sub(r"\D", "", x) or 
         if r["depends_on"]: bits.append(f"Depends on: {val(r['depends_on'])}")
         if r["requires"]: bits.append(f"Requires: {val(r['requires'])}")
         sc, sv = screens(k), server(k)
-        bits.append("Acts on screens: " + ("; ".join(f"{f}" for f, _ in sc) if sc else "none found by name"))
-        bits.append("Acts on the server: " + ("; ".join(f"{f}" for f, _ in sv) if sv else "none found by name"))
+        uniq = lambda xs: list(dict.fromkeys(xs))
+        bits.append("Acts on screens: " + ("; ".join(uniq(screen_place(f) for f, _ in sc)) if sc else "none found by name"))
+        bits.append("Acts on the server: " + ("; ".join(uniq(server_place(f) for f, _ in sv)) if sv else "none found by name"))
         out.append("\n".join(f"- {b}" for b in bits))
         out.append("")
 os.makedirs(os.path.join(ROOT, "knowledge", "settings"), exist_ok=True)
