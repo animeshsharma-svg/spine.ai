@@ -73,28 +73,45 @@ def words(ident):
     """`params[:delivery_location_id].blank?` → 'delivery location'."""
     ident = re.sub(r"_ids?\b|\bid\b", "", ident)
     return re.sub(r"\s+", " ", re.sub(r"[_\[\]:'\"@.]+", " ", ident)).strip()
+def one_condition(l):
+    m = re.search(r"\b(if|unless)\s+(.+?)\s*$", l.split("&& return")[-1]) or re.search(r"\b(if|unless)\b\s*(.+)$", l)
+    if not m: return ""
+    kw, cond = m.group(1), m.group(2)
+    joiner = " and " if re.search(r"&&|\band\b", cond) and not re.search(r"\|\||\bor\b", cond) else " or "
+    if kw == "unless": joiner = " or " if joiner == " and " else " and "   # unless (a && b) = not a or not b
+    parts = []
+    for c in re.split(r"\s*(?:\|\||&&|\bor\b|\band\b)\s*", cond)[:3]:
+        neg = (kw == "unless") ^ c.strip().startswith("!")
+        c = c.strip().lstrip("!").strip("()")
+        mm = re.match(r"(.+?)\.(blank\?|nil\?|empty\?|present\?|any\?|none\?)", c)
+        if mm:
+            what, op = words(mm.group(1).split(".")[-1] if "params" not in mm.group(1) else mm.group(1).replace("params", "")), mm.group(2)
+            empty = op in ("blank?", "nil?", "empty?", "none?")
+            if neg: empty = not empty
+            parts.append(f"{what} is {'empty' if empty else 'given'}")
+        else:
+            w = words(re.sub(r"\(.*", "", c))
+            if w and len(w) < 60: parts.append(("not " if neg else "") + w)
+    return joiner.join(parts)
+
 def condition_in_words(lines, i):
-    """The check just before an error line, in plain words (empty / not given / not set / or the rule's own words)."""
-    for j in range(i, max(-1, i - 6), -1):
+    """The checks that decide an error line, in plain words: the line's own modifier (`… if x.blank?`) and the block
+    that encloses it (the nearest less indented `if` / `unless`), joined with "and"."""
+    if not (0 <= i < len(lines)): return ""
+    ind0 = len(lines[i]) - len(lines[i].lstrip(" "))
+    got = []
+    own = one_condition(re.sub(r"\s#.*$", "", lines[i]))
+    if own: got.append(own)
+    for j in range(i - 1, max(-1, i - 12), -1):
         l = re.sub(r"\s#.*$", "", lines[j])
-        m = re.search(r"\b(if|unless)\s+(.+?)\s*$", l.split("&& return")[-1]) or re.search(r"\b(if|unless)\b\s*(.+)$", l)
-        if not m: continue
-        kw, cond = m.group(1), m.group(2)
-        parts = []
-        for c in re.split(r"\s*(?:\|\||&&|\bor\b|\band\b)\s*", cond)[:3]:
-            neg = (kw == "unless") ^ c.strip().startswith("!")
-            c = c.strip().lstrip("!")
-            mm = re.match(r"(.+?)\.(blank\?|nil\?|empty\?|present\?|any\?|none\?)", c)
-            if mm:
-                what, op = words(mm.group(1).split(".")[-1] if "params" not in mm.group(1) else mm.group(1).replace("params", "")), mm.group(2)
-                empty = op in ("blank?", "nil?", "empty?", "none?")
-                if neg: empty = not empty
-                parts.append(f"{what} is {'empty' if empty else 'given'}")
-            else:
-                w = words(re.sub(r"\(.*", "", c))
-                if w and len(w) < 60: parts.append(("not " if neg else "") + w)
-        if parts: return " or ".join(parts)
-    return ""
+        if not l.strip(): continue
+        ind = len(l) - len(l.lstrip(" "))
+        if ind < ind0:
+            if re.match(r"\s*(if|unless|elsif)\b", l):
+                c = one_condition(l)
+                if c: got.append(c)
+            break   # the enclosing line, whatever it is: no further
+    return " and ".join(f"({g})" if " or " in g and len(got) > 1 else g for g in got)
 
 # ── server ────────────────────────────────────────────────────────────────────
 need_codes = {c: m for c, m in API_ERR.items() if needy(m)}

@@ -16,17 +16,17 @@ go past empty, the exact words the person sees when something is missing, and th
 **The server refuses with**:
 - "%{component_name} is missing at section %{section}, Please add the required component" — when not section key?
 - "Cannot close more than 20 PR items at once. Please select up to 20 items." — when pr item length > 20; pr item length > MAX ITEMS PER REQUEST
-- "File data is blank" — when file data is empty
-- "File type is missing" — when content type param is empty
+- "File data is blank" — when file data is empty; file data is empty and encodedFile is given
+- "File type is missing" — when content type param is empty and encoded file is given and content type param is empty
 - "Key parameter is missing" — when key is empty
 - "Please Select all items" — when removal action == reject and send back
 - "Please choose a timeframe of maximum 90 days" — when time duration > 92
-- "Please select Broker instead of Manufacturer for the vendor profile category." — when not dual role allowed? or conflicting broker invitation exists
-- "Please select Manufacturer instead of Broker for the vendor profile category." — when not dual role allowed? or conflicting manufacturer invitation exists
+- "Please select Broker instead of Manufacturer for the vendor profile category." — when not dual role allowed? and conflicting broker invitation exists
+- "Please select Manufacturer instead of Broker for the vendor profile category." — when not dual role allowed? and conflicting manufacturer invitation exists
 - "Symbol is required" — when unit symbol is empty
 - "Unit Name is required" — when unit name is empty
-- "Uploaded file is blank" — when encoded file is empty; uploaded file is empty or encoded file is empty
-- "Vendor code is required" — when Current workspace vendor code mandatory on vendor create? or vendor code to s strip is empty
+- "Uploaded file is blank" — when encoded file is empty and encoded file is given and content type param is empty; uploaded file is empty and encoded file is empty
+- "Vendor code is required" — when Current workspace vendor code mandatory on vendor create? and vendor code to s strip is empty
 - "company_id is required" — when company is empty
 - "company_id, tenant and domains are required" — when company is empty or tenant is empty or domains is empty
 **A record is not saved without**:
@@ -154,7 +154,7 @@ Fields that must be filled to add products, units, locations, tax codes, and wha
 **The server refuses with**:
 - "%{field} is required" — when row value(row, key) is empty
 - "%{field} is required for %{material_type}" — when row value(row, key) is empty
-- "Article Code is required" — when Current workspace article code mandatory on product create? or product code to s strip is empty
+- "Article Code is required" — when Current workspace article code mandatory on product create? and product code to s strip is empty
 - "Material Type is required" — when material type is empty
 **A record is not saved without**:
 - product: name
@@ -183,16 +183,16 @@ Fields that must be filled to create and publish an event (RFQ / auction), bid, 
 - Sheet (shared part): "At least one product is required, so the last one can't be removed."; "This is a required field."; "Column name cannot be empty"
 - Vendors screen: "Please select a Purchase Group"
 **The server refuses with**:
-- "CBD mode requires at least two active line items. Please add more line items to continue." — when configurations is given or params dig
-- "Fill all the Mandatory Fields" — when required field or header config field type in? or data is empty
+- "CBD mode requires at least two active line items. Please add more line items to continue." — when not active closed tp count > 1 and configurations is given and params dig
+- "Fill all the Mandatory Fields" — when required field and header config field type in? and data is empty
 - "Operations parameter is required" — when operations is empty
-- "Please award for at least one Vendor" — when po template configured?
-- "Please enter a valid discount" — when discount is given or discount to f > 100 0)
-- "Please enter a valid price" — when price is given or params price to f negative?; product price is given or product price to f negative?
+- "Please award for at least one Vendor" — when po template configured? and po forms is empty
+- "Please enter a valid discount" — when discount is given or discount to f negative? or discount to f > 100 0
+- "Please enter a valid price" — when price is given and params price to f negative?; product price is given and product price to f negative?
 - "Please enter remarks to reject the participant." — when remarks is empty
-- "Please enter remarks to reject the vendor." — when reject vendor remarks missing?
-- "Please enter valid GST" — when gst is given or params gst to f negative?; product gst is given or product gst to f negative?
-- "Please fill %{fields}" — when missing is given
+- "Please enter remarks to reject the vendor." — when reject vendor remarks missing?; reject vendor remarks missing? and is allowed to reject without submission
+- "Please enter valid GST" — when gst is given and params gst to f negative?; product gst is given and product gst to f negative?
+- "Please fill %{fields}" — when missing is given and require complete
 - "Please fill all the required fields" — when not is valid
 - "Proposal cannot be empty. Please award the vendors again." — when response hash data is empty; responses hash is empty
 - "Supplier Bid Reference is mandatory for surrogate bids. Please add remarks or an attachment" — when surrogate bid reference missing?
