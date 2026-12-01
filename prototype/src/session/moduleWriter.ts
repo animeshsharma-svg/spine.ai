@@ -24,6 +24,7 @@
  * Nothing here runs anything; the cases go to the session's sheet like every other generated case.
  */
 import { configsText, namedConfigs } from "./configNames.js";
+import { settleExpected } from "./silentResult.js";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -472,7 +473,7 @@ Rules for every case:
 - Priority: Critical (money, wrong award or PO, security, data loss), High (main flow), Medium, Low (wording, looks).
 - Test Type: Positive, Negative or Edge.
 - The Expected Result says only what THIS case checks — take the part of the document's sentence that is about it, not the whole sentence.
-- The expected result comes from the document. Where the document says nothing but Procol's own code does (WHAT PROCOL'S CODE SAYS ON THESE SCREENS, below — only a line about the SAME screen and the SAME field or button as the case; a message from another screen or field is not this case's result) or a line confirmed by the team does, the expected result is those exact words — a case that can fail. Only where neither says, write "Record what happens — the document does not say" and keep the case.
+- The expected result comes from the document. Where the document says nothing but Procol's own code does (WHAT PROCOL'S CODE SAYS ON THESE SCREENS, below — only a line about the SAME screen and the SAME field or button as the case; a message from another screen or field is not this case's result) or a line confirmed by the team does, the expected result is those exact words — a case that can fail. Where neither says, do what the team does in its own sheets — never a bare "Record what happens": (a) if the title already says what must hold ("Vendor cannot see another vendor's price sheet"), that IS the expected result; (b) otherwise write the two outcomes a tester would accept and the one that is a bug: "Either the app refuses it with a message that names the field, or it saves 7% and shows 7% on the summary and the PDF. It must not save a different rate. (The document does not say which — note it.)" A case must always be able to fail.
 - The steps go all the way to what the case checks: the last step opens the screen where the result shows (the Purchase Order, the vendor's event page, the approval, the report) or does the final action (Publish Event, Submit, Approve). A case that stops before its outcome cannot fail.
 - Where a limit is known (WHAT PROCOL'S CODE SAYS, "try … (allowed) and … (refused)"), the case types exactly those values.
 - Write the negative cases of the module first.
@@ -480,7 +481,7 @@ Rules for every case:
 Answer JSON only: an array, one object per scenario you were given, in the same order:
 [{"scenario":"the tag","title":"…","role":"…","portal":"…","pre":"…","configs":"…","data":"…","steps":["…","…"],"expected":"…","priority":"Critical|High|Medium|Low","type":"Positive|Negative|Edge","prd":"the document's sentence this rests on, or empty"}]`;
 
-async function writeBatch(card: Understanding, o: Outline, m: OutlineModule, batch: OutlineModule["scenarios"], prdParts: string, said: string[], settingsNow: Record<string, unknown> = {}): Promise<any[]> {
+async function writeBatch(card: Understanding, o: Outline, m: OutlineModule, batch: OutlineModule["scenarios"], prdParts: string, said: string[], settingsNow: Record<string, unknown> = {}, built: Array<{ id: string; title: string; leaves: string }> = []): Promise<any[]> {
   const q = `${card.title} ${m.name} ${m.scope} ${batch.map((x) => x.title).join(" ")}`;
   await warmKnowledge(q).catch(() => {});
   const ex = houseExamples(q, 3);
@@ -497,6 +498,7 @@ async function writeBatch(card: Understanding, o: Outline, m: OutlineModule, bat
     })(),
     (() => { const r = requiredText(q, undefined, 8); return r ? `WHAT PROCOL'S CODE SAYS ON THESE SCREENS (read from its code; the exact words a person sees — the expected result of a case that leaves one of these empty, or meets the gate):\n${r}` : ""; })(),
     (() => { const c = configsText(`${q}\n${prdParts}`, settingsNow, 8); return c ? `THE SETTINGS THIS PART NAMES (Procol's own name and key, where each is switched, what it does — read from Procol's settings list):\n${c}` : ""; })(),
+    built.length ? `CASES ALREADY IN THE SHEET THAT BUILD A STARTING SITUATION (the team's sheets chain their cases: when a case starts from what one of these leaves behind, its Pre-conditions say so and end with that case's ID in brackets — "QA Counter Offer RFQ is live with Vendor 1's quote of 100 (set up in ${built[0].id})". Never describe a starting event no case builds: either point to one of these, or say in Pre-conditions exactly what must be created, with its numbers):\n${[...built.filter((b) => /-SET-/.test(b.id)).slice(0, 8), ...built.filter((b) => !/-SET-/.test(b.id)).slice(-6)].map((b) => `- ${b.id}: ${b.title}${b.leaves ? ` → leaves: ${b.leaves}` : ""}`).join("\n")}` : "",
     said.length ? `THE TESTER TOLD YOU (binding for every case):\n${said.map((x) => `- ${x}`).join("\n")}` : "",
     card.flows.length ? `THE FLOWS OF THE FEATURE (for the right screens and order):\n${card.flows.filter((f) => !f.skip).slice(0, 14).map((f) => `- ${f.name}: ${f.steps.join(" → ")}`).join("\n")}` : "",
     ex.length ? `THE TEAM'S OWN CASES CLOSEST TO THIS MODULE — copy their depth and voice (not their content):\n${ex.map(houseCaseText).join("\n")}` : "",
@@ -547,6 +549,8 @@ export async function runModuleGeneration(s: Session, card: Understanding, prd: 
   const already = sheetCases(sheet);
   const seen = new Set(already.map((c) => c.title.toLowerCase()));
   const done: Array<{ name: string; code: string; count: number }> = [];
+  // the cases that build something later cases start from: the set-up module's, then each module's positive cases as they are written
+  const built: Array<{ id: string; title: string; leaves: string }> = already.filter((c: any) => /set-?up/i.test(String(c.module ?? ""))).map((c: any) => ({ id: c.id, title: c.title, leaves: String(c.expected ?? "").slice(0, 140) }));
   let total = 0;
   for (const m of o.modules) {
     // the open points of this module, asked now — one at a time
@@ -574,7 +578,7 @@ export async function runModuleGeneration(s: Session, card: Understanding, prd: 
     const batches: Array<typeof order> = [];
     for (let i = 0; i < order.length; i += BATCH) batches.push(order.slice(i, i + BATCH));
     const got: any[][] = new Array(batches.length);
-    for (let i = 0; i < batches.length; i += 2) await Promise.all(batches.slice(i, i + 2).map(async (b, k) => { got[i + k] = await writeBatch(card, o, m, b, parts, said, settingsNow); }));
+    for (let i = 0; i < batches.length; i += 2) await Promise.all(batches.slice(i, i + 2).map(async (b, k) => { got[i + k] = await writeBatch(card, o, m, b, parts, said, settingsNow, built); }));
     let n = 0;
     const rows = got.flatMap((list, bi) => list.map((c: any, ci: number) => ({ c, plan: batches[bi][ci] })));
     const written: any[] = [];
@@ -587,13 +591,15 @@ export async function runModuleGeneration(s: Session, card: Understanding, prd: 
       const row = {
         id: `${o.prefix}-${m.code}-${String(n).padStart(3, "0")}`, module: m.name, scenario: words(c?.scenario) || plan?.tag || "", title,
         role: clean(c?.role) || m.roles[0] || "Buyer", portal: clean(c?.portal) || "Buyer portal", preconditions: clean(c?.pre) || "-",
-        configs: namedConfigs(clean(c?.configs) || "None").text, testData: clean(c?.data) || "-", steps, expected: clean(c?.expected),
+        configs: namedConfigs(clean(c?.configs) || "None").text, testData: clean(c?.data) || "-", steps, expected: settleExpected({ title, expected: clean(c?.expected), steps }).expected,
         priority: prio(c?.priority ?? plan?.priority), testType: ttype(c?.type ?? plan?.type),
         why: `Module “${m.name}”: ${plan?.title ?? title}`, source: `module: ${m.name}`, layer: "ui" as const,
         ...(clean(c?.prd) ? { prdRef: clean(c.prd) } : {}),
       };
       fix?.(row);
       written.push(row);
+      // what this case leaves behind can be the start of a later one (set-up cases always; elsewhere the positive ones)
+      if (/set-?up/i.test(m.name) || row.testType === "Positive") built.push({ id: row.id, title: row.title, leaves: row.expected.slice(0, 140) });
       emit({ type: "case", row } as any);
     }
     if (written.length) addSheetCases(written.map((r) => ({ ...r, status: "", reference: `generated for session ${s.id}; ${r.source}` })) as any, sheet);

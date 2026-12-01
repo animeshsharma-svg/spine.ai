@@ -25,7 +25,8 @@ def classify(exp: str) -> str:
     if not e:
         return "vague"
     if RECORD.search(e):
-        return "record"
+        # "Note what happens … Whatever happens, it must not …": it can fail, but only on that floor
+        return "floor" if re.search(r"\bmust (not|never)\b|\bmay (not|never)\b|\bno \w+ may\b|\bnothing may\b|\beither\b.*\bor\b", e, re.I) else "record"
     strong = bool(QUOTE.search(e)) or bool(STATUS.search(e))
     nums = [m.group(0) for m in NUM.finditer(e) if re.search(r'\d', m.group(0))]
     if strong or nums or STATE.search(e):
