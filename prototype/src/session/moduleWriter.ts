@@ -23,6 +23,7 @@
  *
  * Nothing here runs anything; the cases go to the session's sheet like every other generated case.
  */
+import { configsText, namedConfigs } from "./configNames.js";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -465,7 +466,7 @@ Rules for every case:
 - Expected Result: what the screen shows — the exact message when the document gives it, the value, the state, who sees what. Never "works correctly".
 - Pre-conditions: what must already be true, concrete (which event, in which state, who is logged in).
 - Use ONLY the company, people, events and values of the worked example. The team's example cases are there for depth and voice: never copy their company, people, event numbers, settings or data.
-- Configs Needed: only a setting THIS case needs, by its name and key and value ("In-Principle Approval = On (in_principle_approval_price_recovery)"), or "None".
+- Configs Needed: only a setting THIS case needs, by its name and key and value ("In-Principle Approval = On (in_principle_approval_price_recovery)"), or "None". When "THE SETTINGS THIS PART NAMES" is given, use those names and keys exactly, and say "Event template setting: …" for one that sits on the event's template. Never invent a key and never write "key not provided": with no key known, write the name as the document says it and the value. Only settings go here — an approval workflow that must exist ("Approval workflow: a two-step award approval"), a person's permission (User Role) and anything chosen while creating the event (price cap value, decrement, stage dates → Pre-conditions with the exact value) are not settings.
 - Test Data: the worked example's concrete values this case uses.
 - User Role and Portal: who does it ("Buyer (event owner)", "Vendor (QA_Platform Vendor 1)", "Approver (step 1)") and where ("Buyer portal", "Vendor portal", "Email").
 - Priority: Critical (money, wrong award or PO, security, data loss), High (main flow), Medium, Low (wording, looks).
@@ -479,7 +480,7 @@ Rules for every case:
 Answer JSON only: an array, one object per scenario you were given, in the same order:
 [{"scenario":"the tag","title":"…","role":"…","portal":"…","pre":"…","configs":"…","data":"…","steps":["…","…"],"expected":"…","priority":"Critical|High|Medium|Low","type":"Positive|Negative|Edge","prd":"the document's sentence this rests on, or empty"}]`;
 
-async function writeBatch(card: Understanding, o: Outline, m: OutlineModule, batch: OutlineModule["scenarios"], prdParts: string, said: string[]): Promise<any[]> {
+async function writeBatch(card: Understanding, o: Outline, m: OutlineModule, batch: OutlineModule["scenarios"], prdParts: string, said: string[], settingsNow: Record<string, unknown> = {}): Promise<any[]> {
   const q = `${card.title} ${m.name} ${m.scope} ${batch.map((x) => x.title).join(" ")}`;
   await warmKnowledge(q).catch(() => {});
   const ex = houseExamples(q, 3);
@@ -495,6 +496,7 @@ async function writeBatch(card: Understanding, o: Outline, m: OutlineModule, bat
       return lessons.length ? `BUGS FOUND BEFORE HERE — when a scenario below is about one of them, its steps must reach that exact situation (these steps reached it) and its expected result is the right behaviour:\n${lessons.map((l) => `- ${l.area}: when ${l.when} → ${l.should}. Steps that reached it: ${l.steps.join(" → ")}`).join("\n")}` : "";
     })(),
     (() => { const r = requiredText(q, undefined, 8); return r ? `WHAT PROCOL'S CODE SAYS ON THESE SCREENS (read from its code; the exact words a person sees — the expected result of a case that leaves one of these empty, or meets the gate):\n${r}` : ""; })(),
+    (() => { const c = configsText(`${q}\n${prdParts}`, settingsNow, 8); return c ? `THE SETTINGS THIS PART NAMES (Procol's own name and key, where each is switched, what it does — read from Procol's settings list):\n${c}` : ""; })(),
     said.length ? `THE TESTER TOLD YOU (binding for every case):\n${said.map((x) => `- ${x}`).join("\n")}` : "",
     card.flows.length ? `THE FLOWS OF THE FEATURE (for the right screens and order):\n${card.flows.filter((f) => !f.skip).slice(0, 14).map((f) => `- ${f.name}: ${f.steps.join(" → ")}`).join("\n")}` : "",
     ex.length ? `THE TEAM'S OWN CASES CLOSEST TO THIS MODULE — copy their depth and voice (not their content):\n${ex.map(houseCaseText).join("\n")}` : "",
@@ -526,8 +528,10 @@ export async function runModuleGeneration(s: Session, card: Understanding, prd: 
   // what Procol's code makes a person fill in on these screens, whatever the company (the document may not say so)
   const req = requiredText(`${card.title} ${card.summary} ${card.flows.map((x) => x.name).join(" ")}`);
   const placeAndRequired = place + (req ? `\nWHAT PROCOL'S CODE MAKES MANDATORY HERE (the words a person sees when it is left empty; read from the code, not the document):\n${req}\nA Negative case may leave ONE of these empty and expect that exact message (or check a greyed-out control stays greyed out while its condition holds); every Positive case fills them all and meets each gate first, so a step that skips one is wrong.` : "");
+  const settingsNow = (env?.snapshot?.settings as any)?.key ?? {};
+  const docSettings = configsText(prd, settingsNow, 12);   // the settings the document names: Procol's own name, key, and whether it is the company's or the event template's
   const docReq = requiredAgainstCodeText(prd);   // the document's required fields, each against the code's own check
-  const o = await outlineFor(card, prd, depth, placeAndRequired + (docReq ? `\n${docReq}` : ""));
+  const o = await outlineFor(card, prd, depth, placeAndRequired + (docSettings ? `\nTHE SETTINGS THE DOCUMENT NAMES (Procol's own name and key; a setting on the event's template is switched on the template, not in the company's settings — plan one scenario with it On and one with it Off where the document says both matter):\n${docSettings}` : "") + (docReq ? `\n${docReq}` : ""));
   if (!o.modules.length) throw new Error("I could not plan the modules just now (the model gave no usable outline). Try again in a minute.");
   const more = await topUp(card, o, depth);
   if (more) emit({ type: "line", line: `Added ${more} more scenario(s) where the plan was thin.` });
@@ -570,7 +574,7 @@ export async function runModuleGeneration(s: Session, card: Understanding, prd: 
     const batches: Array<typeof order> = [];
     for (let i = 0; i < order.length; i += BATCH) batches.push(order.slice(i, i + BATCH));
     const got: any[][] = new Array(batches.length);
-    for (let i = 0; i < batches.length; i += 2) await Promise.all(batches.slice(i, i + 2).map(async (b, k) => { got[i + k] = await writeBatch(card, o, m, b, parts, said); }));
+    for (let i = 0; i < batches.length; i += 2) await Promise.all(batches.slice(i, i + 2).map(async (b, k) => { got[i + k] = await writeBatch(card, o, m, b, parts, said, settingsNow); }));
     let n = 0;
     const rows = got.flatMap((list, bi) => list.map((c: any, ci: number) => ({ c, plan: batches[bi][ci] })));
     const written: any[] = [];
@@ -583,7 +587,7 @@ export async function runModuleGeneration(s: Session, card: Understanding, prd: 
       const row = {
         id: `${o.prefix}-${m.code}-${String(n).padStart(3, "0")}`, module: m.name, scenario: words(c?.scenario) || plan?.tag || "", title,
         role: clean(c?.role) || m.roles[0] || "Buyer", portal: clean(c?.portal) || "Buyer portal", preconditions: clean(c?.pre) || "-",
-        configs: clean(c?.configs) || "None", testData: clean(c?.data) || "-", steps, expected: clean(c?.expected),
+        configs: namedConfigs(clean(c?.configs) || "None").text, testData: clean(c?.data) || "-", steps, expected: clean(c?.expected),
         priority: prio(c?.priority ?? plan?.priority), testType: ttype(c?.type ?? plan?.type),
         why: `Module “${m.name}”: ${plan?.title ?? title}`, source: `module: ${m.name}`, layer: "ui" as const,
         ...(clean(c?.prd) ? { prdRef: clean(c.prd) } : {}),
