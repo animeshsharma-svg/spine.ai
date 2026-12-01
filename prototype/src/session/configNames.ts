@@ -157,15 +157,20 @@ export function configsText(text: string, now: Record<string, unknown> = {}, max
   for (const d of ds) {
     const nameWords = [...new Set(configWords(d.p.name))];
     let ok = low.includes(d.p.key);
+    const seq = configWords(d.p.name);
     if (!ok && nameWords.length >= 2 && nameWords.every((w) => at.has(w))) {
-      // the name's words stand close together in the document (within a few words of each other), not scattered over it
-      const span = nameWords.length + 3;
-      ok = at.get(nameWords[0])!.some((i) => nameWords.every((w) => at.get(w)!.some((j) => Math.abs(j - i) <= span)));
+      // the name stands in the document as a phrase: its words in the same order, next to each other (one word may sit
+      // between two of them). Words merely near each other are not a setting — "Publish Event … and Schedule" named
+      // "Scheduled Events" and the writer added it to a case that needs no setting (trial of 1 Dec).
+      ok = at.get(seq[0])!.some((i) => { let pos = i; for (const w of seq.slice(1)) { const nx = at.get(w)!.find((j) => j > pos && j <= pos + 2); if (nx === undefined) return false; pos = nx; } return true; });
     }
     if (ok) found.push({ p: d.p, score: nameWords.reduce((n, w) => n + rare(w), 0) + (low.includes(d.p.key) ? 50 : 0) });
   }
+  // one row per key, and of a key that sits on both the company and the template, the row a company admin can switch
+  const rowsOf = new Map<string, ConfigPlace[]>();
+  for (const p of list) rowsOf.set(p.key, [...(rowsOf.get(p.key) ?? []), p]);
   const byKey = new Map<string, { p: ConfigPlace; score: number }>();
-  for (const f of found) { const cur = byKey.get(f.p.key); byKey.set(f.p.key, cur ? { p: better(cur.p, f.p), score: Math.max(cur.score, f.score) } : f); }
+  for (const f of found) { const cur = byKey.get(f.p.key); byKey.set(f.p.key, { p: rowsOf.get(f.p.key)!.reduce(better), score: Math.max(cur?.score ?? 0, f.score) }); }
   const top = [...byKey.values()].sort((a, b) => b.score - a.score).slice(0, max);
   return top.map(({ p }) => {
     const where = p.lives === "Template" ? "on the event's template (not the company's settings)" : "in the company's settings";

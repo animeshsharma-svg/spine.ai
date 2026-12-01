@@ -465,7 +465,7 @@ Rules for every case:
 - ONE small check. The title says what is checked, in plain words.
 - Test Steps: numbered, ONE action a line, as a person does it: "Log in to the buyer portal as …", "Open the project from the Projects list", "Click the "Master QCS" tab", "Type 0 in "Award Quantity"". Use the screen's own labels in double quotes. Never a code word, an API, a status code or a database name.
 - Expected Result: what the screen shows — the exact message when the document gives it, the value, the state, who sees what. Never "works correctly".
-- Pre-conditions: what must already be true, concrete (which event, in which state, who is logged in).
+- Pre-conditions: what must already be true, concrete (which event, in which state, with which numbers, who is logged in). When CASES ALREADY IN THE SHEET lists the case that builds this starting situation, give its ID in "from" — the sheet is a flow, each case starting where an earlier one ended, as the team writes them.
 - Use ONLY the company, people, events and values of the worked example. The team's example cases are there for depth and voice: never copy their company, people, event numbers, settings or data.
 - Configs Needed: only a setting THIS case needs, by its name and key and value ("In-Principle Approval = On (in_principle_approval_price_recovery)"), or "None". When "THE SETTINGS THIS PART NAMES" is given, use those names and keys exactly, and say "Event template setting: …" for one that sits on the event's template. Never invent a key and never write "key not provided": with no key known, write the name as the document says it and the value. Only settings go here — an approval workflow that must exist ("Approval workflow: a two-step award approval"), a person's permission (User Role) and anything chosen while creating the event (price cap value, decrement, stage dates → Pre-conditions with the exact value) are not settings.
 - Test Data: the worked example's concrete values this case uses.
@@ -479,7 +479,7 @@ Rules for every case:
 - Write the negative cases of the module first.
 
 Answer JSON only: an array, one object per scenario you were given, in the same order:
-[{"scenario":"the tag","title":"…","role":"…","portal":"…","pre":"…","configs":"…","data":"…","steps":["…","…"],"expected":"…","priority":"Critical|High|Medium|Low","type":"Positive|Negative|Edge","prd":"the document's sentence this rests on, or empty"}]`;
+[{"scenario":"the tag","title":"…","role":"…","portal":"…","pre":"…","configs":"…","data":"…","steps":["…","…"],"expected":"…","priority":"Critical|High|Medium|Low","type":"Positive|Negative|Edge","prd":"the document's sentence this rests on, or empty","from":"the ID of the case in CASES ALREADY IN THE SHEET whose result this case starts from, or empty"}]`;
 
 async function writeBatch(card: Understanding, o: Outline, m: OutlineModule, batch: OutlineModule["scenarios"], prdParts: string, said: string[], settingsNow: Record<string, unknown> = {}, built: Array<{ id: string; title: string; leaves: string }> = []): Promise<any[]> {
   const q = `${card.title} ${m.name} ${m.scope} ${batch.map((x) => x.title).join(" ")}`;
@@ -590,7 +590,7 @@ export async function runModuleGeneration(s: Session, card: Understanding, prd: 
       n++; total++;
       const row = {
         id: `${o.prefix}-${m.code}-${String(n).padStart(3, "0")}`, module: m.name, scenario: words(c?.scenario) || plan?.tag || "", title,
-        role: clean(c?.role) || m.roles[0] || "Buyer", portal: clean(c?.portal) || "Buyer portal", preconditions: clean(c?.pre) || "-",
+        role: clean(c?.role) || m.roles[0] || "Buyer", portal: clean(c?.portal) || "Buyer portal", preconditions: chained(clean(c?.pre) || "-", clean(c?.from), built),
         configs: namedConfigs(clean(c?.configs) || "None").text, testData: clean(c?.data) || "-", steps, expected: settleExpected({ title, expected: clean(c?.expected), steps }).expected,
         priority: prio(c?.priority ?? plan?.priority), testType: ttype(c?.type ?? plan?.type),
         why: `Module “${m.name}”: ${plan?.title ?? title}`, source: `module: ${m.name}`, layer: "ui" as const,
@@ -609,6 +609,19 @@ export async function runModuleGeneration(s: Session, card: Understanding, prd: 
     emit({ type: "section-done", kind: "module" as any, count: n, existing: 0, note } as any);
   }
   return { total, modules: done, asked, notes };
+}
+
+/** The case this one starts from, said the team's way at the end of its Pre-conditions: "… (set up in COFR-SET-002)". Only an ID of a case that is really in the sheet. */
+export function chained(pre: string, from: string, built: Array<{ id: string }>): string {
+  const id = (from.match(/[A-Z]{2,6}-[A-Z0-9]{2,6}-\d{3}/) ?? [])[0];
+  if (!id || !built.some((b) => b.id === id) || pre.includes(id)) return pre;
+  return `${pre === "-" ? "" : pre.replace(/\s*\.?\s*$/, "")} (set up in ${id})`.trim();
+}
+
+/** for scripts/rewrite-trial.ts only: one batch, written exactly as the sheet's own loop asks for it */
+export async function __writeBatch(card: Understanding, o: Outline, m: OutlineModule, batch: OutlineModule["scenarios"], prd: string, settingsNow: Record<string, unknown>, built: Array<{ id: string; title: string; leaves: string }>): Promise<any[]> {
+  const parts = prdIndex(prd).search(`${m.name} ${m.scope} ${m.scenarios.map((x) => `${x.tag} ${x.title}`).join(" ")}`, 4).map((p) => `[part ${p.n}${p.heading ? ` — ${p.heading}` : ""}] ${p.text}`).join("\n");
+  return writeBatch(card, o, m, batch, parts, card.said ?? [], settingsNow, built);
 }
 
 /** for the dry-run script only: one module's first batch, written as the sheet would get it */

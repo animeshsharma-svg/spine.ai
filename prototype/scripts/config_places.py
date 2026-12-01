@@ -39,6 +39,8 @@ for c in sorted(cat, key=lambda c: (c.get("company_id") is not None, -(c.get("id
     slot = out.setdefault(key, {})
     if lives in slot: continue
     name = (c.get("name") or "").strip() or key.replace("_", " ").capitalize()
+    _w = lambda x: {w[:5] for w in re.split(r"[^a-z0-9]+", x.lower()) if len(w) > 2 and w not in ("can", "add", "the", "for", "allow", "allowed", "enable", "enabled")}
+    if _w(name) and _w(key.replace("_", " ")) and not (_w(name) & _w(key.replace("_", " "))): name = key.replace("_", " ").capitalize()
     d = (c.get("defaults") or {}).get("value") if isinstance(c.get("defaults"), dict) else None
     choices = [str(x.get("key")) for x in (c.get("data_set") or []) if isinstance(x, dict) and x.get("key") is not None][:8]
     eff = (idx.get(key) or {}).get("effects") or {}
