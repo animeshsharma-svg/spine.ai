@@ -58,6 +58,7 @@ export const UAT_COMPANIES = [
   { id: 32461, name: "Demo Account 2", note: "BOQ on" },
   { id: 39490, name: "M/s Moon Beverages", note: "workspace client · BOQ off" },
   { id: 57675, name: "Decathlon", note: "users in sub-companies" },
+  { id: 68835, name: "Blue Star Indirect", note: "serial bidding · award approval on · QA vendors QA SER V1–V3" },
 ];
 /** hosts that belong to Procol's UAT: the buyer console, the vendor portal, the API, the support console */
 const UAT_HOSTS = /(^|\.)(cpanel|quotes|sec-api|sec-api-v1|console)\.ag-ri\.in$/i;

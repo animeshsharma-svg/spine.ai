@@ -28,6 +28,7 @@ import { exportSheetRun, renderSheetReport } from "../report/sheetReport.js";
 import { activeCampaign, campaignFrame, campaignResults, listCampaigns, loadCampaign, planModules, renderCampaignReport, resumeCampaigns, startCampaign, stopCampaign } from "../checks/sheetCampaign.js";
 import { backlog } from "../checks/selfRepair.js";
 import { restorePendingSettings } from "../checks/companySettings.js";
+import { setStatePool } from "../ui/prepareForPlan.js";
 
 // a setting left switched by a server that stopped mid-case is switched back first; then a campaign that
 // was running when the server stopped carries on
@@ -92,6 +93,8 @@ export const handle: RouteHandler = async (ctx) => {
       closed = true;
     });
     out.send("plan", { total: picked.length, cases: picked.map((c) => ({ id: c.id, title: c.title, layer: c.layer })) });
+    // pool=1: cases that only LOOK share one project per state (prepareForPlan.ts setStatePool)
+    setStatePool(sp.get("pool") === "1");
     await runSheetCases(picked, {
       companyId: Number(sp.get("c")) || sheetProfile(sheet)?.companyId || 198678,
       sheet: sheet || picked[0].sheet,
@@ -105,6 +108,7 @@ export const handle: RouteHandler = async (ctx) => {
     }).catch((err) => {
       if (!closed) out.send("run-error", { line: (err as Error).message });
     });
+    setStatePool(false);
     if (!closed) out.end();
     return true;
   }

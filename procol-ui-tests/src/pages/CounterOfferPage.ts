@@ -26,6 +26,29 @@ export class CounterOfferPage extends BasePage {
    * checkbox, a Sum Total, the remarks box "Enter your remarks here", and
    * Cancel / Send Counter Offer. It is not the data-celltype sheet.
    */
+  /**
+   * The Counter Offer window that is ALREADY open — e.g. Settings → "Send Bulk Counter Offer", whose heading is
+   * "Bulk Counter Offer" (24 Nov 2026, tie ranking CTO-006): type the price into every line's Price cell, add the
+   * remark, press "Send Counter Offer" and report what the window shows next (the bulk path asks for vendors after).
+   */
+  async fillOpenWindow(price: number, remark?: string, send = true): Promise<string> {
+    const p = this.page;
+    const heading = p.getByRole("heading", { name: /counter offer/i }).last();
+    if (!(await heading.count())) throw new Error("no Counter Offer window is open");
+    const drawer = heading.locator("xpath=ancestor::*[.//button[contains(normalize-space(.), 'Send Counter Offer')]][1]");
+    const filled = await this.fillCounterTable(drawer, price);
+    if (!filled) throw new Error("the open Counter Offer window took no price in its Price cell");
+    const remarks = drawer.getByPlaceholder(/enter your remarks/i).first();
+    if (await remarks.count()) await remarks.fill(remark ?? "Counter offer from the QA platform").catch(() => {});
+    const title = ((await heading.textContent().catch(() => "")) ?? "").trim();
+    if (!send) return `typed ${price} into ${filled} line(s) of “${title}” — not sent`;
+    const btn = drawer.getByRole("button", { name: /^send counter offer$/i }).first();
+    if (await btn.isDisabled().catch(() => false)) throw new Error(`“${title}”: Send Counter Offer is disabled after typing ${price}`);
+    await btn.click({ timeout: TIMEOUTS.MEDIUM });
+    await p.waitForTimeout(1_500);
+    return `typed ${price} into ${filled} line(s) of “${title}” and pressed Send Counter Offer`;
+  }
+
   private drawer() {
     const heading = this.page.getByRole("heading", { name: /counter offer for/i }).last();
     return heading.locator("xpath=ancestor::*[.//button[contains(normalize-space(.), 'Send Counter Offer')]][1]");
@@ -77,6 +100,50 @@ export class CounterOfferPage extends BasePage {
       }
     }
     return filled;
+  }
+
+  /**
+   * The Counter Offer button on THIS vendor's own card (Responses → View by Vendor: one card per vendor, its name,
+   * its sheet, then Counter Offer / Reject Bid). Switches the Responses view to "vendor" when needed. null when the
+   * vendor has no card with a Counter Offer.
+   */
+  private async vendorCardButton(vendor: string): Promise<import("@playwright/test").Locator | null> {
+    const p = this.page;
+    const mark = () =>
+      p
+        .evaluate((v) => {
+          document.querySelectorAll("[data-pw-co]").forEach((e) => e.removeAttribute("data-pw-co"));
+          const isCo = (b: Element) => /^counter offer$/i.test(((b as HTMLElement).innerText || "").trim());
+          for (const b of [...document.querySelectorAll("button")].filter(isCo)) {
+            let el: Element | null = b.parentElement;
+            for (let i = 0; el && i < 10; i++, el = el.parentElement) {
+              if ([...el.querySelectorAll("button")].filter(isCo).length > 1) break; // grew past this vendor's card
+              const named = [...el.querySelectorAll("p, h1, h2, h3, h4, h5, span")].some(
+                (n) => n.children.length === 0 && (n.textContent || "").trim().toLowerCase() === v.trim().toLowerCase(),
+              );
+              if (named) {
+                b.setAttribute("data-pw-co", "1");
+                return true;
+              }
+            }
+          }
+          return false;
+        }, vendor)
+        .catch(() => false);
+    if (!(await mark())) {
+      const view = p.getByRole("button", { name: /view by (product|vendor)/i }).first();
+      await view.waitFor({ state: "visible", timeout: 20_000 }).catch(() => {});
+      if (!(await view.count())) return null;
+      if (/product/i.test((await view.textContent().catch(() => "")) ?? "")) {
+        await view.click({ timeout: TIMEOUTS.SHORT }).catch(() => {});
+        await p.getByRole("menuitem", { name: /vendor/i }).first().click({ timeout: TIMEOUTS.SHORT }).catch(() => {});
+      }
+      // the cards come in after the switch; their buttons a moment later
+      await p.getByRole("button", { name: /^counter offer$/i }).first().waitFor({ state: "visible", timeout: 20_000 }).catch(() => {});
+      await p.waitForTimeout(800);
+      if (!(await mark())) return null;
+    }
+    return p.locator("button[data-pw-co]").first();
   }
 
   /** The vendor's column header in the comparison grid, by name (or the first with a Counter Offer control). */
@@ -165,7 +232,11 @@ export class CounterOfferPage extends BasePage {
     const inHeader = header.getByRole("button", { name: /counter offer/i }).first();
     const byId = p.locator("[id*='counterOffer' i], [id*='counter-offer' i], [id*='counter_offer' i]").filter({ hasText: /counter offer/i }).first();
     const anywhere = p.getByRole("button", { name: /^counter offer$/i }).first();
-    let control = (await inHeader.count()) ? inHeader : (await byId.count()) ? byId : anywhere;
+    // A NAMED vendor never falls back to the first Counter Offer on the page: DLF's grid renders one vendor column at a
+    // time, the header lookup found nothing and the offer went to another vendor (24 Nov 2026 — the window said
+    // "Counter Offer for Demo2" when Demo3 was meant). Their own card on Responses → View by Vendor, or nothing.
+    const ownCard = opts.vendor ? await this.vendorCardButton(opts.vendor) : null;
+    let control = ownCard ?? ((await inHeader.count()) ? inHeader : opts.vendor ? inHeader : (await byId.count()) ? byId : anywhere);
     // The live grid (captured 2026-09-11) shows the vendor header with a
     // caret-down menu and no standalone button: the per-bid actions — Reject
     // Quote, Edit Quote, Counter offer logs, and Counter Offer itself — live
@@ -255,6 +326,15 @@ export class CounterOfferPage extends BasePage {
       throw new Error(`Counter Offer was pressed but no drawer or dialog opened${toast ? ` — the app said: ${toast}` : " (captured for a look)"}`);
     }
     await this.waitForSpinnerHidden();
+    if (opts.vendor) {
+      // the window names whose bid it counters ("Counter Offer for Demo3"): anyone else's and nothing is typed
+      const title = ((await p.getByRole("heading", { name: /^counter offer for /i }).first().textContent({ timeout: TIMEOUTS.SHORT }).catch(() => "")) ?? "").trim();
+      const whose = title.replace(/^counter offer for\s*/i, "").trim();
+      if (!whose || whose.toLowerCase() !== opts.vendor.trim().toLowerCase()) {
+        await drawer.getByRole("button", { name: /^cancel$/i }).first().click({ timeout: TIMEOUTS.SHORT }).catch(() => p.keyboard.press("Escape").catch(() => {}));
+        throw new Error(`the Counter Offer window opened for ${whose ? `"${whose}"` : "an unnamed vendor"}, not ${opts.vendor} — cancelled, nothing sent`);
+      }
+    }
     let filled = await this.fillCounterTable(drawer, opts.price);
     if (!filled) filled = await fillSheetPrices(p, drawer, opts.price); // the sheet-component variant, if a build uses it
     if (!filled) {

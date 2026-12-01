@@ -30,7 +30,7 @@ export const VENDOR_PORTAL_CATALOG: StepSpec[] = [
     name: "vendor_open_event",
     purpose:
       "In the supplier portal (after switch_portal{to:\"vendor\"}), open THIS plan's event from the vendor's events list and land on its round: stage:\"pricing\" (default: the RFQ/auction bid sheet, with the Add Bid / bid form opened when the round offers it) or stage:\"technical\" (the RFP questionnaire), or overview:true to stay on the Event Overview. Fails as NOT INVITED when the event is not in the vendor's list — a finding, never covered by opening another event.",
-    args: { stage: '"pricing" (default) | "technical"', overview: "true: stay on the event's overview instead of entering a round (optional)" },
+    args: { stage: '"pricing" (default) | "technical"', overview: "true: stay on the event's overview instead of entering a round (optional)", ref: 'the round\'s number as the portal lists it, e.g. "RFQ-1700" (optional: an event opened by id is found by its own round number)' },
   },
   {
     // 10 Nov 2026 — not yet exercised live. The bid sheet code is place_bid's (VendorPortalPage.fillBid / submitBid /

@@ -162,8 +162,15 @@ export interface JourneyRunOptions {
    * quoted 100 and Vendor B quoted 90" (12 Nov). A bidder without one bids the sibling's test-data price.
    */
   bidPrices?: number[];
+  /**
+   * Each bidder's price per LINE, in bidding order then line order (19 Nov 2026, In-Principle "Project G": a vendor
+   * cheapest on one line but not overall, a vendor who skipped line 3). A 0 leaves that line unquoted.
+   */
+  linePrices?: number[][];
   /** GST % every bid quotes, in the template's GST column (18 Nov 2026 — "₹480 + 15% tax = ₹5,520 on 10 gms") */
   bidGst?: number;
+  /** GST % per bidder, in bidding order (24 Nov 2026 — tie ranking PAT-014: the same price with 18% and 12% GST) */
+  bidGsts?: number[];
   /**
    * How many line items the draft is created with (default 1): the catalog
    * product repeated, which the backend accepts. Every later step still works
@@ -1385,8 +1392,11 @@ const bidProducts: StepSpec = {
     let body: any;
     let total = 0;
     const rows: any[] = [];
+    const perLine = j.opts.linePrices?.[j.bidderIndex];
     lines.forEach((l, i) => {
       const li = ev.lineItems?.find((x) => x.uuid === l.lineItemUuid);
+      const price = perLine ? Number(perLine[i] ?? 0) : j.price;
+      if (perLine && !(price > 0)) return;
       const built = j.s.bodies.buildBidProductsBody({
         pricingTradeUuid: tradeOf(ev, "pricing"),
         vendorCompanyUuid: j.vendorCompanyUuid,
@@ -1396,13 +1406,13 @@ const bidProducts: StepSpec = {
         lineItemUuid: l.lineItemUuid,
         quantityValue: j.qty,
         quantityUnit: j.unit,
-        price: j.price,
+        price,
         tradeProduct: l.tradeProduct,
-        gst: j.opts.bidGst,
+        gst: j.opts.bidGsts?.[j.bidderIndex] ?? j.opts.bidGst,
       });
       total += built.total;
       const row = built.body.sheets.inline_components.data[j.vendorCompanyUuid][0];
-      rows.push({ ...row, serial_number: { ...row.serial_number, value: i + 1 } });
+      rows.push({ ...row, serial_number: { ...row.serial_number, value: rows.length + 1 } });
       body ??= built.body;
     });
     body.sheets.inline_components.data[j.vendorCompanyUuid] = rows;

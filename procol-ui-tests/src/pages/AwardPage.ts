@@ -159,7 +159,9 @@ export class AwardPage extends BasePage {
       await p.locator(".rdg-cell").first().waitFor({ state: "visible", timeout: TIMEOUTS.LONG }).catch(() => {});
       await this.waitForSpinnerHidden();
       await this.pause(1_500);
-      qtyAwarded = await read();
+      // the vendor columns come back as grey placeholder bars first (24 Nov, DLF: an empty cell is still loading,
+      // not an empty award) — wait for the cell to carry text before judging it
+      for (let i = 0; i < 20 && !(qtyAwarded = await read()); i++) await this.pause(1_000);
       afterReload = true;
     }
     return { qtyAwarded, totals: await this.readTotals(), said, popover, afterReload };
@@ -371,15 +373,48 @@ export class AwardPage extends BasePage {
     // "Select for Awarding" checkbox is a header that changes nothing, and
     // ticking it first disables the one that matters — which is why this step
     // spent several runs reporting that no line item could be selected.
-    const candidates: Array<{ i: number; cell: string; score: number }> = [];
-    for (let i = 0; i < (await boxes.count()); i++) {
-      const cell = await cellOf(i);
-      if (/select for awarding/i.test(cell)) continue;
-      let score = /select all/i.test(cell) ? 2 : 1;
-      if (vendor && cell.toLowerCase().includes(vendor.trim().toLowerCase())) score += 10;
-      candidates.push({ i, cell, score });
+    // The vendor's column on screen: its name may sit in a header cell of its own, apart from the "Select All"
+    // checkbox (DLF, 24 Nov 2026: "Demo2" was asked, the cell read only "Select All", and Demo1 — the first column —
+    // was awarded). The checkbox whose centre falls inside the named header's left–right span is that vendor's.
+    const want = vendor?.trim().toLowerCase() ?? "";
+    const columnSpan = () =>
+      p
+        .evaluate((w) => {
+          const hits = Array.from(document.querySelectorAll<HTMLElement>(".rdg-header-row *, .rdg-cell")).filter(
+            (e) => (e.innerText || "").trim().toLowerCase() === w && e.getBoundingClientRect().width > 0,
+          );
+          const r = hits[0]?.closest(".rdg-cell")?.getBoundingClientRect() ?? hits[0]?.getBoundingClientRect();
+          return r ? { left: r.left, right: r.right } : null;
+        }, want)
+        .catch(() => null);
+    const readCandidates = async () => {
+      const span = want ? await columnSpan() : null;
+      const out: Array<{ i: number; cell: string; score: number }> = [];
+      for (let i = 0; i < (await boxes.count()); i++) {
+        const cell = await cellOf(i);
+        if (/select for awarding/i.test(cell)) continue;
+        let score = /select all/i.test(cell) ? 2 : 1;
+        if (want && cell.toLowerCase().includes(want)) score += 10;
+        else if (span) {
+          const b = await boxes.nth(i).boundingBox().catch(() => null);
+          const x = b ? b.x + b.width / 2 : -1;
+          if (x >= span.left && x <= span.right) score += 10;
+        }
+        out.push({ i, cell: score >= 10 && !cell.toLowerCase().includes(want) ? `${vendor} ${cell}` : cell, score });
+      }
+      return out.sort((a, b) => b.score - a.score);
+    };
+    // DLF's grid fills one vendor column at a time (grey placeholder bars first, 24 Nov 2026): wait for the named
+    // vendor's column to carry its "Select All" — reading early is how RFX-2462 was awarded to the first column
+    let candidates = await readCandidates();
+    for (let t = 0; want && t < 30 && !(candidates[0]?.score >= 10); t++) {
+      await this.pause(1_000);
+      candidates = await readCandidates();
     }
-    candidates.sort((a, b) => b.score - a.score);
+    // a named vendor is never swapped for another — awarding the wrong one makes every later check meaningless
+    if (want && candidates.length && candidates[0].score < 10) {
+      throw new Error(`the awarding screen has no column for "${vendor}" (columns: ${candidates.map((c) => c.cell.slice(0, 24)).join(" | ")}) — nobody was awarded`);
+    }
 
     if (!candidates.length) {
       throw new Error(
@@ -394,6 +429,20 @@ export class AwardPage extends BasePage {
           .join(" | ")})`,
       );
     }
+
+    // A checkbox is clicked by its index, and the index moves while columns are still filling in (RFX-2465, 24 Nov
+    // 2026: Demo2's "Select All" was the first box when read, Demo1's column then loaded in front of it and the click
+    // ticked Demo1). Wait until the grid's checkboxes stop changing, read the columns again, and for a named vendor
+    // never fall through to another column.
+    for (let t = 0, prev = -1; t < 15; t++) {
+      const n = await boxes.count();
+      if (n === prev) break;
+      prev = n;
+      await this.pause(1_000);
+    }
+    candidates = await readCandidates();
+    if (want) candidates = candidates.filter((c) => c.score >= 10);
+    if (want && !candidates.length) throw new Error(`the awarding screen's column for "${vendor}" went away while the grid loaded — nobody was awarded`);
 
     let state = before;
     for (const c of candidates) {

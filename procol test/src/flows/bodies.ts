@@ -390,7 +390,9 @@ export function buildPublishBody(a: PublishArgs) {
     audience_company_uuids: [a.vendorCompanyUuid],
     line_items: [],
     terms_and_conditions: { clauses: [], attachments: [] },
-    show_under_open_events: true,
+    // invite-only: true made every RFQ an OPEN tender (any of the company's vendors could see it and self-register)
+    // on companies with open tenders on — DLF, 24 Nov 2026: all 129 QA TIE rounds were open
+    show_under_open_events: false,
     delete_draft_stage_uuids: [],
     amendment_remarks: { remarks: "" },
   };

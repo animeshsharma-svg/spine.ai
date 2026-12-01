@@ -14,6 +14,11 @@ import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 config({ path: join(here, "..", ".env") });
+// From the terminal nobody answers the run's questions ("mark it failed, or try another event?"): without this a
+// failed step waited out the 15-minute ask before the run ended (23 Nov 2026, tie-ranking run on DLF).
+process.env.UI_EXPLORE_ASK_MS ??= "3000";
+// …and the "how should I finish this step?" hold after a failure (runPlan continueAsTold, 10 min by default) is off.
+process.env.UI_FAIL_HOLD_MS ??= "0";
 const { runUiPlan, readPlanResult } = await import("../src/ui/uiFlowRunner.js");
 
 const argv = process.argv.slice(2);

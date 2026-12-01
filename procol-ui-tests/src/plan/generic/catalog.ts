@@ -54,7 +54,7 @@ export const GENERIC_STEPS: StepSpec[] = [
     generic: true,
     purpose:
       "Click an element named by role+name, label or text (e.g. the toolbar \"Items\" button, a menu item, a radio, a day in a calendar). Several matches: the first that can take a click (a covered or inert one is skipped). Fails if the element is not found or is disabled — use attempt{step:\"click\"} when the case expects the click to be refused.",
-    args: { ...TARGET_ARGS },
+    args: { ...TARGET_ARGS, nth: "which of several identical controls, in screen order: 1 = the first (optional — e.g. the 3rd \"Counter Offer\" when each vendor card has one)" },
   },
   {
     name: "hover",
@@ -86,6 +86,12 @@ export const GENERIC_STEPS: StepSpec[] = [
     generic: true,
     purpose: "Attach a file to an upload control found by its label/text (opens the file chooser or fills the file input), then confirm the screen shows it.",
     args: { label: "the upload control's label or text", file: 'a fixture ("sample.pdf" | "sample.png" | "sample.csv" | "sample.txt"), a path on the site under test ("files/orders.csv", fetched from it) or a URL' },
+  },
+  {
+    name: "wait",
+    generic: true,
+    purpose: "Leave the current page alone for a while (no click, no reload) — for cases that watch a screen update on its own (\"keep the buyer's page open while the vendor bids, then look\"). At most 180 seconds.",
+    args: { seconds: "how long, 1–180 (default 30)" },
   },
   {
     name: "press",
@@ -282,4 +288,4 @@ export const GENERIC_STEPS: StepSpec[] = [
 export const GENERIC_NAMES = GENERIC_STEPS.map((s) => s.name);
 
 /** Steps that only read the screen — no state changes. */
-export const GENERIC_READS = new Set(["expect_text", "expect_visible", "expect_count", "expect_value", "expect_message", "expect_remembered", "remember", "hover", "press", "expect_download", "expect_dialog", "expect_table", "expect_options"]);
+export const GENERIC_READS = new Set(["wait", "expect_text", "expect_visible", "expect_count", "expect_value", "expect_message", "expect_remembered", "remember", "hover", "press", "expect_download", "expect_dialog", "expect_table", "expect_options"]);

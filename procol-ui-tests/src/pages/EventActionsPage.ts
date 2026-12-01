@@ -247,7 +247,10 @@ export class EventActionsPage extends BasePage {
   async choose(item: string, stage?: string): Promise<{ menu: "project" | "stage"; item: string; opened: string }> {
     const which = EventActionsPage.menuFor(item);
     const { menu, items } = which === "project" ? await this.openProjectMenu() : await this.openStageMenu(stage);
-    const want = items.find((i) => norm(i.text) === norm(item)) ?? items.find((i) => norm(i.text).startsWith(norm(item))) ?? items.find((i) => norm(i.text).includes(norm(item)));
+    // the words must start at a word: "End Submission Time" is never "Extend Submission Time" (23 Nov 2026 — on a closed
+    // DLF event, where only Extend was offered, the plain "includes" fallback opened the extend dialog)
+    const atWord = (t: string) => new RegExp(`(^|\\s)${reEscape(norm(item))}`).test(norm(t));
+    const want = items.find((i) => norm(i.text) === norm(item)) ?? items.find((i) => norm(i.text).startsWith(norm(item))) ?? items.find((i) => atWord(i.text));
     const where = which === "project" ? "the project's ⋮ menu" : "the stage's Settings menu";
     if (!want) {
       await this.page.keyboard.press("Escape").catch(() => {});

@@ -2,6 +2,7 @@ import { Page } from "@playwright/test";
 import { BasePage } from "./BasePage.js";
 import { CONFIG, TIMEOUTS, NAV } from "../config.js";
 import { recordStuck } from "../oracle/stuck.js";
+import { encodeProcolId } from "../crosscheck/ids.js";
 
 export type CreatePath = "single-stage" | "erfx" | "boq";
 
@@ -297,9 +298,12 @@ export class EventsPage extends BasePage {
   async openEvent(opts: { id?: string; title?: string }): Promise<string> {
     const base = CONFIG.appUrl.replace(/\/$/, "");
     if (opts.id) {
-      await this.page.goto(`${base}/project/${opts.id}/details`, NAV);
+      // The console's project links carry the encoded id (/project/ZERwa2dr/details); since the 24 Nov 2026 deploy
+      // a numeric id answers "Project does not exist." (533), so a numeric id is encoded first.
+      const id = /^\d+$/.test(String(opts.id)) ? encodeProcolId(Number(opts.id)) : opts.id;
+      await this.page.goto(`${base}/project/${id}/details`, NAV);
       await this.dismissDistractions();
-      return `/project/${opts.id}/details`;
+      return `/project/${id}/details`;
     }
     if (!opts.title) throw new Error("open_event needs an id or a title");
     if (!/\/orders\/?(\?|$)/.test(new URL(this.page.url()).pathname)) await this.goto();

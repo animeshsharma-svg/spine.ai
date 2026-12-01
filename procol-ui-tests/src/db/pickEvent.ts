@@ -214,6 +214,30 @@ export async function evaluationEvents(companyId = Number(process.env.COMPANY_ID
  * Null when the database cannot say. Used to answer an evaluation of an event with no technical
  * stage in one line (Aanya, 27 Oct: she asked to evaluate ZE5wY2RO, an RFQ-only event).
  */
+/** An event's own title by its id (SELECT only) — what the vendor portal lists it as. */
+export async function titleOfEvent(eventGroupId: number): Promise<string | null> {
+  const pg = db();
+  if (!pg || !eventGroupId) return null;
+  try {
+    const { rows } = await pg.query(`select title from event_groups where id = $1`, [eventGroupId]);
+    return rows[0]?.title ? String(rows[0].title) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The number the supplier portal lists an event's latest pricing round by ("RFQ-1700"), SELECT only. */
+export async function roundRefOfEvent(eventGroupId: number): Promise<string | null> {
+  const pg = db();
+  if (!pg || !eventGroupId) return null;
+  try {
+    const { rows } = await pg.query(`select ref_id from trade_requests where event_group_id = $1 and rfx_mode not in (4, 5) order by id desc limit 1`, [eventGroupId]);
+    return rows[0]?.ref_id ? String(rows[0].ref_id) : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function stagesOfEvent(eventGroupId: number): Promise<string[] | null> {
   const pg = db();
   if (!pg || !eventGroupId) return null;

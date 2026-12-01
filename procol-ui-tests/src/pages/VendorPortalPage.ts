@@ -188,7 +188,21 @@ export class VendorPortalPage extends BasePage {
         [this.page.getByText(new RegExp(match, "i")), this.page.getByRole("link", { name: new RegExp(match, "i") })],
         { label: "open-event-by-title-again", timeout: TIMEOUTS.MEDIUM },
       );
-      if (!second) throw new NotOnEventError(match, this.page.url());
+      // An event whose bidding is over sits under the list's "History" tab, not "Live" (23 Nov 2026: the tie-ranking
+      // vendor-view cases open an event that is already in awarding).
+      let third = false;
+      if (!second) {
+        const history = this.page.getByRole("tab", { name: /^history$/i }).or(this.page.getByText(/^\s*History\s*$/)).first();
+        if (await history.isVisible({ timeout: 3_000 }).catch(() => false)) {
+          await history.click().catch(() => {});
+          await this.pause(2500);
+          third = await this.clickIfPresent(
+            [this.page.getByText(new RegExp(match, "i")), this.page.getByRole("link", { name: new RegExp(match, "i") })],
+            { label: "open-event-in-history", timeout: TIMEOUTS.MEDIUM },
+          );
+        }
+      }
+      if (!second && !third) throw new NotOnEventError(match, this.page.url());
       console.log(`[bid] “${match}” showed on the vendor portal on the second look`);
       await this.page.waitForLoadState("networkidle", { timeout: TIMEOUTS.LONG }).catch(() => {});
       await this.dismissDistractions();

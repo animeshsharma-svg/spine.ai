@@ -43,7 +43,9 @@ export async function runEventMenuStep(x: { page: Page; state: EventMenuState },
       if (!item) throw new Error('expect_menu_item needs the "item"');
       const which = EventActionsPage.menuFor(item);
       const items = await ev.listMenu(which, stage);
-      const found = items.find((i) => i.text.toLowerCase() === item.toLowerCase()) ?? items.find((i) => i.text.toLowerCase().includes(item.toLowerCase()));
+      // whole words only: "End Evaluation Time" must not be found as "Extend Evaluation Time"
+      const wordsAt = (t: string) => new RegExp(`(^|\\s)${item.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`).test(t.toLowerCase());
+      const found = items.find((i) => i.text.toLowerCase() === item.toLowerCase()) ?? items.find((i) => wordsAt(i.text));
       const where = which === "project" ? "the project's ⋮ menu" : "the stage's Settings menu";
       const offered = items.map((i) => i.text + (i.disabled ? " (greyed out)" : "")).join(", ");
       if (a.present === false) {
