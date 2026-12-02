@@ -25,7 +25,7 @@ import { plainText } from "../regression/suite.js";
 import { listProfiles, runEnvironmentStep, useProfile, type EnvInput } from "./environment.js";
 import { figmaLabelsOf, prdTextOf, runIntake, type IntakeInput } from "./intake.js";
 import { runUnderstanding, type Understanding } from "./understanding.js";
-import { acceptSanity, leadIn, runSanity, type SanityResult } from "./sanity.js";
+import { acceptSanity, forAPerson, leadIn, runSanity, type SanityResult } from "./sanity.js";
 import { runGeneration, type Depth, type Kind } from "./generation.js";
 import { approve } from "./review.js";
 import { report, rerunCase, runExecution } from "./execution.js";
@@ -338,7 +338,7 @@ export function guideView(s0: Session, busy: { action: string; since: string } |
     const known = new Set(feats.map((f) => f.id));
     const modules = feats.map((f) => ({
       id: f.id, name: plain(f.name), what: plain(f.what ?? ""), off: !!f.off && !f.testAnyway,
-      flows: card.flows.filter((fl) => fl.feature === f.id || (!known.has(fl.feature) && f === feats[0])).map((fl) => ({ id: fl.id, name: plain(fl.name), who: plain(fl.role || "Buyer"), steps: fl.steps.map((x) => plain(x)), ends: plain(fl.endState ?? ""), on: !fl.skip })),
+      flows: card.flows.filter((fl) => fl.feature === f.id || (!known.has(fl.feature) && f === feats[0])).map((fl) => ({ id: fl.id, name: plain(fl.name), who: plain(fl.role || "Buyer"), steps: fl.steps.map((x) => plain(x)), ends: plain(fl.endState ?? ""), on: !fl.skip, person: forAPerson(fl) })),
     })).filter((m) => m.flows.length);
     // the other parts of Procol this can change (prompts/side-effects.md), so the plan says it before any case is written
     const touches = touchedBy(`${card.title} ${card.summary} ${card.features.map((f) => f.name).join(" ")} ${card.flows.filter((f) => !(f as any).skip).map((f) => `${f.name} ${f.steps.join(" ")}`).join(" ")}`, 5);

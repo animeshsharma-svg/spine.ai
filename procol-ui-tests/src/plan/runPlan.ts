@@ -1227,7 +1227,9 @@ async function otherVendorOnEvent(s: RunState): Promise<{ email: string; name: s
  * other browsers stay open until the plan ends, so a plan can go back and forth. Never a real person: someone the
  * company has no QA identity for is "not checked", not a guess.
  */
-const BUYER_WORDS = /^(the )?(buyer|initiator|event owner|owner|project owner|procol support|requester|back)$/i;
+// the signed-in buyer also plays the product admin, the purchaser and the requester (3 Dec 2026, GMMCO: "Product admin
+// (GMMCO user who can add / edit products)" is the same login that raises PRs and creates POs)
+const BUYER_WORDS = /^(the )?(buyer|initiator|event owner|owner|project owner|procol support|requester|back|product admin|product (owner|editor|manager)|purchaser|purchase (buyer|user)|admin|(gmmco|the company'?s?) (buyer|admin|user))\b/i;
 async function actAs(s: RunState, who: unknown): Promise<string> {
   const words = String(who ?? "").trim();
   if (!words) throw new Error("act_as needs who: the person as the case names them");
@@ -3965,7 +3967,15 @@ async function prStep(s: RunState, name: string, a: Record<string, unknown>): Pr
         const kinds = ls.slice(0, want).some(service) ? " (service lines: Procol may list more items on the create screen)" : "";
         return `ticked ${want} line items of PR ${pr}${kinds} — and Purchase Items is on`;
       }
-      const row = a.pr ? rows.filter({ hasText: String(a.pr) }).first() : rows.first();
+      // A QA-ONLY RUN NEVER TICKS A REAL PURCHASE REQUISITION (3 Dec 2026, GMMCO: the open PRs come from SAP and a
+      // Create PO on one would make a real draft PO). With no PR named, only a row whose text carries "QA" is ticked.
+      const qaOnly = process.env.SPINE_QA_VENDORS_ONLY === "1";
+      let row = a.pr ? rows.filter({ hasText: String(a.pr) }).first() : rows.first();
+      if (!a.pr && qaOnly) {
+        const qa = rows.filter({ hasText: /\bQA/i }).first();
+        if (!(await visibleNow(qa, 5_000))) throw new Error("no QA purchase requisition on this tab (a row whose text carries “QA”): this QA-only run never ticks a real PR — name the PR the case may use, or raise a QA PR first");
+        row = qa;
+      }
       expect(await visibleNow(row), `no PR “${a.pr}” on this tab`).toBe(true);
       const box = row.locator("input[type='checkbox']").first();
       await box.check({ force: true }).catch(async () => {

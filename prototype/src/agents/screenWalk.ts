@@ -216,6 +216,21 @@ export const WALKS: WalkDef[] = [
       inv("purchase-orders"),
     ],
   },
+  {
+    id: "direct-po-menu",
+    title: "A PR's line item ticked, then Purchase Items: the menu that holds Create PO",
+    covers: "the Purchase Requisitions list with one line item ticked, and the Purchase Items menu (Start New Project, Create PO)",
+    state: "none",
+    minutes: 2,
+    steps: [
+      { step: "open_purchase_requisitions" },
+      { step: "pr_tab", args: { tab: "Open" } },
+      { step: "select_pr" },
+      inv("purchase-requisitions-ticked"),
+      { step: "click", args: { role: "button", name: "Purchase Items" } },
+      inv("purchase-items-menu"),
+    ],
+  },
 ];
 
 export interface WalkSession {

@@ -19,8 +19,22 @@ line item's product must be Active, picked from the product master (not free tex
   "Direct PO not allowed for one or more selected items"; a request sent anyway is refused with
   "Direct PO is not allowed for: <product codes>" (one message, every blocked code, each once).
   A PR's "Actions" menu is NOT where Create PO lives.
+- Seen 3 Dec 2026 on a real SAP PR line item: the Purchase Items menu offered only "Start New Project" and "Purchase Contract" — "Create PO" is there only for a line item the company may convert this way (a QADPO PR); on another kind of row its absence is not a refusal.
 - Purchase Orders: the draft PO opens from Purchase Orders; "Send for Validation" starts the ERP check and the
   PO approval — never press it on a shared company without the tester's yes.
+
+**Records that exist on GMMCO UAT (made by QA on 2 Dec 2026; use these names, never a real SAP PR).**
+Products (all Active, codes CS1314005001001…027 under QA DPO Pooja Items > QA DPO Test): QA DPO Pooja Thali (Yes),
+QA DPO Agarbatti (Yes), QA DPO Diya (Yes), QA DPO Camphor (Yes), QA DPO Bearing (No), QA DPO Bolt (No), QA DPO Nut (No),
+QA DPO Gloves (field empty), spares QA DPO Spare 1–7.
+Purchase Requisitions (Open tab, numbers start QADPO-PR-): QADPO-PR-A (Pooja Thali + Agarbatti, both Yes),
+QADPO-PR-B (Pooja Thali Yes + Bearing No), QADPO-PR-C (Bearing, Bolt, Nut — all No), QADPO-PR-D (Gloves, field empty),
+QADPO-PR-G / H / I / K (one spare each), QADPO-PR-BIG (many line items), QADPO-PR-QTY, QADPO-PR-CAPS, QADPO-PR-DUP.
+Some were used up by earlier Create POs (QADPO-PR-A2 has two draft POs): a case that needs an open line item says
+"a QADPO PR with the line item still open". Draft POs made from them: 6500001235, 6500001240, 6500001241.
+A run on GMMCO is signed in as Procol Support, who adds products, raises PRs (Purchase Requisitions > Upload PRs,
+PR Type Material: PR No, item no, product code, Location Code TS02, qty, UOM) and creates POs. Service PRs with
+activities cannot be made from the screens (only the SAP integration makes them).
 
 **The flows.** Product made (or edited) with the field → approval → Active → PR with that product →
 Create PO allowed / refused → draft PO → (approval, numbering, PR closing as before).

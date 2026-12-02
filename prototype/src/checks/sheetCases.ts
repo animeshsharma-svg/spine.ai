@@ -277,11 +277,30 @@ function howLines(c: SheetCase): string {
   return all.length ? `HOW TO DO ONE PART, IN THE TESTER'S WORDS. Each line below is "the part you did not know — how the tester says it is done". KEEP the case's start and EVERY one of its own steps and checks, in their order, exactly as you would without this note; only the part named is done the way the tester says, in the place where that part belongs. Write real steps for it — never a gap, never ask_tester. The tester's words are not a new case and never replace the steps above:\n${all.map((x) => `- ${x}`).join("\n")}` : "";
 }
 
+
+/**
+ * WHERE THE RUN ALREADY IS (3 Dec 2026): a plan asked the tester for "the GMMCO QA company ID" and "the GMMCO QA
+ * tenant", and act_as looked for a "Product admin" the company does not have — the run was signed in to that very
+ * company as its buyer, who adds products too. Said once, at the top of every case.
+ */
+function whereLine(companyId: number): string {
+  try {
+    const j = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "..", "config", "qa-workspaces.json"), "utf8"));
+    const a = (j.approved ?? []).find((x: any) => Number(x.companyId) === Number(companyId));
+    if (!a) return "";
+    const who = String(a.buyerNote ?? "").split(/[—(]/)[0].trim() || "the company's QA buyer";
+    return `Where: the browser is ALREADY signed in to ${a.name ?? `company ${companyId}`} (company ${companyId}) as ${who} — the buyer, who is also the product admin, the requester and the event owner here. Never ask for the company, a tenant, an id or a login, and never act_as for the buyer, the product admin or the requester: that is this person.`;
+  } catch {
+    return "";
+  }
+}
+
 export function sheetCaseProse(c: SheetCase, companyId = Number(process.env.SHEET_COMPANY_ID) || 198678): string {
   const configs = c.configs && !/^(none|-|)$/i.test(c.configs.trim()) ? c.configs.trim() : "";
   const text = [
     `${c.id} — ${c.title}`,
     `Module: ${c.module}. Scenario: ${c.scenario}. Who: ${c.role} on the ${c.portal}.`,
+    whereLine(companyId),
     c.useEvent
       ? `Before you start: the event "${c.useEvent}" ALREADY EXISTS in the state this case needs (${c.preconditions}). Open it from the events list (open_event with its name or number) — do not create an event and do not rebuild its bids.`
       : c.preconditions !== "-" ? `Before you start: ${c.preconditions}` : "",

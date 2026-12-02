@@ -26,6 +26,7 @@
 import { configsText, namedConfigs } from "./configNames.js";
 import { settleExpected } from "./silentResult.js";
 import { dropSignIn, forPerson, knownWords, needsAnotherPerson, peopleText, screensText, unquoteUnknown } from "./wordsOnScreen.js";
+import { knowledgeFor, knowledgeText } from "./skill.js";
 import { addVariants } from "./variants.js";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -512,6 +513,7 @@ async function writeBatch(card: Understanding, o: Outline, m: OutlineModule, bat
     built.length ? `CASES ALREADY IN THE SHEET THAT BUILD A STARTING SITUATION (the team's sheets chain their cases: when a case starts from what one of these leaves behind, its Pre-conditions say so and end with that case's ID in brackets — "QA Counter Offer RFQ is live with Vendor 1's quote of 100 (set up in ${built[0].id})". Never describe a starting event no case builds: either point to one of these, or say in Pre-conditions exactly what must be created, with its numbers):\n${[...built.filter((b) => /-SET-/.test(b.id)).slice(0, 8), ...built.filter((b) => !/-SET-/.test(b.id)).slice(-6)].map((b) => `- ${b.id}: ${b.title}${b.leaves ? ` → leaves: ${b.leaves}` : ""}`).join("\n")}` : "",
     said.length ? `THE TESTER TOLD YOU (binding for every case):\n${said.map((x) => `- ${x}`).join("\n")}` : "",
     `WHO CAN ACT HERE (the only people a run can sign in as on this company):\n${peopleText(ctx.companyId)}`,
+    (() => { const kn = knowledgeFor(`${q} ${prdParts.slice(0, 3000)}`, 2); return kn.length ? `WHAT THE TEAM KNOWS ABOUT THESE SCREENS (where things are and what the screen says — when the document and this disagree about a menu or a button, this is the screen as it is):\n${knowledgeText(kn).slice(0, 3500)}` : ""; })(),
     (() => { const t = screensText(ctx.companyId); return t ? `THE SCREENS, PHOTOGRAPHED ON THIS COMPANY (the names on them, letter for letter — use these for steps and quotes):\n${t}` : ""; })(),
     card.flows.length ? `THE FLOWS OF THE FEATURE (for the right screens and order):\n${card.flows.filter((f) => !f.skip).slice(0, 14).map((f) => `- ${f.name}: ${f.steps.join(" → ")}`).join("\n")}` : "",
     ex.length ? `THE TEAM'S OWN CASES CLOSEST TO THIS MODULE — copy their depth and voice (not their content):\n${ex.map(houseCaseText).join("\n")}` : "",
@@ -534,6 +536,7 @@ export async function runModuleGeneration(s: Session, card: Understanding, prd: 
   emit({ type: "line", line: `Planning the sheet: modules in the order a person meets them, about ${TARGET[depth]} cases (${depth}).` });
   const env = s.env;
   const place = env ? [`Company: ${env.companyName ?? `company ${env.companyId}`} on ${env.kind === "uat" ? "Procol's UAT (buyer portal cpanel.ag-ri.in, vendor portal vendor-app.ag-ri.in)" : env.url}.`,
+    `The people a run can sign in as here (plan the scenarios for them; a scenario that needs anyone else — an approver, a second buyer, a read-only user, a developer — is still planned, named so, and goes to a person):\n${peopleText(env.companyId)}`,
     env.snapshot?.vendors?.names?.length ? `Test vendors that can bid: ${env.snapshot.vendors.names.slice(0, 4).join("; ")}.` : "No test vendor is set up on this company.",
     `The buyer is the company's test buyer (call them "the buyer (event owner)"); approvers and other people are named by their role unless the document names them.`,
     // what this company makes mandatory although the document may never say so (read from its settings in the Where step)

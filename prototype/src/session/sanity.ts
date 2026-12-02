@@ -250,7 +250,7 @@ export async function runSanity(s: Session, flowIds: string[] | undefined, emit:
   }
   // kept in the sheet store so the run has a report on the Test sheets page too
   addSheetCases(cases.map(({ sheet: _sheet, ...c }) => c), cases[0].sheet);
-  emit({ type: "line", line: `${cases.length} happy flow(s) to prove on ${s.env.companyName ?? s.env.companyId}, one at a time, each on a fresh event built by API.` });
+  emit({ type: "line", line: `${cases.length} happy flow(s) to prove on ${s.env.companyName ?? s.env.companyId}, one at a time${cases.some((c) => /\b(event|rfq|auction|bid)\b/i.test(`${c.title} ${c.preconditions}`)) ? ", an event flow on a fresh event built by API" : ""}.` });
   const flows: SanityFlow[] = [];
   const t0 = Date.now();
   const run = await runSheetCases(cases, {

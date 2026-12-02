@@ -430,10 +430,21 @@ export async function runSheetCases(cases: SheetCase[], opts: { companyId: numbe
         for (const n of listed) { const real = await nearestSettingKey(n.key).catch(() => null); if (real && real !== n.key) { line(`"${n.key}" is read as Procol's setting ${real}.`); n.key = real; } }
         // …and the settings its stored plan asks for (require_setting{key}) — the compiler writes one for a
         // needed setting instead of calling it a gap (12 Nov: 181 sourcing cases were partial for this alone)
-        if (c.layer === "ui")
+        // …unless the setting is one only a Procol employee can switch and the case never named it: then the plan's
+        // guess is dropped and the company is taken as it is (3 Dec 2026, GMMCO: the plan asked for is_po_enabled —
+        // the PO module licence, off and hidden — for a Create PO the company already allows; four flows were blocked)
+        if (c.layer === "ui") {
+          const cat = await settingsCatalog().catch(() => [] as Array<{ key: string; hidden?: boolean }>);
           for (const st of planFor(c)?.plan?.steps ?? [])
-            if (st.step === "require_setting" && typeof st.args?.key === "string" && !listed.some((n) => n.key === st.args!.key) && (await isSettingKey(st.args.key)))
+            if (st.step === "require_setting" && typeof st.args?.key === "string" && !listed.some((n) => n.key === st.args!.key) && (await isSettingKey(st.args.key))) {
+              const def = cat.find((x) => x.key === st.args!.key);
+              const cur = def ? (await currentValue(opts.companyId, st.args.key).catch(() => ({ value: undefined }))).value : undefined;
+              const wanted = parseConfigs(`${st.args.key} = ${String(st.args.value ?? "On")}`)[0];
+              if (wanted && same(cur, wanted.value)) continue; // already so
+              if (def?.hidden) { dropRequire(c.id, st.args.key); line(`The plan asked to switch ${st.args.key}, which the case never names and only a Procol employee can switch — the run takes the company as it is.`); continue; }
               listed.push(...parseConfigs(`${st.args.key} = ${String(st.args.value ?? "On")}`).map((n) => ({ ...n, why: "the case's plan needs it (require_setting)" })));
+            }
+        }
         // a stop must also end the repairs and the second opinions of the case in hand, not only skip the next cases
         // (24 Nov: "skip the rest" during a repair waited for a whole new attempt, event build and all)
         const caseOpts = { ...opts, applied: listed.map((n) => n.key), stopped: () => stopped, modelDown: !!modelDown, grant };
@@ -591,6 +602,11 @@ export function companySetting(pre: string): string | null {
   return m ? m[1].trim().replace(/^(a|the) /i, "a ") : null;
 }
 
+
+/** require_setting steps the preflight refused to adopt, by case id (sheetRunner: a hidden setting the case never named) */
+const DROP_REQUIRE = new Map<string, Set<string>>();
+function dropRequire(caseId: string, key: string): void { const set = DROP_REQUIRE.get(caseId) ?? new Set<string>(); set.add(key); DROP_REQUIRE.set(caseId, set); }
+
 async function runUiWithRepair(c: SheetCase, opts: { companyId: number; headed?: boolean; repair?: boolean | "light"; applied?: string[]; stopped?: () => boolean; modelDown?: boolean; grant?: boolean }, line: (l: string) => void, setStop: (s: () => void) => void, emit: (e: SheetEvent) => void): Promise<SheetRunCase> {
   const t0 = Date.now();
   // a case on a non-event screen (Products, Purchase Requisitions, Purchase Orders) starts from that screen's photograph
@@ -740,6 +756,9 @@ async function runUiCase(c: SheetCase, opts: { companyId: number; headed?: boole
         ...(sp?.prepared ? { prepared: { ...compilePrepared(sp, VALUE_KEYS[sp.state] ?? []), companyId: opts.companyId } } : {}),
         ...(ground ? { screen: { label: ground.label, path: ground.path, controls: ground.controls, headings: ground.headings } } : {}),
       });
+  // a require_setting the preflight refused to adopt (a hidden setting the case never named) leaves the plan
+  const dropped = DROP_REQUIRE.get(c.id);
+  if (dropped?.size && (compiled.plan as any)?.steps?.length) compiled = { ...compiled, plan: { ...(compiled.plan as any), steps: ((compiled.plan as any).steps as any[]).filter((st: any) => !(st.step === "require_setting" && dropped.has(String(st.args?.key ?? "")))) } };
   if (!precompiled && !reuse && !ground && compiled.source === "fallback" && saved) {
     line(`The model gave no usable steps just now — using the steps saved for this case earlier (${saved.meta.compiledAt.slice(0, 16).replace("T", " ")} UTC).`);
     compiled = fromSaved();
