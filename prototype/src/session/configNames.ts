@@ -158,7 +158,7 @@ export function namedConfigs(cell: string, list: ConfigPlace[] = configPlaces())
     if (!hadKey && isEventValue(name, value)) { parts.push({ was: piece, now: `${name} = ${value}`, how: "event" }); continue; }
     const n = nameConfig(hadKey ? piece : name.replace(/_/g, " "), list);
     if (n.kind === "setting" && n.sure) {
-      const p = n.place; let v = tidy(value);
+      const p = n.place; let v = tidy(value.split(`(${n.place.key})`).join(" ").replace(/\s+/g, " ").trim());
       // a setting that says the opposite keeps the writer's own words in front, and its value is turned round
       const lead = n.turned && !hadKey ? `${name}${v ? ` ${v}` : ""} → ` : "";
       // (named with no value, the case needs the thing itself: that is the setting Off)

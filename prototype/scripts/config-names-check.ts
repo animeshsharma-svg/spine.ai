@@ -59,11 +59,13 @@ if (/counter_offers_allowed|\(allow_tie_bid\)/.test(fake.text) || !/is_tie_bid_a
 const ideaCell = namedConfigs("Counter offers allowed = On; Surrogate bidding = Off; Extend submission time = On; line 1 Price Cap = 100.00; Best offer = On");
 for (const [what, re] of [["counter offers turned", /Counter offers allowed On → Hide Counter Offer RFQ = Off \(hide_counter_offer_rfq\)/], ["surrogate turned", /Surrogate bidding Off → Event template setting: .* = On \(is_buyer_not_allowed_to_add_surrogate_bid\)/], ["extend is a list", /\(increase_auction_time\)/], ["best offer", /= On \(allow_request_for_best_offer_on_auction\)/]] as Array<[string, RegExp]>) if (!re.test(ideaCell.text)) { bad++; console.log(`WRONG ${what}: ${ideaCell.text}`); }
 if (ideaCell.onEvent.join("|") !== "line 1 Price Cap = 100.00" || /Price Cap = 100/.test(ideaCell.text)) { bad++; console.log(`WRONG event value: ${JSON.stringify(ideaCell.onEvent)} | ${ideaCell.text}`); }
+const twice = namedConfigs("Allow to add price cap = On (can_add_ceil_price) on QA Auction Template");
+if ((twice.text.match(/can_add_ceil_price/g) ?? []).length !== 1 || !/= On on QA Auction Template \(can_add_ceil_price\)/.test(twice.text)) { bad++; console.log(`WRONG key said twice: ${twice.text}`); }
 if (/key not provided/i.test(cell.text)) { bad++; console.log("WRONG: junk left in the cell"); }
 if (namedConfigs("None").text !== "None" || namedConfigs("").text !== "None") { bad++; console.log("WRONG: None not kept"); }
 const block = configsText("When Allow tie bid is off on the template, a vendor who types the same price as another vendor is refused. The buyer may also lock quote after submission.");
 if (!/is_tie_bid_allowed/.test(block) || !/lock_quote_after_submission/.test(block)) { bad++; console.log(`WRONG block:\n${block}`); }
-console.log(`${CASES.length + 10 - bad} of ${CASES.length + 10} right`);
+console.log(`${CASES.length + 11 - bad} of ${CASES.length + 11} right`);
 console.log(cell.text);
 console.log(block);
 process.exit(bad ? 1 : 0);
