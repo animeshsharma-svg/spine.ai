@@ -44,9 +44,9 @@ export const VARIANTS: Record<FieldKind, Variant[]> = {
     { key: "negative", has: /negative|(?<![\w])-\d|below zero|less than 0/i, title: (l) => `"${l}" is typed as a negative number (-1)`, type: "Negative", priority: "High" },
     { key: "over", has: /above|exceed|more than|greater than|\bover\b|beyond|higher than|too (high|large|many)/i, title: (l) => `"${l}" is typed just above what is allowed`, type: "Negative", priority: "High" },
     { key: "default", has: /default|untouched|as it opens|without (typing|changing|editing)|unchanged|pre-?filled/i, title: (l) => `"${l}" is left as it opens, without typing anything`, type: "Edge", priority: "Medium" },
-    { key: "decimal", has: /decimal|\d\.\d{2,}|fraction|precision/i, title: (l) => `"${l}" is typed with three decimal places (10.555)`, type: "Edge", priority: "Medium" },
+    { key: "decimal", has: /decimal|\d\.\d+|fraction|precision/i, title: (l) => `"${l}" is typed with three decimal places (10.555)`, type: "Edge", priority: "Medium" },
     { key: "empty", has: /empty|blank|missing|cleared|without (a |an )?(price|quantity|amount|value)/i, title: (l) => `"${l}" is cleared and left empty`, type: "Negative", priority: "Medium" },
-    { key: "letters", has: /letters|text in|alphabet|non-?numeric|characters in/i, title: (l) => `Letters are typed in "${l}" (abc)`, type: "Negative", priority: "Medium" },
+    { key: "letters", has: /letters|text in|alphabet|non-?num(eric|ber)|characters in|\babc\b/i, title: (l) => `Letters are typed in "${l}" (abc)`, type: "Negative", priority: "Medium" },
     { key: "large", has: /very large|largest|huge|\d{9,}|maximum digits/i, title: (l) => `A very large number is typed in "${l}" (999999999999)`, type: "Edge", priority: "Medium" },
   ],
   percent: [
@@ -91,7 +91,7 @@ export function fieldsOf(m: ModuleLike): FieldUse[] {
       if (seen.has(k)) continue;
       seen.add(k);
       const f = by.get(k) ?? { label, kind, titles: [], typed: 0 };
-      f.titles.push(s.title);
+      f.titles.push(`${s.tag}: ${s.title}`);   // the tag often carries the kind of input ("Fractional quantity")
       if (TYPED.test(s.title.replace(label, " ")) && !HELD_AGAINST(label).test(s.title)) f.typed++;
       by.set(k, f);
     }

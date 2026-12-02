@@ -28,7 +28,11 @@ want(a4.every((x) => x.field === "Vendor Name") && /different capital letters/.t
 // 4. the cap for a sheet holds
 const many = Array.from({ length: 12 }, (_, i) => ({ name: `${i + 1}. M`, scenarios: [S(`Type 5 in "Item ${"ABCDEFGHIJKL"[i]} Quantity"`), S(`Type 6 in "Item ${"ABCDEFGHIJKL"[i]} Quantity"`)] }));
 want(addVariants(many).length === 14, "cap of 14");
-console.log(`${11 - bad} of 11 right`);
+// the planner's own way of titling since 2 Dec: the tag names the kind of input
+const m6 = { name: "3. Send", scenarios: [{ tag: "Fractional quantity", title: '"Counter Quantity" is typed as 1.5', type: "Negative", priority: "High" }, { tag: "Nonnumber quantity", title: '"Counter Quantity" is typed as abc', type: "Negative", priority: "High" }, { tag: "Zero quantity", title: '"Counter Quantity" is typed as 0', type: "Negative", priority: "High" }] };
+const miss6 = missingFor(fieldsOf(m6)[0]).map((v) => v.key);
+want(!miss6.includes("decimal") && !miss6.includes("letters") && !miss6.includes("zero") && miss6.includes("negative"), "tag and value read: " + miss6.join(","));
+console.log(`${12 - bad} of 12 right`);
 // what it would add to saved sheets (cases.json files written by style_profile rows)
 for (const f of process.argv.slice(2)) {
   const rows: Array<{ module: string; scenario: string; title: string; type: string; priority: string }> = JSON.parse(readFileSync(f, "utf8"));
