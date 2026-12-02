@@ -101,7 +101,8 @@ export function peopleText(companyId?: number | null): string {
   return p.map((x) => `- ${x.who}${x.plays.length ? ` (as: ${x.plays.slice(0, 5).join(", ")})` : ""}`).join("\n");
 }
 
-const OTHER = /\b(approver|second|another|other|read[- ]?only|view[- ]?only|reviewer|developer|dev|procol (team|staff)|requester|vendor|supplier|business|auditor|finance|cfo|manager|admin of another|other[- ]company)\b/i;
+// a vendor is not a person the run lacks: the runner's QA vendor bids, and on a PO form the buyer only picks the vendor
+const OTHER = /\b(approver|second|another|other|read[- ]?only|view[- ]?only|reviewer|developer|dev|procol (team|staff)|business|auditor|finance|cfo|manager|admin of another|other[- ]company)\b/i;
 /** The role names someone the company does not have for a run. */
 export function needsAnotherPerson(role: string, companyId?: number | null): string | null {
   const r = String(role ?? "").toLowerCase().replace(/\bqa[_ ]/g, "").replace(/_/g, " ");
@@ -110,7 +111,7 @@ export function needsAnotherPerson(role: string, companyId?: number | null): str
   const names = r.split(/[;,+&]|\band\b|\bthen\b/).map((x) => x.trim()).filter(Boolean);
   for (const n of names) {
     const covered = people.some((p) => p.plays.some((pl) => n.includes(pl.toLowerCase())) || n.includes(p.who.toLowerCase().split(" ")[0]));
-    if (covered && !/second|another|other|approver|read[- ]?only|view[- ]?only|developer|dev\b|reviewer|requester/.test(n)) continue;
+    if (covered && !/second|another|other|approver|read[- ]?only|view[- ]?only|developer|dev\b|reviewer/.test(n)) continue;
     const m = n.match(OTHER);
     if (m) {
       const has = people.some((p) => p.plays.some((pl) => pl.toLowerCase().includes(m[0].toLowerCase())));

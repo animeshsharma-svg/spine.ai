@@ -84,8 +84,22 @@ export function screenForFirst(c: SheetCase): ScreenGround | null {
   if (!NOT_EVENT.test(t)) return null;
   if (/\b(rfq|auction|erfx|event|bid|quote|award|master qcs|counter offer)\b/i.test(`${c.title} ${c.steps.join(" ")}`) && !/create po|direct po|purchase order/i.test(t)) return null;
   const g = screenFor(c);
-  if (!g || /^\/(orders|project)\b/.test(g.path)) return null;
-  return g;
+  if (g && !/^\/(orders|project)\b/.test(g.path)) return g;
+  // the words alone decide when no photograph scores (a Create PO case shares few words with the list's columns)
+  const pick = /create po|direct po|purchase items|convert(ing)? (the |a )?pr\b/i.test(t) ? "purchase-items-menu"
+    : /purchase order|\bPOs?\b|draft po/i.test(t) ? "purchase-orders"
+    : /purchase requisition|requisition|\bPRs?\b/i.test(t) ? "purchase-requisitions"
+    : /bulk upload/i.test(t) ? "product-bulk-upload"
+    : /(add|create|new) product|add product/i.test(t) ? "product-add"
+    : /\bproducts?\b/i.test(t) ? "products" : null;
+  if (!pick) return null;
+  const r = getScreen(pick) ?? getScreen(listScreens().find((x) => x.id.startsWith(pick))?.id ?? "");
+  if (!r) return null;
+  return {
+    id: r.id, label: r.label, path: r.path,
+    controls: r.controls.filter((x) => x.name && x.name.length >= 2).map((x) => `${x.kind} "${x.name}"${x.disabled ? " (disabled)" : ""}`),
+    headings: [...(r.headings ?? []), ...(r.messages ?? [])].filter((x) => x && x.length >= 2).slice(0, 60),
+  };
 }
 
 /** The stuck record the browser wrote while this case ran (procol-ui-tests/stuck/*.json), newest first. */

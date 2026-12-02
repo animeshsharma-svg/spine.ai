@@ -239,7 +239,7 @@ export const GENERIC_STEPS: StepSpec[] = [
     generic: true,
     assertion: true,
     purpose:
-      "Assert that the browser saved a file during this plan and check its contents: the file name, text it must contain or must not, its data-row count (CSV/log: lines below the header), or a JSON path's value. Works for text, CSV, JSON, logs and simple PDFs.",
+      "Assert that the browser saved a file during this plan and check its contents: the file name, text it must contain or must not, its data-row count (CSV/log: lines below the header), or a JSON path's value. Works for text, CSV, JSON, logs and simple PDFs. An Excel workbook (.xlsx) is read sheet by sheet as text too, so a column header such as \"Allowed for Direct PO\" is checked with contains.",
     args: {
       name: "the file name expected, e.g. \"orders.csv\" (optional: the newest download)",
       contains: "text or array of texts the file must contain (optional)",

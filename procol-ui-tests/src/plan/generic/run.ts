@@ -1941,7 +1941,10 @@ async function execute(
       const buf = readFileSync(hit.path);
       const head = buf.subarray(0, 8).toString("latin1");
       const isPdf = head.startsWith("%PDF");
-      const text = isPdf ? await pdfText(buf) : buf.toString("utf8");
+      // an Excel workbook (a zip: "PK") is read sheet by sheet as CSV text, so a column header, a row count or a
+      // cell's words can be checked like a CSV's (3 Dec 2026: the product bulk-upload template's "Allowed for Direct PO")
+      const isXlsx = head.startsWith("PK") && /\.xlsx?$/i.test(hit.name);
+      const text = isPdf ? await pdfText(buf) : isXlsx ? await xlsxText(buf) : buf.toString("utf8");
       const vis = visibleText(text);
       for (const c of contains) if (!vis.includes(visibleText(c)) && !text.includes(c)) throw new Error(`the downloaded ${hit.name} does not contain "${c}" — it starts: ${vis.slice(0, 160)}`);
       for (const c of absent) if (vis.includes(visibleText(c)) || text.includes(c)) throw new Error(`the downloaded ${hit.name} contains "${c}", which the case says it must not`);
@@ -1965,7 +1968,7 @@ async function execute(
         const got = pathStr.split(/[.\[\]]+/).filter(Boolean).reduce<unknown>((o, k) => (o && typeof o === "object" ? (o as Record<string, unknown>)[k] : undefined), obj);
         if (a.equals !== undefined && String(got) !== String(a.equals)) throw new Error(`in ${hit.name}, ${pathStr} is ${JSON.stringify(got)} — the case expects ${JSON.stringify(a.equals)}`);
       }
-      return { detail: `downloaded ${hit.name} (${buf.length} bytes${isPdf ? ", PDF" : ""})${contains.length ? `, contains ${contains.map((c) => `"${c}"`).join(", ")}` : ""}`, strategy: "download" };
+      return { detail: `downloaded ${hit.name} (${buf.length} bytes${isPdf ? ", PDF" : isXlsx ? ", Excel read as text" : ""})${contains.length ? `, contains ${contains.map((c) => `"${c}"`).join(", ")}` : ""}`, strategy: "download" };
     }
 
     case "expect_text": {
@@ -2186,6 +2189,14 @@ async function execute(
 }
 
 /** The text strings of a simple PDF (uncompressed text operators), enough to check a total or a name. */
+
+/** Every sheet of a workbook as CSV lines (the first sheet first), for the download checks. */
+async function xlsxText(buf: Buffer): Promise<string> {
+  const XLSX = await import("xlsx");
+  const wb = XLSX.read(buf, { type: "buffer" });
+  return wb.SheetNames.map((n) => XLSX.utils.sheet_to_csv(wb.Sheets[n])).join("\n");
+}
+
 async function pdfText(buf: Buffer): Promise<string> {
   const raw = buf.toString("latin1");
   const parts: string[] = [];
