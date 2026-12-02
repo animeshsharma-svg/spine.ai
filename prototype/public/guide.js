@@ -454,6 +454,15 @@
   const PILL = { Passed: "tag-ok", Failed: "tag-bad", "Could not check": "tag-warn", "Partly checked": "tag-warn", "Not run": "tag-grey", "Not run yet": "tag-grey" };
   const tallyOf = (list) => ["Passed", "Failed", "Partly checked", "Could not check", "Not run"].map((k) => [k, list.filter((r) => r.status === k).length]).filter((x) => x[1]);
   const chips = (pairs) => `<div class="gd-tally">${pairs.map(([k, n]) => `<span class="tag-v ${PILL[k]}">${n} ${h(k.toLowerCase())}</span>`).join("")}</div>`;
+  /** Every test case of this run, with what has happened to it so far — the tester can check the list while it runs. */
+  function allCasesFold(L) {
+    const v = G.view; const base = (v && v.run && v.run.results) || (v && v.cases && v.cases.groups ? v.cases.groups.flatMap((g) => g.cases.map((c) => ({ id: c.id, title: c.title, status: "Not run yet" }))) : []);
+    if (!base.length) return "";
+    const done = new Map(L.results.map((r) => [r.id, r]));
+    const open = G.open.has("run-all");
+    const rows = base.map((x) => { const r = done.get(x.id); const now = L.cur && L.cur.id === x.id; const st = r ? r.status : now ? "Running" : (x.status === "Not run yet" ? "Waiting" : x.status); return `<li${now ? ' class="now"' : ""}><span class="gd-r-name">${h(x.title)}</span><span class="tag-v ${now ? "tag-warn" : PILL[st] || "tag-grey"}">${h(st)}</span></li>`; });
+    return `<div class="gd-fold${open ? " open" : ""}"><button type="button" class="gd-more wide" data-act="fold" data-k="run-all" aria-expanded="${open}">Test cases in this run · ${base.length}${icon("chevron-down")}</button>${open ? `<ul class="gd-results small">${rows.join("")}</ul>` : ""}</div>`;
+  }
   function runBody() {
     const v = G.view; const L = G.live && (G.live.action === "go" || G.live.action === "recheck" || G.live.action === "resume") ? G.live : null;
     if (L) {
@@ -462,10 +471,11 @@
         working(L.cur ? `Running ${L.cur.index} of ${total}` : L.text || "Starting the run", L.cur ? L.doing || "Getting ready" : null) +
         `<div class="gd-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${done}"><i style="width:${Math.round((done / total) * 100)}%"></i></div>` +
         (L.cur ? `<p class="gd-now">${h(L.cur.title)}${since(L.cur.since)}</p>` : "") +
-        (L.frame ? `<img id="gd-frame" class="gd-frame" alt="The browser, live" src="data:image/jpeg;base64,${L.frame}">` : `<img id="gd-frame" class="gd-frame" alt="" hidden>`) +
+        (L.frame ? `<img id="gd-frame" class="gd-frame${G.open.has("frame-large") ? " large" : ""}" alt="The browser, live" src="data:image/jpeg;base64,${L.frame}">` : `<img id="gd-frame" class="gd-frame${G.open.has("frame-large") ? " large" : ""}" alt="" hidden>`) +
         (done ? chips(tallyOf(L.results)) + `<ul class="gd-results small">${L.results.slice(-6).reverse().map((r) => `<li><span class="gd-r-name">${h(r.title)}</span><span class="tag-v ${PILL[r.status] || "tag-grey"}">${h(r.status)}</span>${r.status !== "Passed" && (r.bug || r.why) ? `<p class="gd-why">${h(r.bug || r.why)}</p>` : ""}</li>`).join("")}</ul>` : "") +
+        allCasesFold(L) +
         notes(L) +
-        `<div class="gd-acts"><button type="button" class="gd-link danger" data-act="stop">Stop</button></div>`
+        `<div class="gd-acts"><button type="button" class="gd-link" data-act="fold" data-k="frame-large">${G.open.has("frame-large") ? "Smaller picture" : "Watch large"}</button><button type="button" class="gd-link danger" data-act="stop">Stop</button></div>`
       );
     }
     const r = v?.run; if (!r) return "";

@@ -119,7 +119,12 @@ const clean = (v: unknown) => String(v ?? "").replace(/\s+/g, " ").trim();
 const arr = <T>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
 
 /** Split a long PRD on headings into parts the model can read whole. */
-function parts(text: string, max = 11_000): string[] {
+/**
+ * One reading up to 30,000 characters (3 Dec 2026: a 16,700-character PRD split in two came back with 0 of its 63
+ * rules — the parts were read on the fast tier with a short answer limit, and the merge fell to a fallback model
+ * when the reasoning model took over 90 s). The reasoning model reads 30k characters in one go with 14k answer tokens.
+ */
+function parts(text: string, max = 30_000): string[] {
   if (text.length <= max) return [text];
   const blocks = text.split(/\n(?=#{1,4}\s|\d+\.\s[A-Z])/);
   const out: string[] = [];
@@ -259,11 +264,11 @@ export async function runUnderstanding(s: Session, prdText: string, figmaLabels:
     say(`The requirement is long (${text.length.toLocaleString("en-IN")} characters): reading it in ${ps.length} parts, then merging.`);
     const partial: any[] = [];
     for (let i = 0; i < ps.length; i++) {
-      const j = jsonOf(await chat([{ role: "system", content: PART }, { role: "user", content: `PART ${i + 1} OF ${ps.length}:\n${ps[i]}` }], { tier: "fast", temperature: 0.1, maxTokens: 4000 }).catch(() => ""));
+      const j = jsonOf(await chat([{ role: "system", content: PART }, { role: "user", content: `PART ${i + 1} OF ${ps.length}:\n${ps[i]}` }], { tier: "fast", temperature: 0.1, maxTokens: 9000, timeoutMs: 170_000 }).catch(() => ""));
       if (j) partial.push(j); else notes.push(`part ${i + 1} did not parse and was skipped`);
       say(`Part ${i + 1} of ${ps.length} read${j ? "" : " (nothing usable)"}.`);
     }
-    raw = jsonOf(await chat([{ role: "system", content: MERGE + skillFor(text) }, { role: "user", content: `PARTS:\n${JSON.stringify(partial).slice(0, 60_000)}${labels}` }], { tier: "reason", temperature: 0.1, maxTokens: 14000 }).catch(() => ""));
+    raw = jsonOf(await chat([{ role: "system", content: MERGE + skillFor(text) }, { role: "user", content: `PARTS:\n${JSON.stringify(partial).slice(0, 60_000)}${labels}` }], { tier: "reason", temperature: 0.1, maxTokens: 14000, timeoutMs: 170_000 }).catch(() => ""));
     if (!raw && partial.length) { notes.push("the merge did not parse; the parts were joined without the model"); raw = { title: "Requirement", features: partial.flatMap((p) => p.features ?? []), roles: partial.flatMap((p) => p.roles ?? []), flows: partial.flatMap((p) => p.flows ?? []), rules: partial.flatMap((p) => p.rules ?? []), states: partial.flatMap((p) => p.states ?? []), data: partial.flatMap((p) => p.data ?? []), outOfScope: partial.flatMap((p) => p.outOfScope ?? []), assumptions: partial.flatMap((p) => p.assumptions ?? []), questions: partial.flatMap((p) => p.questions ?? []) }; }
   }
   if (!raw) { emit({ type: "error", why: "The requirement could not be read: the model gave no usable answer twice. Try again in a minute, or paste a shorter part." }); return s; }

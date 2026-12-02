@@ -197,6 +197,25 @@ export const WALKS: WalkDef[] = [
       inv("convert-to-auction"),
     ],
   },
+  {
+    id: "direct-po",
+    title: "Products and purchase requisitions: Add Product, Bulk Upload, a PR's line items and Create PO",
+    covers: "the Products list, Add Product, Product Bulk Upload, the Purchase Requisitions list and one PR's details (Purchase Items, Create PO)",
+    state: "none",
+    minutes: 4,
+    steps: [
+      { step: "go_to", args: { screen: "path", path: "/products" } },
+      inv("products"),
+      { step: "go_to", args: { screen: "path", path: "/products/add" } },
+      inv("product-add"),
+      { step: "go_to", args: { screen: "path", path: "/product/bulk-upload" } },
+      inv("product-bulk-upload"),
+      { step: "go_to", args: { screen: "path", path: "/purchase-requisitions" } },
+      inv("purchase-requisitions"),
+      { step: "go_to", args: { screen: "path", path: "/purchase-orders" } },
+      inv("purchase-orders"),
+    ],
+  },
 ];
 
 export interface WalkSession {

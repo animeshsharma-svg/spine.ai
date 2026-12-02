@@ -25,6 +25,7 @@
  */
 import { configsText, namedConfigs } from "./configNames.js";
 import { settleExpected } from "./silentResult.js";
+import { dropSignIn, forPerson, knownWords, needsAnotherPerson, peopleText, screensText, unquoteUnknown } from "./wordsOnScreen.js";
 import { addVariants } from "./variants.js";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -476,6 +477,9 @@ Rules for every case:
 - Test Data: the worked example's concrete values this case uses.
 - User Role and Portal: who does it ("Buyer (event owner)", "Vendor (QA_Platform Vendor 1)", "Approver (step 1)") and where ("Buyer portal", "Vendor portal", "Email").
 - More than one person in a case (a second buyer, an approver, a vendor after the buyer): User Role names every one of them, and each step done by someone other than the first begins with who does it ("As QA Second Buyer: open the same Purchase Requisition"). Two people acting at the same moment is its own step ("Both click "Create PO" at the same moment"), and the expected result says what each of them then sees.
+- Quote ONLY words that stand in the document, in WHAT PROCOL'S CODE SAYS, in WHAT SPINE KNOWS or on THE SCREENS below. A message none of them gives is written without quotes and without inventing its words ("a refusal that names the product code", "the product is not saved").
+- PEOPLE: write for the people listed under WHO CAN ACT HERE. A case that needs anyone else (a second buyer, an approver, a read-only user, a developer, another company's buyer) is still written, but its "pre" begins "For a person to check: needs <who>" — it is then given to a person, never to the runner. Never write "supplied", "authorised" or "fixture" for a person or a record: name the person from the list, or say what must be created.
+- Sign in ONCE: the sign-in line belongs to the set-up cases. A case whose "from" names an earlier case begins on the screen that case left, with no sign-in line.
 - Priority: Critical (money, wrong award or PO, security, data loss), High (main flow), Medium, Low (wording, looks).
 - Test Type: Positive, Negative or Edge.
 - The Expected Result says only what THIS case checks — take the part of the document's sentence that is about it, not the whole sentence.
@@ -487,7 +491,7 @@ Rules for every case:
 Answer JSON only: an array, one object per scenario you were given, in the same order:
 [{"scenario":"the tag","title":"…","role":"…","portal":"…","pre":"…","configs":"…","data":"…","steps":["…","…"],"expected":"…","priority":"Critical|High|Medium|Low","type":"Positive|Negative|Edge","prd":"the document's sentence this rests on, or empty","from":"the ID of the case in CASES ALREADY IN THE SHEET whose result this case starts from, or empty"}]`;
 
-async function writeBatch(card: Understanding, o: Outline, m: OutlineModule, batch: OutlineModule["scenarios"], prdParts: string, said: string[], settingsNow: Record<string, unknown> = {}, built: Array<{ id: string; title: string; leaves: string }> = []): Promise<any[]> {
+async function writeBatch(card: Understanding, o: Outline, m: OutlineModule, batch: OutlineModule["scenarios"], prdParts: string, said: string[], settingsNow: Record<string, unknown> = {}, built: Array<{ id: string; title: string; leaves: string }> = [], ctx: { companyId?: number | null } = {}): Promise<any[]> {
   const q = `${card.title} ${m.name} ${m.scope} ${batch.map((x) => x.title).join(" ")}`;
   await warmKnowledge(q).catch(() => {});
   const ex = houseExamples(q, 3);
@@ -507,6 +511,8 @@ async function writeBatch(card: Understanding, o: Outline, m: OutlineModule, bat
     (() => { const c = configsText(`${q}\n${prdParts}`, settingsNow, 8); return c ? `THE SETTINGS THIS PART NAMES (Procol's own name and key, where each is switched, what it does — read from Procol's settings list):\n${c}` : ""; })(),
     built.length ? `CASES ALREADY IN THE SHEET THAT BUILD A STARTING SITUATION (the team's sheets chain their cases: when a case starts from what one of these leaves behind, its Pre-conditions say so and end with that case's ID in brackets — "QA Counter Offer RFQ is live with Vendor 1's quote of 100 (set up in ${built[0].id})". Never describe a starting event no case builds: either point to one of these, or say in Pre-conditions exactly what must be created, with its numbers):\n${[...built.filter((b) => /-SET-/.test(b.id)).slice(0, 8), ...built.filter((b) => !/-SET-/.test(b.id)).slice(-6)].map((b) => `- ${b.id}: ${b.title}${b.leaves ? ` → leaves: ${b.leaves}` : ""}`).join("\n")}` : "",
     said.length ? `THE TESTER TOLD YOU (binding for every case):\n${said.map((x) => `- ${x}`).join("\n")}` : "",
+    `WHO CAN ACT HERE (the only people a run can sign in as on this company):\n${peopleText(ctx.companyId)}`,
+    (() => { const t = screensText(ctx.companyId); return t ? `THE SCREENS, PHOTOGRAPHED ON THIS COMPANY (the names on them, letter for letter — use these for steps and quotes):\n${t}` : ""; })(),
     card.flows.length ? `THE FLOWS OF THE FEATURE (for the right screens and order):\n${card.flows.filter((f) => !f.skip).slice(0, 14).map((f) => `- ${f.name}: ${f.steps.join(" → ")}`).join("\n")}` : "",
     ex.length ? `THE TEAM'S OWN CASES CLOSEST TO THIS MODULE — copy their depth and voice (not their content):\n${ex.map(houseCaseText).join("\n")}` : "",
     `WRITE THESE ${batch.length} SCENARIOS, one case each, in this order:\n${batch.map((x, i) => `${i + 1}. [${x.type}, ${x.priority}] ${x.tag}: ${x.title}`).join("\n")}`,
@@ -524,6 +530,7 @@ async function writeBatch(card: Understanding, o: Outline, m: OutlineModule, bat
 export async function runModuleGeneration(s: Session, card: Understanding, prd: string, depth: Depth, emit: (e: GenEvent) => void, fix?: (row: any) => void): Promise<{ total: number; modules: Array<{ name: string; code: string; count: number }>; asked: number; notes: string[] }> {
   const sheet = `gen-${s.id}`;
   const notes: string[] = [];
+  const known = knownWords(prd, s.env?.companyId, card.flows.map((f) => f.steps.join(" ")).join(" "));
   emit({ type: "line", line: `Planning the sheet: modules in the order a person meets them, about ${TARGET[depth]} cases (${depth}).` });
   const env = s.env;
   const place = env ? [`Company: ${env.companyName ?? `company ${env.companyId}`} on ${env.kind === "uat" ? "Procol's UAT (buyer portal cpanel.ag-ri.in, vendor portal vendor-app.ag-ri.in)" : env.url}.`,
@@ -588,7 +595,7 @@ export async function runModuleGeneration(s: Session, card: Understanding, prd: 
     const batches: Array<typeof order> = [];
     for (let i = 0; i < order.length; i += BATCH) batches.push(order.slice(i, i + BATCH));
     const got: any[][] = new Array(batches.length);
-    for (let i = 0; i < batches.length; i += 2) await Promise.all(batches.slice(i, i + 2).map(async (b, k) => { got[i + k] = await writeBatch(card, o, m, b, parts, said, settingsNow, built); }));
+    for (let i = 0; i < batches.length; i += 2) await Promise.all(batches.slice(i, i + 2).map(async (b, k) => { got[i + k] = await writeBatch(card, o, m, b, parts, said, settingsNow, built, { companyId: s.env?.companyId }); }));
     let n = 0;
     const rows = got.flatMap((list, bi) => list.map((c: any, ci: number) => ({ c, plan: batches[bi][ci] })));
     const written: any[] = [];
@@ -601,10 +608,18 @@ export async function runModuleGeneration(s: Session, card: Understanding, prd: 
       // settings by Procol's own name; a value typed on the event itself moves to Pre-conditions, where the starting event is described
       const cfg = namedConfigs(clean(c?.configs) || "None");
       const preWith = (pre: string) => (cfg.onEvent.length && !cfg.onEvent.every((x) => pre.toLowerCase().includes(x.toLowerCase())) ? `${pre === "-" ? "" : `${pre.replace(/\s*\.?\s*$/, "")}. `}On the event: ${cfg.onEvent.join("; ")}.` : pre);
+      // the words a case may quote, the people the run has, one sign-in per sheet (wordsOnScreen.ts)
+      const from = clean(c?.from);
+      const role = clean(c?.role) || m.roles[0] || "Buyer";
+      const other = /set-?up/i.test(m.name) ? null : needsAnotherPerson(role, s.env?.companyId);
+      const pre0 = chained(preWith(clean(c?.pre) || "-"), from, built);
+      const steps2 = dropSignIn(steps, !!from && !/set-?up/i.test(m.name));
+      const exp = unquoteUnknown(settleExpected({ title, expected: clean(c?.expected), steps: steps2 }).expected, known);
+      if (exp.dropped.length) notes.push(`${m.name}: quotes dropped around words the document does not give — ${exp.dropped.slice(0, 2).map((x) => `“${x.slice(0, 50)}”`).join(", ")}`);
       const row = {
         id: `${o.prefix}-${m.code}-${String(n).padStart(3, "0")}`, module: m.name, scenario: words(c?.scenario) || plan?.tag || "", title,
-        role: clean(c?.role) || m.roles[0] || "Buyer", portal: clean(c?.portal) || "Buyer portal", preconditions: chained(preWith(clean(c?.pre) || "-"), clean(c?.from), built),
-        configs: cfg.text, testData: clean(c?.data) || "-", steps, expected: settleExpected({ title, expected: clean(c?.expected), steps }).expected,
+        role, portal: clean(c?.portal) || "Buyer portal", preconditions: other ? forPerson(pre0, other) : pre0,
+        configs: cfg.text, testData: clean(c?.data) || "-", steps: steps2, expected: exp.text,
         priority: prio(c?.priority ?? plan?.priority), testType: ttype(c?.type ?? plan?.type),
         why: `Module “${m.name}”: ${plan?.title ?? title}`, source: `module: ${m.name}`, layer: "ui" as const,
         ...(clean(c?.prd) ? { prdRef: clean(c.prd) } : {}),
@@ -632,9 +647,9 @@ export function chained(pre: string, from: string, built: Array<{ id: string }>)
 }
 
 /** for scripts/rewrite-trial.ts only: one batch, written exactly as the sheet's own loop asks for it */
-export async function __writeBatch(card: Understanding, o: Outline, m: OutlineModule, batch: OutlineModule["scenarios"], prd: string, settingsNow: Record<string, unknown>, built: Array<{ id: string; title: string; leaves: string }>): Promise<any[]> {
+export async function __writeBatch(card: Understanding, o: Outline, m: OutlineModule, batch: OutlineModule["scenarios"], prd: string, settingsNow: Record<string, unknown>, built: Array<{ id: string; title: string; leaves: string }>, companyId?: number | null): Promise<any[]> {
   const parts = prdIndex(prd).search(`${m.name} ${m.scope} ${m.scenarios.map((x) => `${x.tag} ${x.title}`).join(" ")}`, 4).map((p) => `[part ${p.n}${p.heading ? ` — ${p.heading}` : ""}] ${p.text}`).join("\n");
-  return writeBatch(card, o, m, batch, parts, card.said ?? [], settingsNow, built);
+  return writeBatch(card, o, m, batch, parts, card.said ?? [], settingsNow, built, { companyId });
 }
 
 /** for the dry-run script only: one module's first batch, written as the sheet would get it */

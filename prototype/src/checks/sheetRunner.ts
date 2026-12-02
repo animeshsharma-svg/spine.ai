@@ -24,7 +24,7 @@ import { runUiPlan, readPlanResult } from "../ui/uiFlowRunner.js";
 import { contextForPlan } from "../ui/prepareForPlan.js";
 import { VALUE_KEYS } from "../agents/screenModel.js";
 import { stepWords, expectedWords } from "../agents/journeyCases.js";
-import { addToBacklog, clearFromBacklog, screenFor, stuckSince, teachStuck, type ScreenGround } from "./selfRepair.js";
+import { addToBacklog, clearFromBacklog, screenFor, screenForFirst, stuckSince, teachStuck, type ScreenGround } from "./selfRepair.js";
 import { ALLOWED, currentValue, isSettingKey, knownTestCompany, nearestSettingKey, same, settingBlockers, settingsCatalog, settingsFor, withSettings } from "./companySettings.js";
 import { parseConfigs } from "../agents/caseStyle.js";
 import { plainBug } from "../ai/plainWords.js";
@@ -593,7 +593,10 @@ export function companySetting(pre: string): string | null {
 
 async function runUiWithRepair(c: SheetCase, opts: { companyId: number; headed?: boolean; repair?: boolean | "light"; applied?: string[]; stopped?: () => boolean; modelDown?: boolean; grant?: boolean }, line: (l: string) => void, setStop: (s: () => void) => void, emit: (e: SheetEvent) => void): Promise<SheetRunCase> {
   const t0 = Date.now();
-  const r = await runUiCase(c, opts, line, setStop, emit);
+  // a case on a non-event screen (Products, Purchase Requisitions, Purchase Orders) starts from that screen's photograph
+  const first = screenForFirst(c);
+  if (first) line(`This case is on the "${first.label}" screen (${first.path}), not on an event: the steps are built from that screen's ${first.controls.length} controls.`);
+  const r = await runUiCase(c, opts, line, setStop, emit, first ?? undefined);
   if (opts.repair === false || opts.modelDown) return r; // a repair is the model's work: none while it is not answering
   if (opts.stopped?.()) return { ...r, status: r.status === "Pass" || r.status === "Fail" ? r.status : "Not run", why: r.status === "Pass" || r.status === "Fail" ? r.why : "The run was stopped before this case finished." };
   // A failure at a generic check (text / visible / value / count) may be the plan's own mistake (it read the

@@ -90,6 +90,16 @@ export function chosenFlows(card: Understanding, flowIds?: string[]): Flow[] {
   return card.flows.filter((f) => (want ? want.has(f.id) : !f.skip));
 }
 
+/**
+ * A FLOW NO BROWSER RUN CAN DO: a developer's script, a signed list handed to the Procol team, an undo file, an ERP
+ * record, a server log, a company setting only Procol staff switch. It is not tried in the quick check (it would only
+ * come back "couldn't reach") — its cases are written for a person. 3 Dec 2026: 11 of the 32 Direct PO flows.
+ */
+export const FOR_A_PERSON_FLOW = /\b(procol (team|dev|developer|staff)|developer|dev team|run the (load|undo|script)|undo (file|operation)|signed (list|approved)|sign off|approved-code|code list|load (the|a) (signed|list)|erp\b|sap\b|server log|company configuration|company settings|configure (the )?company)\b/i;
+export function forAPerson(f: Pick<Flow, "name" | "role" | "steps" | "preconditions">): boolean {
+  return FOR_A_PERSON_FLOW.test(`${f.name} ${f.role} ${f.steps.join(" ")} ${f.preconditions.join(" ")}`);
+}
+
 /** the words that say a flow starts on an event that is still being made (not yet published) */
 export const STARTS_UNPUBLISHED = /\b(not (yet )?(been )?published|unpublished|configured|draft|before (it is |the )?publish(ing)?|(is|while|still) (creating|configuring|setting up|drafting|building)|being (created|configured|set up|drafted)|create screen)\b/i;
 const CREATES_EVENT = /\b(create|creates|new event|single-stage)\b/i;
@@ -209,13 +219,20 @@ export async function runSanity(s: Session, flowIds: string[] | undefined, emit:
   if (!card?.flows?.length) { emit({ type: "error", why: "There are no flows to run: read the requirement first (the understanding card lists the happy flows)." }); return s; }
   if (!s.env) { emit({ type: "error", why: "Choose the environment first: the flows run on its company and its QA vendors." }); return s; }
   if (s.env.kind !== "uat") { emit({ type: "error", why: `The sanity run needs a company on Procol's UAT (the start states are built from its database); ${s.env.companyName ?? s.env.url} is a ${s.env.kind} account, which the runners cannot build states on yet.` }); return s; }
+  const person = chosenFlows(card, flowIds).filter(forAPerson);
+  if (person.length) {
+    emit({ type: "line", line: `${person.length === 1 ? "One flow is" : `${person.length} flows are`} for a person, not a browser run (a developer's script, a signed list, the ERP, a company setting): ${person.map((f) => `“${f.name}”`).join(", ")}. Not tried; their cases are written for a person.` });
+    flowIds = chosenFlows(card, flowIds).filter((f) => !forAPerson(f)).map((f) => f.id);
+  }
   const cases = flowsAsCases(s, card, flowIds);
   if (!cases.length) { emit({ type: "error", why: flowIds?.length ? "None of the chosen flow ids is on the card." : "Every flow was left out when you answered “which flows should I test?”; reopen the requirement step to pick some." }); return s; }
   const chosen = chosenFlows(card, flowIds);
   const byCase = new Map(cases.map((c, i) => [c.id, chosen[i]]));
   const company = s.env.companyName ?? `company ${s.env.companyId}`;
   // a company with no QA test vendor cannot prove a flow that invites one: ask before holding the browser
-  const inviting = chosen.filter((f) => /\b(invite|vendor|supplier)\b/i.test(`${f.steps.join(" ")} ${f.preconditions.join(" ")}`));
+  // Only a flow that INVITES a vendor to an event needs a QA vendor; a flow that merely names one (the vendor typed on a
+  // PO form, a vendor's product code) does not (3 Dec 2026: every Direct PO flow was held for a vendor nobody needed).
+  const inviting = chosen.filter((f) => /\binvit(e|es|ed|ing)\b/i.test(`${f.steps.join(" ")} ${f.preconditions.join(" ")}`) && /\b(vendor|supplier|participant)s?\b/i.test(`${f.steps.join(" ")} ${f.preconditions.join(" ")}`));
   if (inviting.length && (s.env.snapshot?.vendors?.count ?? 0) === 0) {
     const a = await askAndWait(s, {
       step: "sanity", source: "sanity", kind: "one",
@@ -225,10 +242,11 @@ export async function runSanity(s: Session, flowIds: string[] | undefined, emit:
         { value: "run", label: "Run anyway", means: "The flows without an invite are proved; the others stop at the invite step." },
         { value: "stop", label: "Stop, I'll add a QA vendor first", means: "Nothing runs; come back to this step when the company has one." },
       ],
-      suggested: "stop",
-    }, 5 * 60_000);
-    if (a.answer === null || /^stop/i.test(a.answer)) { emit({ type: "error", why: `Stopped before the run: ${company} has no QA test vendor. Add one (invite + vendor sign-up on UAT) and run the sanity step again.` }); return s; }
-    emit({ type: "line", line: "Running anyway, as you chose; the invite steps will stop where the company has no vendor." });
+      suggested: "run",
+    }, 90_000);
+    // no answer in time = run: the flows without an invite still get their check, and the others say why they stopped
+    if (a.answer !== null && /^stop/i.test(a.answer)) { emit({ type: "error", why: `Stopped before the run: ${company} has no QA test vendor. Add one (invite + vendor sign-up on UAT) and run the sanity step again.` }); return s; }
+    emit({ type: "line", line: `Running anyway; the ${inviting.length === 1 ? "flow" : `${inviting.length} flows`} that invite a vendor will stop at the invite, since ${company} has no QA vendor.` });
   }
   // kept in the sheet store so the run has a report on the Test sheets page too
   addSheetCases(cases.map(({ sheet: _sheet, ...c }) => c), cases[0].sheet);

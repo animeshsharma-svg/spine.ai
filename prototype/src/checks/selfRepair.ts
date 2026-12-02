@@ -72,6 +72,22 @@ export function screenFor(c: SheetCase, url?: string): ScreenGround | null {
   };
 }
 
+/**
+ * A CASE ON A SCREEN THAT IS NOT AN EVENT SCREEN (Products, Purchase Requisitions, Purchase Orders, a bulk upload):
+ * its FIRST attempt is grounded on the photographed screen, so the plan is built from that screen's own controls
+ * with the generic steps — the event steps (open_create, publish…) never fit it. 3 Dec 2026: every Direct PO flow
+ * on GMMCO was planned as an event. Null when the case's words name no such screen or none is photographed.
+ */
+const NOT_EVENT = /\b(products?|product (detail|page|list)|add product|edit product|bulk upload|purchase requisitions?|requisitions?|\bPRs?\b|purchase orders?|\bPOs?\b|create po|direct po|purchase items|approvals?)\b/i;
+export function screenForFirst(c: SheetCase): ScreenGround | null {
+  const t = `${c.title} ${c.module} ${c.steps.join(" ")} ${c.preconditions}`;
+  if (!NOT_EVENT.test(t)) return null;
+  if (/\b(rfq|auction|erfx|event|bid|quote|award|master qcs|counter offer)\b/i.test(`${c.title} ${c.steps.join(" ")}`) && !/create po|direct po|purchase order/i.test(t)) return null;
+  const g = screenFor(c);
+  if (!g || /^\/(orders|project)\b/.test(g.path)) return null;
+  return g;
+}
+
 /** The stuck record the browser wrote while this case ran (procol-ui-tests/stuck/*.json), newest first. */
 export function stuckSince(t0: number): { id: string; label: string; url: string } | null {
   if (!existsSync(STUCK)) return null;

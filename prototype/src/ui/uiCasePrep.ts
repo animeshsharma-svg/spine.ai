@@ -119,8 +119,10 @@ function prepCore(c: Pick<CatalogCase, "id" | "group" | "title" | "setup" | "ste
     // and publishes the event in the console, invites the QA vendor there, and only then switches sides.
     return { ...r("none", "create", technical, "a vendor-side case — the plan creates and publishes the event in the console with its QA vendor invited, then switches to the supplier portal as that vendor (switch_portal + vendor_open_event)"), vendorSide: true };
   }
-  if (g === "UI-PR" || g === "UI-XDPRE" || /purchase request|\bpr\b line|intake/.test(t))
-    return { ok: false, state: "none", screen: "pr", screenWhat: "the purchase-request screens", technical, prepared: false, why: "the purchase-request screens are not in the screen model yet" };
+  if (g === "UI-PR" || g === "UI-XDPRE" || /purchase request|purchase requisition|\bpr\b line|intake|create po\b|direct po|purchase items/.test(t))
+    return { ok: false, state: "none", screen: "pr", screenWhat: "the purchase-request screens", technical, prepared: false, why: "a purchase-request case: no event is built, the steps start on Purchase Requisitions (grounded on its photograph when one exists)" };
+  if (/\bproducts?\b.*(add|edit|bulk upload|detail|approv|field|allowed for direct po)|(add|edit|new) product|bulk upload/.test(t) && !/\b(rfq|auction|erfx|line items?)\b/.test(t))
+    return { ok: false, state: "none", screen: "products", screenWhat: "the Products screens", technical, prepared: false, why: "a product-master case: no event is built, the steps start on Products (grounded on its photograph when one exists)" };
   if (g === "UI-ENV" || g === "UI-PERM" || g === "UI-NFR")
     return { ok: false, state: "none", screen: "session", screenWhat: "sessions, permissions and load", technical, prepared: false, why: "needs another user, a second company or load — not a screen state the API setup builds" };
 
