@@ -24,8 +24,25 @@ const FILE = join(here, "..", "..", "knowledge", "settings", "config-places.json
 
 export interface ConfigPlace { key: string; name: string; lives: "Company" | "Template"; staffOnly: boolean; default: string; onOff: boolean; choices?: string[]; does: string; refuses?: boolean; screenWords?: string[] }
 export type Named =
-  | { kind: "setting"; place: ConfigPlace; sure: boolean; could: ConfigPlace[] }
-  | { kind: "permission" | "workflow" | "unknown"; why: string; could: ConfigPlace[] };
+  | { kind: "setting"; place: ConfigPlace; sure: boolean; could: ConfigPlace[]; /** the setting says the opposite of the phrase ("Hide …"): On there is Off here */ turned?: boolean; valueIs?: string; means?: string }
+  | { kind: "permission" | "workflow" | "event" | "unknown"; why: string; could: ConfigPlace[] };
+
+// ideas checked by hand against the setting's description and the code that reads it (knowledge/settings/config-ideas.json)
+interface Idea { key: string; turned: boolean; say: string[]; means: string; valueIs?: string }
+let ideasCache: { ideas: Array<Idea & { sets: string[] }>; event: string[] } | null = null;
+function ideas() {
+  if (!ideasCache) {
+    const f = join(here, "..", "..", "knowledge", "settings", "config-ideas.json");
+    const j = existsSync(f) ? JSON.parse(readFileSync(f, "utf8")) : { ideas: [], onTheEvent: { names: [] } };
+    ideasCache = { ideas: (j.ideas as Idea[]).map((i) => ({ ...i, sets: i.say.map((x) => [...new Set(configWords(x))].sort().join(" ")) })), event: (j.onTheEvent?.names ?? []).map((x: string) => x.toLowerCase()) };
+  }
+  return ideasCache;
+}
+/** "line 1 Price Cap = 100.00": a value typed on the event itself, not a setting */
+export function isEventValue(name: string, value: string): boolean {
+  const n = name.toLowerCase().replace(/\bline\s*\d+\b|\bitem\s*\d+\b/g, " ").replace(/\s+/g, " ").trim();
+  return /\d/.test(value) && ideas().event.some((e) => n === e || n.endsWith(` ${e}`) || n.startsWith(`${e} `));
+}
 
 let cache: ConfigPlace[] | null = null;
 export function configPlaces(): ConfigPlace[] {
@@ -77,6 +94,10 @@ export function nameConfig(phrase: string, list: ConfigPlace[] = configPlaces())
   for (const p of list) byKey.set(p.key, byKey.has(p.key) ? better(byKey.get(p.key)!, p) : p);
   for (const k of text.toLowerCase().match(/[a-z][a-z0-9]*(?:_[a-z0-9]+)+/g) ?? []) if (byKey.has(k)) return { kind: "setting", place: byKey.get(k)!, sure: true, could: [] };
   const q = [...new Set(configWords(text.replace(/\([^)]*\)/g, " ")))];
+  // 2. an idea checked by hand: the phrase is one of its ways of saying it, word for word
+  const qset = [...q].sort().join(" ");
+  const idea = list === configPlaces() ? ideas().ideas.find((i) => i.sets.includes(qset) && byKey.has(i.key)) : undefined;
+  if (idea) return { kind: "setting", place: byKey.get(idea.key)!, sure: true, could: [], turned: idea.turned, valueIs: idea.valueIs, means: idea.means };
   const rawWords = new Set(text.toLowerCase().split(/[^a-z]+/).filter(Boolean).map(stem));
   if (!q.length) return { kind: "unknown", why: "no words that name a setting", could: [] };
   const ds = index(list);
@@ -93,7 +114,7 @@ export function nameConfig(phrase: string, list: ConfigPlace[] = configPlaces())
   for (const x of scored) { if (seen.has(x.d.p.key)) continue; seen.add(x.d.p.key); top.push({ ...x, d: { ...x.d, p: byKey.get(x.d.p.key)! } }); if (top.length >= 4) break; }
   const could = top.filter((x) => x.cover >= 0.5).slice(0, 3).map((x) => x.d.p);
   const a = top[0], b = top[1];
-  const other: "permission" | "workflow" | null = /\b[a-z_]+:[a-z_]+\b/i.test(text) || /\b(permission|role|rights?|access)\b/i.test(text) ? "permission" : /\b(workflow|approval (flow|chain|matrix|rule|level)s?|approvers?)\b/i.test(text) ? "workflow" : null;
+  const other: "permission" | "workflow" | null = /\b[a-z_]+:[a-z_]+\b/i.test(text) || /\b(permission|role|rights?|access)\b/i.test(text) || /^\s*[a-z]+ (create|read|update|delete|view|edit) record\s*$/i.test(text) ? "permission" : /\b(workflow|approval (flow|chain|matrix|rule|level)s?|approvers?|(award|po|pr|proposal|intake|contract|purchase order|requisition) approvals?)\b/i.test(text) ? "workflow" : null;
   const wholeName = (p: ConfigPlace) => { const n = new Set(configWords(p.name)); return n.size === q.length && q.every((w) => n.has(w)); };
   if (other && !(a && a.cover === 1 && wholeName(a.d.p))) return { kind: other, why: other === "permission" ? "a permission of the person's role, not a setting" : "an approval workflow, not a setting", could };
   if (a && a.cover === 1 && (q.length >= 2 || (rare(q[0]) > Math.log(list.length / 3) && a.d.strong.size <= 3))) {
@@ -119,23 +140,31 @@ function split(part: string): { name: string; value: string } {
 }
 const tidy = (v: string) => (/^(on|true|yes|enabled)$/i.test(v) ? "On" : /^(off|false|no|disabled)$/i.test(v) ? "Off" : v);
 
-export interface NamedCell { text: string; parts: Array<{ was: string; now: string; how: "key" | "named" | "kept" | "permission" | "workflow"; key?: string; lives?: string; staffOnly?: boolean }> }
+export interface NamedCell { text: string; /** values typed on the event itself ("line 1 Price Cap = 100.00"): they belong in Pre-conditions */ onEvent: string[]; parts: Array<{ was: string; now: string; how: "key" | "named" | "kept" | "permission" | "workflow" | "event"; key?: string; lives?: string; staffOnly?: boolean }> }
 /** A case's "Configs Needed" cell with Procol's own names. A part that cannot be named for sure is kept as written. */
 export function namedConfigs(cell: string, list: ConfigPlace[] = configPlaces()): NamedCell {
   const raw = (cell ?? "").trim();
-  if (!raw || /^(none|n\/?a|nil|-|—|no (special )?(setting|config)\w*( needed| required)?\.?)$/i.test(raw)) return { text: raw || "None", parts: [] };
+  if (!raw || /^(none|n\/?a|nil|-|—|no (special )?(setting|config)\w*( needed| required)?\.?)$/i.test(raw)) return { text: raw || "None", onEvent: [], parts: [] };
   const parts: NamedCell["parts"] = [];
   for (const piece of raw.split(/\s*(?:;|\n|•)\s*/).map((x) => x.trim()).filter(Boolean)) {
+    // a piece that is only the writer's apology for a missing key says nothing
+    if (!piece.replace(JUNK, " ").replace(/\(?\s*(?:setting\s+)?key\s+(?:is\s+)?not\s+\w+[^)]*\)?/gi, " ").replace(/[^a-z0-9]+/gi, "").length) continue;
     // a key in brackets that Procol does not have was made up by the writer ("(allow_tie_bid)"): it is dropped, the name decides
     const real = new Set(list.map((p) => p.key));
     const keys = piece.toLowerCase().match(/[a-z][a-z0-9]*(?:_[a-z0-9]+)+/g) ?? [];
     const hadKey = keys.some((k) => real.has(k));
     const honest = hadKey ? piece : piece.replace(/\(\s*[a-z][a-z0-9]*(?:_[a-z0-9]+)+\s*\)/gi, " ").replace(/\s+/g, " ").trim();
     const { name, value } = split(honest);
+    if (!hadKey && isEventValue(name, value)) { parts.push({ was: piece, now: `${name} = ${value}`, how: "event" }); continue; }
     const n = nameConfig(hadKey ? piece : name.replace(/_/g, " "), list);
     if (n.kind === "setting" && n.sure) {
-      const p = n.place; const v = tidy(value);
-      const now = `${p.lives === "Template" ? "Event template setting: " : ""}${p.name}${v ? ` = ${v}` : ""} (${p.key})${p.staffOnly ? " — only Procol staff can switch it" : ""}`;
+      const p = n.place; let v = tidy(value);
+      // a setting that says the opposite keeps the writer's own words in front, and its value is turned round
+      const lead = n.turned && !hadKey ? `${name}${v ? ` ${v}` : ""} → ` : "";
+      // (named with no value, the case needs the thing itself: that is the setting Off)
+      if (n.turned && !hadKey) v = v === "Off" ? "On" : v === "On" || !v ? "Off" : "";
+      if (n.valueIs) v = /^(On|Off)$/.test(v) || !v ? n.valueIs : v;
+      const now = `${lead}${p.lives === "Template" ? "Event template setting: " : ""}${p.name}${v ? ` = ${v}` : ""} (${p.key})${p.staffOnly ? " — only Procol staff can switch it" : ""}`;
       parts.push({ was: piece, now, how: hadKey ? "key" : "named", key: p.key, lives: p.lives, staffOnly: p.staffOnly });
     } else if (n.kind === "permission" || n.kind === "workflow") {
       const label = n.kind === "permission" ? "Permission" : "Approval workflow";
@@ -143,7 +172,8 @@ export function namedConfigs(cell: string, list: ConfigPlace[] = configPlaces())
       parts.push({ was: piece, now: new RegExp(`^${label}\\b`, "i").test(clean) ? clean : `${label}: ${clean}`, how: n.kind });
     } else parts.push({ was: piece, now: honest.replace(JUNK, " ").replace(/\s+/g, " ").trim() || piece, how: "kept" });
   }
-  return { text: parts.map((p) => p.now).join("; "), parts };
+  const kept = parts.filter((p) => p.how !== "event");
+  return { text: kept.map((p) => p.now).join("; ") || "None", onEvent: parts.filter((p) => p.how === "event").map((p) => p.now), parts };
 }
 
 /** The settings a document names, for the case writer: Procol's own name, key, where it is switched, what it does. */
@@ -176,6 +206,7 @@ export function configsText(text: string, now: Record<string, unknown> = {}, max
     const where = p.lives === "Template" ? "on the event's template (not the company's settings)" : "in the company's settings";
     const who = p.staffOnly ? "only Procol staff can switch it" : p.lives === "Template" ? "the company's admin switches it on the template" : "the company's admin can switch it";
     const cur = p.lives === "Company" && p.key in now ? `; here it is ${typeof now[p.key] === "boolean" ? (now[p.key] ? "On" : "Off") : JSON.stringify(now[p.key]).slice(0, 40)}` : "";
-    return `- "${p.name}" (${p.key}) — ${where}; ${who}; Procol's default ${p.default}${cur}.${p.does ? ` ${p.does}` : ""}`;
+    const idea = ideas().ideas.find((i) => i.key === p.key);
+    return `- "${p.name}" (${p.key}) — ${where}; ${who}; Procol's default ${p.default}${cur}.${p.does ? ` ${p.does}` : ""}${idea ? ` ${idea.means}` : ""}`;
   }).join("\n");
 }

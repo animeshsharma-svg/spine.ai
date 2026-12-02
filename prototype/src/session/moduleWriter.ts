@@ -588,10 +588,13 @@ export async function runModuleGeneration(s: Session, card: Understanding, prd: 
       if (!title || steps.length < 2 || !clean(c?.expected) || seen.has(title.toLowerCase())) continue;
       seen.add(title.toLowerCase());
       n++; total++;
+      // settings by Procol's own name; a value typed on the event itself moves to Pre-conditions, where the starting event is described
+      const cfg = namedConfigs(clean(c?.configs) || "None");
+      const preWith = (pre: string) => (cfg.onEvent.length && !cfg.onEvent.every((x) => pre.toLowerCase().includes(x.toLowerCase())) ? `${pre === "-" ? "" : `${pre.replace(/\s*\.?\s*$/, "")}. `}On the event: ${cfg.onEvent.join("; ")}.` : pre);
       const row = {
         id: `${o.prefix}-${m.code}-${String(n).padStart(3, "0")}`, module: m.name, scenario: words(c?.scenario) || plan?.tag || "", title,
-        role: clean(c?.role) || m.roles[0] || "Buyer", portal: clean(c?.portal) || "Buyer portal", preconditions: chained(clean(c?.pre) || "-", clean(c?.from), built),
-        configs: namedConfigs(clean(c?.configs) || "None").text, testData: clean(c?.data) || "-", steps, expected: settleExpected({ title, expected: clean(c?.expected), steps }).expected,
+        role: clean(c?.role) || m.roles[0] || "Buyer", portal: clean(c?.portal) || "Buyer portal", preconditions: chained(preWith(clean(c?.pre) || "-"), clean(c?.from), built),
+        configs: cfg.text, testData: clean(c?.data) || "-", steps, expected: settleExpected({ title, expected: clean(c?.expected), steps }).expected,
         priority: prio(c?.priority ?? plan?.priority), testType: ttype(c?.type ?? plan?.type),
         why: `Module “${m.name}”: ${plan?.title ?? title}`, source: `module: ${m.name}`, layer: "ui" as const,
         ...(clean(c?.prd) ? { prdRef: clean(c.prd) } : {}),

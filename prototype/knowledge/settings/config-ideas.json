@@ -1,0 +1,19 @@
+{
+ "about": "A plain idea a document or a tester uses, and the setting of Procol that stands behind it. Checked by hand on 2 Dec 2026 against the setting's own description in Procol's settings list AND the line of code that reads it. 'turned' = the setting says the opposite of the idea (Hide …, disable …): the idea On means the setting Off.",
+ "ideas": [
+  { "key": "hide_counter_offer_rfq", "turned": true, "say": ["counter offers", "counter offer", "counter offers allowed", "allow counter offers", "rfq counter offers", "rfq counter offer", "allow rfq counter offer", "counter offer enabled", "counter offers on rfq"],
+    "means": "Off = the buyer can send a counter offer on an RFQ; On = the counter offer option is hidden on RFQs.", "checked": "description 'Hides the counter offer option on RFQs.'; dashboard redux/user hideCounterOfferRfq; server users_controller" },
+  { "key": "is_buyer_not_allowed_to_add_surrogate_bid", "turned": true, "say": ["surrogate bidding", "surrogate bids", "surrogate bid", "allow surrogate bidding", "allowed surrogate bid", "buyer surrogate bids", "template surrogate bidding", "rfq template surrogate bidding", "allow surrogate bidding in pricing template"],
+    "means": "Off = the buyer can add a bid for a vendor; On = that option is removed.", "checked": "description 'Removes the option for buyers to bid on a vendor's behalf.'; dashboard orders/selectors !trade_config.is_buyer_not_allowed_to_add_surrogate_bid; server bids_controller_helper 2245" },
+  { "key": "allow_request_for_best_offer_on_auction", "turned": false, "say": ["best offer", "best offers", "best offer enabled", "request best offers", "request for best offer", "best offer on auction"],
+    "means": "On = after an auction the buyer can ask the shortlisted vendors for one final best offer (\"Request Best Offers\").", "checked": "description; dashboard orders/selectors trade_config.allow_request_for_best_offer_on_auction" },
+  { "key": "increase_auction_time", "turned": false, "valueIs": "the time blocks offered under \"Extend Submission Time\" (Procol's default: 15, 30 and 60 minutes)", "say": ["extend submission time", "extend submission time options", "submission time extension", "extend submission time company control", "increase auction time blocks"],
+    "means": "Holds the blocks of time a buyer can add to a live event with \"Extend Submission Time\". It is a list, not an On / Off switch.", "checked": "description 'The time blocks by which a buyer can extend a live event.'; dashboard orders/selectors incAuctionTime, orderDetails SUBMISSION_TIME_INCREASED" },
+  { "key": "is_event_versioning_enabled", "turned": false, "say": ["event versioning", "company versioning", "versioning", "enable event versioning", "event versions", "create new version"],
+    "means": "On = every amendment of an event creates a new version.", "checked": "description; server event_group.rb 1118" }
+ ],
+ "onTheEvent": {
+  "about": "Chosen for one event while creating it, never a setting. A case writes these in Pre-conditions with the exact value.",
+  "names": ["price cap", "floor price", "decrement", "tick size", "start price", "end price", "evaluation time", "bidding start", "bidding end", "bidding window", "auction duration", "duration for each line item", "delivery date", "delivery location", "quantity"]
+ }
+}
