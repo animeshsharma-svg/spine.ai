@@ -25,6 +25,7 @@
  */
 import { configsText, namedConfigs } from "./configNames.js";
 import { settleExpected } from "./silentResult.js";
+import { addVariants } from "./variants.js";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -304,6 +305,8 @@ Plan the sheet as NUMBERED MODULES in the order a person meets the feature: "0. 
 
 Inside every module list SCENARIOS — one line each, one small check each: a short tag (2–4 words) and the case title in plain words. Cover, for every rule and field: the normal use, every refusal (negative), the limits (edge: empty, zero, the exact limit, one over, past dates, double click, two people at once), who may and may not do it, every state it can be in, what changes on the other side (vendor / approver / buyer), and what the feature changes on other screens. Put the negative scenarios of a module first.
 
+For every box a person types into in this feature, plan the inputs a tester always tries — one scenario each, with the box's own label in double quotes in the title ("Award Quantity" is typed as 0). A number: 0, a negative number, exactly the limit and one above it when the document gives a limit, the box left as it opens without typing. A percentage: 0 %, exactly 100 %, 101 %. A search box or a code: different capital letters, a space before and after, a hyphen. A date or time: one that has already passed, an end before the start. A file: the wrong type, an empty file, the same file twice.
+
 Write the WORKED EXAMPLE once: the test company, the people (named, with their role), the event (type, line items with unit and quantity), the vendors and their prices, the dates — concrete values every case reuses. Use the names the document and the company give; otherwise neutral ones like "QA_Platform Vendor 1".
 
 List what the document leaves OPEN that changes the cases (who may do it, a limit's value, the exact message, what happens next, which setting) — only real gaps a tester would ask the product person, never something the document or the product knowledge you are given already answers. Each as one short question in very simple words (no more than 18 words, the screen's own words, no code words), why it matters in words anyone understands (one short sentence such as "So I know what the screen should say." or "So I test the right people." — never words like assertion, validation, payload, state), two to four answers a tester can pick with what each changes, and the one you would pick.
@@ -537,6 +540,9 @@ export async function runModuleGeneration(s: Session, card: Understanding, prd: 
   if (!o.modules.length) throw new Error("I could not plan the modules just now (the model gave no usable outline). Try again in a minute.");
   const more = await topUp(card, o, depth);
   if (more) emit({ type: "line", line: `Added ${more} more scenario(s) where the plan was thin.` });
+  // the inputs a tester always tries on a field and the plan left out (zero, a negative number, capital letters, the field left as it opens …)
+  const tried = addVariants(o.modules);
+  if (tried.length) emit({ type: "line", line: `Added ${tried.length} input(s) the plan had not tried (${[...new Set(tried.map((t) => `"${t.field}"`))].slice(0, 4).join(", ")}).` });
   emit({ type: "line", line: `Planned ${o.modules.length} modules, ${o.modules.reduce((n, m) => n + m.scenarios.length, 0)} cases; ${o.open.length} point(s) the document leaves open.` });
   updateSession(s, (f) => { (f as any).outline = { at: new Date().toISOString(), depth, prefix: o.prefix, setup: o.setup, workedExample: o.workedExample, modules: o.modules.map((m) => ({ name: m.name, code: m.code, scope: m.scope, scenarios: m.scenarios.length })), open: o.open }; });
   const doc = prdIndex(prd);
