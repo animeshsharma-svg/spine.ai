@@ -2999,7 +2999,13 @@ async function expectTable(ctx: GenericCtx, a: Record<string, unknown>, timeoutM
   let prevCount = -1;
   let stable = false;
   do {
-    const t = await readTable(page, within);
+    let t = await readTable(page, within);
+    // "within: Products" on the Products list, whose table carries no such heading (3 Dec 2026 evening, DEG-022): the
+    // page's one main table is what the case means — read it and say so, instead of "no table under Products"
+    if (!t && within) {
+      const main = await readTable(page, "");
+      if (main) t = { ...main, note: `${main.note ?? ""} (no table is headed “${within}”; the page's main table was read)` };
+    }
     if (!t) {
       last = { problems: [within ? `no table under or mentioning “${within}” is on screen` : "no table or grid is on screen"], said: "" };
     } else {

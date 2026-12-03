@@ -469,6 +469,43 @@ export function lintPlan(plan: TestPlan, testCase = ""): { plan: TestPlan; repai
     repairs.push(`dropped ${st.step} with nothing to look for (empty name / label / text) — the model left the target blank`);
   }
 
+  // A CREATE PO / DIRECT PO case never makes an event from the PR — here too, because a plan stored before this rule
+  // (the 3 Dec morning run) comes back through lintPlan only and kept its chain (DEG-082 re-run, 3 Dec evening).
+  if (testCase && DIRECT_PO.test(testCase) && !EXPLICIT_EVENT.test(testCase)) {
+    const chain = ["purchase_items", "choose_stages", "expect_pr_items", "select_template", "fill_sheet", "fill_questionnaires", "assign_evaluator", "switch_stage", "set_title", "set_schedule", "invite_vendor", "publish", "save_draft"];
+    const before = steps.length;
+    for (let i = steps.length - 1; i >= 0; i--) if (chain.includes(steps[i].step)) steps.splice(i, 1);
+    if (steps.length < before) repairs.push(`a Create PO / direct PO case never makes an event from the PR: dropped ${before - steps.length} event step(s)`);
+    const firstSel = steps.findIndex((st) => st.step === "select_pr");
+    if (firstSel >= 0 && !steps.slice(0, firstSel).some((st) => st.step === "open_pr")) {
+      const prNo = testCase.match(/\bQADPO-PR-[A-Z0-9]+\b/i)?.[0];
+      steps.splice(firstSel, 0, { step: "open_pr", ...(prNo ? { args: { pr: prNo } } : {}) });
+      repairs.push(`Create PO lives on the PR's own page: open_pr${prNo ? `{pr:"${prNo}"}` : ""} added before the line item is ticked`);
+    }
+  }
+
+  // ADD PRODUCT, from the case's own words (3 Dec 2026 evening, DEG-022 on the fallback model: fill_required named the
+  // product "QA automation test record" and the "Allowed for Direct PO = No" choice was missing, so the list check
+  // looked for a product that was never made). The name the case expects in the list is typed into SAP Material
+  // Description before fill_required, and the Allowed for Direct PO value the case names is selected.
+  const fr = steps.findIndex((st) => st.step === "fill_required");
+  if (fr >= 0 && testCase && /\b(add product|create product|products?\/add|new product|sap material description)\b/i.test(testCase)) {
+    const names = (x: PlanStep) => String(x.args?.label ?? x.args?.name ?? x.args?.text ?? "");
+    const namesIt = steps.some((st) => (st.step === "fill" || st.step === "select") && /sap material description|product name|item name/i.test(names(st)));
+    const wanted = testCase.match(/\b(QA DPO [A-Z][\w-]*(?: [A-Z][\w-]*){0,5})\b/)?.[1]?.replace(/\s+(?:is|has|with|and|line|product|material)$/i, "");
+    if (!namesIt && wanted && !/^QA DPO (Material|Service) PR$/i.test(wanted)) {
+      steps.splice(fr, 0, { step: "fill", args: { label: "SAP Material Description", text: wanted } });
+      repairs.push(`the product's name the case expects ("${wanted}") is typed into SAP Material Description before the other mandatory boxes`);
+    }
+    const allowed = testCase.match(/allowed for direct po["”]?\s*(?:=|:|set to|as|is|to)\s*["“]?(yes|no|blank|empty)\b/i)?.[1];
+    const picks = steps.some((st) => st.step === "select" && /allowed for direct po/i.test(names(st)));
+    if (allowed && !picks && !/blank|empty/i.test(allowed)) {
+      const at = steps.findIndex((st) => st.step === "fill_required");
+      steps.splice(at + 1, 0, { step: "select", args: { label: "Allowed for Direct PO", option: allowed[0].toUpperCase() + allowed.slice(1).toLowerCase() } });
+      repairs.push(`"Allowed for Direct PO" set to ${allowed} as the case says, after the mandatory boxes`);
+    }
+  }
+
   // "Fill the (remaining) required fields…" worked out on screen by the explorer went round the Add Product form for
   // 10 minutes (DEG-022, 3 Dec 2026): it IS the fill_required step. A step whose words only ask for the mandatory
   // boxes to be filled becomes fill_required (and a 'select Yes in Allowed for Direct PO' part stays as its own select).

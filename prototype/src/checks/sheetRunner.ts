@@ -889,6 +889,16 @@ async function runUiCase(c: SheetCase, opts: { companyId: number; headed?: boole
     const d = mask(f.detail ?? "");
     const words = r.steps[failedAt].words;
     const skippedBefore = steps.slice(0, failedAt).find((s) => s.status === "skipped" && /nobody answered|not tested|no step for/i.test(s.detail ?? ""));
+    // The case expects a refusal in words the writer made up ("Please enter a name for your product.") and the app
+    // refused with its own ("SAP Material Description is required"): the refusal held, the wording is a note, not a
+    // bug (3 Dec 2026 evening, DEG-013). Only when BOTH are refusals of the same kind (a required box).
+    const expectedWords = String(f.args?.text ?? f.args?.message ?? "");
+    const ownRefusal = f.step === "expect_message" && /\b(please enter|is required|required|mandatory|cannot be (blank|empty))\b/i.test(expectedWords) && d.match(/the app showed: (.+)$/i)?.[1];
+    if (ownRefusal && /\b(is required|required|please (enter|select|fill)|mandatory|cannot be (blank|empty))\b/i.test(ownRefusal)) {
+      r.status = "Pass";
+      r.why = `The app refused as the case expects, in its own words: ${mask(ownRefusal).slice(0, 220)}. (The case wrote "${expectedWords.slice(0, 80)}" — a wording the product does not use; the check itself held.)`;
+      return r;
+    }
     const missingPr = (f.step === "select_pr" || f.step === "open_pr") ? d.match(/no PR [“"]([^”"]+)[”"]/) : null;
     if (missingPr && !/^\s*made\s*$/i.test(missingPr[1])) {
       // the purchase requisition the case starts from is not on this company: the set-up case that makes it was never

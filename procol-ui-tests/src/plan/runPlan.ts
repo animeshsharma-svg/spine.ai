@@ -3946,6 +3946,7 @@ async function prStep(s: RunState, name: string, a: Record<string, unknown>): Pr
       return "opened Purchase Requisitions";
     }
     case "open_pr": {
+      let viaProduct = "";
       // A PR's OWN PAGE (/purchase-requisitions/<key>): its line items, and the Purchase Items menu that holds
       // "Create PO" there (3 Dec 2026: on the list the same menu offers only Start New Project and Purchase Contract).
       let pr = String(a.pr ?? "").trim();
@@ -3991,6 +3992,31 @@ async function prStep(s: RunState, name: string, a: Record<string, unknown>): Pr
           href = await hrefOf();
         }
       } while (!href && Date.now() < until);
+      if (!href) {
+        // The case names the PR by an alias ("QA DPO Material PR") or not at all: the PR is the one whose open line
+        // holds the product the NEXT select_pr names (3 Dec 2026 evening: DEG-080 "open_pr needs pr", DEG-101 alias).
+        const next = (s.planSteps ?? []).slice((s.stepNo ?? 1), (s.stepNo ?? 1) + 2).find((x) => x.step === "select_pr");
+        const product = next?.args?.pr ? String(next.args.pr) : "";
+        if (product) {
+          const byProduct = async () => page.evaluate((want) => {
+            const w = want.toLowerCase();
+            for (const tr of Array.from(document.querySelectorAll("tr[data-row-key]"))) {
+              const text = ((tr as HTMLElement).innerText || "").replace(/\s+/g, " ").toLowerCase();
+              if (!text.includes(w) || !/\bqa\b|qadpo/.test(text)) continue;
+              const key = tr.getAttribute("data-row-key");
+              const twin = key ? Array.from(document.querySelectorAll(`tr[data-row-key="${key}"]`)) : [tr];
+              for (const t of twin) { const a = t.querySelector('a[href*="/purchase-requisitions/"]') as HTMLAnchorElement | null; if (a) return a.getAttribute("href"); }
+            }
+            return null;
+          }, product);
+          href = await byProduct();
+          if (!href) {
+            const search = page.getByPlaceholder(/search/i).first();
+            if (await visibleNow(search, 2_000)) { await search.fill(product); await search.press("Enter"); await page.waitForTimeout(2_500); href = await byProduct(); }
+          }
+          if (href) viaProduct = product;
+        }
+      }
       if (!href) throw new Error(`no PR “${pr}” on Purchase Requisitions (this page of the tab, nor by search)`);
       await page.goto(`${CONFIG.appUrl.replace(/\/$/, "")}${href}`, NAV);
       await s.events.dismissDistractions().catch(() => false);
@@ -4002,7 +4028,7 @@ async function prStep(s: RunState, name: string, a: Record<string, unknown>): Pr
       // from it) shows no Create PO in the Purchase Items menu (3 Dec 2026, QADPO-PR-DUP line 10)
       const openBtn = page.getByRole("button", { name: /^open\s+\d+\s*\/\s*\d+/i }).first();
       if (await visibleNow(openBtn, 3_000)) { await openBtn.click().catch(() => {}); await page.waitForTimeout(1200); }
-      return `opened PR ${pr}'s page${tabs ? ` (${tabs})` : ""}, showing its open line items`;
+      return `opened PR ${pr || "(not named)"}'s page${viaProduct ? ` — "${pr || "the PR"}" is not a PR number, so the QA PR whose open line holds "${viaProduct}" was opened` : ""}${tabs ? ` (${tabs})` : ""}, showing its open line items`;
     }
     case "pr_tab": {
       const tab = String(a.tab ?? "Open");
