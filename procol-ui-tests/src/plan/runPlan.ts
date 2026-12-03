@@ -22,7 +22,7 @@ import { generateEventTitle } from "../helpers/data.js";
 import { buildProducts } from "../master/params.js";
 import { WidgetConfig } from "../helpers/inlineSheet.js";
 import { PlanStep, STEP_CATALOG, TestPlan } from "./steps.js";
-import { runGenericStep } from "./generic/run.js";
+import { runGenericStep, planStamp } from "./generic/run.js";
 import { toastMark, appMessagesSince } from "./generic/messages.js";
 import { probeControls } from "./probe.js";
 import { extendTime, readEnd, clockDiff, shownAt } from "./eventTime.js";
@@ -3937,6 +3937,62 @@ function stagesFrom(text: string): string[] {
 
 const visibleNow = (l: Locator, ms = 8_000) => l.first().waitFor({ state: "visible", timeout: ms }).then(() => true).catch(() => false);
 
+/**
+ * GMMCO's QA products and their SAP codes (read from the database, 4 Dec 2026): what a fresh QA purchase requisition
+ * can hold. A Create PO case whose product has no open QA PR line left gets a new PR raised with these.
+ */
+const GMMCO_QA_PRODUCT_CODES: Record<string, string> = {
+  "qa dpo pooja thali": "CS1314005001001", "qa dpo agarbatti": "CS1314005001002", "qa dpo bearing": "CS1314005001003",
+  "qa dpo bolt": "CS1314005001004", "qa dpo nut": "CS1314005001005", "qa dpo gloves": "CS1314005001006",
+  "qa dpo spare 1": "CS1314005001011", "qa dpo spare 3": "CS1314005001013", "qa dpo spare 4": "CS1314005001014",
+  "qa dpo spare 5": "CS1314005001015", "qa dpo spare 7": "CS1314005001017", "qa dpo diya": "CS1314005001018",
+  "qa dpo camphor": "CS1314005001019", "qa dpo bulk yes": "CS1314005001020", "qa dpo bulk small yes": "CS1314005001023",
+  "qa dpo bulk maybe": "CS1314005001024", "qa dpo bulk capital yes": "CS1314005001025", "qa dpo bulk yes 2": "CS1314005001027",
+  "qa dpo form yes": "CS1314005001028",
+};
+
+/** The SAP code of a QA product the case names ("QA DPO Pooja Thali", "Pooja Thali (Yes)"), or "". */
+function qaProductCode(name: string): string {
+  const n = name.toLowerCase().replace(/\(.*?\)/g, "").replace(/\s+/g, " ").trim();
+  if (GMMCO_QA_PRODUCT_CODES[n]) return GMMCO_QA_PRODUCT_CODES[n];
+  const hit = Object.keys(GMMCO_QA_PRODUCT_CODES).find((k) => k === `qa dpo ${n}` || n.endsWith(k) || k.endsWith(n));
+  return hit ? GMMCO_QA_PRODUCT_CODES[hit] : "";
+}
+
+/**
+ * RAISE A FRESH QA PURCHASE REQUISITION on the screen, the way a buyer does (Purchase Requisitions → bulk upload →
+ * NEW UPLOAD → PR Type Material → Download Template → a filled copy, one line per product → upload → OK), when a
+ * Create PO case names products whose QA PR lines are all used up (every Create PO press, allowed or not, takes a
+ * line; 4 Dec 2026). Returns the PR number written into the file. The products must be QA ones with a known code.
+ */
+async function raiseQaPr(s: RunState, products: string[], qty = 10): Promise<string> {
+  const stamp = `${planStamp(s)}${Math.floor(Math.random() * 90 + 10)}`;
+  const prNo = `QADPO-PR-${stamp}`;
+  const rows = products.map((p, i) => ({ "PR Number": prNo, "PR Item Number": String((i + 1) * 10), "Product Code": qaProductCode(p), "Location Code": "TS02", Quantity: String(qty), UOM: "ea" }));
+  const steps: PlanStep[] = [
+    { step: "go_to", args: { screen: "path", path: "/purchase-requisitions/bulk-upload" } },
+    { step: "click", args: { role: "button", name: "NEW UPLOAD" } },
+    { step: "select", args: { label: "PR Type", option: "Material" } },
+    { step: "click", args: { role: "button", name: "Download Template" } },
+    { step: "expect_download", args: { contains: "Product Code" } },
+    { step: "press", args: { key: "Escape" } },
+    { step: "make_upload_file", args: { rows, name: `${prNo}.xlsx` } },
+    { step: "click", args: { role: "button", name: "NEW UPLOAD" } },
+    { step: "select", args: { label: "PR Type", option: "Material" } },
+    { step: "upload", args: { file: "made" } },
+    { step: "click", args: { role: "button", name: "OK", within: "dialog" } },
+    { step: "expect_message", args: { text: "Sheet Uploaded Successfully" } },
+  ];
+  for (const st of steps) {
+    try {
+      await runStep(s, st);
+    } catch (e) {
+      throw new Error(`raising a fresh QA purchase requisition (${prNo}) for ${products.join(" + ")} stopped at ${st.step}${st.args?.name ? ` "${st.args.name}"` : ""}: ${(e as Error).message.split("\n")[0]}`);
+    }
+  }
+  return prNo;
+}
+
 async function prStep(s: RunState, name: string, a: Record<string, unknown>): Promise<string> {
   const page = s.page;
   switch (name) {
@@ -3949,6 +4005,7 @@ async function prStep(s: RunState, name: string, a: Record<string, unknown>): Pr
     }
     case "open_pr": {
       let viaProduct = "";
+      let raised = "";
       // A PR's OWN PAGE (/purchase-requisitions/<key>): its line items, and the Purchase Items menu that holds
       // "Create PO" there (3 Dec 2026: on the list the same menu offers only Start New Project and Purchase Contract).
       let pr = String(a.pr ?? "").trim();
@@ -4018,6 +4075,36 @@ async function prStep(s: RunState, name: string, a: Record<string, unknown>): Pr
           }
           if (href) viaProduct = product;
         }
+        // NO QA PR HOLDS AN OPEN LINE FOR THE PRODUCT(S) the case ticks next (every Create PO press takes a line, 4 Dec
+        // 2026: Pooja Thali's lines were all used up): a fresh QA PR is raised with one line per product, then opened.
+        if (!href && !fromMade && !/^QADPO-PR-/i.test(pr)) {
+          const nextSel = (s.planSteps ?? []).slice((s.stepNo ?? 1));
+          const products: string[] = [];
+          for (const x of nextSel) { if (x.step === "select_pr" && x.args?.pr) products.push(String(x.args.pr)); else if (x.step !== "select_pr" && products.length) break; }
+          if (products.length && products.every((p) => qaProductCode(p))) {
+            pr = await raiseQaPr(s, products);
+            raised = `no QA purchase requisition had an open line for ${products.join(" + ")}, so ${pr} was raised first (bulk upload, one line each)`;
+            await prStep(s, "open_purchase_requisitions", {});
+            const wait = Date.now() + 120_000;
+            do {
+              href = await hrefOf();
+              if (!href) {
+                const search = page.getByRole("button", { name: /^search/i }).first();
+                if (await visibleNow(search, 3_000)) {
+                  await search.click().catch(() => {});
+                  const box = page.getByRole("textbox").filter({ visible: true }).last();
+                  await box.fill(pr).catch(() => {});
+                  await page.keyboard.press("Enter").catch(() => {});
+                  await page.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => {});
+                  await page.waitForTimeout(1500);
+                  href = await hrefOf();
+                }
+              }
+              if (!href) { await page.waitForTimeout(6_000); await page.reload(NAV).catch(() => {}); await s.events.dismissDistractions().catch(() => false); }
+            } while (!href && Date.now() < wait);
+            if (!href) throw new Error(`${pr} was uploaded ("Sheet Uploaded Successfully!") but is not on Purchase Requisitions after 2 minutes — the upload may have refused its rows (check the bulk-upload page's job row)`);
+          }
+        }
       }
       if (!href) throw new Error(`no PR “${pr}” on Purchase Requisitions (this page of the tab, nor by search)`);
       await page.goto(`${CONFIG.appUrl.replace(/\/$/, "")}${href}`, NAV);
@@ -4030,7 +4117,7 @@ async function prStep(s: RunState, name: string, a: Record<string, unknown>): Pr
       // from it) shows no Create PO in the Purchase Items menu (3 Dec 2026, QADPO-PR-DUP line 10)
       const openBtn = page.getByRole("button", { name: /^open\s+\d+\s*\/\s*\d+/i }).first();
       if (await visibleNow(openBtn, 3_000)) { await openBtn.click().catch(() => {}); await page.waitForTimeout(1200); }
-      return `opened PR ${pr || "(not named)"}'s page${viaProduct ? ` — "${pr || "the PR"}" is not a PR number, so the QA PR whose open line holds "${viaProduct}" was opened` : ""}${tabs ? ` (${tabs})` : ""}, showing its open line items`;
+      return `opened PR ${pr || "(not named)"}'s page${viaProduct ? ` — "${pr || "the PR"}" is not a PR number, so the QA PR whose open line holds "${viaProduct}" was opened` : ""}${raised ? ` — ${raised}` : ""}${tabs ? ` (${tabs})` : ""}, showing its open line items`;
     }
     case "pr_tab": {
       const tab = String(a.tab ?? "Open");

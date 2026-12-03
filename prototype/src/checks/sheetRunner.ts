@@ -775,6 +775,9 @@ async function runUiCase(c: SheetCase, opts: { companyId: number; headed?: boole
   // said "auction" where the fresh compile opened the RFQ screen first)
   if (!precompiled && !reuse && !ground && !fellBack) savePlanFor(c, sp, compiled);
   if (compiled.source === "fallback") return { ...base(c, "Not run", "The steps could not be turned into browser actions (the model gave no usable plan). Nothing was run in its place.", 0), startedFrom: sp?.why };
+  // the lint found the case cannot be done on this company (GMMCO's Add Product form has no Product code box, 4 Dec 2026)
+  const naLint = (plan.context as Record<string, unknown> | undefined)?.notApplicable;
+  if (naLint) return { ...base(c, "Not run", `Not applicable on this company: ${String(naLint)}. Nothing was run in its place.`, 0), startedFrom: sp?.why };
   if (compiled.coverage === "none" || !plan.steps.length) {
     // The case cannot be done on THIS company, not an automation gap (GMMCO, 3 Dec 2026: "Material Code is
     // filled by SAP, not typed" — five product-code cases): say "not applicable here", in the planner's own words.

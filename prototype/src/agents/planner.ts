@@ -455,6 +455,8 @@ const VENDOR_BIDS = /\b(place|places|placed|submit|submits|submitted|enter|enter
 export function lintPlan(plan: TestPlan, testCase = ""): { plan: TestPlan; repairs: string[] } {
   const steps = [...plan.steps];
   const repairs: string[] = [];
+  // set when the case cannot be done on this company at all (the runner ends it "Not run — not applicable")
+  let notApplicable = "";
 
   // A generic step with NOTHING to look for (`Type "" into ""`, `Check: the text "" is on screen` — the fallback
   // model's output when the budget is out, 3 Dec 2026) can only fail at run time: drop it and say so.
@@ -552,6 +554,40 @@ export function lintPlan(plan: TestPlan, testCase = ""): { plan: TestPlan; repai
       const nm = (steps.find((x) => x.step === "fill_required")?.args?.values as Record<string, string> | undefined)?.["SAP Material Description"];
       if (nm) { st.args = { ...a2, row: nm }; repairs.push(`the list check looks for the product's own row ("${nm}")`); }
     }
+    // GMMCO's Add Product form has NO Material Code / Product code box (SAP assigns the code after approval; probed
+    // 3 Dec 2026): typing into it, checking it disabled, or expecting the typed code in a list cell can only fail.
+    // Those parts are dropped and said; a case whose whole point is that box ends "not applicable" in the runner.
+    for (let i = steps.length - 1; i >= 0; i--) {
+      const st = steps[i];
+      const lab = String(st.args?.label ?? st.args?.name ?? st.args?.control ?? st.args?.text ?? "");
+      if (/^(fill|expect_disabled|expect_value|expect_visible)$/.test(st.step) && /\b(material|product|item) ?code\b/i.test(lab)) {
+        steps.splice(i, 1);
+        repairs.push(`"${lab}" is not a box on GMMCO's Add Product form (SAP gives the code after approval): the ${st.step} step was left out`);
+        continue;
+      }
+      if (st.step === "expect_table" && st.args?.cells && typeof st.args.cells === "object") {
+        const cells = { ...(st.args.cells as Record<string, unknown>) };
+        const gone = Object.keys(cells).filter((k) => /\b(material|product|item) ?code\b/i.test(k));
+        if (gone.length) { for (const k of gone) delete cells[k]; st.args = { ...st.args, cells }; repairs.push(`the list check no longer expects ${gone.map((g) => `"${g}"`).join(", ")} (the code is SAP's, not the case's)`); }
+      }
+    }
+    // A case whose whole point is the Product code box (its title names it, and no Allowed for Direct PO value is set)
+    // cannot be done on GMMCO at all: the runner says "not applicable" instead of making a product for nothing.
+    const title0 = testCase.split("\n")[0];
+    if (/\b(product|material) ?code\b/i.test(title0) && !/allowed for direct po/i.test(title0) && !/allowed for direct po["”]?\s*(?:=|:|set to|as|is|to)\s*["“]?(yes|no)\b/i.test(testCase)) {
+      notApplicable = `the case is about typing a Product code, and GMMCO's Add Product form has no such box (SAP gives the code after approval)`;
+    }
+    // "DOUBLE-CLICK create / submit twice": the one product must show ONCE under Approval Requests → Initiated by me
+    if (/\b(double[- ]?click|twice|two times|rapid(ly)?|repeated(ly)?)\b/i.test(testCase)) {
+      const cr = steps.findIndex((st) => st.step === "click" && /^create$/i.test(String(st.args?.name ?? st.args?.text ?? "").trim()));
+      if (cr >= 0 && Number(steps[cr].args?.times) !== 2) { steps[cr] = { step: "click", args: { ...(steps[cr].args ?? {}), times: 2 } }; repairs.push(`"create" is pressed twice in quick succession, as the case says`); }
+      const nm2 = (steps.find((x) => x.step === "fill_required")?.args?.values as Record<string, string> | undefined)?.["SAP Material Description"];
+      const last = steps.length - 1;
+      if (nm2 && steps[last]?.step === "expect_text" && String(steps[last].args?.text ?? "") === nm2) {
+        steps[last] = { step: "expect_count", args: { text: nm2, count: 1 } };
+        repairs.push(`the check after two presses counts "${nm2}" under Initiated by me: exactly one`);
+      }
+    }
     const allowed = testCase.match(/allowed for direct po["”]?\s*(?:=|:|set to|as|is|to)\s*["“]?(yes|no|blank|empty)\b/i)?.[1];
     const picks = steps.some((st) => st.step === "select" && /allowed for direct po/i.test(names(st)));
     if (allowed && !picks && !/blank|empty/i.test(allowed)) {
@@ -559,6 +595,89 @@ export function lintPlan(plan: TestPlan, testCase = ""): { plan: TestPlan; repai
       steps.splice(at + 1, 0, { step: "select", args: { label: "Allowed for Direct PO", option: allowed[0].toUpperCase() + allowed.slice(1).toLowerCase() } });
       repairs.push(`"Allowed for Direct PO" set to ${allowed} as the case says, after the mandatory boxes`);
     }
+  }
+
+  // PRODUCT BULK UPLOAD, from the case's own words (3 Dec 2026 night, DEG-031 on the fallback model: the plan began with
+  // "NEW UPLOAD" on no page, had no template, no made file and no OK press). The chain the screen needs is guaranteed
+  // here: the page → NEW UPLOAD → Download Template → the template lands → a filled copy with the case's own rows (one
+  // per Allowed for Direct PO value the case names, each a fresh "QA DPO Upload <stamp>" name) → NEW UPLOAD → the made
+  // file → OK → "Sheet Uploaded Successfully" → the checks the case asks for (the job row for a refused / empty file,
+  // the product's own page for an accepted row).
+  const bulkProduct = !!testCase && /\bproducts?\b[^.\n]{0,25}\bbulk[- ]?upload|\/product\/bulk-upload|bulk[- ]?upload[^.\n]{0,40}\bproducts?\b|product upload file|error product sheet/i.test(testCase)
+    && !/purchase requisitions? bulk|\bPRs? bulk|\/purchase-requisitions\/bulk/i.test(testCase);
+  const wrongType = /wrong[- ]?type|\.pdf\b|\.txt\b|\.png\b|unsupported|not an excel|non-excel/i.test(testCase);
+  // always (a stored plan with a make_upload_file but no template download before it failed the same way, 4 Dec 00:40)
+  if (bulkProduct && !wrongType) {
+    const head = testCase.split(/\n\s*expected\b/i)[0];
+    const sentences = head.split(/(?<=[.;])\s+|\n/).filter((x) => /allowed for direct po|\brows?\b|\bfile\b/i.test(x));
+    const VAL = "YES|Yes|yes|NO|No|no|blank|empty|Maybe|maybe|MAYBE";
+    const vals: string[] = [];
+    const push = (v: string) => { const x = /^(blank|empty)$/i.test(v) ? "" : v; if (!vals.includes(x)) vals.push(x); };
+    for (const x of sentences) {
+      for (const m of x.matchAll(new RegExp(`allowed for direct po["”]?\\s*(?:value\\s*)?(?:=|:|is|set to|of|as|to|with|left)\\s*["“]?(${VAL})\\b`, "g"))) push(m[1]);
+      for (const m of x.matchAll(new RegExp(`\\b((?:${VAL})(?:\\s*,\\s*(?:${VAL}))*(?:\\s*(?:,|and|or)\\s*(?:${VAL}))?)\\s+rows?\\b`, "g"))) for (const v of m[1].split(/\s*(?:,|\band\b|\bor\b)\s*/)) if (v.trim()) push(v.trim());
+      for (const m of x.matchAll(new RegExp(`\\b(?:uppercase|upper-case|capital|lowercase|lower-case|mixed-case)\\s+(${VAL})\\b`, "g"))) push(m[1]);
+      for (const m of x.matchAll(new RegExp(`\\brow with\\s+["“]?(${VAL})["”]?\\b`, "g"))) push(m[1]);
+    }
+    for (const m of testCase.split("\n")[0].matchAll(new RegExp(`\\b(?:uppercase|lowercase|capital|A|An|a)\\s+(${VAL})\\s+value\\b`, "g"))) push(m[1]);
+    const emptyFile = /\bempty\b[^.\n]{0,30}\bfile\b|\bfile\b[^.\n]{0,20}\bempty\b|header row only|no data rows?/i.test(head);
+    const twice = /\btwice\b|same file (?:again|twice)|a second time|re-?upload/i.test(head);
+    const rows: Array<string | undefined> = vals.length ? vals : [undefined];
+    const many = rows.length > 1;
+    const nameOf = (v: string | undefined) => `QA DPO Upload <stamp>${many ? ` ${v === "" ? "blank" : v}` : ""}`;
+    // GMMCO's upload refuses the template's own sample row ("Plant Location is required"; probed 4 Dec 2026): every
+    // mandatory column gets a value the app accepts, and each row its OWN new L6 commodity — on GMMCO the material
+    // code ends in the commodity's code, one product per commodity ("Failed to generate material code" otherwise).
+    const gmmcoRow = (i: number): Record<string, string> => (/\bGMMCO\b/i.test(testCase) ? {
+      "Long Description": "QA DPO upload test product, do not use", UOM: "ea", "Plant Location": "ADRIYALA", Activity: "Fast", "Storage Location": "S001 - Yard",
+      "Profit Center": "GODAVARIKHANI-EMP - GTS02EM", "HSN/SAC Code": "84821010", "Material Type": "NON OEM/OEM", "Material Tax Classification": "Taxable under GST",
+      "Category(L1)": "Consumables", "Sub Category(L2)": "Other Consumables", "Type of Material(L3) / Type of Service(L3)": "Stationery",
+      "Build/Application/Composition of Material(L4) / Description of service(L4)": "QA DPO Pooja Items", "Shape/Structure/Class of Material(L5) / Drawing Number": "QA DPO Test",
+      "Specifications/Dimensions of Material-Make(L6)": `QA DPO Up <stamp> ${i + 1}`, "Type of Supplier": "L:Procured from a local supplier",
+    } : {});
+    const made = rows.map((v, i) => ({ ...gmmcoRow(i), "SAP Material Description": nameOf(v), ...(v === undefined ? {} : { "Allowed for Direct PO": v }) }));
+    const uploadOnce = (): PlanStep[] => [
+      { step: "click", args: { role: "button", name: "NEW UPLOAD" } },
+      { step: "upload", args: { file: "made" } },
+      { step: "click", args: { role: "button", name: "OK", within: "dialog" } },
+      { step: "expect_message", args: { text: "Sheet Uploaded Successfully" } },
+    ];
+    const chain: PlanStep[] = [
+      ...steps.filter((st) => st.step === "require_setting"),
+      { step: "go_to", args: { screen: "path", path: "/product/bulk-upload" } },
+      { step: "click", args: { role: "button", name: "NEW UPLOAD" } },
+      { step: "click", args: { role: "button", name: "Download Template" } },
+      { step: "expect_download", args: { contains: "Allowed for Direct PO" } },
+      { step: "press", args: { key: "Escape" } },
+      { step: "make_upload_file", args: emptyFile ? { empty: true } : { rows: made } },
+      ...uploadOnce(),
+      ...(twice ? uploadOnce() : []),
+    ];
+    const invalid = rows.filter((v) => v !== undefined && /maybe/i.test(v));
+    const valid = rows.filter((v) => v === undefined || !/maybe/i.test(v));
+    if (emptyFile) {
+      chain.push({ step: "expect_table", args: { cells: { Status: "completed", "Total Entries": "0" }, timeoutMs: 90_000 } });
+    } else {
+      // the newest job is the first row: it finishes in the background, then says how many rows it refused
+      chain.push({ step: "expect_table", args: { cells: { Status: "completed", "Failed Entries": String(invalid.length) }, timeoutMs: 120_000 } });
+      if (invalid.length) {
+        chain.push({ step: "click", args: { role: "button", name: "Download Excel" } });
+        chain.push({ step: "expect_download", args: { contains: invalid.map((v) => nameOf(v)) } });
+      }
+      for (const v of valid) {
+        const want = v === undefined ? undefined : v === "" ? "" : /^yes$/i.test(v) ? "Yes" : /^no$/i.test(v) ? "No" : v;
+        chain.push({ step: "go_to", args: { screen: "path", path: "/products" } });
+        chain.push({ step: "fill", args: { label: "Search", value: nameOf(v) } });
+        chain.push({ step: "expect_table", args: { row: nameOf(v), ...(twice ? { rows: 1 } : {}), timeoutMs: 60_000 } });
+        if (want !== undefined) {
+          chain.push({ step: "click", args: { text: nameOf(v) } });
+          chain.push({ step: "expect_value", args: { label: "Allowed for Direct PO", value: want } });
+        }
+      }
+    }
+    const dropped = steps.length;
+    steps.splice(0, steps.length, ...chain);
+    repairs.push(`a product bulk-upload case runs the screen's own chain (NEW UPLOAD → Download Template → a filled copy with ${emptyFile ? "no data rows" : `${rows.length} row(s): Allowed for Direct PO = ${rows.map((v) => (v === undefined ? "as the sample" : v === "" ? "blank" : `“${v}”`)).join(", ")}`} → upload → OK), then checks ${emptyFile ? "the job row shows 0 entries" : `${invalid.length ? `the job refused ${invalid.length} row(s) and names them in its error sheet` : ""}${invalid.length && valid.length ? "; " : ""}${valid.length ? `each accepted product's own page shows its Allowed for Direct PO` : ""}`}; the model's ${dropped} step(s) were replaced`);
   }
 
   // CREATE PO sits in the Purchase Items menu on the PR's page: a click / attempt on the "Create PO" menu item with no
@@ -2234,6 +2353,7 @@ export function lintPlan(plan: TestPlan, testCase = ""): { plan: TestPlan; repai
           repairs.push("dropped expect_responses' participation figure — the invite takes every vendor Procol suggests, so participation is bidders / all invited, never bidders / bidders");
         }
   }
+  if (notApplicable) { repairs.push(`not applicable here: ${notApplicable}`); return { plan: { ...plan, steps: [], context: { ...((plan as unknown as { context?: Record<string, unknown> }).context ?? {}), notApplicable } } as unknown as TestPlan, repairs }; }
   return { plan: { ...plan, steps }, repairs };
 }
 

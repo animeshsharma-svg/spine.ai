@@ -62,6 +62,22 @@ export interface GenericCtx {
   lastDialog?: { type: string; message: string; action: string };
   /** The last control a click step pressed — the opener to press again when a pop-up closed what it opened. */
   lastClick?: Target;
+  /** This run's stamp (MMDDHHmm), the same in every step: "<stamp>" in any step's words becomes it (a made file's row name that a later search looks for, 4 Dec 2026). */
+  stamp?: string;
+}
+
+/** The run's one stamp: made on first use, then the same for every step of the plan. */
+export function planStamp(ctx: GenericCtx): string {
+  ctx.stamp ??= new Date().toISOString().slice(5, 16).replace(/[-T:]/g, "");
+  return ctx.stamp;
+}
+
+/** "<stamp>" inside any string of a step's args (nested too) → this run's stamp. */
+function withStamp<T>(v: T, stamp: string): T {
+  if (typeof v === "string") return (/<stamp>/i.test(v) ? v.replace(/<stamp>/gi, stamp) : v) as T;
+  if (Array.isArray(v)) return v.map((x) => withStamp(x, stamp)) as T;
+  if (v && typeof v === "object") return Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, x]) => [k, withStamp(x, stamp)])) as T;
+  return v;
 }
 
 export interface GenericOutcome {
@@ -324,6 +340,36 @@ async function fieldKind(f: Locator): Promise<string> {
 }
 
 /** What a field currently shows, however it is built. */
+/**
+ * The value a detail page draws beside a label ("Allowed for Direct PO" → "Yes"; "" when the row ends after the
+ * label): the label's own element, then the smallest block around it whose words go on after the label. null when
+ * no element reads as the label.
+ */
+export async function descriptionValue(page: Page, label: string): Promise<string | null> {
+  return page.evaluate((lab) => {
+    const nz = (x: string) => x.replace(/\s+/g, " ").trim();
+    const low = (x: string) => nz(x).toLowerCase().replace(/[:：]$/, "");
+    const els = Array.from(document.querySelectorAll<HTMLElement>("body *")).filter((e) => e.getClientRects().length && e.children.length <= 1 && low(e.textContent || "") === low(lab));
+    if (!els.length) return null;
+    for (const e of els) {
+      let box: HTMLElement | null = e;
+      for (let up = 0; up < 4 && box; up++, box = box.parentElement) {
+        const txt = nz(box.innerText || box.textContent || "");
+        if (txt.length > 300) break;
+        const at = txt.toLowerCase().indexOf(low(lab));
+        if (at < 0) continue;
+        const rest = nz(txt.slice(at + low(lab).length).replace(/^[\s:：]+/, ""));
+        if (rest) return rest.split(/\n/)[0].slice(0, 120);
+        // the block holds the label alone: a sibling after it (a value cell) or nothing
+        const next = box.nextElementSibling as HTMLElement | null;
+        if (next && next.getClientRects().length) { const v = nz(next.innerText || next.textContent || ""); if (v.length <= 120 && !/^[A-Z][\w/ ]{2,40}:?$/.test(v) ) return v; }
+        if (up >= 1) return "";
+      }
+    }
+    return "";
+  }, label).catch(() => null);
+}
+
 async function fieldValue(f: Locator): Promise<string> {
   const tag = await f.evaluate((n) => (n as HTMLElement).tagName.toLowerCase(), undefined, Q).catch(() => "");
   const cls = (await f.getAttribute("class", Q).catch(() => "")) ?? "";
@@ -1555,7 +1601,8 @@ export async function runGenericStep(
 ): Promise<GenericOutcome | null> {
   if (!isGenericStep(step.step)) return null;
   trackRequests(ctx.page);
-  const a = step.args ?? {};
+  const raw = step.args ?? {};
+  const a = JSON.stringify(raw).includes("<stamp>") || JSON.stringify(raw).includes("<STAMP>") ? withStamp(raw, planStamp(ctx)) : raw;
   const budget = step.step === "attempt" ? 300_000 : step.step === "go_to" ? 150_000 : 120_000;
   return withDeadline(execute(ctx, step.step, a, runInner), budget, step.step);
 }
@@ -2211,7 +2258,7 @@ async function execute(
       const rowsIn: Array<Record<string, unknown>> = Array.isArray(a.rows) ? (a.rows as Array<Record<string, unknown>>) : a.rows && typeof a.rows === "object" ? [a.rows as Record<string, unknown>] : [];
       const empty = a.empty === true;
       if (!empty && !rowsIn.length) throw new Error(`make_upload_file needs rows:[{<column>: <value>}] (the template's columns: ${headers.join(" · ")}) or empty:true`);
-      const stamp = new Date().toISOString().slice(5, 16).replace(/[-T:]/g, "");
+      const stamp = planStamp(ctx);
       const unknown: string[] = [];
       const outRows: string[][] = [];
       const nameK = headers.findIndex((h) => /product name|material description|^name$|item name|product$/i.test(h));
@@ -2527,6 +2574,19 @@ async function execute(
       const found = await findVisible(page, t, timeoutMs);
       if (!found) throw new Error(`no field ${describe(t)} on screen within ${Math.round(timeoutMs / 1000)}s`);
       const field = await fieldFor(found.locator);
+      // A DETAIL PAGE'S ROW, not a form box ("Allowed for Direct PO" on GMMCO's product page, 4 Dec 2026): the label's
+      // words and the value drawn beside them. "" as the wanted value means the row shows nothing after the label.
+      const isControl = await field.evaluate((n) => /^(input|select|textarea|button)$/i.test(n.tagName) || (n as HTMLElement).isContentEditable || /combobox|textbox|switch|checkbox|radio|listbox/.test(n.getAttribute("role") ?? "") || /ant-select|ant-switch|ant-checkbox|ant-radio|ant-picker/.test(n.className ?? "") || !!n.querySelector("input:not([type='hidden']),select,textarea,[role='combobox']"), undefined, Q).catch(() => true);
+      if (!isControl) {
+        const label = targetWords(t)[0] ?? "";
+        const read = await descriptionValue(page, label);
+        if (read !== null) {
+          const ok = want === "" ? read === "" : norm(read).includes(norm(want));
+          if (!ok) throw new Error(`the row “${label}” reads “${read || "(nothing)"}” — the case expects “${want || "(nothing)"}”`);
+          noteSeen(label, page.url(), "description row");
+          return { detail: `the row “${label}” reads “${read || "(nothing)"}”${want === "" ? " — empty, as the case expects" : ""}`, strategy: "description row" };
+        }
+      }
       const deadline = Date.now() + 8_000;
       let now = "";
       do {
@@ -3032,7 +3092,8 @@ async function expectTable(ctx: GenericCtx, a: Record<string, unknown>, timeoutM
   const present = bool(a.present, true);
   const cells = a.cells && typeof a.cells === "object" ? (a.cells as Record<string, unknown>) : null;
   const eachRow = a.eachRow && typeof a.eachRow === "object" ? (a.eachRow as Record<string, unknown>) : null;
-  if (exact === undefined && min === undefined && max === undefined && !rowWords && !eachRow) throw new Error("expect_table needs rows / min / max, a row, cells or eachRow");
+  // cells alone = the FIRST data row's cells (the newest upload job on a bulk-upload page, 4 Dec 2026)
+  if (exact === undefined && min === undefined && max === undefined && !rowWords && !eachRow && !cells) throw new Error("expect_table needs rows / min / max, a row, cells or eachRow");
   const ready = await screenReady(page, readyMs);
   if (!ready.ready) throw new Error(`could not tell: ${ready.notes.join("; ")} — a table on an unready screen proves nothing`);
   const cellMatches = (got: string, want: string) => {
