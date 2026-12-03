@@ -4042,9 +4042,13 @@ async function prStep(s: RunState, name: string, a: Record<string, unknown>): Pr
        * items on the create screen, so a count asked for would not hold.
        */
       const want = a.pr ? 0 : asInt(a.items, 0);
+      // A QA-ONLY RUN NEVER TICKS A REAL PURCHASE REQUISITION — on this path too (3 Dec 2026, DEG-100 on GMMCO ticked
+      // two lines of the real SAP PR 9300000592 and opened the Purchase Cart; the guard below only covered one row).
+      const qaOnlyRun = process.env.SPINE_QA_VENDORS_ONLY === "1";
       if (want > 1) {
         const groups = new Map<string, typeof lines>();
-        for (const l of lines) if (l.pr) groups.set(l.pr, [...(groups.get(l.pr) ?? []), l]);
+        for (const l of lines) if (l.pr && (!qaOnlyRun || /\bQA/i.test(l.text))) groups.set(l.pr, [...(groups.get(l.pr) ?? []), l]);
+        if (qaOnlyRun && !groups.size) throw new Error(`no QA purchase requisition with ${want} line items on this tab (rows whose text carries “QA”): this QA-only run never ticks a real PR`);
         const service = (l: (typeof lines)[number]) => /\bservices?\b/i.test(l.text) || /(^|\s)S(\s|$)/.test(l.text.slice(0, 40));
         const fits = [...groups].filter(([, ls]) => ls.length >= want);
         const pick = fits.find(([, ls]) => !ls.slice(0, want).some(service)) ?? fits[0];
