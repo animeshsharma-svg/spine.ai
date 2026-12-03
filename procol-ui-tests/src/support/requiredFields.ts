@@ -165,28 +165,40 @@ async function fillOne(page: Page, el: Locator, kind: string, label: string, val
       // the value the plan names for this box (fill_required{values}): that option, typed into the search when the
       // list is long (GMMCO's Category(L1) = Consumables, 3 Dec 2026 — the first value "00 #" dead-ends at L6)
       const wantOpt = named(values, label);
+      // an option that is an action, never a value: "Create new commodity", and antd's "Create <what you typed>" offer
+      const ACTION = /^\s*(\+|create|add|new)\b/i;
       if (wantOpt) {
         const esc = wantOpt.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-        let exact = options.filter({ hasText: new RegExp(`^\\s*${esc}\\s*$`, "i") }).first();
+        const notAction = { hasNotText: ACTION };
+        let exact = options.filter({ hasText: new RegExp(`^\\s*${esc}\\s*$`, "i") }).filter(notAction).first();
+        let typed = false;
         if (!(await exact.count().catch(() => 0))) {
           await page.keyboard.type(wantOpt.slice(0, 20), { delay: 30 }).catch(() => {});
+          typed = true;
           await page.waitForTimeout(800);
-          exact = options.filter({ hasText: new RegExp(`^\\s*${esc}\\s*$`, "i") }).first();
-          if (!(await exact.count().catch(() => 0))) exact = options.filter({ hasText: new RegExp(esc, "i") }).first();
+          exact = options.filter({ hasText: new RegExp(`^\\s*${esc}\\s*$`, "i") }).filter(notAction).first();
+          if (!(await exact.count().catch(() => 0))) exact = options.filter({ hasText: new RegExp(esc, "i") }).filter(notAction).first();
         }
         if (await exact.count().catch(() => 0)) {
           const v = ((await exact.textContent().catch(() => "")) ?? "").replace(/\s+/g, " ").trim();
           await exact.click({ timeout: 5_000 }).catch(() => exact.dispatchEvent("click").catch(() => {}));
           return v || wantOpt;
         }
-        console.log(`[required] "${label}": the named value "${wantOpt}" is not in the list — the first value is taken instead`);
+        const offered = (await options.allInnerTexts().catch(() => [])).map((x) => x.replace(/\s+/g, " ").trim()).filter(Boolean).slice(0, 8);
+        console.log(`[required] "${label}": the named value "${wantOpt}" is not in the list (it offers: ${offered.join(" · ") || "nothing"}) — the first value is taken instead`);
+        if (typed) {
+          // the typed text filters the list (and antd offers "Create <text>"): clear it so the whole list is back
+          await page.keyboard.press(process.platform === "darwin" ? "Meta+A" : "Control+A").catch(() => {});
+          await page.keyboard.press("Backspace").catch(() => {});
+          await page.waitForTimeout(500);
+        }
       }
       const n = await options.count();
       if (!n) return null;
       let first: typeof options | null = null;
       for (let i = 0; i < Math.min(n, 12); i++) {
         const txt = ((await options.nth(i).textContent().catch(() => "")) ?? "").replace(/\s+/g, " ").trim();
-        if (!/^(\+|create|add|new)\b/i.test(txt) && !/\b(create|add) new\b/i.test(txt)) { first = options.nth(i); break; }
+        if (!ACTION.test(txt) && !/\b(create|add) new\b/i.test(txt)) { first = options.nth(i); break; }
       }
       if (!first) {
         // the list offers only an action ("Create new commodity" at the end of a category branch with nothing under
