@@ -160,8 +160,15 @@ async function fillOne(page: Page, el: Locator, kind: string, label: string, val
         await page.keyboard.type("a", { delay: 40 }).catch(() => {});
         await options.first().waitFor({ state: "visible", timeout: 5_000 }).catch(() => {});
       }
-      const first = options.first();
-      if (!(await first.count())) return null;
+      // the first option that is a VALUE, not an action: "Create new category" at the top of GMMCO's Category(L1)
+      // list opened a category form (Name, Category Code) and left the product form behind a dialog (3 Dec 2026)
+      const n = await options.count();
+      if (!n) return null;
+      let first = options.first();
+      for (let i = 0; i < Math.min(n, 12); i++) {
+        const txt = ((await options.nth(i).textContent().catch(() => "")) ?? "").replace(/\s+/g, " ").trim();
+        if (!/^(\+|create|add|new)\b/i.test(txt) && !/\b(create|add) new\b/i.test(txt)) { first = options.nth(i); break; }
+      }
       const v = ((await first.textContent().catch(() => "")) ?? "").replace(/\s+/g, " ").trim();
       await first.click({ timeout: 5_000 }).catch(() => first.dispatchEvent("click").catch(() => {}));
       // a multi-select stays open: close it by clicking its own box again, never Escape
