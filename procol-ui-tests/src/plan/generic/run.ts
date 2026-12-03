@@ -370,6 +370,28 @@ export async function descriptionValue(page: Page, label: string): Promise<strin
   }, label).catch(() => null);
 }
 
+/**
+ * A list page's ACTIVE column filter (Procol's filter button beside the search box, badge = how many columns are
+ * filtered) cleared through its own "Clear Filter" — the saved view then shows every row. Returns what was cleared
+ * ("1 column") or "" when no filter was on.
+ */
+async function clearListFilter(page: Page): Promise<string> {
+  const btn = page.locator('button[class*="isFilterActive"], button[class*="filterButton"][class*="Active"]').first();
+  if (!(await btn.count().catch(() => 0)) || !(await btn.isVisible().catch(() => false))) return "";
+  const n = ((await btn.innerText().catch(() => "")) ?? "").trim();
+  await btn.click({ timeout: 5_000 }).catch(() => {});
+  await page.waitForTimeout(900);
+  const clear = page.getByRole("button", { name: /clear filters?/i }).first();
+  if (!(await clear.isVisible().catch(() => false))) { await page.keyboard.press("Escape").catch(() => {}); return ""; }
+  await clear.click({ timeout: 5_000 }).catch(() => {});
+  await page.waitForTimeout(700);
+  const apply = page.getByRole("button", { name: /^apply$/i }).first();
+  if (await apply.isVisible().catch(() => false)) await apply.click({ timeout: 5_000 }).catch(() => {});
+  await page.waitForLoadState("networkidle", { timeout: 8_000 }).catch(() => {});
+  await page.waitForTimeout(1200);
+  return `${n || "1"} column${n && n !== "1" ? "s" : ""}`;
+}
+
 async function fieldValue(f: Locator): Promise<string> {
   const tag = await f.evaluate((n) => (n as HTMLElement).tagName.toLowerCase(), undefined, Q).catch(() => "");
   const cls = (await f.getAttribute("class", Q).catch(() => "")) ?? "";
@@ -1708,6 +1730,14 @@ async function execute(
       const value = a.value === undefined ? "" : String(a.value);
       const t = targetOf({ ...a, text: undefined, label: a.label ?? a.name ?? a.placeholder ?? a.target, placeholder: a.placeholder });
       requireWords(t, "fill");
+      // A LIST'S SAVED COLUMN FILTER hides rows the search would find (GMMCO Products, 4 Dec 2026: "Integration Status =
+      // Success" left on the saved view hid every new QA product — "No rows found" for a product that exists). Before a
+      // "Search" box is used, an active filter (the filter button's badge) is cleared through its own "Clear Filter".
+      let filterNote = "";
+      if (/^search\b/i.test(targetWords(t)[0] ?? "")) {
+        const cleared = await clearListFilter(page);
+        if (cleared) filterNote = ` — the list's saved filter (${cleared}) was cleared first, so the search sees every row`;
+      }
       // A rich-text box under a caption ("Closing Remarks:" above a Quill editor in the In-Principle Approval
       // pop-up, 18 Nov 2026): no <label> ties them, so no field "has" the words — type into the editor that
       // follows the caption within a few ancestors.
@@ -1986,9 +2016,9 @@ async function execute(
       if (value && searchy && a.submit !== false && !ctx.site) {
         await field.press("Enter", { timeout: 5_000 }).catch(() => page.keyboard.press("Enter").catch(() => {}));
         await page.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => {});
-        return { detail: `${describe(t)} now holds "${now}"${reformatted} — submitted with Enter`, strategy };
+        return { detail: `${describe(t)} now holds "${now}"${reformatted} — submitted with Enter${filterNote}`, strategy };
       }
-      return { detail: `${describe(t)} now holds "${now}"${reformatted}${hyd}`, strategy };
+      return { detail: `${describe(t)} now holds "${now}"${reformatted}${hyd}${filterNote}`, strategy };
     }
 
     case "select": {
