@@ -741,6 +741,37 @@ async function clickTarget(ctx: GenericCtx, t: Target, timeoutMs: number, times 
       if (!ctx.site && /^(create|save|submit|add|update|publish|confirm|next|proceed|send|apply|upload|import|done)\b/i.test(targetWords(t)[0] ?? "")) {
         const said = await formRefusal(page);
         if (said) throw new Error(`the form refused “${targetWords(t)[0]}”: ${said}`);
+        // "SELECT APPROVAL FLOW" (GMMCO Add Product, 3 Dec 2026): after create the app asks which approval flow the
+        // product goes through. A tester picks the flow and confirms; closing it leaves the product in review with no
+        // flow, invisible in the list. The flow named "QA" is chosen when there is one, else the first; then the
+        // dialog's own confirming button.
+        const flowDialog = page.locator(".ant-modal, [role='dialog']").filter({ hasText: /select approval flow|choose (an |the )?approval (flow|workflow)/i }).filter({ visible: true }).first();
+        if (await flowDialog.isVisible({ timeout: 2_500 }).catch(() => false)) {
+          let chosen = "";
+          const sel = flowDialog.locator(".ant-select-selection, .ant-select-selector").first();
+          if (await sel.isVisible().catch(() => false)) {
+            await sel.click({ timeout: 4_000 }).catch(() => {});
+            await page.waitForTimeout(600);
+            const opts = page.locator(".ant-select-dropdown:not(.ant-select-dropdown-hidden) [role='option'], .ant-select-dropdown:not(.ant-select-dropdown-hidden) li").filter({ visible: true });
+            const qa = opts.filter({ hasText: /\bQA\b/i }).first();
+            const pick = (await qa.count().catch(() => 0)) ? qa : opts.first();
+            chosen = ((await pick.innerText().catch(() => "")) ?? "").trim();
+            await pick.click({ timeout: 4_000 }).catch(() => {});
+          } else {
+            const rows = flowDialog.locator("[role='radio'], .ant-radio-wrapper, .ant-list-item, tr[data-row-key], .ant-card, label").filter({ visible: true });
+            const qa = rows.filter({ hasText: /\bQA\b/i }).first();
+            const pick = (await qa.count().catch(() => 0)) ? qa : rows.first();
+            if (await pick.count().catch(() => 0)) { chosen = ((await pick.innerText().catch(() => "")) ?? "").replace(/\s+/g, " ").trim().slice(0, 60); await pick.click({ timeout: 4_000 }).catch(() => {}); }
+          }
+          await page.waitForTimeout(400);
+          const go = flowDialog.getByRole("button", { name: /^(submit|ok|confirm|send|proceed|save|create|done)$/i }).last();
+          if (await go.isVisible().catch(() => false)) await go.click({ timeout: 5_000 }).catch(() => {});
+          await page.waitForTimeout(1_500);
+          const stillOpen = await flowDialog.isVisible().catch(() => false);
+          const refusal = stillOpen ? await formRefusal(page) : "";
+          if (stillOpen && refusal) throw new Error(`the Select Approval Flow dialog refused: ${refusal}`);
+          return { detail: `clicked ${describe(t)}; the app asked for the approval flow — chose "${chosen || "the first flow"}" and confirmed${which}${hyd}`, strategy };
+        }
         // A SAVE THE SERVER REFUSED WITH NO WORDS ON SCREEN (GMMCO Add Product, 3 Dec 2026: POST /api/products answered 422
         // "Category can't be blank", the form stayed as it was, nothing was shown — and the case then looked for a product
         // never made). The server's own answer is the outcome; a screen that moved on, or a save that got through, is not.
