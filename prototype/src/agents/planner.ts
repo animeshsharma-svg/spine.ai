@@ -494,8 +494,10 @@ export function lintPlan(plan: TestPlan, testCase = ""): { plan: TestPlan; repai
     const namesIt = steps.some((st) => (st.step === "fill" || st.step === "select") && /sap material description|product name|item name/i.test(names(st)));
     // the name the plan itself looks for afterwards (the list row, a text on the detail page), else the case's words
     const fromPlan = steps.map((st) => (st.step === "expect_table" ? String(st.args?.row ?? "") : st.step === "expect_text" ? String(st.args?.text ?? "") : "")).find((x) => /^QA DPO /i.test(x));
-    const wanted = fromPlan || testCase.match(/\b(QA DPO [A-Z][\w-]*(?: [A-Z][\w-]*){0,5})\b/)?.[1]?.replace(/\s+(?:is|has|with|and|line|product|material)$/i, "");
-    if (!namesIt && wanted && !/^QA DPO (Material|Service) PR$/i.test(wanted)) {
+    const fromProse = [...testCase.matchAll(/\b(QA DPO [A-Z][\w-]*(?: [A-Z][\w-]*){0,5})\b/g)].map((m) => m[1].replace(/\s+(?:is|has|with|and|line|product|material)$/i, ""))
+      .find((x) => !/\b(approval|workflow|pr|requisition|template|upload|sheet|file)\b/i.test(x) && !/^QA DPO (Material|Service) PR$/i.test(x));
+    const wanted = fromPlan || fromProse || `QA DPO Spare <stamp>`;
+    if (!namesIt && wanted) {
       steps[fr] = { step: "fill_required", args: { ...(steps[fr].args ?? {}), values: { ...((steps[fr].args?.values as Record<string, string> | undefined) ?? {}), "SAP Material Description": wanted } } };
       repairs.push(`the product's name the case expects ("${wanted}") goes into SAP Material Description by fill_required (the mandatory boxes, this one named)`);
     }
@@ -512,6 +514,24 @@ export function lintPlan(plan: TestPlan, testCase = ""): { plan: TestPlan; repai
         steps[at0] = { step: "fill_required", args: { ...(steps[at0].args ?? {}), values: { ...vals0, "Category(L1)": "Consumables", "Sub Category(L2)": "Other Consumables", "Type of Material(L3)": "Stationery", "Build/Application/Composition of Material(L4)": "QA DPO Pooja Items", "Shape/Structure/Class of Material(L5)": "QA DPO Test", "Specifications/Dimensions of Material-Make(L6)": "QA DPO Bolt" } } };
         repairs.push(`the QA category branch on GMMCO is chosen level by level (Consumables → Other Consumables → Stationery → QA DPO Pooja Items → QA DPO Test → QA DPO Bolt): the form requires all six levels and most branches dead-end`);
       }
+    }
+    // the "create" press must follow the form (the fallback model dropped it, 3 Dec evening): before the first step
+    // that leaves the form (go_to, open_products…) or at the end
+    const frNow = steps.findIndex((st) => st.step === "fill_required");
+    const pressed = steps.slice(frNow).some((st) => /^(click|attempt)$/.test(st.step) && /^(create|save|submit)$/i.test(String(st.args?.name ?? st.args?.text ?? (st.args?.args as Record<string, unknown> | undefined)?.name ?? "").trim()));
+    if (!pressed) {
+      let at = steps.findIndex((st, k) => k > frNow && /^(go_to|open_products|expect_table|expect_text)$/.test(st.step));
+      if (at < 0) at = steps.length;
+      steps.splice(at, 0, { step: "click", args: { role: "button", name: "create" } });
+      repairs.push(`the "create" press was added after the form is filled (the plan had none)`);
+    }
+    // a list check with nothing to look for gets the product's name as its row
+    for (const st of steps) {
+      if (st.step !== "expect_table") continue;
+      const a2 = (st.args ?? {}) as Record<string, unknown>;
+      if (a2.row || a2.rows !== undefined || a2.min !== undefined || a2.max !== undefined || a2.cells || a2.eachRow) continue;
+      const nm = (steps.find((x) => x.step === "fill_required")?.args?.values as Record<string, string> | undefined)?.["SAP Material Description"];
+      if (nm) { st.args = { ...a2, row: nm }; repairs.push(`the list check looks for the product's own row ("${nm}")`); }
     }
     const allowed = testCase.match(/allowed for direct po["”]?\s*(?:=|:|set to|as|is|to)\s*["“]?(yes|no|blank|empty)\b/i)?.[1];
     const picks = steps.some((st) => st.step === "select" && /allowed for direct po/i.test(names(st)));
