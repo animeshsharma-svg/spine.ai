@@ -265,6 +265,12 @@ export async function fillRequiredFields(page: Page, opts: { rootSel?: string; a
       else left.push(`${f.label || f.kind}${f.kind === "upload" ? " (needs a file)" : ""}`);
     }
   }
+  // a dropdown the last choice left open would cover the next control the plan touches (3 Dec 2026, GMMCO)
+  const open = page.locator(".ant-select-dropdown:not(.ant-select-dropdown-hidden)").filter({ visible: true });
+  if ((await open.count().catch(() => 0)) && !(await page.locator(".ant-drawer-open, .ant-modal-wrap:not([style*='display: none'])").count().catch(() => 0))) {
+    await page.keyboard.press("Escape").catch(() => {});
+    await page.waitForTimeout(300);
+  }
   if (filled.length) console.log(`[required] filled ${filled.length} mandatory field(s): ${filled.map((f) => `${f.field} = “${f.value}”`).join(", ")}`);
   if (left.length) console.log(`[required] could not fill: ${left.join(", ")}`);
   return { filled, left };

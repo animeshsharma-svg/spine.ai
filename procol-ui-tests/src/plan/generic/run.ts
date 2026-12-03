@@ -1996,7 +1996,15 @@ async function execute(
         const optionsOpen = async () => (await page.locator(POPUP).filter({ visible: true }).locator(OPTIONS).filter({ visible: true }).count().catch(() => 0)) > 0;
         if (!(await optionsOpen())) {
           await interactive(page, trigger);
-          await trigger.click({ timeout: 8_000 });
+          // a dropdown another select left open (the required-field sweep's last cascade choice, 3 Dec 2026) covers
+          // the page: close it (Escape only when no drawer or dialog is open — Escape would close those too)
+          const stray = page.locator(".ant-select-dropdown:not(.ant-select-dropdown-hidden), .ant-dropdown:not(.ant-dropdown-hidden)").filter({ visible: true });
+          if ((await stray.count().catch(() => 0)) && !(await page.locator(".ant-drawer-open, .ant-modal-wrap:not([style*='display: none'])").count().catch(() => 0))) {
+            await page.keyboard.press("Escape").catch(() => {});
+            await page.waitForTimeout(300);
+          }
+          await trigger.scrollIntoViewIfNeeded({ timeout: 3_000 }).catch(() => {});
+          await trigger.click({ timeout: 8_000 }).catch(async () => { await trigger.click({ timeout: 4_000, force: true }); });
         }
         // A dropdown that did not open on the click (3 Dec 2026, GMMCO Add Product "Allowed for Direct PO": the list
         // "offered nothing visible"): an antd select opens on its selector, not on the label's box — press the
