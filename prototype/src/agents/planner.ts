@@ -508,6 +508,37 @@ export function lintPlan(plan: TestPlan, testCase = ""): { plan: TestPlan; repai
     }
   }
 
+  // CREATE PO sits in the Purchase Items menu on the PR's page: a click / attempt on the "Create PO" menu item with no
+  // "Purchase Items" press just before it never finds the item (3 Dec 2026 evening, DEG-080: "menuitem Create PO is
+  // not on screen — absence is not a refusal"). The press is added.
+  for (let i = 0; i < steps.length; i++) {
+    const st = steps[i];
+    const a = (st.args ?? {}) as Record<string, unknown>;
+    const inner = st.step === "attempt" && a.args && typeof a.args === "object" ? (a.args as Record<string, unknown>) : {};
+    const name = String(a.name ?? a.text ?? inner.name ?? inner.text ?? "");
+    if (!/^(click|attempt)$/.test(st.step) || !/^create po$/i.test(name.trim())) continue;
+    const prev = steps[i - 1];
+    const prevName = prev ? String(prev.args?.name ?? prev.args?.text ?? "") : "";
+    if (prev && /^click$/.test(prev.step) && /purchase items/i.test(prevName)) continue;
+    steps.splice(i, 0, { step: "click", args: { role: "button", name: "Purchase Items" } });
+    repairs.push(`Create PO is in the Purchase Items menu: the "Purchase Items" press was added before it`);
+    i++;
+  }
+  // After Add Product's create press, the Products LIST is where the product is looked for: a search or a table check
+  // right after "create" with no screen change is given go_to /products (the fallback model drops it).
+  for (let i = 0; i < steps.length - 1; i++) {
+    const st = steps[i], n = steps[i + 1];
+    const nm = String(st.args?.name ?? st.args?.text ?? "");
+    if (st.step !== "click" || !/^create$/i.test(nm.trim())) continue;
+    const searches = (n.step === "fill" && /^search$/i.test(String(n.args?.label ?? n.args?.name ?? ""))) || n.step === "expect_table";
+    const onAdd = testCase ? /(add product|create product|new product|sap material description)/i.test(testCase) : false;
+    if (searches && onAdd && !(n.step === "go_to")) {
+      steps.splice(i + 1, 0, { step: "go_to", args: { screen: "path", path: "/products" } });
+      repairs.push(`after "create" the Products list is opened (go_to /products) before the product is searched for`);
+      i++;
+    }
+  }
+
   // "Fill the (remaining) required fields…" worked out on screen by the explorer went round the Add Product form for
   // 10 minutes (DEG-022, 3 Dec 2026): it IS the fill_required step. A step whose words only ask for the mandatory
   // boxes to be filled becomes fill_required (and a 'select Yes in Allowed for Direct PO' part stays as its own select).

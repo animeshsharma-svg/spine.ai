@@ -1620,6 +1620,16 @@ async function execute(
             const caps = Array.from(document.querySelectorAll<HTMLElement>("label, span, div, p, h1, h2, h3, h4, h5, h6, strong, b"))
               .filter((e) => e.offsetParent !== null && e.children.length <= 2 && norm(e.innerText || "") === want);
             for (const cap of caps) {
+              // The caption's own form item (antd): a plain box in it is the field — the ordinary label lookup takes
+              // that; and an editor is only taken from INSIDE that item, never from the next item down (3 Dec 2026,
+              // GMMCO Add Product: "SAP Material Description" typed into Long Description's textarea below it).
+              const item = cap.closest<HTMLElement>(".ant-form-item, .ant-legacy-form-item, .form-group, .form-item");
+              if (item) {
+                if (item.querySelector("input:not([type='hidden']):not([type='checkbox']):not([type='radio']), select, .ant-select")) continue;
+                const ed = Array.from(item.querySelectorAll<HTMLElement>("[contenteditable='true'], .ql-editor, textarea")).find((x) => x.offsetParent !== null);
+                if (ed) { ed.setAttribute("data-qa-rich-target", "1"); return true; }
+                continue;
+              }
               let up: HTMLElement | null = cap;
               for (let i = 0; i < 4 && up; i++, up = up.parentElement) {
                 const ed = Array.from(up.querySelectorAll<HTMLElement>("[contenteditable='true'], .ql-editor, textarea"))
