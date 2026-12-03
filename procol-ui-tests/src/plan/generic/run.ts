@@ -1611,7 +1611,11 @@ async function execute(
       // pop-up, 18 Nov 2026): no <label> ties them, so no field "has" the words — type into the editor that
       // follows the caption within a few ancestors.
       const caption = String(a.label ?? a.name ?? a.target ?? "").trim();
-      if (caption) {
+      // A box the caption LABELS (a real <label>, aria-label or aria-labelledby) is the field: the ordinary lookup below
+      // takes it. The caption branch is for a caption with no labelled box at all (3 Dec 2026: GMMCO Add Product's
+      // "SAP Material Description" has one, yet the branch typed into Long Description's textarea under it).
+      const labelled = caption ? await page.getByLabel(caption, { exact: true }).filter({ visible: true }).count().catch(() => 0) : 0;
+      if (caption && !labelled) {
         const marked = await page
           .evaluate((words) => {
             const norm = (s: string) => s.replace(/\s+/g, " ").replace(/[:*]\s*$/, "").trim().toLowerCase();
