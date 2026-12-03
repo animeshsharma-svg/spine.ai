@@ -101,6 +101,10 @@ export type SheetEvent =
   | { type: "line"; id: string; line: string }
   | { type: "frame"; frame: string }
   | { type: "spot"; spot: unknown }
+  /** WATCH LIVE: the browser steps of the case about to run, in words, numbered as the run numbers them; `run` is the browser run's id (Watch again reads it) */
+  | { type: "plan"; id: string; run: string; steps: Array<{ n: number; words: string }> }
+  /** WATCH LIVE: a browser step ended; `read` is what it read or did, in the run's own words */
+  | { type: "step"; id: string; n: number; total: number; outcome: "done" | "failed" | "skipped"; read?: string }
   /** the run of a case asks the tester something (and, with `answered`, stopped waiting): {runId, n, question, detail?, options?, answered?} */
   | { type: "tester"; id: string; ask: Record<string, unknown> }
   /** a case is stuck on something the tester can tell: it is set aside with this question and the run goes on */
@@ -776,12 +780,16 @@ async function runUiCase(c: SheetCase, opts: { companyId: number; headed?: boole
   if (opts.stopped?.()) return { ...base(c, "Not run", "The run was stopped before this case finished.", 0), startedFrom: sp?.why };
   const planRunId = `sheet-${c.id}-${Date.now().toString(36)}`;
   const toRun = prep.context ? { ...plan, context: prep.context } : plan;
+  // Watch live: the steps beside the picture, numbered as the child numbers them ([plan] i/n …)
+  emit({ type: "plan", id: c.id, run: planRunId, steps: plan.steps.map((s, i) => ({ n: i + 1, words: ASSERT.test(s.step) ? `Check: ${expectedWords({ step: s.step, args: s.args })}` : stepWords({ step: s.step, args: s.args }) })) });
   await new Promise<void>((resolve) => {
     // a sheet runs unattended: a question to the tester waits 2 minutes, not 15, then the case ends "Couldn't tell"
     const h = runUiPlan({ plan: toRun, companyId: opts.companyId, runId: planRunId, headed: !!opts.headed, askMs: 120_000, settingsApplied: applied }, (e: any) => {
       if (e.type === "frame" && e.frame) emit({ type: "frame", frame: e.frame });
       if (e.type === "spot") emit({ type: "spot", spot: e.spot ?? e });
       if (e.type === "ask" && e.ask) emit({ type: "tester", id: c.id, ask: e.ask });
+      const ended = e.type === "log" ? String(e.line ?? "").match(/\[plan\] (\d+)\/(\d+) \S+ (✓|✗|⊘|—)\s*(.*)$/) : null;
+      if (ended) emit({ type: "step", id: c.id, n: Number(ended[1]), total: Number(ended[2]), outcome: ended[3] === "✓" ? "done" : ended[3] === "✗" ? "failed" : "skipped", ...(ended[4].trim() ? { read: mask(ended[4].trim()).slice(0, 240) } : {}) });
       if (e.type === "log" && /\[plan\] \d+\/\d+/.test(String(e.line ?? ""))) line(String(e.line).replace(/^.*\[plan\]\s*/, ""));
       if (e.type === "done" || e.type === "run-error") resolve();
     });
