@@ -465,6 +465,29 @@ export function lintPlan(plan: TestPlan, testCase = ""): { plan: TestPlan; repai
     steps.splice(i, 1);
     repairs.push(`dropped ${st.step} with nothing to look for (empty name / label / text) — the model left the target blank`);
   }
+
+  // The PRD says "Actions → Create PO"; on the PR's page Create PO lives in the PURCHASE ITEMS menu (3 Dec 2026, GMMCO:
+  // Actions holds Mark as complete / Add PO & Close / Issues / Delete). An Actions click followed by Create PO is repaired.
+  for (let i = 0; i < steps.length - 1; i++) {
+    const c = steps[i], n = steps[i + 1];
+    const nm = (x: PlanStep) => String(x.args?.name ?? x.args?.text ?? x.args?.label ?? (x.step === "attempt" ? x.args?.name ?? x.args?.text : "") ?? "").trim();
+    if (c.step === "click" && /^actions?$/i.test(nm(c)) && /^(click|attempt|expect_disabled|expect_enabled)$/.test(n.step) && /create po/i.test(nm(n) || String(n.args?.control ?? ""))) {
+      c.args = { ...(c.args ?? {}), role: "button", name: "Purchase Items" };
+      delete (c.args as Record<string, unknown>).text;
+      repairs.push('click "Actions" before Create PO → click "Purchase Items" (Create PO is in that menu on the PR\'s page, not under Actions)');
+    }
+  }
+
+  // Settings the runner must switch BEFORE the browser starts belong at the front of the plan, wherever the model put them.
+  {
+    const settings = steps.filter((st) => st.step === "require_setting");
+    const firstAt = steps.findIndex((st) => st.step === "require_setting");
+    if (settings.length && steps.slice(0, settings.length).some((st) => st.step !== "require_setting") && firstAt >= 0) {
+      const rest = steps.filter((st) => st.step !== "require_setting");
+      steps.splice(0, steps.length, ...settings, ...rest);
+      repairs.push("require_setting steps moved to the front of the plan (the runner switches settings before the browser starts)");
+    }
+  }
   const has = (name: string) => steps.some((s) => s.step === name);
   const indexOf = (name: string) => steps.findIndex((s) => s.step === name);
   const insertBefore = (name: string, step: PlanStep, why: string) => {
