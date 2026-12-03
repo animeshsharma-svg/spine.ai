@@ -525,6 +525,25 @@ export function lintPlan(plan: TestPlan, testCase = ""): { plan: TestPlan; repai
       steps.splice(at, 0, { step: "click", args: { role: "button", name: "create" } });
       repairs.push(`the "create" press was added after the form is filled (the plan had none)`);
     }
+    // WHERE A NEW PRODUCT SHOWS (GMMCO, probed 3 Dec 2026 night): not in the Products list until it is approved — the list
+    // hides a product that is in review, by name, by code and on page 1. It shows under Approval Requests (/approvals),
+    // tab "Initiated by me" (and "Pending on me" for its approver). A plan that looks for the new product in the
+    // Products list after create is sent there instead.
+    const createAt = steps.findIndex((st, k) => k > frNow && st.step === "click" && /^create$/i.test(String(st.args?.name ?? st.args?.text ?? "").trim()));
+    const nameNow = (steps.find((x) => x.step === "fill_required")?.args?.values as Record<string, string> | undefined)?.["SAP Material Description"]
+      ?? String(steps.find((x) => x.step === "fill" && /sap material description/i.test(String(x.args?.label ?? x.args?.name ?? "")))?.args?.value ?? "");
+    if (createAt >= 0 && nameNow) {
+      const tail = steps.slice(createAt + 1);
+      const looksInList = tail.some((st) => (st.step === "go_to" && /\/products\b/.test(String(st.args?.path ?? ""))) || st.step === "expect_table" || (st.step === "fill" && /^search$/i.test(String(st.args?.label ?? st.args?.name ?? ""))));
+      if (looksInList) {
+        steps.splice(createAt + 1, steps.length - createAt - 1,
+          { step: "go_to", args: { screen: "path", path: "/approvals" } },
+          { step: "click", args: { role: "tab", name: "Initiated by me" } },
+          { step: "expect_text", args: { text: nameNow } },
+        );
+        repairs.push(`a new product is in review under Approval Requests → "Initiated by me", not in the Products list: the check after create looks there for "${nameNow}"`);
+      }
+    }
     // a list check with nothing to look for gets the product's name as its row
     for (const st of steps) {
       if (st.step !== "expect_table") continue;
