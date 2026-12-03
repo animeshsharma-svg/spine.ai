@@ -776,6 +776,8 @@ async function runUiCase(c: SheetCase, opts: { companyId: number; headed?: boole
   if (!precompiled && !reuse && !ground && !fellBack) savePlanFor(c, sp, compiled);
   if (compiled.source === "fallback") return { ...base(c, "Not run", "The steps could not be turned into browser actions (the model gave no usable plan). Nothing was run in its place.", 0), startedFrom: sp?.why };
   // the lint found the case cannot be done on this company (GMMCO's Add Product form has no Product code box, 4 Dec 2026)
+  const nrLint = (plan.context as Record<string, unknown> | undefined)?.notRun;
+  if (nrLint) return { ...base(c, "Not run", `${String(nrLint)[0].toUpperCase()}${String(nrLint).slice(1)}. Nothing was run in its place.`, 0), startedFrom: sp?.why };
   const naLint = (plan.context as Record<string, unknown> | undefined)?.notApplicable;
   if (naLint) return { ...base(c, "Not run", `Not applicable on this company: ${String(naLint)}. Nothing was run in its place.`, 0), startedFrom: sp?.why };
   if (compiled.coverage === "none" || !plan.steps.length) {

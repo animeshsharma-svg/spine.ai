@@ -22,7 +22,7 @@ import { generateEventTitle } from "../helpers/data.js";
 import { buildProducts } from "../master/params.js";
 import { WidgetConfig } from "../helpers/inlineSheet.js";
 import { PlanStep, STEP_CATALOG, TestPlan } from "./steps.js";
-import { runGenericStep, planStamp } from "./generic/run.js";
+import { runGenericStep, planStamp, withStamp } from "./generic/run.js";
 import { toastMark, appMessagesSince } from "./generic/messages.js";
 import { probeControls } from "./probe.js";
 import { extendTime, readEnd, clockDiff, shownAt } from "./eventTime.js";
@@ -1462,6 +1462,9 @@ async function vendorOpenEvent(s: RunState, a: Record<string, unknown>): Promise
 const VENDOR_GOAL = /\b(vendor|supplier)s?\b[^.]*\b(log ?in|sign ?in|login|portal|bid)\b|\b(log ?in|sign ?in|login)\b[^.]*\b(as|with)\b[^.]*\b(vendor|supplier)\b|\bvendor portal\b/i;
 
 async function runStep(s: RunState, step: PlanStep): Promise<string | undefined> {
+  // "<stamp>" in any step's words is this run's one stamp (a product named "QA DPO Spare <stamp>" by fill_required
+  // and searched for later by the same name, 4 Dec 2026)
+  if (step.args && JSON.stringify(step.args).toLowerCase().includes("<stamp>")) step = { ...step, args: withStamp(step.args, planStamp(s)) };
   // "{key}" in a string argument = a value the API set-up recorded for THIS run's event (18 Nov 2026: the approval
   // page of the In-Principle request just raised, go_to{screen:"path", path:"{ipaApprovalPath}"}). Unknown keys stay.
   const known: Record<string, unknown> = { ...(s.context?.values ?? {}), eventGroupUuid: s.context?.eventGroupUuid, stageUuid: s.context?.stageUuid };

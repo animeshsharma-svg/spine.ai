@@ -73,7 +73,7 @@ export function planStamp(ctx: GenericCtx): string {
 }
 
 /** "<stamp>" inside any string of a step's args (nested too) → this run's stamp. */
-function withStamp<T>(v: T, stamp: string): T {
+export function withStamp<T>(v: T, stamp: string): T {
   if (typeof v === "string") return (/<stamp>/i.test(v) ? v.replace(/<stamp>/gi, stamp) : v) as T;
   if (Array.isArray(v)) return v.map((x) => withStamp(x, stamp)) as T;
   if (v && typeof v === "object") return Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, x]) => [k, withStamp(x, stamp)])) as T;
@@ -2604,6 +2604,11 @@ async function execute(
       const t = targetOf({ ...a, label: a.label ?? a.name ?? a.target, text: undefined });
       requireWords(t, "expect_value");
       const found = await findVisible(page, t, timeoutMs);
+      // a detail page leaves out a row whose value is empty (GMMCO product page, 4 Dec 2026: a product uploaded with
+      // Allowed for Direct PO blank shows no such caption at all): nothing shown IS the empty value the case expects
+      if (!found && want === "" && !(await page.locator("form, .ant-form").filter({ visible: true }).count().catch(() => 0))) {
+        return { detail: `${describe(t)} is not drawn on this page at all — nothing is shown for it, which is the empty value the case expects`, strategy: "absent row = empty" };
+      }
       if (!found) throw new Error(`no field ${describe(t)} on screen within ${Math.round(timeoutMs / 1000)}s`);
       // A DETAIL PAGE'S ROW, not a form box ("Allowed for Direct PO" on GMMCO's product page, 4 Dec 2026: a small
       // caption span, the value in the block after it). Read BEFORE fieldFor, which would climb to a container that

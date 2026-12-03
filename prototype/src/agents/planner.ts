@@ -457,6 +457,8 @@ export function lintPlan(plan: TestPlan, testCase = ""): { plan: TestPlan; repai
   const repairs: string[] = [];
   // set when the case cannot be done on this company at all (the runner ends it "Not run — not applicable")
   let notApplicable = "";
+  // set when the case needs a state the run cannot make here (the runner ends it "Not run — needs set-up")
+  let notRun = "";
 
   // A generic step with NOTHING to look for (`Type "" into ""`, `Check: the text "" is on screen` — the fallback
   // model's output when the budget is out, 3 Dec 2026) can only fail at run time: drop it and say so.
@@ -494,6 +496,61 @@ export function lintPlan(plan: TestPlan, testCase = ""): { plan: TestPlan; repai
     if (/\b(product|material) ?code\b/i.test(title0) && !/allowed for direct po/i.test(title0) && !/allowed for direct po["”]?\s*(?:=|:|set to|as|is|to)\s*["“]?(yes|no)\b/i.test(testCase)) {
       notApplicable = `the case is about typing a Product code, and GMMCO's Add Product form has no such box (SAP gives the code after approval)`;
     }
+  }
+
+  // CREATE PO FROM A PURCHASE REQUISITION, from the case's own words (4 Dec 2026, the fallback model gives these cases
+  // blank or event-shaped plans): the PR's page → tick each line the case names → Purchase Items → Create PO, read as a
+  // refusal (attempt + the quoted message) or as the PO form opening. A case that needs a product in a state the run
+  // cannot make (Inactive, Draft, In review, Rejected, Deleted; a service with activities) ends "Not run — needs set-up".
+  const createPoCase = !!testCase && DIRECT_PO.test(testCase) && !EXPLICIT_EVENT.test(testCase) && /create po|purchase items/i.test(testCase)
+    && !/bulk[- ]?upload|add product|create product/i.test(testCase.split("\n")[0]);
+  if (createPoCase) {
+    const head = testCase.split(/\n\s*expected\b/i)[0];
+    const expected = testCase.slice(head.length);
+    const stateNeed = /\b(status|product|material|service)\b[^.\n]{0,60}\b(inactive|draft|in review|pending approval|rejected|deleted)\b|\b(inactive|draft|rejected|deleted)\b[^.\n]{0,30}\b(material|product)\b|\bservice\b[^.\n]{0,80}\bactivit|\bservice pr\b/i.exec(head);
+    const prNo = head.match(/\bQADPO-PR-[A-Z0-9]+\b/i)?.[0];
+    // "Tick the QA DPO Bearing line", "Tick the Pooja Thali line", "Tick the checkbox for the QA DPO X line."
+    const ticks = [...head.matchAll(/\b(?:tick|select|check)\b[^.\n]{0,40}?\b((?:QA DPO )?[A-Z][\w-]*(?: [A-Z][\w-]*){0,3}?)(?:\s*\([^)]*\))?(?:\s+line| line item|\s+row)\b/gi)]
+      .map((m) => m[1].replace(/^(?:the |checkbox for the )/i, "").trim()).filter((x) => !/^(the|checkbox|both|all|no|each|every|that|this)$/i.test(x))
+      .map((x) => (/^QA DPO/i.test(x) ? x : `QA DPO ${x}`));
+    const lines = [...new Set(ticks)];
+    if (stateNeed) {
+      notRun = `needs a product in the state "${stateNeed[0].trim()}" on this company (set-up case DPO-SET-005); the run never changes a shared product's status`;
+    } else if (lines.length) {
+      const refused = /\b(refus|not allowed|blocked|error|nothing is created|no po\b|no draft po|remains on|unchanged)/i.test(expected);
+      const quoted = expected.match(/["“]([^"”]{8,120})["”]/)?.[1];
+      const chain: PlanStep[] = [
+        ...steps.filter((st) => st.step === "require_setting"),
+        { step: "open_purchase_requisitions" },
+        { step: "pr_tab", args: { tab: "Open" } },
+        { step: "open_pr", ...(prNo ? { args: { pr: prNo } } : {}) },
+        ...lines.map((l) => ({ step: "select_pr", args: { pr: l } })),
+        { step: "click", args: { role: "button", name: "Purchase Items" } },
+        ...(refused
+          ? [{ step: "attempt", args: { step: "click", role: "menuitem", name: "Create PO", expect: "refused" } }, ...(quoted ? [{ step: "expect_message", args: { text: quoted.replace(/\s*\(.*?\)\s*/g, " ").trim() } }] : [])]
+          : [{ step: "click", args: { role: "menuitem", name: "Create PO" } }, { step: "expect_text", args: { text: "Purchase Order", timeoutMs: 30_000 } }]),
+      ];
+      const dropped = steps.length;
+      steps.splice(0, steps.length, ...chain);
+      repairs.push(`a Create PO case runs the PR's own way (${prNo ?? "the QA PR holding the line"} → tick ${lines.join(" + ")} → Purchase Items → Create PO, ${refused ? `expected refused${quoted ? ` with “${quoted}”` : ""}` : "expected to open the PO"}); the model's ${dropped} step(s) were replaced`);
+    }
+  }
+
+  // ADD PRODUCT with no form step at all (the fallback model, 4 Dec 2026): the skeleton the rule describes, so the
+  // Add Product block below can name the product, pick Allowed for Direct PO and send the check to Approval Requests.
+  if (testCase && /\b(add product|create product|new product|product submission|submit(?:ted|ting)? (?:a |the )?(?:new )?product)\b/i.test(testCase) && !/bulk|upload|\bedit|detail page|product page/i.test(testCase.split("\n")[0]) && !steps.some((st) => st.step === "fill_required") && !notApplicable && !createPoCase) {
+    const skeleton: PlanStep[] = [
+      ...steps.filter((st) => st.step === "require_setting"),
+      { step: "go_to", args: { screen: "path", path: "/products/add" } },
+      { step: "fill_required" },
+      { step: "click", args: { role: "button", name: "create" } },
+      { step: "go_to", args: { screen: "path", path: "/approvals" } },
+      { step: "click", args: { role: "tab", name: "Initiated by me" } },
+      { step: "expect_text", args: { text: "QA DPO" } },
+    ];
+    const dropped = steps.length;
+    steps.splice(0, steps.length, ...skeleton);
+    repairs.push(`an Add Product case gets the form's own chain (Add Product → the mandatory boxes → create → Approval Requests); the model's ${dropped} step(s) were replaced`);
   }
 
   // ADD PRODUCT, from the case's own words (3 Dec 2026 evening, DEG-022 on the fallback model: fill_required named the
@@ -592,6 +649,9 @@ export function lintPlan(plan: TestPlan, testCase = ""): { plan: TestPlan; repai
         repairs.push(`the check after two presses counts "${nm2}" under Initiated by me: exactly one`);
       }
     }
+    // the skeleton's placeholder check ("QA DPO") becomes the product's own name once it is known
+    const nmFinal = (steps.find((x) => x.step === "fill_required")?.args?.values as Record<string, string> | undefined)?.["SAP Material Description"];
+    if (nmFinal) for (const st of steps) if (st.step === "expect_text" && String(st.args?.text ?? "") === "QA DPO") st.args = { ...st.args, text: nmFinal };
     const allowed = testCase.match(/allowed for direct po["”]?\s*(?:=|:|set to|as|is|to)\s*["“]?(yes|no|blank|empty)\b/i)?.[1];
     const picks = steps.some((st) => st.step === "select" && /allowed for direct po/i.test(names(st)));
     if (allowed && !picks && !/blank|empty/i.test(allowed)) {
@@ -2385,6 +2445,7 @@ export function lintPlan(plan: TestPlan, testCase = ""): { plan: TestPlan; repai
           repairs.push("dropped expect_responses' participation figure — the invite takes every vendor Procol suggests, so participation is bidders / all invited, never bidders / bidders");
         }
   }
+  if (notRun) { repairs.push(`not run: ${notRun}`); return { plan: { ...plan, steps: [], context: { ...((plan as unknown as { context?: Record<string, unknown> }).context ?? {}), notRun } } as unknown as TestPlan, repairs }; }
   if (notApplicable) { repairs.push(`not applicable here: ${notApplicable}`); return { plan: { ...plan, steps: [], context: { ...((plan as unknown as { context?: Record<string, unknown> }).context ?? {}), notApplicable } } as unknown as TestPlan, repairs }; }
   return { plan: { ...plan, steps }, repairs };
 }
