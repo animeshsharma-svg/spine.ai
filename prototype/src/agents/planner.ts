@@ -191,7 +191,10 @@ const MAKES_EVENT = /\b(create|make|start|raise|build|publish|convert)\b[^.;]*\b
  * The case starts its event from a PR: its words say so, or the plan both starts at Purchase Requisitions
  * and makes an event (a check of the PR list alone — "tick a PR, Purchase Items turns on" — is not one).
  */
+/** A PO straight from the PR (Create PO / direct PO / the PO form): no event is made, so the PR → event chain never applies. */
+const DIRECT_PO = /\b(create po|direct po|po form|flexi order|purchase items\W{1,5}create po)\b/i;
 function startsFromPr(testCase: string, steps: PlanStep[] = []): boolean {
+  if (DIRECT_PO.test(testCase) && !MAKES_EVENT.test(testCase)) return false;
   const prStart = steps.some((st) => ["open_purchase_requisitions", "select_pr", "purchase_items", "choose_stages"].includes(st.step));
   const makes = steps.some((st) => ["choose_stages", "publish", "save_draft", "set_schedule", "invite_vendor"].includes(st.step));
   return FROM_PR.test(testCase) || (PICKS_PR.test(testCase) && MAKES_EVENT.test(testCase)) || (prStart && makes);

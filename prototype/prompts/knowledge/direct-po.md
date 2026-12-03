@@ -14,6 +14,8 @@ line item's product must be Active, picked from the product master (not free tex
   **Add Product** has the dropdown **Allowed for Direct PO** (Yes / No) beside Material Code, UOM, Material Type.
   **Bulk Upload** (Products > Bulk Upload): download the template (column "Allowed for Direct PO"), fill, upload;
   products made this way are Active at once.
+  On the Bulk Upload screen, "NEW UPLOAD" opens the upload drawer; "Download Excel" stays greyed out until a template
+  type is chosen (MaterialCodification for GMMCO's materials) — a case downloads the template after choosing it.
 - Purchase Requisitions: the list, then one PR's details; tick line items → **Purchase Items** → **Create PO**.
   With a line item that is not allowed, Create PO is greyed out and its hover reads
   "Direct PO not allowed for one or more selected items"; a request sent anyway is refused with
