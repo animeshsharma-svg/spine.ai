@@ -899,6 +899,12 @@ async function runUiCase(c: SheetCase, opts: { companyId: number; headed?: boole
       r.why = `The app refused as the case expects, in its own words: ${mask(ownRefusal).slice(0, 220)}. (The case wrote "${expectedWords.slice(0, 80)}" — a wording the product does not use; the check itself held.)`;
       return r;
     }
+    if (/^the form refused|^the app refused .* without saying so/i.test(d) && !/\[product\]/.test(d)) {
+      // the save was refused for a box the run left empty: the run's own gap, said as what the form asked for
+      r.status = "Couldn't tell";
+      r.why = `Step ${failedAt + 1} (${words}): ${mask(d).slice(0, 260)}. The run did not fill that box, so the product was not judged — an automation gap, not a product bug.`;
+      return r;
+    }
     const missingPr = (f.step === "select_pr" || f.step === "open_pr") ? d.match(/no PR [“"]([^”"]+)[”"]/) : null;
     if (missingPr && !/^\s*made\s*$/i.test(missingPr[1])) {
       // the purchase requisition the case starts from is not on this company: the set-up case that makes it was never

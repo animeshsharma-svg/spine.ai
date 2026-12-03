@@ -243,7 +243,11 @@ export async function fillRequiredFields(page: Page, opts: { rootSel?: string; a
   // select turns on only after the app has fetched its options (GMMCO Add Product, 3 Dec 2026: Material Tax
   // Classification unlocks after Plant Location, a beat later — three back-to-back passes never saw it, and CREATE
   // was refused "Material Tax Classification is required"): a pass that filled something waits before the next.
-  for (let pass = 0; pass < 5; pass++) {
+  // …and a cascade (GMMCO's Category L1 → L2 → … → L6, one level unlocking the next) needs as many passes as levels
+  let lastFilled = 0;
+  for (let pass = 0; pass < 12; pass++) {
+    if (pass > 0 && filled.length === lastFilled && pass > 2) break; // two quiet passes in a row: nothing new appears
+    lastFilled = filled.length;
     if (pass > 0 && filled.length) await page.waitForTimeout(1_500);
     const found = ((await page.evaluate(`(${SCAN})(${JSON.stringify({ rootSel: opts.rootSel ?? null, all: !!opts.all })})`).catch(() => [])) ?? []) as Array<{
       id: string;
