@@ -95,10 +95,71 @@
   }
 
   // ── a step that takes time ───────────────────────────────────────────────
-  const newLive = (action) => ({ action, phase: action === "auto" ? "check" : action, text: "", doing: "", notes: [], flows: {}, current: null, frame: null, sections: [], cases: [], results: [], cur: null, watch: null, total: 0, error: null, flowsFor: [], rules: 0 });
+  const newLive = (action) => ({ action, phase: action === "auto" ? "check" : action, text: "", doing: "", notes: [], flows: {}, current: null, frame: null, sections: [], cases: [], results: [], cur: null, watch: null, total: 0, error: null, flowsFor: [], rules: 0, chat: [], typing: "" });
+  /**
+   * THE RUN AS A CONVERSATION (3 Dec 2026, the tester: "it should look like a claude chat, how we perform testing,
+   * rather than random things appearing"). Every event becomes a line someone said: spine.ai says what it is doing
+   * and what it concluded, the app says what the screen showed, the tester's answers are theirs. Kept per run,
+   * at most 400 lines; the latest case is what the tester reads.
+   */
+  const CHAT_MAX = 400;
+  function chatSay(L, who, text, kind) {
+    if (!text) return;
+    const last = L.chat[L.chat.length - 1];
+    if (last && last.who === who && last.text === text) return; // the same line twice in a row says nothing new
+    L.chat.push({ who, text: String(text), kind: kind || "", at: Date.now() });
+    if (L.chat.length > CHAT_MAX) L.chat.splice(0, L.chat.length - CHAT_MAX);
+  }
+  function chatFeed(L, e) {
+    const company = (G.view && G.view.where && G.view.where.company) || "the company";
+    if (e.type === "case-start") {
+      chatSay(L, "spine", `Test case ${e.index || "?"} of ${e.total || L.total || "?"}: ${e.title}`, "case");
+      chatSay(L, "spine", `Signing in with the saved buyer login on ${company} and opening the screen this case starts on.`);
+      L.typing = "";
+    } else if (e.type === "plan" && Array.isArray(e.steps) && e.steps.length) {
+      chatSay(L, "spine", `My steps for this one:\n${e.steps.map((x) => `${x.n}. ${x.words}`).join("\n")}`, "steps");
+    } else if (e.type === "spot" && e.target) {
+      L.typing = `${VERB_CHAT[e.action] || e.action || "At"} ${e.target}`;
+    } else if (e.type === "step") {
+      const st = L.watch && L.watch.steps ? L.watch.steps.find((x) => x.n === e.n) : null;
+      const words = st ? st.words : `step ${e.n}`;
+      if (e.outcome === "done") chatSay(L, "spine", `Step ${e.n} of ${e.total} done — ${words}`, "ok");
+      else if (e.outcome === "failed") chatSay(L, "spine", `Step ${e.n} of ${e.total} did not go through — ${words}`, "bad");
+      else chatSay(L, "spine", `Step ${e.n} of ${e.total} skipped — ${words}`, "skip");
+      if (e.read) chatSay(L, "app", e.read, "read");
+      L.typing = "";
+    } else if (e.type === "doing" && e.text) {
+      chatSay(L, "spine", e.text);
+    } else if (e.type === "note" && e.text) {
+      chatSay(L, "spine", e.text, "note");
+    } else if (e.type === "ask" && e.question && e.question.source !== "flows" && e.question.source !== "cases") {
+      const q = e.question;
+      const opts = Array.isArray(q.options) && q.options.length ? `\n${q.options.map((o, i) => `${i + 1}. ${o.label || o}`).join("\n")}` : "";
+      chatSay(L, "spine", `${q.text || "I have a question."}${q.why ? `\n${q.why}` : ""}${opts}`, "ask");
+    } else if (e.type === "answered" && e.question) {
+      const a = e.answer && (e.answer.text || e.answer.label || e.answer.option);
+      chatSay(L, "you", a ? String(a) : "Answered.", "answer");
+    } else if (e.type === "case-done") {
+      chatSay(L, "spine", `Result: ${e.status}.${e.why ? ` ${e.why}` : ""}${e.bug ? `\nBug: ${e.bug}` : ""}`, e.status === "Passed" ? "pass" : e.status === "Failed" ? "fail" : "end");
+      L.typing = "";
+    } else if (e.type === "error" && e.why) {
+      chatSay(L, "spine", e.why, "bad");
+    }
+  }
+  const VERB_CHAT = { click: "Clicking", fill: "Typing into", type: "Typing into", select: "Choosing in", check: "Ticking", upload: "Uploading to", hover: "Looking at", press: "Pressing", read: "Reading", scroll: "Scrolling to", dblclick: "Double-clicking" };
+  /** the conversation panel: who said what, newest at the end, the screen's own words set apart */
+  function chatHtml(L) {
+    if (!L || !L.chat || !L.chat.length) return "";
+    const who = { spine: "spine.ai", app: "The screen", you: "You" };
+    const lines = L.chat.slice(-120).map((m) => `<div class="gd-msg is-${m.who}${m.kind ? ` k-${m.kind}` : ""}"><span class="gd-msg-who">${who[m.who] || m.who}</span><div class="gd-msg-text">${h(m.text).replace(/\n/g, "<br>")}</div></div>`).join("");
+    const typing = L.typing && L.cur ? `<div class="gd-msg is-spine k-typing"><span class="gd-msg-who">spine.ai</span><div class="gd-msg-text">${h(L.typing)}…</div></div>` : "";
+    return `<div id="gd-chat" class="gd-chat" aria-live="polite" aria-label="What spine.ai is doing, as a conversation">${lines}${typing}</div>`;
+  }
   function hear(e) {
     const L = G.live; if (!L) return;
     let repaint = true;
+    chatFeed(L, e);
+    if (e.type === "spot") repaint = true;
     if (e.type === "phase") { L.phase = e.phase; L.text = e.text || L.text; L.doing = ""; if (e.flows) { L.flowsFor = e.flows; L.rules = e.rules || 0; } if (e.phase === "write") L.frame = null; G.show = null; }
     else if (e.type === "doing") { L.doing = e.text; const n = $("#gd-doing"); if (n) { n.textContent = e.text; repaint = false; } }
     else if (e.type === "note") L.notes.push(e.text);
@@ -106,8 +167,8 @@
     else if (e.type === "flow-done") { L.flows[e.id] = { state: e.result, why: e.why }; L.current = null; G.questions = G.questions.filter((q) => q.source !== "runner"); }
     else if (e.type === "frame") { L.frame = e.frame; window.spineWatch?.frame(e.frame); const img = $("#gd-frame"); if (img) { img.src = `data:image/jpeg;base64,${e.frame}`; img.hidden = false; img.alt = "The browser, live"; repaint = false; } }
     // Watch live: the case's browser steps, how each ended, and the control each action lands on
-    else if (e.type === "plan") { if (L.watch && L.watch.id === e.id) { L.watch.steps = e.steps || []; L.watch.outcome = {}; L.watch.run = e.run; L.watch.read = ""; L.watch.spot = null; window.spineWatch?.update(L.watch); } repaint = false; }
-    else if (e.type === "step") { if (L.watch && L.watch.id === e.id) { L.watch.outcome[e.n] = e.outcome; if (e.read) L.watch.read = e.read; window.spineWatch?.update(L.watch); } repaint = false; }
+    else if (e.type === "plan") { if (L.watch && L.watch.id === e.id) { L.watch.steps = e.steps || []; L.watch.outcome = {}; L.watch.run = e.run; L.watch.read = ""; L.watch.spot = null; window.spineWatch?.update(L.watch); } }
+    else if (e.type === "step") { if (L.watch && L.watch.id === e.id) { L.watch.outcome[e.n] = e.outcome; if (e.read) L.watch.read = e.read; window.spineWatch?.update(L.watch); } }
     else if (e.type === "spot") { if (L.watch) { L.watch.spot = { step: e.step, action: e.action, target: e.target }; window.spineWatch?.update(L.watch); } repaint = false; }
     else if (e.type === "section-start") L.sections.push({ kind: e.kind, label: e.label, how: e.how, planned: e.planned, count: 0, live: true });
     else if (e.type === "case") { L.cases.push({ ...e.case, module: e.module }); const sec = L.sections.at(-1); if (sec) sec.count++; }
@@ -189,7 +250,11 @@
 
   // ── painting ─────────────────────────────────────────────────────────────
   let queued = false;
-  function paintSoon() { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; paint(); }); }
+  function paintSoon() { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; paint(); stickChat(); }); }
+  function stickChat() {
+    const ch = document.getElementById("gd-chat"); if (ch) ch.scrollTop = ch.scrollHeight;
+    const L = G.live; if (L && L.watch && window.spineWatch && window.spineWatch.chat) window.spineWatch.chat(chatHtml(L));
+  }
   function paint() {
     const el = root(); if (!el) return;
     // keep what is being typed
@@ -273,6 +338,7 @@
   async function answerQ(qid, answer, skip, option) {
     const Q = G.questions.find((q) => q.qid === qid); if (!Q) return;
     G.questions = G.questions.filter((q) => q.qid !== qid);
+    if (G.live) chatSay(G.live, "you", skip ? "Skip this one." : (option ? ((Q.options || []).find((o) => o.value === answer) || {}).label || String(answer) : String(answer || "")), "answer");
     delete G.form[`qa:${qid}`]; delete G.form[`q:${qid}`];
     if (Q.source === "interview" && !skip && !option) G.form.typedAnswer = true;
     paint();
@@ -477,7 +543,10 @@
         working(L.cur ? `Running ${L.cur.index} of ${total}` : L.text || "Starting the run", L.cur ? L.doing || "Getting ready" : null) +
         `<div class="gd-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${done}"><i style="width:${Math.round((done / total) * 100)}%"></i></div>` +
         (L.cur ? `<p class="gd-now">${h(L.cur.title)}${since(L.cur.since)}<button type="button" class="gd-btn small" data-act="watch">${icon("monitor")}Watch live</button></p>` : "") +
+        `<div class="gd-live-grid${G.open.has("frame-large") ? " large" : ""}">` +
         (L.frame ? `<img id="gd-frame" class="gd-frame${G.open.has("frame-large") ? " large" : ""}" alt="The browser, live" src="data:image/jpeg;base64,${L.frame}">` : `<img id="gd-frame" class="gd-frame${G.open.has("frame-large") ? " large" : ""}" alt="" hidden>`) +
+        chatHtml(L) +
+        `</div>` +
         (done ? chips(tallyOf(L.results)) + `<ul class="gd-results small">${L.results.slice(-6).reverse().map((r) => `<li><span class="gd-r-name">${h(r.title)}</span>${again(r)}<span class="tag-v ${PILL[r.status] || "tag-grey"}">${h(r.status)}</span>${r.status !== "Passed" && (r.bug || r.why) ? `<p class="gd-why">${h(r.bug || r.why)}</p>` : ""}</li>`).join("")}</ul>` : "") +
         allCasesFold(L) +
         notes(L) +

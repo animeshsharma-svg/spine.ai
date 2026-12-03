@@ -1960,7 +1960,27 @@ async function execute(
           await interactive(page, trigger);
           await trigger.click({ timeout: 8_000 });
         }
-        trace("select: list opened");
+        // A dropdown that did not open on the click (3 Dec 2026, GMMCO Add Product "Allowed for Direct PO": the list
+        // "offered nothing visible"): an antd select opens on its selector, not on the label's box — press the
+        // .ant-select nearest the field, then its search box, then the keyboard (focus + ArrowDown), each tried only
+        // while the list is still shut. A click on the label itself does nothing and read as "opened".
+        let opened = await optionsOpen();
+        for (let tries = 0; !opened && tries < 3; tries++) {
+          await page.waitForTimeout(500);
+          opened = await optionsOpen();
+          if (opened) break;
+          if (tries === 0) {
+            const sel = field.locator("xpath=ancestor-or-self::*[contains(concat(' ', normalize-space(@class), ' '), ' ant-select ')][1]").first();
+            const near = (await sel.count().catch(() => 0)) ? sel : found.locator.locator("xpath=following::*[contains(concat(' ', normalize-space(@class), ' '), ' ant-select ')][1]").first();
+            if (await near.count().catch(() => 0)) await near.locator(".ant-select-selector, .ant-select-selection").first().click({ timeout: 4_000 }).catch(() => near.click({ timeout: 4_000 }).catch(() => {}));
+          } else if (tries === 1) {
+            const inp = field.locator("input").first();
+            if (await inp.count().catch(() => 0)) { await inp.focus({ timeout: 2_000 }).catch(() => {}); await page.keyboard.press("ArrowDown").catch(() => {}); }
+          } else {
+            await trigger.click({ timeout: 4_000, force: true }).catch(() => {});
+          }
+        }
+        trace(`select: list ${opened ? "opened" : "did not open"}`);
         const LISTS = "[role='listbox'], [role='menu'], [role='radiogroup'], [role='group'][aria-expanded], .ant-select-dropdown:not(.ant-select-dropdown-hidden), .ant-dropdown:not(.ant-dropdown-hidden)";
         const optFor = () =>
           page
@@ -1987,7 +2007,9 @@ async function execute(
           await page.keyboard.press("Escape").catch(() => {});
           const elsewhere = await optionElsewhere(ctx, t, option);
           if (elsewhere) return elsewhere;
-          throw new Error(`the select ${describe(t)} does not offer "${option}" — it offers: ${offered.slice(0, 12).join(", ") || "(nothing visible)"}`);
+          throw new Error(opened || offered.length
+            ? `the select ${describe(t)} does not offer "${option}" — it offers: ${offered.slice(0, 12).join(", ") || "(nothing visible)"}`
+            : `the select ${describe(t)} did not open its list (clicked its box, its selector and pressed ArrowDown) — the control may be greyed out, or it is not a dropdown on this screen`);
         }
         await clickControl(ctx, opt, option);
         trace("select: option clicked");

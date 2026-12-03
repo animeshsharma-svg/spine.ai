@@ -166,6 +166,8 @@
     open,
     update,
     frame: setFrame,
+    /** the run's conversation (guide.js chatHtml), under the steps of the live panel */
+    chat(html) { if (mode !== "live" || !box) return; const x = box.querySelector(".wl-extra"); if (!x) return; x.innerHTML = html || ""; const ch = x.querySelector(".gd-chat"); if (ch) ch.scrollTop = ch.scrollHeight; },
     again: playAgain,
     close,
     /** the case the live view is showing (null when closed or replaying) */
