@@ -86,7 +86,7 @@ export function screenForFirst(c: SheetCase): ScreenGround | null {
   const g = screenFor(c);
   if (g && !/^\/(orders|project)\b/.test(g.path)) return g;
   // the words alone decide when no photograph scores (a Create PO case shares few words with the list's columns)
-  const pick = /create po|direct po|purchase items|convert(ing)? (the |a )?pr\b/i.test(t) ? "purchase-items-menu"
+  const pick = /create po|direct po|purchase items|convert(ing)? (the |a )?pr\b/i.test(t) ? (getScreen("pr-details-purchase-items") ? "pr-details-purchase-items" : "purchase-items-menu")
     : /purchase order|\bPOs?\b|draft po/i.test(t) ? "purchase-orders"
     : /purchase requisition|requisition|\bPRs?\b/i.test(t) ? "purchase-requisitions"
     : /bulk upload/i.test(t) ? "product-bulk-upload"

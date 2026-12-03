@@ -16,12 +16,13 @@ line item's product must be Active, picked from the product master (not free tex
   products made this way are Active at once.
   On the Bulk Upload screen, "NEW UPLOAD" opens the upload drawer; "Download Excel" stays greyed out until a template
   type is chosen (MaterialCodification for GMMCO's materials) — a case downloads the template after choosing it.
-- Purchase Requisitions: the list, then one PR's details; tick line items → **Purchase Items** → **Create PO**.
+- Purchase Requisitions: the list, then ONE PR's own page (open the PR number from the list; address
+  /purchase-requisitions/<key>). On the PR's page: tick line items → **Purchase Items** → **Create PO**. On the LIST
+  the Purchase Items menu offers only Start New Project and Purchase Contract — Create PO is not there (checked 3 Dec 2026).
   With a line item that is not allowed, Create PO is greyed out and its hover reads
   "Direct PO not allowed for one or more selected items"; a request sent anyway is refused with
   "Direct PO is not allowed for: <product codes>" (one message, every blocked code, each once).
   A PR's "Actions" menu is NOT where Create PO lives.
-- Seen 3 Dec 2026 on a real SAP PR line item: the Purchase Items menu offered only "Start New Project" and "Purchase Contract" — "Create PO" is there only for a line item the company may convert this way (a QADPO PR); on another kind of row its absence is not a refusal.
 - Purchase Orders: the draft PO opens from Purchase Orders; "Send for Validation" starts the ERP check and the
   PO approval — never press it on a shared company without the tester's yes.
 

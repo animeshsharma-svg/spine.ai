@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-18T06:11:33.490Z",
+  "generatedAt": "2026-12-03T07:00:27.907Z",
   "steps": [
     {
       "name": "open_events_list",
@@ -389,6 +389,13 @@
       "purpose": "FIRST STEP of an event made FROM A PURCHASE REQUEST (\"from a PR\", \"from the existing PR\"): open Purchase Requisitions. Then pr_tab{tab:\"Open\"}, select_pr, purchase_items, choose_stages, expect_pr_items, each stage's steps (switch_stage when more than one, select_template, fill_questionnaires + assign_evaluator for Technical, fill_sheet for RFQ / Auction), then set_title, set_schedule, invite_vendor, publish. Never open_create or add_line_items for such an event: it is made from the PR and keeps its items."
     },
     {
+      "name": "open_pr",
+      "purpose": "Open ONE purchase requisition's own page from the Purchase Requisitions list (after open_purchase_requisitions and pr_tab): the page with its line items, the Open / In Progress / Completed counts, Delete Items, Actions and Purchase Items. \"Create PO\" (a PO straight from the PR, no event) lives in THIS page's Purchase Items menu — on the list the menu offers only Start New Project and Purchase Contract. Then select_pr{pr:<a line item's product name>} ticks a line item here, click{role:\"button\", name:\"Purchase Items\"} opens the menu, click{role:\"menuitem\", name:\"Create PO\"} (or attempt{…} for a refusal, expect_disabled{control:\"Create PO\"} for the greyed-out item).",
+      "args": {
+        "pr": "the PR number as the list shows it, e.g. \"QADPO-PR-B\""
+      }
+    },
+    {
       "name": "pr_tab",
       "purpose": "On Purchase Requisitions, switch to a tab. Only an Open PR can become an event, so use \"Open\" before select_pr (never Completed, In Progress, Rejected or Deleted).",
       "args": {
@@ -548,7 +555,8 @@
       "purpose": "Put vendors on the event. With no vendors named, the runner presses the product's own Invite Vendor and takes every vendor the products map to — the normal case. Name vendors ONLY when the test case itself names them (then each is searched for and added). count is EXACTLY the number the case says (“invite 2 vendors” = count:2) — never a spare: on a two-stage event the same vendors are on both stages, and one vendor may answer one stage by surrogate and another from the portal.",
       "args": {
         "vendors": "array of vendor names copied from the test case — omit unless the case names a vendor; never invent one",
-        "count": "minimum number of participants required (e.g. 2 when two vendors must bid); QA test vendors top it up when the suggestion is short"
+        "count": "minimum number of participants required (e.g. 2 when two vendors must bid); QA test vendors top it up when the suggestion is short",
+        "all": "true when the case says to press \"Invite Vendor\" / invite every vendor the product suggests — the button is pressed (also on a QA-only run), then any vendors named are added by search for the bidding. Omit when the case adds vendors by name only"
       }
     },
     {
@@ -1084,7 +1092,7 @@
       "name": "expect_download",
       "generic": true,
       "assertion": true,
-      "purpose": "Assert that the browser saved a file during this plan and check its contents: the file name, text it must contain or must not, its data-row count (CSV/log: lines below the header), or a JSON path's value. Works for text, CSV, JSON, logs and simple PDFs.",
+      "purpose": "Assert that the browser saved a file during this plan and check its contents: the file name, text it must contain or must not, its data-row count (CSV/log: lines below the header), or a JSON path's value. Works for text, CSV, JSON, logs and simple PDFs. An Excel workbook (.xlsx) is read sheet by sheet as text too, so a column header such as \"Allowed for Direct PO\" is checked with contains.",
       "args": {
         "name": "the file name expected, e.g. \"orders.csv\" (optional: the newest download)",
         "contains": "text or array of texts the file must contain (optional)",
@@ -1128,7 +1136,7 @@
       "name": "open_prepared",
       "purpose": "FIRST STEP of a case whose starting state was built through the API: open the named screen on that event (no create, no publish, no search). Waits for the API calls that feed the screen and fails as 'could not tell' if they never come.",
       "args": {
-        "screen": "one of: vendor | events_list | drafts_list | history_list | create | draft | proposal | summary | responses | overview | participants | analytics | technical | master_qcs"
+        "screen": "one of: vendor | events_list | drafts_list | history_list | create | draft | rfq2_draft | proposal | summary | responses | overview | participants | analytics | technical | master_qcs"
       }
     },
     {
@@ -1136,7 +1144,7 @@
       "assertion": true,
       "purpose": "Assert the browser is now on a named screen (after a click that should move it): the URL matches the screen's route and the screen is ready.",
       "args": {
-        "screen": "one of: vendor | events_list | drafts_list | history_list | create | draft | proposal | summary | responses | overview | participants | analytics | technical | master_qcs",
+        "screen": "one of: vendor | events_list | drafts_list | history_list | create | draft | rfq2_draft | proposal | summary | responses | overview | participants | analytics | technical | master_qcs",
         "path": "or: a substring the URL must contain"
       }
     },
@@ -1327,6 +1335,7 @@
     "ask_tester",
     "do_on_screen",
     "open_purchase_requisitions",
+    "open_pr",
     "pr_tab",
     "select_pr",
     "purchase_items",
@@ -1712,7 +1721,15 @@
       "Approval in Progress",
       "Technical Stage",
       "RFQ",
-      "Due to a quote revision, the Dynamic Time Extension has been triggered."
+      "Due to a quote revision, the Dynamic Time Extension has been triggered.",
+      "In-Principle Approval",
+      "Submit for In-Principle Approval",
+      "If any approver rejects, this in-principle approval will be rejected. Awarding is blocked until approval is complete.",
+      "1",
+      "Available after RFQ bidding ends",
+      "Awarding is blocked while in-principle approval is pending",
+      "Procol Support",
+      "Approve"
     ],
     "responses": [
       "button:View by",
@@ -2143,7 +2160,13 @@
       "Submitted"
     ],
     "purchase-requisitions": [
-      "Service"
+      "Service",
+      "Purchase Items",
+      "Actions"
+    ],
+    "product": [
+      "NEW UPLOAD",
+      "Download Excel"
     ]
   },
   "sourceLabels": [
@@ -16023,6 +16046,6 @@
   ],
   "labelCounts": {
     "fromSource": 569,
-    "seenLive": 81
+    "seenLive": 93
   }
 }

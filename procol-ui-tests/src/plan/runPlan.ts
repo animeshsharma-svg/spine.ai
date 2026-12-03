@@ -3829,6 +3829,7 @@ async function runStep(s: RunState, step: PlanStep): Promise<string | undefined>
     }
     case "open_purchase_requisitions":
     case "pr_tab":
+    case "open_pr":
     case "select_pr":
     case "purchase_items":
     case "choose_stages":
@@ -3908,6 +3909,34 @@ async function prStep(s: RunState, name: string, a: Record<string, unknown>): Pr
       const ok = await visibleNow(page.getByText(/^\s*purchase requisitions\s*$/i), 20_000);
       expect(ok, `the Purchase Requisitions screen did not open (at ${new URL(page.url()).pathname})`).toBe(true);
       return "opened Purchase Requisitions";
+    }
+    case "open_pr": {
+      // A PR's OWN PAGE (/purchase-requisitions/<key>): its line items, and the Purchase Items menu that holds
+      // "Create PO" there (3 Dec 2026: on the list the same menu offers only Start New Project and Purchase Contract).
+      const pr = String(a.pr ?? "").trim();
+      if (!pr) throw new Error("open_pr needs pr: the PR number the case names");
+      const rowsOf = () => page.locator("tr[data-row-key]").filter({ hasText: new RegExp(`(^|\\s)${pr.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(\\s|$)`) });
+      let href = await rowsOf().first().locator("a[href*='/purchase-requisitions/']").first().getAttribute("href").catch(() => null);
+      if (!href) {
+        // not on this page of the list: the list's search (Shift+F) narrows it to the PR
+        const search = page.getByRole("button", { name: /^search/i }).first();
+        if (await visibleNow(search, 3_000)) {
+          await search.click().catch(() => {});
+          const box = page.getByRole("textbox").filter({ visible: true }).last();
+          await box.fill(pr).catch(() => {});
+          await page.keyboard.press("Enter").catch(() => {});
+          await page.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => {});
+          href = await rowsOf().first().locator("a[href*='/purchase-requisitions/']").first().getAttribute("href").catch(() => null);
+        }
+      }
+      if (!href) throw new Error(`no PR “${pr}” on Purchase Requisitions (this page of the tab, nor by search)`);
+      await page.goto(`${CONFIG.appUrl.replace(/\/$/, "")}${href}`, NAV);
+      await s.events.dismissDistractions().catch(() => false);
+      const ok = await visibleNow(page.getByRole("button", { name: /purchase items/i }), 30_000);
+      expect(ok, `PR ${pr}'s page did not open (at ${new URL(page.url()).pathname})`).toBe(true);
+      s.prNo = pr;
+      const tabs = (await page.getByRole("button", { name: /^(open|in progress|completed)\s+\d+\/\d+/i }).allInnerTexts().catch(() => [])).map((t) => t.replace(/\s+/g, " ").trim()).join(", ");
+      return `opened PR ${pr}'s page${tabs ? ` (${tabs})` : ""}`;
     }
     case "pr_tab": {
       const tab = String(a.tab ?? "Open");

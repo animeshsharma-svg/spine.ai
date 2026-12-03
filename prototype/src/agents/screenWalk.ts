@@ -243,6 +243,22 @@ export const WALKS: WalkDef[] = [
       inv("product-bulk-upload-drawer"),
     ],
   },
+  {
+    id: "pr-details",
+    title: "A QA purchase requisition's own page and its Purchase Items menu (Create PO)",
+    covers: "the PR's page (line items, Open / In Progress / Completed, Actions, Purchase Items) and the Purchase Items menu with Create PO",
+    state: "none",
+    minutes: 2,
+    steps: [
+      { step: "open_purchase_requisitions" },
+      { step: "pr_tab", args: { tab: "Open" } },
+      { step: "open_pr", args: { pr: "QADPO-PR-DUP" } },
+      inv("pr-details"),
+      { step: "select_pr", args: { pr: "QA DPO Bearing" } },
+      { step: "click", args: { role: "button", name: "Purchase Items" } },
+      inv("pr-details-purchase-items"),
+    ],
+  },
 ];
 
 export interface WalkSession {
