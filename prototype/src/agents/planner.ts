@@ -1,4 +1,4 @@
-import { readFileSync, existsSync, readdirSync } from "node:fs";
+import { statSync, readFileSync, existsSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chat, llmMode } from "../ai/llm.js";
@@ -123,6 +123,33 @@ function siteCatalog(full: Catalog): Catalog {
 }
 
 /** The known labels, compact, for the prompt. */
+/**
+ * The control names of every screen the browser has photographed (data/screens/*.json — fields, selects, buttons,
+ * tabs, links), as KNOWN LABELS by screen. GMMCO's Add Product (3 Dec 2026): "SAP Material Description", "Allowed for
+ * Direct PO" and "Create Product" were on the photograph yet every plan naming them was marked "unconfirmed label".
+ * Re-read when the folder changes; empty until a walk has run.
+ */
+let photographed: { stamp: string; labels: Record<string, string[]> } | null = null;
+function photographedLabels(): Record<string, string[]> {
+  const dir = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "data", "screens");
+  if (!existsSync(dir)) return {};
+  const files = readdirSync(dir).filter((x) => x.endsWith(".json") && x !== "index.json");
+  const stamp = files.map((f) => { try { return `${f}:${statSync(join(dir, f)).mtimeMs}`; } catch { return f; } }).join("|");
+  if (photographed?.stamp === stamp) return photographed.labels;
+  const labels: Record<string, string[]> = {};
+  for (const f of files) {
+    try {
+      const r = JSON.parse(readFileSync(join(dir, f), "utf8")) as { label?: string; controls?: Array<{ kind?: string; name?: string }>; headings?: string[] };
+      const names = [...new Set([...(r.controls ?? []).map((c) => String(c.name ?? "").trim()), ...(r.headings ?? []).map((h) => String(h).trim())].filter((n) => n.length >= 2 && n.length <= 60))];
+      if (names.length) labels[`photographed screen ${r.label ?? f.replace(/\.json$/, "")}`] = names.slice(0, 80);
+    } catch {
+      /* a half-written record */
+    }
+  }
+  photographed = { stamp, labels };
+  return labels;
+}
+
 function labelsForPrompt(labels: Record<string, string[]> | undefined): string {
   if (!labels || !Object.keys(labels).length) return "";
   return Object.entries(labels)
@@ -216,6 +243,7 @@ First decide WHICH SCREEN the test is about:
 - Is the SUBJECT of the test the events LIST itself — its rows, filters, tabs, sorting, search, or merely that the Create Event control is reachable? Then use open_events_list + expect_events_list and STOP. Do not add open_create, set_title or anything else: those act on a different screen, and a plan that opens the create screen to test the list passes while proving nothing.
   EXCEPT when the case also says an event the test itself publishes ("a just-published event", "a newly created event") must show up in the list: the list can only be checked for this plan's own event. Then build and publish that event first (the create steps below, through publish and expect_published), then open_events_list, filter_events as the case asks, and expect_event_in_list with NO title — it looks for this plan's own event.
 - Is the case about CREATE PO / DIRECT PO from a purchase requisition (no event, no contract: "Create PO", "direct PO", "Purchase Items → Create PO", "the PO form")? Then: open_purchase_requisitions → pr_tab{tab:"Open"} → open_pr{pr:<the PR number the case names>} (the PR's OWN page — Create PO is in its Purchase Items menu, never in the list's) → select_pr{pr:<the line item's product name>} once per line item to tick → click{role:"button", name:"Purchase Items"} → click{role:"menuitem", name:"Create PO"} (attempt{step:"click", …} when the case expects a refusal; expect_disabled{control:"Create PO"} + expect_message{kind:"tooltip", on:"Create PO"} when it checks the greyed-out item) → expect_message / expect_text / expect_table for what the case checks. NEVER purchase_items, choose_stages or expect_pr_items for such a case: those start an event from the PR. "No PO / no draft PO is created" and "the line items stay open" are checked on the PR's page, not by asking: remember{key:"open", role:"button", name:"Open"} (the page's count button, whose text reads "Open n / m" — name it "Open", never with the numbers) before Create PO, then expect_remembered{key:"open", same:true} after the refusal (the Open n / m count is unchanged); a PO that WAS made shows under go_to{screen:"path", path:"/purchase-orders"} → expect_table{row:<the PR number>}. Never ask_tester or do_on_screen for these.
+- Is the case about ADD PRODUCT / CREATE PRODUCT / a product field ("Allowed for Direct PO", "Material Code", "SAP Material Description", "Create Product", "a new product")? Then: go_to{screen:"path", path:"/products"} → click{role:"button", name:"Create Product"} (or go_to{screen:"path", path:"/products/add"}) → fill{label:"SAP Material Description", value:<the product name the case gives, else "QA DPO " + a few words of the title>} → fill_required (fills EVERY other mandatory box with a valid value: Long Description, HSN/SAC Code, UOM, Plant Location, Material Tax Classification and whatever else the form marks required — this IS "the fresh / isolated spare product values", "the required product fields", "[DPO-SET-003]": never ask_tester or do_on_screen for them) → select{label:"Allowed for Direct PO", option:"Yes"|"No"} when the case sets it (leave it out when the case leaves it blank) → click{role:"button", name:"create"} → expect_message / expect_text for the words the case expects, or go_to /products → fill{label:"Search", value:<name>} → expect_table{row:<name>, cells:{Status:"In review"}} for "appears in the list". Material Code on this form is READ-ONLY (filled by SAP): a case that types into "Product code" / "Material Code" is expect_disabled{control:"Material Code"} and the typing step is cannotExpress ("Material Code is filled by SAP, not typed"). "Double-click create" / "submit twice" / "rapid repeated clicks" is click{role:"button", name:"create", times:2} (never do_on_screen), then the list check with expect_table{rows:1, row:<name>}. A case that leaves a mandatory box EMPTY on purpose names it: fill_required{skip:"<that box>"} → attempt{step:"click", role:"button", name:"create", expect:"refused"} → expect_message{text:<the words the case expects>}.
 - Does the event START FROM A PURCHASE REQUEST (a PR, requisition or indent: "from a PR", "from the existing PR", "convert the PR")? Then it starts open_purchase_requisitions, pr_tab{tab:"Open"}, select_pr, purchase_items, choose_stages (stages ONLY if the case names the event: "technical event" → ["rfp"], "technical + RFQ" → ["rfp","rfq"]; with none the run asks the tester), expect_pr_items, then each named stage's steps (switch_stage when more than one, select_template, fill_questionnaires + assign_evaluator for Technical, fill_sheet for RFQ / Auction). "A PR with 2 line items" → select_pr{items:2}. Never open_create, compose_stages, add_line_items or expect_line_items for it: it is made from the PR and keeps its items (one PR line can become several items on the create screen). Carry on with set_title, set_schedule, invite_vendor, publish and what the case asks after.
 - Does the case EVALUATE (an evaluation, an evaluator, a technical score)? Evaluation happens on a TECHNICAL stage, after its window closes, on a vendor's technical answer. With no event named and none created by the plan: open_event{purpose:"evaluation"} (the run picks an event whose technical stage has closed with a vendor's answer waiting), then go_to{screen:"stage", stage:"rfp"}, then do_on_screen{goal:"${EVALUATE_GOAL}"} (this account is the client's evaluator). NEVER close_event an event the plan did not create. When the plan creates its own event for an evaluation, it must compose a technical stage (rfp) and assign_evaluator.
 - Otherwise use open_create and the ordering rules below. open_events_list is NOT a fallback for a test you cannot express: it is only for tests whose subject is the list. If the test is about something this vocabulary cannot do — a conversion popover, a query string, a new browser tab — build the closest plan you CAN out of the create-screen steps rather than substituting the list.
@@ -887,6 +915,45 @@ export function lintPlan(plan: TestPlan, testCase = ""): { plan: TestPlan; repai
       // an expect_download that sat right after the opener now waits for the Excel
       if (steps[opener + 1]?.step === "expect_download") { const [d] = steps.splice(opener + 1, 1); steps.splice(opener + 2, 0, d); }
       repairs.push('the Download Reports panel offers "Download Excel" — it is pressed and the file awaited (a plan that only opened the panel proved nothing)');
+    }
+  }
+
+  // "DOUBLE-CLICK / SUBMIT TWICE" is click{times:2}, never a part worked out on screen (DEG-019, 3 Dec 2026).
+  for (let i = steps.length - 1; i >= 0; i--) {
+    const st = steps[i];
+    if (st.step !== "do_on_screen" && st.step !== "ask_tester") continue;
+    const goal = String(st.args?.goal ?? st.args?.need ?? "");
+    if (!/\b(double[- ]?click|twice|two times|rapid(ly)? (?:repeated )?(?:click|press|submi)|repeated(ly)? (?:click|press|submi))/i.test(goal)) continue;
+    const named = goal.match(/["“]([^"”]{1,40})["”]\s*button|\bthe\s+([A-Za-z][\w ]{0,30}?)\s+button\b/i);
+    const name = (named?.[1] ?? named?.[2] ?? "").trim() || (/\b(create|save|submit|publish|add|update)\b/i.exec(goal)?.[1] ?? "");
+    if (!name) continue;
+    steps.splice(i, 1, { step: "click", args: { role: "button", name, times: 2 } });
+    repairs.push(`"${goal.slice(0, 70)}" is click{name:"${name}", times:2} — two quick presses, not a part worked out on screen`);
+  }
+
+  // A QUESTION ABOUT THE SIGN-IN OR THE TEST VALUES IS NEVER ASKED (GMMCO Direct PO, 3 Dec 2026: "Establish the
+  // Procol Support session in GMMCO LIMITED on UAT with the DPO-SET-003 approval workflow and isolated test data",
+  // "Provide the fresh isolated spare product values reserved by DPO-SET-003" — each waited 2 minutes unattended
+  // and the case ended "Couldn't tell"). The browser is already signed in as the company's QA buyer, and values a
+  // case calls fresh / isolated / new, or names by a set-up case id, are the run's to make up: on a form that is
+  // fill_required; elsewhere the question is simply dropped (the steps around it already say what to do).
+  {
+    const SESSION_OR_DATA = /\b(session|sign(?:ed)? ?in|log(?:ged)? ?in|login|tenant|company id|workspace)\b|\b(fresh|isolated|reserved|prepared|test (?:data|values?)|sample values?|spare product values?|product values?|required (?:product )?fields?|remaining (?:required )?fields?)\b|\b[A-Z]{2,5}-SET-\d{2,3}\b/i;
+    const onForm = steps.some((x) => (x.step === "go_to" && /\/add\b|\/new\b|\/create\b/i.test(String(x.args?.path ?? ""))) || (x.step === "click" && /^(create|add|new)\b/i.test(String(x.args?.name ?? x.args?.text ?? ""))));
+    for (let i = steps.length - 1; i >= 0; i--) {
+      const st = steps[i];
+      if (st.step !== "ask_tester" && st.step !== "do_on_screen") continue;
+      const need = String(st.args?.need ?? st.args?.goal ?? st.args?.question ?? st.args?.ask ?? "");
+      if (!SESSION_OR_DATA.test(need)) continue;
+      if (/\b(vendor|supplier|bidder|participant)\b/i.test(need) && /\b(session|portal|sign|log)/i.test(need)) continue; // a vendor's own session is handled below
+      const wantsFill = /\b(fill|values?|fields?|data|product)\b/i.test(need) && onForm && !steps.some((x) => x.step === "fill_required");
+      if (wantsFill) {
+        steps.splice(i, 1, { step: "fill_required" });
+        repairs.push(`"${need.slice(0, 80)}" — the mandatory boxes are filled by the run (fill_required), not asked of a person`);
+      } else {
+        steps.splice(i, 1);
+        repairs.push(`dropped the question "${need.slice(0, 80)}" — the browser is already signed in as the company's QA buyer and test values are the run's to make up`);
+      }
     }
   }
 
@@ -2131,10 +2198,13 @@ export function labelGuesses(steps: PlanStep[], testCase: string, labels: Record
   const inSource = (w: string) => !!sourceLabels?.has(normLabel(w));
   // The plan's own data — the titles it gives or opens — is not a label guess:
   // finding "UI-BOQ-001 Draft Once" in the list is finding our own event.
-  const ownData = steps
-    .filter((st) => ["set_title", "open_event", "expect_event_in_list", "expect_event_status"].includes(st.step) && typeof st.args?.title === "string")
-    .map((st) => lc(String(st.args!.title)))
-    .filter((t) => t.length >= 3);
+  const ownData = [
+    ...steps
+      .filter((st) => ["set_title", "open_event", "expect_event_in_list", "expect_event_status"].includes(st.step) && typeof st.args?.title === "string")
+      .map((st) => lc(String(st.args!.title))),
+    // what the plan itself typed (a product name, a search) — opening or finding it later is finding our own record
+    ...steps.filter((st) => st.step === "fill" && typeof st.args?.value === "string").map((st) => lc(String(st.args!.value))),
+  ].filter((t) => t.length >= 3);
   const isOwn = (w: string) => lc(w).length >= 3 && ownData.some((t) => t.includes(lc(w)) || lc(w).includes(t));
   const inCase = (w: string) => lc(w).length >= 3 && caseText.includes(lc(w));
   const out: string[] = [];
@@ -2414,7 +2484,7 @@ export async function compileTestCase(testCase: string, moduleHint = "events", o
     };
   }
 
-  const knownLabels = labelsForPrompt(catalog.labels);
+  const knownLabels = labelsForPrompt({ ...(catalog.labels ?? {}), ...photographedLabels() });
   const knownScreens = opts.withholdGeneric ? "" : screensForPrompt();
   const prompt = opts.site
     ? [`STEP CATALOG:\n${renderSteps(catalog.steps)}`, SITE_RULES, `SITE: ${opts.site.name}`, `TEST CASE:\n${testCase}`].join("\n\n")
@@ -2619,8 +2689,8 @@ export async function compileTestCase(testCase: string, moduleHint = "events", o
   // the model says — checked against the labels known from the app.
   // A photographed screen's own controls and headings are labels the product renders.
   const labelsKnown = opts.screen
-    ? { ...(catalog.labels ?? {}), [`screen ${opts.screen.label}`]: [...opts.screen.controls.map((c) => c.replace(/^\w+\s+"(.*)"(\s+\(disabled\))?$/, "$1")), ...(opts.screen.headings ?? [])] }
-    : catalog.labels;
+    ? { ...(catalog.labels ?? {}), ...photographedLabels(), [`screen ${opts.screen.label}`]: [...opts.screen.controls.map((c) => c.replace(/^\w+\s+"(.*)"(\s+\(disabled\))?$/, "$1")), ...(opts.screen.headings ?? [])] }
+    : { ...(catalog.labels ?? {}), ...photographedLabels() };
   const guesses = opts.withholdGeneric || opts.site ? [] : labelGuesses(linted.plan.steps, testCase, labelsKnown, sourceLabelSet(catalog));
   if (guesses.length) {
     if (coverage === "full") coverage = "partial";

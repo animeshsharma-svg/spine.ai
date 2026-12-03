@@ -307,6 +307,10 @@ export function sheetCaseProse(c: SheetCase, companyId = Number(process.env.SHEE
     // the settings the runner switches for the case — the compiler writes require_setting for them, not a gap
     configs ? `Configs needed (the runner sets these for the case):\n${configs}` : "",
     c.testData !== "-" ? `Test data: ${c.testData}` : "",
+    // "fresh isolated spare product values", "[DPO-SET-003]": made up by the run, never asked (3 Dec 2026)
+    /\b(fresh|isolated|reserved|prepared|new)\b[^.]{0,40}\b(values?|data|product|record)\b|\b[A-Z]{2,5}-SET-\d{2,3}\b|required (?:product )?fields/i.test(`${c.preconditions} ${c.testData} ${c.steps.join(" ")}`)
+      ? "Test values the case calls fresh, isolated, prepared or names by a set-up case id are the run's to make up: a name is \"QA DPO \" plus a few words of the case, and every other mandatory box on the form is filled by fill_required with a valid value. Never ask the tester for them."
+      : "",
     `Steps:\n${c.steps.map((s, i) => `${i + 1}. ${s}`).join("\n")}`,
     `Expected: ${c.expected}`,
     c.prdRef ? `PRD says: ${c.prdRef}` : "",

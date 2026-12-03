@@ -445,7 +445,34 @@ async function ignoresPointer(el: Locator): Promise<boolean> {
  * own "Accept all" is a thing a case clicks, and dismissing it first would
  * remove the very control the step names.
  */
-async function clickTarget(ctx: GenericCtx, t: Target, timeoutMs: number): Promise<GenericOutcome> {
+/**
+ * What a form says after a refused save: antd's red field errors ("Please enter Long Description") and
+ * the labels of the items flagged in error, read up to 2.5 s after the click. Empty when the form took it.
+ */
+async function formRefusal(page: Page): Promise<string> {
+  const read = `() => {
+    const vis = (e) => e.getClientRects().length > 0;
+    const txt = (e) => ((e.innerText || e.textContent || "")).replace(/\\s+/g, " ").trim();
+    const errs = Array.from(document.querySelectorAll(".ant-form-item-explain-error, .ant-form-item-explain .ant-form-item-explain-error, .ant-form-explain, .ant-legacy-form-explain, .has-error .ant-form-explain, [role=alert].ant-form-item-explain-error")).filter(vis).map(txt).filter(Boolean);
+    const items = Array.from(document.querySelectorAll(".ant-form-item-has-error, .has-error, .ant-legacy-form-item-with-help.has-error")).filter(vis);
+    const labels = items.map((it) => { const l = it.querySelector(".ant-form-item-label, .ant-legacy-form-item-label, label"); return l ? txt(l).replace(/[*:]/g, "").trim() : ""; }).filter(Boolean);
+    return { errs: Array.from(new Set(errs)).slice(0, 8), labels: Array.from(new Set(labels)).slice(0, 10) };
+  }`;
+  const until = Date.now() + 2_500;
+  let last: { errs: string[]; labels: string[] } = { errs: [], labels: [] };
+  while (Date.now() < until) {
+    last = ((await page.evaluate(read).catch(() => null)) as typeof last | null) ?? last;
+    if (last.errs.length || last.labels.length) break;
+    await page.waitForTimeout(300);
+  }
+  if (!last.errs.length && !last.labels.length) return "";
+  const parts: string[] = [];
+  if (last.labels.length) parts.push(`${last.labels.length} field(s) flagged — ${last.labels.join(", ")}`);
+  if (last.errs.length) parts.push(`the form says “${last.errs.join("”, “")}”`);
+  return parts.join("; ");
+}
+
+async function clickTarget(ctx: GenericCtx, t: Target, timeoutMs: number, times = 1): Promise<GenericOutcome> {
   const { page } = ctx;
   requireWords(t, "click");
   // Procol's own pop-ups and confirmations, never on another site (the bench).
@@ -582,11 +609,28 @@ async function clickTarget(ctx: GenericCtx, t: Target, timeoutMs: number): Promi
     try {
       const hyd = await interactive(page, el);
       await el.click({ timeout: matches.length > 1 ? 4_000 : Math.max(10_000, timeoutMs) });
+      // times:2 — a double-submit case: press again at once, before the app can answer the first press.
+      // A press the app already refuses (the button disabled or gone) is reported, not retried.
+      let pressed = 1;
+      for (let k = 1; k < times; k++) {
+        const again = await el.click({ timeout: 1_500, noWaitAfter: true }).then(() => true).catch(() => false);
+        if (!again) break;
+        pressed++;
+      }
       lastErr = null;
       ctx.lastClick = t;
       noteSeen(targetWords(t)[0], page.url(), strategy);
       await page.waitForTimeout(400);
-      const which = matches.length > 1 ? ` (match ${i + 1} of ${matches.length}${skipped.length ? `; skipped ${skipped.join(", ")}` : ""})` : "";
+      const which = (matches.length > 1 ? ` (match ${i + 1} of ${matches.length}${skipped.length ? `; skipped ${skipped.join(", ")}` : ""})` : "") + (times > 1 ? ` — pressed ${pressed} time(s) in quick succession${pressed < times ? ` (the ${pressed + 1}${pressed + 1 === 2 ? "nd" : "rd"} press was not taken: the button was gone or disabled by then)` : ""}` : "");
+      // A SAVE-LIKE BUTTON THE FORM REFUSED (GMMCO Add Product, 3 Dec 2026: "create" with Long Description, HSN/SAC
+      // Code, UOM… empty stayed on the form with red field errors, the step said "clicked create", and the case was
+      // then failed as "the product is not in the list" — a false bug). The form's own words are the outcome: the
+      // step fails with the fields it named, so the verdict says what was really missing (an attempt{} reads it
+      // as the refusal it expects).
+      if (!ctx.site && /^(create|save|submit|add|update|publish|confirm|next|proceed|send|apply|upload|import|done)\b/i.test(targetWords(t)[0] ?? "")) {
+        const said = await formRefusal(page);
+        if (said) throw new Error(`the form refused “${targetWords(t)[0]}”: ${said}`);
+      }
       return { detail: `clicked ${describe(t)}${which}${hyd}`, strategy };
     } catch (e) {
       lastErr = e as Error;
@@ -1362,7 +1406,7 @@ async function execute(
       return goTo(ctx, a);
 
     case "click":
-      return clickTarget(ctx, targetOf(a), timeoutMs);
+      return clickTarget(ctx, targetOf(a), timeoutMs, Math.max(1, Math.min(5, Number(a.times) || 1)));
 
     case "hover": {
       const t = targetOf(a);

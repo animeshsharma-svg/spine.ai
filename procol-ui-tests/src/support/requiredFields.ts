@@ -111,6 +111,9 @@ function textFor(label: string, numeric: boolean): string {
   if (/pin ?code|zip|postal/.test(l)) return "110001";
   if (/\bpan\b/.test(l)) return "AAAPA1234A";
   if (/gst/.test(l)) return "07AAAPA1234A1Z5";
+  // GMMCO's Add Product (3 Dec 2026): HSN/SAC Code takes 8 digits; a description box any words
+  if (/\b(hsn|sac)\b/.test(l)) return "84821010";
+  if (/description|remarks?|comments?|notes?|reason|justification/.test(l)) return "QA automation test record";
   return "QA automation";
 }
 

@@ -2016,6 +2016,10 @@ async function runStep(s: RunState, step: PlanStep): Promise<string | undefined>
         s.page.getByRole("menuitem", { name: want }),
         s.page.getByRole("tab", { name: want }),
         s.page.locator("button, [role='button'], [role='menuitem'], .ant-dropdown-menu-item, .ant-btn").filter({ hasText: want }),
+        // a FIELD by its label (GMMCO Add Product's "Material Code" is a read-only box filled by SAP, 3 Dec 2026):
+        // the form item whose label reads the words → its input / select
+        s.page.locator(".ant-form-item, .ant-legacy-form-item").filter({ has: s.page.locator(".ant-form-item-label, .ant-legacy-form-item-label, label").filter({ hasText: want }) }).locator("input:not([type=hidden]), textarea, .ant-select, .ant-picker, .ant-input-number"),
+        s.page.getByLabel(want),
       ];
       let el = null as import("@playwright/test").Locator | null;
       for (const c of candidates) {
@@ -2028,7 +2032,9 @@ async function runStep(s: RunState, step: PlanStep): Promise<string | undefined>
       const disabled =
         (await el.isDisabled().catch(() => false)) ||
         (await el.getAttribute("aria-disabled")) === "true" ||
-        /\b(ant-btn-disabled|ant-dropdown-menu-item-disabled|ant-tabs-tab-disabled|disabled)\b/.test((await el.getAttribute("class")) ?? "");
+        (await el.getAttribute("readonly")) !== null ||
+        /\b(ant-btn-disabled|ant-dropdown-menu-item-disabled|ant-tabs-tab-disabled|ant-select-disabled|ant-input-disabled|ant-picker-disabled|disabled)\b/.test((await el.getAttribute("class")) ?? "") ||
+        (await el.locator("input[disabled], input[readonly], .ant-select-disabled").count().catch(() => 0)) > 0;
       if (step.step === "expect_disabled" && !disabled) throw new Error(`"${control}" is ENABLED — the case expects it disabled here`);
       if (step.step === "expect_enabled" && disabled) throw new Error(`"${control}" is DISABLED — the case expects it enabled here`);
       return `"${control}" is ${disabled ? "disabled" : "enabled"}, as expected`;

@@ -12,6 +12,12 @@ line item's product must be Active, picked from the product master (not free tex
 **Where things are on the screens (GMMCO on UAT, read 2 Dec 2026).**
 - Products: the **Products** menu → list (Create Product, Search, columns Item Name · Product Code · Status).
   **Add Product** has the dropdown **Allowed for Direct PO** (Yes / No) beside Material Code, UOM, Material Type.
+  Its mandatory boxes (read 2 Dec 2026): SAP Material Description (the product's name, 40 characters), Long Description,
+  HSN/SAC Code (8 digits), UOM, Plant Location, Material Tax Classification; Storage Location and Profit Center are
+  greyed out until a Plant Location is chosen. **Material Code is read-only** — SAP fills it, nobody types a product code
+  here (a case that types a product code cannot be done on GMMCO; say so). Pressing **create** with a mandatory box empty
+  keeps the form open with red field messages; a complete product goes to the Products list with Status "In review"
+  (GMMCO's product creation approval), and is Active once approved.
   **Bulk Upload** (Products > Bulk Upload): download the template (column "Allowed for Direct PO"), fill, upload;
   products made this way are Active at once.
   On the Bulk Upload screen, "NEW UPLOAD" opens the upload drawer; "Download Excel" stays greyed out until a template

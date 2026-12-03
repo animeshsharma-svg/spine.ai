@@ -53,8 +53,8 @@ export const GENERIC_STEPS: StepSpec[] = [
     name: "click",
     generic: true,
     purpose:
-      "Click an element named by role+name, label or text (e.g. the toolbar \"Items\" button, a menu item, a radio, a day in a calendar). Several matches: the first that can take a click (a covered or inert one is skipped). Fails if the element is not found or is disabled — use attempt{step:\"click\"} when the case expects the click to be refused.",
-    args: { ...TARGET_ARGS },
+      "Click an element named by role+name, label or text (e.g. the toolbar \"Items\" button, a menu item, a radio, a day in a calendar). Several matches: the first that can take a click (a covered or inert one is skipped). Fails if the element is not found or is disabled — use attempt{step:\"click\"} when the case expects the click to be refused. times:2 presses it twice in quick succession (a \"double-click / submit twice / rapid repeated clicks\" case — never do_on_screen for that).",
+    args: { ...TARGET_ARGS, times: "number of quick presses in a row, default 1; 2 for a double-submit case (optional)" },
   },
   {
     name: "hover",
