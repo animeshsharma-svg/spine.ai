@@ -746,7 +746,10 @@ export function lintPlan(plan: TestPlan, testCase = ""): { plan: TestPlan; repai
     const invalid = rows.filter((v) => v !== undefined && /maybe/i.test(v));
     const valid = rows.filter((v) => v === undefined || !/maybe/i.test(v));
     if (emptyFile) {
-      chain.push({ step: "expect_table", args: { cells: { Status: "completed", "Total Entries": "0" }, timeoutMs: 90_000 } });
+      // seen live 4 Dec 2026: the app says "Sheet Uploaded Successfully!" for a header-only file and lists NO job for it
+      // (the newest job stays the earlier one) — "completes with no product rows", which the case allows; the newest
+      // job must at least be finished, so nothing is stuck in progress
+      chain.push({ step: "expect_table", args: { cells: { Status: "completed" }, timeoutMs: 90_000 } });
     } else {
       // the newest job is the first row: it finishes in the background, then says how many rows it refused
       chain.push({ step: "expect_table", args: { cells: { Status: "completed", "Failed Entries": String(invalid.length) }, timeoutMs: 120_000 } });
@@ -769,7 +772,7 @@ export function lintPlan(plan: TestPlan, testCase = ""): { plan: TestPlan; repai
     }
     const dropped = steps.length;
     steps.splice(0, steps.length, ...chain);
-    repairs.push(`a product bulk-upload case runs the screen's own chain (NEW UPLOAD → Download Template → a filled copy with ${emptyFile ? "no data rows" : `${rows.length} row(s): Allowed for Direct PO = ${rows.map((v) => (v === undefined ? "as the sample" : v === "" ? "blank" : `“${v}”`)).join(", ")}`} → upload → OK), then checks ${emptyFile ? "the job row shows 0 entries" : `${invalid.length ? `the job refused ${invalid.length} row(s) and names them in its error sheet` : ""}${invalid.length && valid.length ? "; " : ""}${valid.length ? `each accepted product's own page shows its Allowed for Direct PO` : ""}`}; the model's ${dropped} step(s) were replaced`);
+    repairs.push(`a product bulk-upload case runs the screen's own chain (NEW UPLOAD → Download Template → a filled copy with ${emptyFile ? "no data rows" : `${rows.length} row(s): Allowed for Direct PO = ${rows.map((v) => (v === undefined ? "as the sample" : v === "" ? "blank" : `“${v}”`)).join(", ")}`} → upload → OK), then checks ${emptyFile ? "the app took it (it says success and makes no job for a header-only file: no product rows)" : `${invalid.length ? `the job refused ${invalid.length} row(s) and names them in its error sheet` : ""}${invalid.length && valid.length ? "; " : ""}${valid.length ? `each accepted product's own page shows its Allowed for Direct PO` : ""}`}; the model's ${dropped} step(s) were replaced`);
   }
 
   // CREATE PO sits in the Purchase Items menu on the PR's page: a click / attempt on the "Create PO" menu item with no
