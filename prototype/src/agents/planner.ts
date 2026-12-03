@@ -509,8 +509,8 @@ export function lintPlan(plan: TestPlan, testCase = ""): { plan: TestPlan; repai
     if (/\bGMMCO\b/i.test(testCase)) {
       const vals0 = (steps[at0].args?.values as Record<string, string> | undefined) ?? {};
       if (!Object.keys(vals0).some((k) => /category/i.test(k))) {
-        steps[at0] = { step: "fill_required", args: { ...(steps[at0].args ?? {}), values: { ...vals0, "Category(L1)": "Consumables", "Sub Category(L2)": "Other Consumables" } } };
-        repairs.push(`the category path the QA products use on GMMCO (Consumables → Other Consumables) is chosen, a branch that exists`);
+        steps[at0] = { step: "fill_required", args: { ...(steps[at0].args ?? {}), values: { ...vals0, "Category(L1)": "Consumables", "Sub Category(L2)": "Other Consumables", "Type of Material(L3)": "Stationery", "Build/Application/Composition of Material(L4)": "QA DPO Pooja Items", "Shape/Structure/Class of Material(L5)": "QA DPO Test", "Specifications/Dimensions of Material-Make(L6)": "QA DPO Bolt" } } };
+        repairs.push(`the QA category branch on GMMCO is chosen level by level (Consumables → Other Consumables → Stationery → QA DPO Pooja Items → QA DPO Test → QA DPO Bolt): the form requires all six levels and most branches dead-end`);
       }
     }
     const allowed = testCase.match(/allowed for direct po["”]?\s*(?:=|:|set to|as|is|to)\s*["“]?(yes|no|blank|empty)\b/i)?.[1];
