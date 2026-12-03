@@ -743,9 +743,12 @@ export function lintPlan(plan: TestPlan, testCase = ""): { plan: TestPlan; repai
         { step: "click", args: { role: "button", name: "Add Response" } },
         { step: "fill", args: { placeholder: "Add Response", value: `QA ${verdictWord === "Approve" ? "approved" : "rejected"} by the automation` } },
         { step: "click", args: { role: "button", name: verdictWord } },
-        ...openProduct(),
-        { step: "expect_value", args: { label: "Allowed for Direct PO", value: cap(verdictWord === "Approve" ? target : target) } },
-        { step: "expect_text", args: { text: verdictWord === "Approve" ? "Active" : "Rejected" } },
+        // the product's STATUS is a cell of the Products list (its own page does not spell it out), seen 4 Dec 2026
+        { step: "go_to", args: { screen: "path", path: "/products" } },
+        { step: "fill", args: { label: "Search", value: name } },
+        { step: "expect_table", args: { row: name, cells: { Status: verdictWord === "Approve" ? "Active" : "Rejected" }, timeoutMs: 60_000 } },
+        { step: "click", args: { text: name } },
+        { step: "expect_value", args: { label: "Allowed for Direct PO", value: cap(target) } },
       );
     } else {
       chain.push(
@@ -3144,6 +3147,10 @@ export async function compileTestCase(testCase: string, moduleHint = "events", o
   // steps: they are judged with the deterministic label check below.
   const modelGuesses = declaredGaps.filter((g) => /^unconfirmed label/i.test(g));
   let gaps = declaredGaps.filter((g) => !/^unconfirmed label/i.test(g));
+  // The lint REPLACED the model's whole plan with a screen's own chain (bulk upload, product page, Add Product, Create
+  // PO, product change): the model's declared gaps belong to the plan it threw away — "sign in as the product approver",
+  // "Material Code is typed by SAP" — and would wrongly leave the verdict "Partly checked" (DEG-050, 4 Dec 2026).
+  if (linted.repairs.some((r) => /the model's \d+ step\(s\) were replaced/.test(r))) gaps = [];
   const declaredGapCount = gaps.length;
   // Gaps the reschedule step already covers, which the model keeps listing (UI-EVDTME-002):
   // a past DAY is asked for with start "-1d" (the calendar disables it — counted as refused),

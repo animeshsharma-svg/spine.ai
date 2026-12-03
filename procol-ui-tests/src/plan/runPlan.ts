@@ -3973,7 +3973,13 @@ function qaProductCode(name: string): string {
 async function raiseQaPr(s: RunState, products: string[], qty = 10): Promise<string> {
   const stamp = `${planStamp(s)}${Math.floor(Math.random() * 90 + 10)}`;
   const prNo = `QADPO-PR-${stamp}`;
-  const rows = products.map((p, i) => ({ "PR Number": prNo, "PR Item Number": String((i + 1) * 10), "Product Code": qaProductCode(p), "Location Code": "TS02", Quantity: String(qty), UOM: "ea" }));
+  // the template's sample row fills every column the case does not name — its OPTIONAL columns (Assignee Email
+  // user@example.com, Fixed Vendor V-1001, GL account…) made the upload fail ("Assignee email … not found", 4 Dec
+  // 2026), so each optional column is written empty on purpose
+  const rows = products.map((p, i) => ({
+    "PR Number": prNo, "PR Item Number": String((i + 1) * 10), "Product Code": qaProductCode(p), "Product Description": "", "Location Code": "TS02", Quantity: String(qty), UOM: "ea",
+    "Delivery Date": "", "Release Date": "", "Purchase Group": "", "Purchase Org": "", "HSN Code": "", "GL Account Number": "", "Assignee Email": "", "Item Description": "", "Fixed Vendor": "",
+  }));
   const steps: PlanStep[] = [
     { step: "go_to", args: { screen: "path", path: "/purchase-requisitions/bulk-upload" } },
     { step: "click", args: { role: "button", name: "NEW UPLOAD" } },

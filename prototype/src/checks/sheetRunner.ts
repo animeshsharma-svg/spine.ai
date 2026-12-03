@@ -429,7 +429,7 @@ export async function runSheetCases(cases: SheetCase[], opts: { companyId: numbe
           u = await understandCase(c, prd).catch(() => null);
           // GMMCO (47053): the product approver "Step 1 Support" IS the Procol Support login this run uses — "another buyer
           // login" for an approval is not missing here (4 Dec 2026, DEG-048/049 blocked for an approver the run already is)
-          if (u?.blocked && opts.companyId === 47053 && /approv/i.test(u.blocked) && !/vendor|email|sms|outside/i.test(u.blocked)) {
+          if (u?.blocked && opts.companyId === 47053 && /approv/i.test(u.blocked) && !/vendor|email|sms/i.test(u.blocked)) {
             line(`The case asks for the product approver — on GMMCO that is this very login (Step 1 Support), so it runs here.`);
             u = { ...u, blocked: null, needs: u.needs.filter((n) => n !== "another_buyer_login") };
           }
