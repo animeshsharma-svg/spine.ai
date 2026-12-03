@@ -492,9 +492,11 @@ export function lintPlan(plan: TestPlan, testCase = ""): { plan: TestPlan; repai
   if (fr >= 0 && testCase && /\b(add product|create product|products?\/add|new product|sap material description)\b/i.test(testCase)) {
     const names = (x: PlanStep) => String(x.args?.label ?? x.args?.name ?? x.args?.text ?? "");
     const namesIt = steps.some((st) => (st.step === "fill" || st.step === "select") && /sap material description|product name|item name/i.test(names(st)));
-    const wanted = testCase.match(/\b(QA DPO [A-Z][\w-]*(?: [A-Z][\w-]*){0,5})\b/)?.[1]?.replace(/\s+(?:is|has|with|and|line|product|material)$/i, "");
+    // the name the plan itself looks for afterwards (the list row, a text on the detail page), else the case's words
+    const fromPlan = steps.map((st) => (st.step === "expect_table" ? String(st.args?.row ?? "") : st.step === "expect_text" ? String(st.args?.text ?? "") : "")).find((x) => /^QA DPO /i.test(x));
+    const wanted = fromPlan || testCase.match(/\b(QA DPO [A-Z][\w-]*(?: [A-Z][\w-]*){0,5})\b/)?.[1]?.replace(/\s+(?:is|has|with|and|line|product|material)$/i, "");
     if (!namesIt && wanted && !/^QA DPO (Material|Service) PR$/i.test(wanted)) {
-      steps.splice(fr, 0, { step: "fill", args: { label: "SAP Material Description", text: wanted } });
+      steps.splice(fr, 0, { step: "fill", args: { label: "SAP Material Description", value: wanted } });
       repairs.push(`the product's name the case expects ("${wanted}") is typed into SAP Material Description before the other mandatory boxes`);
     }
     const allowed = testCase.match(/allowed for direct po["”]?\s*(?:=|:|set to|as|is|to)\s*["“]?(yes|no|blank|empty)\b/i)?.[1];
@@ -522,7 +524,8 @@ export function lintPlan(plan: TestPlan, testCase = ""): { plan: TestPlan; repai
   // Actions holds Mark as complete / Add PO & Close / Issues / Delete). An Actions click followed by Create PO is repaired.
   for (let i = 0; i < steps.length - 1; i++) {
     const c = steps[i], n = steps[i + 1];
-    const nm = (x: PlanStep) => String(x.args?.name ?? x.args?.text ?? x.args?.label ?? (x.step === "attempt" ? x.args?.name ?? x.args?.text : "") ?? "").trim();
+    const inner = (x: PlanStep) => (x.step === "attempt" && x.args && typeof x.args.args === "object" && x.args.args ? (x.args.args as Record<string, unknown>) : {});
+    const nm = (x: PlanStep) => String(x.args?.name ?? x.args?.text ?? x.args?.label ?? inner(x).name ?? inner(x).text ?? inner(x).label ?? "").trim();
     if (c.step === "click" && /^actions?$/i.test(nm(c)) && /^(click|attempt|expect_disabled|expect_enabled)$/.test(n.step) && /create po/i.test(nm(n) || String(n.args?.control ?? ""))) {
       c.args = { ...(c.args ?? {}), role: "button", name: "Purchase Items" };
       delete (c.args as Record<string, unknown>).text;
