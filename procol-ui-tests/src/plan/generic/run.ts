@@ -476,7 +476,9 @@ export async function formRefusal(page: Page): Promise<string> {
   const read = `() => {
     const vis = (e) => e.getClientRects().length > 0;
     const txt = (e) => ((e.innerText || e.textContent || "")).replace(/\\s+/g, " ").trim();
-    const errs = Array.from(document.querySelectorAll(".ant-form-item-explain-error, .ant-form-item-explain .ant-form-item-explain-error, .ant-form-explain, .ant-legacy-form-explain, .has-error .ant-form-explain, [role=alert].ant-form-item-explain-error")).filter(vis).map(txt).filter(Boolean);
+    // antd v3 draws a box's HINT ("eg. 50mm-MRF" under GMMCO's L6) in .ant-form-explain too: only an explain inside an
+    // item flagged in error is a refusal, and a text that reads as an example never is (3 Dec 2026)
+    const errs = Array.from(document.querySelectorAll(".ant-form-item-explain-error, .ant-form-item-explain .ant-form-item-explain-error, .has-error .ant-form-explain, .has-error .ant-legacy-form-explain, .ant-form-item-has-error .ant-form-item-explain, [role=alert].ant-form-item-explain-error")).filter(vis).map(txt).filter((t) => t && !/^(e\.?g\.?|example|for example|such as)\b/i.test(t));
     const items = Array.from(document.querySelectorAll(".ant-form-item-has-error, .has-error, .ant-legacy-form-item-with-help.has-error")).filter(vis);
     const labels = items.map((it) => { const l = it.querySelector(".ant-form-item-label, .ant-legacy-form-item-label, label"); return l ? txt(l).replace(/[*:]/g, "").trim() : ""; }).filter(Boolean);
     return { errs: Array.from(new Set(errs)).slice(0, 8), labels: Array.from(new Set(labels)).slice(0, 10) };
