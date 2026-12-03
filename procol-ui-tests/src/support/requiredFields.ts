@@ -50,7 +50,7 @@ const SCAN = `(args) => {
     return null;
   };
   const isEmpty = (el, kind) => {
-    if (kind === "select") return !el.querySelector(".ant-select-selection-selected-value, .ant-select-selection-item, .ant-select-selection__choice, .ant-select-selection-item-content");
+    if (kind === "select") { const v = Array.from(el.querySelectorAll(".ant-select-selection-selected-value, .ant-select-selection-item, .ant-select-selection__choice, .ant-select-selection-item-content")).find((x) => visible(x) && text(x)); return !v; }
     if (kind === "date") { const i = el.querySelector("input"); return !i || !(i.value || "").trim(); }
     if (kind === "radio") return !el.querySelector(".ant-radio-wrapper-checked, [aria-checked=true], input:checked");
     if (kind === "checkbox") return !el.querySelector(".ant-checkbox-checked, input:checked") && !el.classList.contains("ant-checkbox-wrapper-checked");
@@ -293,4 +293,10 @@ export function sweepSaid(r: SweepResult): string {
 export async function findRequiredFields(page: Page, opts: { rootSel?: string; all?: boolean } = {}): Promise<Array<{ kind: string; label: string; owned: boolean }>> {
   const found = ((await page.evaluate(`(${SCAN})(${JSON.stringify({ rootSel: opts.rootSel ?? null, all: !!opts.all })})`).catch(() => [])) ?? []) as Array<{ kind: string; label: string }>;
   return found.map((f) => ({ kind: f.kind, label: f.label, owned: OWNED.test(f.label) }));
+}
+
+
+/** What the sweep would fill now (a probe's view): every required control still empty, by label and kind. */
+export async function scanRequired(page: Page, all = false): Promise<Array<{ id: string; kind: string; label: string }>> {
+  return ((await page.evaluate(`(${SCAN})(${JSON.stringify({ rootSel: null, all })})`).catch(() => [])) ?? []) as Array<{ id: string; kind: string; label: string }>;
 }

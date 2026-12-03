@@ -472,7 +472,7 @@ async function ignoresPointer(el: Locator): Promise<boolean> {
  * What a form says after a refused save: antd's red field errors ("Please enter Long Description") and
  * the labels of the items flagged in error, read up to 2.5 s after the click. Empty when the form took it.
  */
-async function formRefusal(page: Page): Promise<string> {
+export async function formRefusal(page: Page): Promise<string> {
   const read = `() => {
     const vis = (e) => e.getClientRects().length > 0;
     const txt = (e) => ((e.innerText || e.textContent || "")).replace(/\\s+/g, " ").trim();
@@ -485,7 +485,9 @@ async function formRefusal(page: Page): Promise<string> {
   const until = Date.now() + 6_000;
   let last: { errs: string[]; labels: string[] } = { errs: [], labels: [] };
   while (Date.now() < until) {
-    last = ((await page.evaluate(read).catch(() => null)) as typeof last | null) ?? last;
+    // the function text is wrapped and CALLED: a bare "() => {…}" string is evaluated as an expression and never
+    // invoked (3 Dec 2026: this reader had returned nothing since it was written — every refused create "clicked")
+    last = ((await page.evaluate(`(${read})()`).catch(() => null)) as typeof last | null) ?? last;
     if (last.errs.length || last.labels.length) break;
     await page.waitForTimeout(300);
   }
