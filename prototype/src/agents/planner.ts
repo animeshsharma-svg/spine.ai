@@ -638,6 +638,9 @@ export function lintPlan(plan: TestPlan, testCase = ""): { plan: TestPlan; repai
         if (gone.length) { for (const k of gone) delete cells[k]; st.args = { ...st.args, cells }; repairs.push(`the list check no longer expects ${gone.map((g) => `"${g}"`).join(", ")} (the code is SAP's, not the case's)`); }
       }
     }
+    // the skeleton's placeholder check ("QA DPO") becomes the product's own name once it is known
+    const nmFinal = (steps.find((x) => x.step === "fill_required")?.args?.values as Record<string, string> | undefined)?.["SAP Material Description"];
+    if (nmFinal) for (const st of steps) if (st.step === "expect_text" && String(st.args?.text ?? "") === "QA DPO") st.args = { ...st.args, text: nmFinal };
     // "DOUBLE-CLICK create / submit twice": the one product must show ONCE under Approval Requests → Initiated by me
     if (/\b(double[- ]?click|twice|two times|rapid(ly)?|repeated(ly)?)\b/i.test(testCase)) {
       const cr = steps.findIndex((st) => st.step === "click" && /^create$/i.test(String(st.args?.name ?? st.args?.text ?? "").trim()));
@@ -649,9 +652,6 @@ export function lintPlan(plan: TestPlan, testCase = ""): { plan: TestPlan; repai
         repairs.push(`the check after two presses counts "${nm2}" under Initiated by me: exactly one`);
       }
     }
-    // the skeleton's placeholder check ("QA DPO") becomes the product's own name once it is known
-    const nmFinal = (steps.find((x) => x.step === "fill_required")?.args?.values as Record<string, string> | undefined)?.["SAP Material Description"];
-    if (nmFinal) for (const st of steps) if (st.step === "expect_text" && String(st.args?.text ?? "") === "QA DPO") st.args = { ...st.args, text: nmFinal };
     const allowed = testCase.match(/allowed for direct po["”]?\s*(?:=|:|set to|as|is|to)\s*["“]?(yes|no|blank|empty)\b/i)?.[1];
     const picks = steps.some((st) => st.step === "select" && /allowed for direct po/i.test(names(st)));
     if (allowed && !picks && !/blank|empty/i.test(allowed)) {
