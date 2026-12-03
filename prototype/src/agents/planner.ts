@@ -496,8 +496,8 @@ export function lintPlan(plan: TestPlan, testCase = ""): { plan: TestPlan; repai
     const fromPlan = steps.map((st) => (st.step === "expect_table" ? String(st.args?.row ?? "") : st.step === "expect_text" ? String(st.args?.text ?? "") : "")).find((x) => /^QA DPO /i.test(x));
     const wanted = fromPlan || testCase.match(/\b(QA DPO [A-Z][\w-]*(?: [A-Z][\w-]*){0,5})\b/)?.[1]?.replace(/\s+(?:is|has|with|and|line|product|material)$/i, "");
     if (!namesIt && wanted && !/^QA DPO (Material|Service) PR$/i.test(wanted)) {
-      steps.splice(fr, 0, { step: "fill", args: { label: "SAP Material Description", value: wanted } });
-      repairs.push(`the product's name the case expects ("${wanted}") is typed into SAP Material Description before the other mandatory boxes`);
+      steps[fr] = { step: "fill_required", args: { ...(steps[fr].args ?? {}), values: { ...((steps[fr].args?.values as Record<string, string> | undefined) ?? {}), "SAP Material Description": wanted } } };
+      repairs.push(`the product's name the case expects ("${wanted}") goes into SAP Material Description by fill_required (the mandatory boxes, this one named)`);
     }
     const allowed = testCase.match(/allowed for direct po["”]?\s*(?:=|:|set to|as|is|to)\s*["“]?(yes|no|blank|empty)\b/i)?.[1];
     const picks = steps.some((st) => st.step === "select" && /allowed for direct po/i.test(names(st)));

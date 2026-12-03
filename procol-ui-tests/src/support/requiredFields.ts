@@ -121,12 +121,26 @@ const OPEN_MENU =
   ".ant-select-dropdown:not(.ant-select-dropdown-hidden) [role='option']:not(.ant-select-item-option-disabled):not(.ant-select-dropdown-menu-item-disabled), " +
   ".ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-dropdown-menu-item:not(.ant-select-dropdown-menu-item-disabled)";
 
-async function fillOne(page: Page, el: Locator, kind: string, label: string): Promise<string | null> {
+/** the value the plan names for a box, by its label (case-free, the label may carry a star or a colon) */
+function named(values: Record<string, string> | undefined, label: string): string | undefined {
+  if (!values) return undefined;
+  const l = label.toLowerCase().replace(/[*:]/g, "").trim();
+  const k = Object.keys(values).find((x) => { const y = x.toLowerCase().replace(/[*:]/g, "").trim(); return y === l || l.includes(y) || y.includes(l); });
+  return k ? String(values[k]) : undefined;
+}
+
+async function fillOne(page: Page, el: Locator, kind: string, label: string, values?: Record<string, string>): Promise<string | null> {
   await el.scrollIntoViewIfNeeded({ timeout: 3_000 }).catch(() => {});
   switch (kind) {
     case "text":
     case "number": {
-      const v = textFor(label, kind === "number");
+      // A box the plan already filled (the product's name typed a step earlier) keeps its value: fill_required adds
+      // what is missing, it never overwrites (3 Dec 2026 evening, DEG-022: "QA DPO Spare DEG-022" became "QA
+      // automation test record"). A value the plan names for this box (fill_required{values}) is what goes in.
+      const want = named(values, label);
+      const had = ((await el.inputValue().catch(() => "")) ?? "").trim();
+      if (had && !want) return had;
+      const v = want ?? textFor(label, kind === "number");
       await el.fill(v, { timeout: 5_000 }).catch(() => {});
       let got = ((await el.inputValue().catch(() => "")) ?? "").trim();
       if (!got && v !== "10") {
@@ -194,7 +208,7 @@ async function fillOne(page: Page, el: Locator, kind: string, label: string): Pr
  * when omitted). `all` fills every empty control there, required or not — for a drawer opened because the app
  * named it in a refusal. Answers what was filled (field and value) and what could not be.
  */
-export async function fillRequiredFields(page: Page, opts: { rootSel?: string; all?: boolean; skip?: RegExp } = {}): Promise<SweepResult> {
+export async function fillRequiredFields(page: Page, opts: { rootSel?: string; all?: boolean; skip?: RegExp; /** values the plan names, by the box's label */ values?: Record<string, string> } = {}): Promise<SweepResult> {
   const filled: FieldFill[] = [];
   const left: string[] = [];
   const done = new Set<string>();
@@ -211,7 +225,7 @@ export async function fillRequiredFields(page: Page, opts: { rootSel?: string; a
       done.add(`${f.label}|${f.kind}`);
       const el = page.locator(`[data-spine-req="${f.id}"]`).first();
       if (!(await el.count())) continue;
-      const v = await fillOne(page, el, f.kind, f.label).catch(() => null);
+      const v = await fillOne(page, el, f.kind, f.label, opts.values).catch(() => null);
       if (v) filled.push({ field: f.label || f.kind, value: v.slice(0, 60) });
       else left.push(`${f.label || f.kind}${f.kind === "upload" ? " (needs a file)" : ""}`);
     }

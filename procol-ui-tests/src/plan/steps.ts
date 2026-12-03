@@ -487,7 +487,7 @@ export const STEP_CATALOG: StepSpec[] = [
     name: "fill_required",
     purpose:
       "Fill every mandatory field still empty on the create screen (whatever this client makes mandatory — custom fields, Payment Terms, dates, dropdowns), on every stage tab. Publish already does this for a case that expects the publish to go through; use it alone only to say so explicitly.",
-    args: { said: "optional — the app's refusal naming what is missing (\"Payment Terms and Conditions are mandatory\"); the control with that name is opened, filled and saved" },
+    args: { said: "optional — the app's refusal naming what is missing (\"Payment Terms and Conditions are mandatory\"); the control with that name is opened, filled and saved", values: "optional — {\"<box label>\": \"<value>\"} for a mandatory box the case names a value for (the product's name in \"SAP Material Description\"); every other mandatory box gets a valid value of its kind; a box already holding a value is left alone" },
   },
   {
     name: "fill_questionnaires",

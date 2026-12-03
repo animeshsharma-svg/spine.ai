@@ -2714,7 +2714,8 @@ async function runStep(s: RunState, step: PlanStep): Promise<string | undefined>
         all.filled.push(...cells.filled);
         all.left.push(...cells.left);
       }
-      take(await fillRequiredFields(s.page));
+      const values = a.values && typeof a.values === "object" ? Object.fromEntries(Object.entries(a.values as Record<string, unknown>).map(([k, v]) => [k, String(v ?? "")])) : undefined;
+      take(await fillRequiredFields(s.page, values ? { values } : {}));
       const stages = (await isSingleStageScreen(s)) ? [] : await s.create.currentStages().catch(() => [] as StageKey[]);
       if (stages.length > 1) {
         for (const st of stages) {
@@ -3956,9 +3957,9 @@ async function prStep(s: RunState, name: string, a: Record<string, unknown>): Pr
         const vals = [...s.made].reverse().find((m) => m.values && Object.keys(m.values).some((h) => /pr (number|no)\b/i.test(h)))?.values ?? {};
         const h = Object.keys(vals).find((k) => /pr (number|no)\b/i.test(k));
         pr = h ? String(vals[h] ?? "").trim() : "";
-        if (!pr) throw new Error("open_pr{pr:\"made\"}: no PR was raised by make_upload_file in this plan (its PR Number cell is empty)");
+        // nothing was made in this plan (a model's "made" with no make_upload_file): the PR is found by the product
+        // the next select_pr names, below — not an error here
       }
-      if (!pr) throw new Error("open_pr needs pr: the PR number the case names");
       // the row whose PR NO is exactly this number (QADPO-PR-B is not QADPO-PR-BIG): read by the row key
       const hrefOf = async (): Promise<string | null> => {
         const keys: string[] = await page.locator("tr[data-row-key]").evaluateAll((els, want) => els.filter((e) => ((e as HTMLElement).innerText ?? "").split(/\s+/).includes(want)).map((e) => e.getAttribute("data-row-key") ?? ""), pr).catch(() => []);
