@@ -25,8 +25,8 @@ export class LoginPage extends BasePage {
   private sendOtpCandidates() {
     const p = this.page;
     return [
-      p.getByRole("button", { name: /send otp/i }),
-      p.getByRole("button", { name: /get otp|continue|next/i }),
+      p.getByRole("button", { name: /send otp|send verification code/i }),
+      p.getByRole("button", { name: /get otp|^continue$|next/i }),
       // On this build the send-OTP control is an unlabeled submit next to phone.
       p.locator('form button[type="submit"]'),
       p.locator("form button").first(),
@@ -100,6 +100,9 @@ export class LoginPage extends BasePage {
     otp = CONFIG.otp,
   ): Promise<void> {
     const ending = phone.slice(-4);
+    // Since Nov 2026 the login opens on an Email box; the phone box is behind "Continue with Mobile Number".
+    const mobile = this.page.getByRole("button", { name: /continue with mobile number/i });
+    if (await mobile.waitFor({ state: "visible", timeout: 8000 }).then(() => true, () => false)) await mobile.click();
     await this.fill(this.phoneCandidates(), phone, { label: "phone", timeout: TIMEOUTS.MEDIUM });
     await this.click(this.sendOtpCandidates(), { label: "send-otp" });
     console.log(`[login] typed the phone number ending ${ending} and asked for a one-time code`);

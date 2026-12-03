@@ -231,6 +231,18 @@ export const WALKS: WalkDef[] = [
       inv("purchase-items-menu"),
     ],
   },
+  {
+    id: "bulk-upload-drawer",
+    title: "Products > Bulk Upload: the NEW UPLOAD drawer (template type, Download Excel)",
+    covers: "the upload drawer's template-type choice and the Download Excel control once a type is chosen",
+    state: "none",
+    minutes: 2,
+    steps: [
+      { step: "go_to", args: { screen: "path", path: "/product/bulk-upload" } },
+      { step: "click", args: { role: "button", name: "NEW UPLOAD" } },
+      inv("product-bulk-upload-drawer"),
+    ],
+  },
 ];
 
 export interface WalkSession {
