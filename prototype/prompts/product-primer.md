@@ -60,6 +60,11 @@ Edit the words freely; a change shows on the next step without a restart.
 - A round with no template cannot be published.
 - The PO form has its own template; extra fields on it can decide who must approve.
 - Test a template change on a copy named for testing, never on a client's live template.
+- On an RFQ/Auction template, Update saves everything on the page at once — columns, Column Settings, Template Category, Terms & Conditions, Share, Ranking Criteria; leaving without Update loses it all.
+- Default columns are limited: no Key Attribute, no Mandatory Field, locked Creator / Participant tag; deleting "Quantity Available" makes Update fail ("Invalid Formula for Total Amount").
+- Template settings (Allow tie bid, Lock quote after submission, Increase auction time …) live in Configurations → Template configurations and save on the click, not with Update.
+- Each change saved shows in the template's History ("Template history") as one entry: who, when, and rows "old → new" in the screen's words; RFP and intake templates show History only after Edit.
+- "Restore to this version" is only for a super admin or Procol staff; it brings back columns, Terms & Conditions and Ranking Criteria, not template settings.
 
 ## LIN · Line items and the price sheet
 - Line items are added from "Manage Line Items" after a template is chosen, or with "Upload Sheet". BOQ items come only by upload.

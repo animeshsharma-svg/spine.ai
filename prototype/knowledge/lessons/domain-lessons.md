@@ -87,3 +87,41 @@ silently took the first default template — the platform must choose one on pur
 ### Lesson: Procol itself is never changed by testing
 Procol's database is read with SELECT only; no configuration changes, no deletes of real records, no emails or invites
 to real addresses. Anything created on UAT is a test record named QA_Platform_… or API_Test_….
+
+### Lesson: a template change is saved only by Update (template settings are the exception)
+On an RFQ/Auction template nothing is saved until Update — not a new column, not Share, not Terms & Conditions ("Done"
+only closes the pop-up), not Ranking Criteria. Leaving the page loses it all. Template settings are the opposite: in
+Configurations → Template configurations each switch saves on the click ("Configuration successfully updated").
+Where: seen 4 Dec 2026 on rfx-qa-main (DLF Hospitality); knowledge/product/25-templates.md.
+
+### Lesson: what the template builder refuses
+"Invalid regex pattern" under a Participant Text column's Format (regex) box makes Update fail with "Please enter correct
+details in Quote Sheet"; a wrong formula fails with "Invalid Formula for <column>"; deleting the default "Quantity
+Available" fails with "Invalid Formula for Total Amount" (Total Amount uses it). CBD Field can be On for only one Global
+Sheet Amount column. Creator Attachments and Participant Attachment can be added once per sheet. The default Price column
+has no Prefix / Suffix (a Price column added with Add Column has them). An RFP section must keep one question ("Section
+must have at least one question."). A refused Update writes nothing to History.
+Where: seen 4 Dec 2026 on rfx-qa-main.
+
+### Lesson: renaming a template column changes its key
+Renaming a saved column also changes its Key Attribute (qa_price_custom → qa_price_2_custom), and Duplicate makes
+"<name> Copy" with a new key. A case that refers to a column by key must read the key again after a rename.
+Where: seen 4 Dec 2026 on rfx-qa-main.
+
+### Lesson: template History is written in the background
+A template's History entry usually shows within seconds of Update, but twice it took over a minute. Open History again
+(up to about two minutes) before judging that a change was not recorded. RFP and intake templates show History only after
+Edit; a brand-new template has none until its first save; a deleted template's history cannot be opened.
+Where: seen 4 Dec 2026 on rfx-qa-main.
+
+### Lesson: a company login cannot copy a template, and calling the copy API signs it out
+Copying a template is a support-console action (Controls → "Copy a template"). From a company login the copy request
+(POST /templates/<id>/duplicate) is refused 401 "This app is not authorized to use this API" and the session is ended —
+the same wrong-app sign-out as any console-only API. Do not call it from a buyer session; use the support console.
+Where: seen 4 Dec 2026 on rfx-qa-main (twice).
+
+### Lesson: test template changes only on a QA template you made
+Make a QA template (Templates → Create Template → RFQ/Auction or RFP, named "QA … <date>") and change only that. Option
+lists made in a Dropdown column become company lists and editing their options changes every template using them, so
+never edit an existing company list. Template settings switched for a test must be put back.
+Where: 4 Dec 2026 run rules.

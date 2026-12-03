@@ -55,6 +55,23 @@ for c in sorted(cat, key=lambda c: (c.get("company_id") is not None, -(c.get("id
         **({"screenWords": eff.get("screen", [])[:4]} if eff.get("screen") else {}),
     }
 
+# What the screen itself shows, where the catalogue row says something else (seen 4 Dec 2026 on rfx-qa-main, DLF Hospitality,
+# Configurations → Template configurations). A list setting's data_set holds a hidden on/off pair, not its choices.
+SEEN_ON_SCREEN = {
+    ("lock_quote_after_submission", "Template"): {"name": "Lock quote after submission", "historyName": "Lock Quote After Submission"},
+    ("increase_auction_time", "Template"): {
+        "choices": [], "value": "a list of time blocks shown as tags (default 15 minutes, 30 minutes, an hour); '+ Add' adds one, × removes one",
+        "stored": "seconds (900, 1800, 3600)"},
+    ("user_intent_trade_reasons", "Template"): {
+        "choices": [], "value": "a list of reasons shown as tags; '+ Add' adds one, × removes one"},
+}
+for (key, lives), fix in SEEN_ON_SCREEN.items():
+    if lives in out.get(key, {}):
+        slot = out[key][lives]
+        slot.update({k: v for k, v in fix.items() if k != "choices"})
+        if "choices" in fix and not fix["choices"]: slot.pop("choices", None)
+        slot["seenOnScreen"] = "4 Dec 2026, rfx-qa-main"
+
 rows = []
 for key in sorted(out):
     for lives in ("Company", "Template"):

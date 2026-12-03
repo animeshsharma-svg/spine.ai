@@ -116,6 +116,17 @@ const Q: Array<[string, RegExp[]]> = [
   // what a screen greys out and while what (scripts/greyed_out.py — 30 Nov)
   ["why is Publish Event greyed out", [/Publish Event/i, /greyed out/i, /product added|template/i]],
   ["when can the buyer use RFQ quotes as initial bids", [/RFQ quotes as initial bids/i, /greyed out|bid count/i]],
+  // how templates are changed and their History (knowledge/product/25-templates.md — 4 Dec)
+  ["is sharing saved before update", [/share/i, /update/i, /saved|saves|loses|lost/i]],
+  ["which column types can a template have", [/Creator Attachments/i, /Participant Attachment/i, /Percentage/i, /Formula/i]],
+  ["who can restore a template", [/restore/i, /super admin/i, /Procol staff/i]],
+  ["where are template settings changed", [/Template configurations/i, /Allow tie bid|Lock quote/i]],
+  ["what does precision show in history", [/precision/i, /1\.00/]],
+  ["how do I add a formula column", [/Formula/i, /\{Price\}|braces/i, /Update/i]],
+  ["can a default column get a key attribute", [/default/i, /Key Attribute/i, /no Key Attribute|limited/i]],
+  ["what is not brought back by a template restore", [/Not restored/i, /template settings/i]],
+  ["what error shows for a wrong regex in a text column", [/Invalid regex pattern/i, /Please enter correct details|Update/i]],
+  ["where are vendor onboarding forms built", [/Template Studio/i, /Vendor Onboarding/i]],
 ];
 
 const shelves: Shelf[] = ["house", "product", "chat", "answer"]; // the bug-hunt shelf is not counted: the metric runs without it

@@ -1,6 +1,6 @@
 # Procol company and template settings — what each one is, and where it acts
 
-Every active setting in Procol's settings table (master_configurations), grouped by product module. A setting is read per company (or per template) and overrides Procol's default. "Acts on screens" lists the web app files that read it; "acts on the server" lists the backend rules that read it. A setting used only by the server changes what is saved or refused, not what is shown. A case that depends on a setting names it under "Configs Needed" with the value it needs.
+Every active setting in Procol's settings table (master_configurations), grouped by product module. A setting is read per company (or per template) and overrides Procol's default. "Acts on screens" lists the web app files that read it; "acts on the server" lists the backend rules that read it. A setting used only by the server changes what is saved or refused, not what is shown. A case that depends on a setting names it under "Configs Needed" with the value it needs. Template settings (e.g. Allow tie bid, Lock quote after submission, Increase auction time) are changed in Configurations → Template configurations → the template, where each switch saves on the click (seen 4 Dec 2026; knowledge/product/25-templates.md).
 
 ## MOD-01 — Vendor Management
 ### Auto Accept Invite (`auto_accept_invite`)

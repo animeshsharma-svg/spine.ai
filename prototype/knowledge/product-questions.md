@@ -163,12 +163,12 @@ match: create event|start new project|new project|event type|rfq|rfp|erfx|projec
 - yn | Do clients use the automatic title in reports or POs, so a wrong one is a real bug?
 
 ## TPL · Templates
-match: template|column|field|formula|custom field|mandatory field|template studio|buy template
+match: template|column|field|formula|custom field|mandatory field|template studio|buy template|audit trail|precision|key attribute|quote sheet|global sheet|ranking criteria
 - one | Who makes and changes templates? | Only Procol's team; The client's admin; Both
 - yn | Does each company have its own templates? | => Yes
 - yn | Does the template decide which columns the vendor must fill? | => Yes
-- yn | Can a template have a column only the buyer sees?
-- yn | Can a column be made required for the vendor?
+- yn | Can a template have a column only the buyer sees? | => Yes
+- yn | Can a column be made required for the vendor? | => Yes
 - yn | Can a column have a formula (for example price × quantity)? | => Yes
 - yn | Does a template change also change events already published?
 - yn | Does a template change also change drafts?
@@ -176,10 +176,37 @@ match: template|column|field|formula|custom field|mandatory field|template studi
 - yn | Can a template limit which auction types are allowed? | => Yes
 - yn | Can a template stop the buyer from bidding for a vendor? | => Yes
 - yn | Can a template in use be deleted?
-- yn | Can a text column have a maximum length?
-- yn | Can a date column refuse past dates?
+- yn | Can a text column have a maximum length? | => Yes
+- yn | Can a date column refuse past dates? | => Yes
 - yn | Is the PO form made from its own template (PO template)? | => Yes
 - yn | Is one PO template tied to one RFQ template?
+- yn | Is a Share saved before Update is clicked? | => No
+- yn | Are Terms & Conditions saved before Update is clicked? | => No
+- yn | Is a change kept if you leave the template page without Update? | => No
+- multi | Which column types are in Add Column? | Text; Creator Attachments; Participant Attachment; Date; Price; Amount; Number; Percentage; Dropdown; Formula; Image | => Text; Creator Attachments; Participant Attachment; Date; Price; Amount; Number; Percentage; Dropdown; Formula
+- yn | Can a default column get a Key Attribute? | => No
+- yn | Does renaming a saved column also change its Key Attribute? | => Yes
+- yn | Can the default "Quantity Available" column be deleted and saved? | => No
+- yn | Does the default Price column have Prefix and Suffix? | => No
+- yn | Does a Price column added with Add Column have Prefix and Suffix? | => Yes
+- yn | Can Creator Attachments be added twice on one sheet? | => No
+- yn | Can "CBD Field" be On for two Global Sheet Amount columns? | => No
+- yn | Does an option list made in a Dropdown column become a company list? | => Yes
+- one | Where are template settings such as Allow tie bid changed? | On the template page; Configurations → Template configurations; Company settings | => Configurations → Template configurations
+- yn | Do template settings need Update to be saved? | => No
+- one | Where are vendor onboarding and PO forms made? | Templates page; Template Studio; Configurations | => Template Studio
+- yn | Can a company login copy a template? | => No
+- yn | Is a template with BOQ ticked offered when creating an RFQ? | => No
+- yn | Does an RFP template show History without clicking Edit? | => No
+- yn | Does History show changes made before the feature was released? | => No
+- one | Who can restore a template? | Anyone who can edit it; Super admin or Procol staff only; Only the owner | => Super admin or Procol staff only
+- yn | Are template settings restored with a template? | => No
+- yn | Does a restore bring back Terms & Conditions? | => Yes
+- one | Is Precision shown as 1.00 or as 2? | As 1.00 / 1.000; As 2 / 3 | => As 1.00 / 1.000
+- yn | Can a History entry take more than a minute to appear after Update? | => Yes
+- yn | Does History show the text of Terms & Conditions? | => No
+- yn | Does every History entry say if the change came from the Dashboard or the API?
+- yn | Can a deleted template's history be read?
 
 ## LIN · Line items and the price sheet
 match: line item|items|sheet|boq|quantity|upload sheet|lot|price cap|minimum quantity|specification
