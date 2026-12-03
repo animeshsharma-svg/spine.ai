@@ -2265,7 +2265,7 @@ async function execute(
       const deadline = Date.now() + Math.min(timeoutMs, 20_000);
       let hit: GenericCtx["downloads"][number] | undefined;
       do {
-        hit = [...ctx.downloads].reverse().find((d) => /\.xlsx?$/i.test(d.name) && (!from || pattern(from, true).test(d.name)));
+        hit = [...ctx.downloads].reverse().find((d) => /\.xlsx?$/i.test(d.name) && (!from || pattern(from, true).test(d.name) || d.name.toLowerCase().includes(from.toLowerCase())));
         if (!hit) await page.waitForTimeout(300);
       } while (!hit && Date.now() < deadline);
       if (!hit) throw new Error(`no workbook${from ? ` named "${from}"` : ""} was downloaded in this plan yet — press the app's "Download Template" first${ctx.downloads.length ? ` (downloaded: ${ctx.downloads.map((d) => d.name).join(", ")})` : ""}`);
@@ -2447,7 +2447,9 @@ async function execute(
       const deadline = Date.now() + Math.min(timeoutMs, 20_000);
       let hit: GenericCtx["downloads"][number] | undefined;
       do {
-        hit = [...ctx.downloads].reverse().find((d) => !name || pattern(name, true).test(d.name));
+        // the name as words, or as plain letters inside the file name (procol_product_bulk_upload_errors_51_…xlsx: an
+        // underscore is a word character, so "errors" as a word never matched — 4 Dec 2026)
+        hit = [...ctx.downloads].reverse().find((d) => !name || pattern(name, true).test(d.name) || d.name.toLowerCase().includes(name.toLowerCase()));
         if (!hit) await page.waitForTimeout(300);
       } while (!hit && Date.now() < deadline);
       if (!hit) throw new Error(`no file ${name ? `named "${name}" ` : ""}was downloaded in this plan${ctx.downloads.length ? ` (downloaded: ${ctx.downloads.map((d) => d.name).join(", ")})` : ""}`);
@@ -2603,11 +2605,12 @@ async function execute(
       requireWords(t, "expect_value");
       const found = await findVisible(page, t, timeoutMs);
       if (!found) throw new Error(`no field ${describe(t)} on screen within ${Math.round(timeoutMs / 1000)}s`);
+      // A DETAIL PAGE'S ROW, not a form box ("Allowed for Direct PO" on GMMCO's product page, 4 Dec 2026: a small
+      // caption span, the value in the block after it). Read BEFORE fieldFor, which would climb to a container that
+      // also holds the page's search box and then read nothing. "" as the wanted value means the row is empty.
+      const foundIsControl = await found.locator.evaluate((n) => /^(input|select|textarea|button|label)$/i.test(n.tagName) || (n as HTMLElement).isContentEditable || /combobox|textbox|switch|checkbox|radio|listbox/.test(n.getAttribute("role") ?? "") || /ant-select|ant-switch|ant-checkbox|ant-radio|ant-picker|ant-form-item-label/.test(String(n.className ?? "")) || !!n.closest(".ant-form-item, form"), undefined, Q).catch(() => true);
       const field = await fieldFor(found.locator);
-      // A DETAIL PAGE'S ROW, not a form box ("Allowed for Direct PO" on GMMCO's product page, 4 Dec 2026): the label's
-      // words and the value drawn beside them. "" as the wanted value means the row shows nothing after the label.
-      const isControl = await field.evaluate((n) => /^(input|select|textarea|button)$/i.test(n.tagName) || (n as HTMLElement).isContentEditable || /combobox|textbox|switch|checkbox|radio|listbox/.test(n.getAttribute("role") ?? "") || /ant-select|ant-switch|ant-checkbox|ant-radio|ant-picker/.test(n.className ?? "") || !!n.querySelector("input:not([type='hidden']),select,textarea,[role='combobox']"), undefined, Q).catch(() => true);
-      if (!isControl) {
+      if (!foundIsControl) {
         const label = targetWords(t)[0] ?? "";
         const read = await descriptionValue(page, label);
         if (read !== null) {

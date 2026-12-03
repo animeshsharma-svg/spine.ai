@@ -662,7 +662,9 @@ export function lintPlan(plan: TestPlan, testCase = ""): { plan: TestPlan; repai
       chain.push({ step: "expect_table", args: { cells: { Status: "completed", "Failed Entries": String(invalid.length) }, timeoutMs: 120_000 } });
       if (invalid.length) {
         chain.push({ step: "click", args: { role: "button", name: "Download Excel" } });
-        chain.push({ step: "expect_download", args: { contains: invalid.map((v) => nameOf(v)) } });
+        // the job's error sheet is named procol_product_bulk_upload_errors_…; without the name the newest download (the
+        // template pressed earlier in this plan) would be read instead (DEG-026, 4 Dec 2026)
+        chain.push({ step: "expect_download", args: { name: "bulk_upload_errors", contains: invalid.map((v) => nameOf(v)) } });
       }
       for (const v of valid) {
         const want = v === undefined ? undefined : v === "" ? "" : /^yes$/i.test(v) ? "Yes" : /^no$/i.test(v) ? "No" : v;
