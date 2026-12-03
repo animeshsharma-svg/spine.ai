@@ -814,6 +814,7 @@ async function uploadSource(file: string, pageUrl: string, ctx?: GenericCtx): Pr
     const made = /^(made|the made file|latest)$/i.test(file.trim()) ? ctx.made[ctx.made.length - 1] : [...ctx.made].reverse().find((m) => m.name === basename(file));
     if (made) return made;
   }
+  if (/^(made|the made file|latest)$/i.test(file.trim())) throw new Error('upload{file:"made"}: no file was made in this plan yet — make_upload_file (after the app\'s "Download Template") must come before this step');
   const fixture = join(FIXTURES, basename(file));
   if (!/[/:]/.test(file) && existsSync(fixture)) return { path: fixture, name: basename(file) };
   // Next to the page first (as a link on it would resolve), then the site root.
@@ -1888,7 +1889,14 @@ async function execute(
       const wb = XLSX.read(readFileSync(hit.path), { type: "buffer" });
       const wantSheet = a.sheet ? String(a.sheet) : "";
       const sheetName = (wantSheet && wb.SheetNames.find((n) => norm(n) === norm(wantSheet))) || wb.SheetNames[0];
-      const aoa = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { header: 1, defval: "" }) as unknown as Array<Array<string | number>>;
+      let aoa = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { header: 1, defval: "" }) as unknown as Array<Array<string | number>>;
+      // The app's ERROR sheet (a job's "Download Excel": "Error" + the template's columns, one failed row each) is the
+      // template too — minus its Error column (GMMCO, 3 Dec 2026: the plan pressed a job's Download Excel, not Download Template)
+      let fromErrorSheet = false;
+      if (String(aoa[0]?.[0] ?? "").trim().toLowerCase() === "error") {
+        aoa = aoa.map((r) => r.slice(1));
+        fromErrorSheet = true;
+      }
       const headers = (aoa[0] ?? []).map((h) => String(h).trim());
       if (!headers.length) throw new Error(`the downloaded ${hit.name} has no header row on sheet "${sheetName}"`);
       const sample = (aoa[1] ?? []).map((v) => String(v ?? ""));
@@ -1899,13 +1907,21 @@ async function execute(
       const unknown: string[] = [];
       const outRows: string[][] = [];
       const nameK = headers.findIndex((h) => /product name|material description|^name$|item name|product$/i.test(h));
+      const ignored: string[] = [];
       rowsIn.forEach((r, i) => {
         const row = headers.map((_, k) => sample[k] ?? "");
         let named = false;
         for (const [col, val] of Object.entries(r ?? {})) {
           let k = headers.findIndex((h) => norm(h) === norm(col));
           if (k < 0) k = headers.findIndex((h) => norm(h).includes(norm(col)) || norm(col).includes(norm(h)));
+          // a case's "Item Name" / "Product Name" / "Name" is the template's name column, whatever it is called here
+          if (k < 0 && /^(item name|product name|name|material name|material description|description)$/i.test(col.trim()) && nameK >= 0) k = nameK;
           if (k < 0) {
+            // a product / material code is assigned by the app (SAP on GMMCO), never a template column: not an error
+            if (/^(product|material|item|article) ?code$/i.test(col.trim())) {
+              if (!ignored.includes(col)) ignored.push(col);
+              continue;
+            }
             unknown.push(col);
             continue;
           }
@@ -1926,7 +1942,7 @@ async function execute(
       if (outRows[0]) headers.forEach((h, k) => { values[h] = outRows[0][k]; });
       ctx.made.push({ name, path, values });
       const said = empty ? "the header row only, no data rows" : outRows.map((r, i) => `row ${i + 1}: ${headers.map((h, k) => (r[k] !== (sample[k] ?? "") || k === nameK ? `${h} = “${r[k]}”` : "")).filter(Boolean).join(", ")}`).join("; ");
-      return { detail: `made ${name} from ${hit.name} (sheet “${sheetName}”, ${headers.length} columns; the template's sample row fills what the case did not name) — ${said}` };
+      return { detail: `made ${name} from ${hit.name}${fromErrorSheet ? " (an error sheet: its Error column dropped)" : ""} (sheet “${sheetName}”, ${headers.length} columns; the template's sample row fills what the case did not name)${ignored.length ? ` — ${ignored.join(", ")} is not a template column here (the app assigns the code), so it was left out` : ""} — ${said}` };
     }
 
     case "upload": {
@@ -2103,6 +2119,34 @@ async function execute(
           noteSeen(text, page.url(), "placeholder/label");
           await spotlightMark(hint, `"${text}" is on screen (as a field hint or label)`).catch(() => {});
           return { detail: `"${text}" is on screen as a field hint or label`, strategy: "placeholder/label" };
+        }
+        // "Allowed for Direct PO: No" — a LABEL and its VALUE drawn as two elements (a detail page's descriptions,
+        // GMMCO product page 3 Dec 2026): the label's element whose small surrounding block reads the value right after it.
+        const lv = /^(.{2,60}?)\s*[:：]\s*(.{1,80})$/.exec(text);
+        if (lv) {
+          const [, label, value] = lv;
+          const shown = (await page.evaluate(
+            ([lab, val]) => {
+              const nz = (x: string) => x.replace(/\s+/g, " ").trim().toLowerCase();
+              const els = Array.from(document.querySelectorAll("body *")).filter((e) => e.getClientRects().length && e.children.length === 0 && nz(e.textContent || "").replace(/[:：]$/, "") === nz(lab));
+              for (const e of els) {
+                let box: Element | null = e;
+                for (let up = 0; up < 4 && box; up++, box = box.parentElement) {
+                  const txt = nz((box as HTMLElement).innerText || box.textContent || "");
+                  if (txt.length > 300) break;
+                  const at = txt.indexOf(nz(lab));
+                  const rest = at >= 0 ? txt.slice(at + nz(lab).length).replace(/^[\s:：]+/, "") : "";
+                  if (rest.startsWith(nz(val)) && (rest.length === nz(val).length || /^[\s,;.]/.test(rest.slice(nz(val).length)) || rest.length <= nz(val).length + 2)) return (box as HTMLElement).innerText.replace(/\s+/g, " ").trim().slice(0, 120);
+                }
+              }
+              return "";
+            },
+            [label, value] as [string, string],
+          ).catch(() => "")) as string;
+          if (shown) {
+            noteSeen(label, page.url(), "label + value");
+            return { detail: `"${label}" shows "${value}" (drawn as a label and its value: “${shown}”)`, strategy: "label + value" };
+          }
         }
         const body = ((await page.locator("body").innerText().catch(() => "")) || "").replace(/\s+/g, " ");
         throw new Error(`the text "${text}" is not on screen within ${Math.round(timeoutMs / 1000)}s${t.within ? ` inside ${t.within}` : ""} — the screen reads: ${body.slice(0, 220)}…`);

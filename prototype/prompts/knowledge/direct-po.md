@@ -22,7 +22,9 @@ line item's product must be Active, picked from the product master (not free tex
   products made this way are Active at once.
   On the Bulk Upload screen (Products > Bulk Upload, address /product/bulk-upload) "NEW UPLOAD" opens the "Upload Excel"
   pop-up: a file box (.xlsx / .xls, up to 10 MB), "OR", and a "Download Template" button that downloads GMMCO's
-  MaterialCodification template (sheet "Products": the header row + one sample row; sheet "Data Sheet": the allowed
+  MaterialCodification template (sheet "Products": the header row — SAP Material Description, Long Description, UOM, Plant Location, Activity,
+  Storage Location, Profit Center, HSN/SAC Code, Material Type, HSN Code Suggestion, Material Tax Classification, Allowed for Direct PO (read from
+  a job's error sheet 3 Dec 2026) — + one sample row; sheet "Data Sheet": the allowed
   Material Types, L1 Categories, Plant Locations, UOM, Type of Supplier, Activity). OK sends the file; the upload runs in
   the background and the list shows Status, Total / Completed / Failed Entries and, per job, an "Error Product Sheet"
   "Download Excel" button — greyed out while the job runs or when no row failed (it is the error sheet, not the template;
