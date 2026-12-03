@@ -518,7 +518,9 @@ export function lintPlan(plan: TestPlan, testCase = ""): { plan: TestPlan; repai
       notRun = `needs a product in the state "${stateNeed[0].trim()}" on this company (set-up case DPO-SET-005); the run never changes a shared product's status`;
     } else if (lines.length) {
       const refused = /\b(refus|not allowed|blocked|error|nothing is created|no po\b|no draft po|remains on|unchanged)/i.test(expected);
-      const quoted = expected.match(/["“]([^"”]{8,120})["”]/)?.[1];
+      // the writer's aliases (QA-DPO-BR) are not what the app prints: the refusal names the SAP code (CS1314005001003)
+      const CODES: Record<string, string> = { PT: "CS1314005001001", AG: "CS1314005001002", BR: "CS1314005001003", BO: "CS1314005001004", BT: "CS1314005001004", NT: "CS1314005001005", GL: "CS1314005001006" };
+      const quoted = expected.match(/["“]([^"”]{8,120})["”]/)?.[1]?.replace(/\bQA-DPO-([A-Z]{2,4})\b/g, (m, k: string) => CODES[k] ?? m);
       const chain: PlanStep[] = [
         ...steps.filter((st) => st.step === "require_setting"),
         { step: "open_purchase_requisitions" },
