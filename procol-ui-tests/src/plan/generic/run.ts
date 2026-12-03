@@ -1636,12 +1636,15 @@ async function execute(
               }
               let up: HTMLElement | null = cap;
               for (let i = 0; i < 4 && up; i++, up = up.parentElement) {
-                const ed = Array.from(up.querySelectorAll<HTMLElement>("[contenteditable='true'], .ql-editor, textarea"))
+                // the FIRST control after the caption, of any kind: a plain box there is the caption's own field and
+                // belongs to the label lookup (GMMCO Add Product, 3 Dec 2026: the walk skipped SAP Material
+                // Description's input and took Long Description's textarea, the next field down)
+                const first = Array.from(up.querySelectorAll<HTMLElement>("input:not([type='hidden']), select, [contenteditable='true'], .ql-editor, textarea"))
                   .find((x) => x.offsetParent !== null && (cap.compareDocumentPosition(x) & Node.DOCUMENT_POSITION_FOLLOWING));
-                if (ed) {
-                  ed.setAttribute("data-qa-rich-target", "1");
-                  return true;
-                }
+                if (!first) continue;
+                if (/^(input|select)$/i.test(first.tagName)) return false;
+                first.setAttribute("data-qa-rich-target", "1");
+                return true;
               }
             }
             return false;
