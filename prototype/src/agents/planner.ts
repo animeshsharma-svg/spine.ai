@@ -486,6 +486,16 @@ export function lintPlan(plan: TestPlan, testCase = ""): { plan: TestPlan; repai
     }
   }
 
+  // A case whose whole point is the Product code box of Add Product (its title names it, no Allowed for Direct PO value
+  // is set) cannot be done on GMMCO at all: the form has no such box (SAP gives the code after approval) — the runner
+  // says "not applicable" instead of making a product for nothing (DEG-020, 4 Dec 2026).
+  if (testCase && /\bGMMCO\b/i.test(testCase) && /add product|create product|new product/i.test(testCase)) {
+    const title0 = testCase.split("\n")[0];
+    if (/\b(product|material) ?code\b/i.test(title0) && !/allowed for direct po/i.test(title0) && !/allowed for direct po["”]?\s*(?:=|:|set to|as|is|to)\s*["“]?(yes|no)\b/i.test(testCase)) {
+      notApplicable = `the case is about typing a Product code, and GMMCO's Add Product form has no such box (SAP gives the code after approval)`;
+    }
+  }
+
   // ADD PRODUCT, from the case's own words (3 Dec 2026 evening, DEG-022 on the fallback model: fill_required named the
   // product "QA automation test record" and the "Allowed for Direct PO = No" choice was missing, so the list check
   // looked for a product that was never made). The name the case expects in the list is typed into SAP Material
@@ -571,12 +581,6 @@ export function lintPlan(plan: TestPlan, testCase = ""): { plan: TestPlan; repai
         if (gone.length) { for (const k of gone) delete cells[k]; st.args = { ...st.args, cells }; repairs.push(`the list check no longer expects ${gone.map((g) => `"${g}"`).join(", ")} (the code is SAP's, not the case's)`); }
       }
     }
-    // A case whose whole point is the Product code box (its title names it, and no Allowed for Direct PO value is set)
-    // cannot be done on GMMCO at all: the runner says "not applicable" instead of making a product for nothing.
-    const title0 = testCase.split("\n")[0];
-    if (/\b(product|material) ?code\b/i.test(title0) && !/allowed for direct po/i.test(title0) && !/allowed for direct po["”]?\s*(?:=|:|set to|as|is|to)\s*["“]?(yes|no)\b/i.test(testCase)) {
-      notApplicable = `the case is about typing a Product code, and GMMCO's Add Product form has no such box (SAP gives the code after approval)`;
-    }
     // "DOUBLE-CLICK create / submit twice": the one product must show ONCE under Approval Requests → Initiated by me
     if (/\b(double[- ]?click|twice|two times|rapid(ly)?|repeated(ly)?)\b/i.test(testCase)) {
       const cr = steps.findIndex((st) => st.step === "click" && /^create$/i.test(String(st.args?.name ?? st.args?.text ?? "").trim()));
@@ -597,6 +601,31 @@ export function lintPlan(plan: TestPlan, testCase = ""): { plan: TestPlan; repai
     }
   }
 
+  // A PRODUCT'S OWN PAGE shows its Allowed for Direct PO ("Product detail page shows Allowed for Direct PO: No",
+  // DEG-042…044, 4 Dec 2026): the chain is the Products list → Search the name → the row → the page → the caption's
+  // value (empty for "blank"). Rebuilt from the words whenever the case opens a named QA product and reads that row.
+  const detailCase = !!testCase && /detail page|product page|product detail/i.test(testCase) && /allowed for direct po/i.test(testCase.split("\n")[0])
+    && !/bulk|upload|create product|add product|\bedit|change|create po|purchase requisition/i.test(testCase.split("\n")[0]);
+  const detailName = detailCase ? [...testCase.matchAll(/\b(QA DPO [A-Z][\w-]*(?: [A-Z][\w-]*){0,3})\b/g)].map((m) => m[1].replace(/\s+(?:is|has|with|and|product|material)$/i, "")).find((x) => !/\b(PR|Material PR|Service PR)$/i.test(x)) : "";
+  const detailVal = detailCase ? /allowed for direct po["”:]*\s*(?:value\s*)?(?:is |as |shows? |reads? |= ?|: ?)?["“]?(yes|no|blank|empty)\b/i.exec(testCase.split("\n")[0])?.[1] ?? /leaves? ["“]?allowed for direct po["”]? (blank|empty)/i.exec(testCase)?.[1] : undefined;
+  const detailM = detailName && detailVal ? [detailName, detailVal] : null;
+  if (detailM) {
+    const [name, v0] = detailM;
+    const v = v0.toLowerCase();
+    const want = v === "blank" || v === "empty" ? "" : v[0].toUpperCase() + v.slice(1);
+    const chain: PlanStep[] = [
+      ...steps.filter((st) => st.step === "require_setting"),
+      { step: "go_to", args: { screen: "path", path: "/products" } },
+      { step: "fill", args: { label: "Search", value: name } },
+      { step: "expect_table", args: { row: name, timeoutMs: 60_000 } },
+      { step: "click", args: { text: name } },
+      { step: "expect_value", args: { label: "Allowed for Direct PO", value: want } },
+    ];
+    const dropped = steps.length;
+    steps.splice(0, steps.length, ...chain);
+    repairs.push(`a product-page case runs the list's own way (Search "${name}" → its row → its page → the Allowed for Direct PO row reads ${want ? `“${want}”` : "nothing"}); the model's ${dropped} step(s) were replaced`);
+  }
+
   // PRODUCT BULK UPLOAD, from the case's own words (3 Dec 2026 night, DEG-031 on the fallback model: the plan began with
   // "NEW UPLOAD" on no page, had no template, no made file and no OK press). The chain the screen needs is guaranteed
   // here: the page → NEW UPLOAD → Download Template → the template lands → a filled copy with the case's own rows (one
@@ -614,7 +643,8 @@ export function lintPlan(plan: TestPlan, testCase = ""): { plan: TestPlan; repai
     const vals: string[] = [];
     const push = (v: string) => { const x = /^(blank|empty)$/i.test(v) ? "" : v; if (!vals.includes(x)) vals.push(x); };
     for (const x of sentences) {
-      for (const m of x.matchAll(new RegExp(`allowed for direct po["”]?\\s*(?:value\\s*)?(?:=|:|is|set to|of|as|to|with|left)\\s*["“]?(${VAL})\\b`, "g"))) push(m[1]);
+      // the label any case, the VALUE as written (YES is not Yes)
+      for (const m of x.matchAll(new RegExp(`[Aa]llowed [Ff]or [Dd]irect [Pp][Oo]["”]?\\s*(?:[Vv]alue\\s*)?(?:=|:|is|set to|of|as|to|with|left)\\s*["“]?(${VAL})\\b`, "g"))) push(m[1]);
       for (const m of x.matchAll(new RegExp(`\\b((?:${VAL})(?:\\s*,\\s*(?:${VAL}))*(?:\\s*(?:,|and|or)\\s*(?:${VAL}))?)\\s+rows?\\b`, "g"))) for (const v of m[1].split(/\s*(?:,|\band\b|\bor\b)\s*/)) if (v.trim()) push(v.trim());
       for (const m of x.matchAll(new RegExp(`\\b(?:uppercase|upper-case|capital|lowercase|lower-case|mixed-case)\\s+(${VAL})\\b`, "g"))) push(m[1]);
       for (const m of x.matchAll(new RegExp(`\\brow with\\s+["“]?(${VAL})["”]?\\b`, "g"))) push(m[1]);
