@@ -1902,6 +1902,12 @@ async function execute(
         }
       }
       void stepperTried;
+      // THE WORDS NAME A DROP-DOWN, not a box to type into ("Type Yes into Allowed for Direct PO" — the fallback model's
+      // fill on a select, DEG-019 4 Dec 2026): a tester would simply pick the value, so the select step is run instead.
+      if (!field && sawOther && /select|combobox|dropdown/i.test(String(sawOther)) && value) {
+        const picked = await execute(ctx, "select", { ...a, label: targetWords(t)[0], option: value }, runInner);
+        return { ...picked, detail: `${picked.detail} (the words name a drop-down, so the value was chosen, not typed)` };
+      }
       if (!field) throw new Error(`no field ${describe(t)} on screen within ${Math.round(timeoutMs / 1000)}s${sawOther ? ` (the words match a ${sawOther}, not a field to type into)` : ""}`);
       if (await isDisabled(field)) throw new Error(`the field ${describe(t)} is disabled`);
       if (kind === "select") {
