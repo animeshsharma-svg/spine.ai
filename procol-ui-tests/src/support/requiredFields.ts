@@ -218,7 +218,8 @@ async function fillOne(page: Page, el: Locator, kind: string, label: string, val
         }
         const stamp = Date.now().toString(36).slice(-5).toUpperCase();
         const qaName = named(values, label) ? `${named(values, label)} ${stamp}` : `QA DPO ${label.replace(/\(L\d\)/, "").replace(/[^A-Za-z ]/g, " ").trim().split(/\s+/).slice(0, 2).join(" ")} ${stamp}`;
-        const inner = await fillRequiredFields(page, { rootSel: ".ant-modal:visible, .ant-modal-wrap:not([style*='display: none']) .ant-modal", all: true, values: { Name: qaName, "Category Code": `QADPO${stamp}`, Code: `QADPO${stamp}` } });
+        // the page's own querySelectorAll knows no ":visible": plain selectors, the scan keeps what is drawn
+        const inner = await fillRequiredFields(page, { rootSel: ".ant-modal, .ant-drawer", all: true, values: { Name: qaName, "Category Code": `QADPO${stamp}`, Code: `QADPO${stamp}` } });
         const ok = modal.getByRole("button", { name: /^(ok|save|create|add|submit)$/i }).last();
         await ok.click({ timeout: 5_000 }).catch(() => {});
         await page.waitForTimeout(1_500);
