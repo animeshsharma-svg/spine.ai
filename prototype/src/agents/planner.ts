@@ -522,7 +522,8 @@ export function lintPlan(plan: TestPlan, testCase = ""): { plan: TestPlan; repai
       const refused = /\b(refus|not allowed|blocked|error|nothing is created|no po\b|no draft po|remains|stays|still|unchanged|not (?:created|made|opened))/i.test(expected) || /\brefus|\bblock|\bnot allowed|\bineligible/i.test(testCase.split("\n")[0]);
       // the writer's aliases (QA-DPO-BR) are not what the app prints: the refusal names the SAP code (CS1314005001003)
       const CODES: Record<string, string> = { PT: "CS1314005001001", AG: "CS1314005001002", BR: "CS1314005001003", BO: "CS1314005001004", BT: "CS1314005001004", NT: "CS1314005001005", GL: "CS1314005001006" };
-      const quoted = expected.match(/["“]([^"”]{8,120})["”]/)?.[1]?.replace(/\bQA-DPO-([A-Z]{2,4})\b/g, (m, k: string) => CODES[k] ?? m);
+      // only the refusal's own words count as the quoted message, never a PRD rule quoted in passing ("R-32. Nothing changes on a block")
+      const quoted = (expected.match(/["“]([^"”]{8,120})["”]/g) ?? []).map((q) => q.slice(1, -1)).find((q) => /direct po|not allowed|not eligible|cannot/i.test(q) && !/^R-\d+/.test(q))?.replace(/\bQA-DPO-([A-Z]{2,4})\b/g, (m, k: string) => CODES[k] ?? m);
       const chain: PlanStep[] = [
         ...steps.filter((st) => st.step === "require_setting"),
         { step: "open_purchase_requisitions" },
@@ -1870,7 +1871,8 @@ export function lintPlan(plan: TestPlan, testCase = ""): { plan: TestPlan; repai
     const m = nm.match(/^(Open|In Progress|Completed|Purchase Items|Live|History|Drafts)\s+\d+(\s*\/\s*\d+)?$/i);
     if (m) { st.args!.name = m[1]; repairs.push(`named the "${m[1]}" control by its word, not its changing count ("${nm}")`); }
   }
-  const fromPr = startsFromPr(testCase, steps);
+  // a Create PO case never starts an event from the PR, whatever its steps look like (DEG-082, 4 Dec 2026)
+  const fromPr = startsFromPr(testCase, steps) && !createPoCase;
   // A Direct PO / Create PO case the model still planned as an event from the PR: the event chain is taken out, the
   // PR's own page is opened instead (open_pr), and Purchase Items → Create PO follows (the rule above).
   if (!fromPr && DIRECT_PO.test(testCase)) {

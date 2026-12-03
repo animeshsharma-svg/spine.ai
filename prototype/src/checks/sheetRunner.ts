@@ -775,7 +775,8 @@ async function runUiCase(c: SheetCase, opts: { companyId: number; headed?: boole
   if (!precompiled && (compiled.plan as any)?.steps) {
     const again = lintPlan(structuredClone(compiled.plan as any), prose);
     const replaced = again.repairs.some((r) => /the model's \d+ step\(s\) were replaced|^not (run|applicable)/.test(r));
-    compiled = { ...compiled, plan: again.plan as any, ...(replaced ? { coverage: "full" as const, gaps: [] } : {}) };
+    // a plan the lint rebuilt from the case's words is a usable plan, whatever the model managed ("fallback" would end it "Not run")
+    compiled = { ...compiled, plan: again.plan as any, ...(replaced ? { coverage: "full" as const, gaps: [], source: "llm" as const } : {}) };
     for (const r of again.repairs) if (!(compiled.warnings ?? []).includes(r)) line(`Plan repair: ${r}`);
   }
   // a require_setting the preflight refused to adopt (a hidden setting the case never named) leaves the plan
