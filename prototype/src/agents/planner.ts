@@ -538,7 +538,7 @@ export function lintPlan(plan: TestPlan, testCase = ""): { plan: TestPlan; repai
 
   // ADD PRODUCT with no form step at all (the fallback model, 4 Dec 2026): the skeleton the rule describes, so the
   // Add Product block below can name the product, pick Allowed for Direct PO and send the check to Approval Requests.
-  if (testCase && /\b(add product|create product|new product|product submission|submit(?:ted|ting)? (?:a |the )?(?:new )?product)\b/i.test(testCase) && !/bulk|upload|\bedit|detail page|product page/i.test(testCase.split("\n")[0]) && !steps.some((st) => st.step === "fill_required") && !notApplicable && !createPoCase) {
+  if (testCase && /\b(add product|create product|new product|product submission|submit(?:ted|ting)? (?:a |the )?(?:new )?product)\b/i.test(testCase) && !/bulk|upload|\bedit|detail page|product page|\bchang|approv|reject|withdraw/i.test(testCase.split("\n")[0]) && !steps.some((st) => st.step === "fill_required") && !notApplicable && !createPoCase) {
     const skeleton: PlanStep[] = [
       ...steps.filter((st) => st.step === "require_setting"),
       { step: "go_to", args: { screen: "path", path: "/products/add" } },
@@ -686,6 +686,80 @@ export function lintPlan(plan: TestPlan, testCase = ""): { plan: TestPlan; repai
     repairs.push(`a product-page case runs the list's own way (Search "${name}" → its row → its page → the Allowed for Direct PO row reads ${want ? `“${want}”` : "nothing"}); the model's ${dropped} step(s) were replaced`);
   }
 
+  // A PRODUCT CHANGE AND ITS APPROVAL, from the case's own words (DEG-048…050, 4 Dec 2026). The run never edits a shared
+  // product (the morning run turned QA DPO Bearing from No to Yes and poisoned every Create PO verdict after it): a fresh
+  // product is uploaded with the starting value, then edited on its own Edit screen → SAVE → the Select Approval Flow
+  // dialog (answered by the runner) → the change waits under Approval Requests. On GMMCO the approver "Step 1 Support" is
+  // this very login, so approve / reject run here too: Pending on me → tick the row → Add Response → remark → the verdict.
+  const changeCase = !!testCase && /allowed for direct po/i.test(testCase) && /\b(change|changing|changed|edit|edited|approv|reject|withdraw)\b/i.test(testCase.split("\n")[0])
+    && /\bproduct\b/i.test(testCase) && !/bulk|upload|approved-code|undo file|create po|purchase requisition|signed/i.test(testCase.split("\n")[0]);
+  if (changeCase) {
+    const head = testCase.split(/\n\s*expected\b/i)[0];
+    const expected = testCase.slice(head.length);
+    const fromTo = /from\s+(yes|no|blank)\s+to\s+(yes|no|blank)/i.exec(head);
+    const start = (fromTo?.[1] ?? /allowed for direct po\s*(?:=|:|is|of)\s*["“]?(yes|no|blank)\b/i.exec(head)?.[1] ?? "No").toLowerCase();
+    const target = (fromTo?.[2] ?? /\b(?:edit|set|change)\b[^.\n]{0,40}allowed for direct po["”]?\s*(?:to|=|:)\s*["“]?(yes|no)\b/i.exec(head)?.[1] ?? (start === "no" ? "Yes" : "No")).toLowerCase();
+    const cap = (v: string) => (v === "blank" ? "" : v[0].toUpperCase() + v.slice(1));
+    const name = "QA DPO Upload <stamp>";
+    const gmmcoRow = {
+      "SAP Material Description": name, "Long Description": "QA DPO upload test product, do not use", UOM: "ea", "Plant Location": "ADRIYALA", Activity: "Fast", "Storage Location": "S001 - Yard",
+      "Profit Center": "GODAVARIKHANI-EMP - GTS02EM", "HSN/SAC Code": "84821010", "Material Type": "NON OEM/OEM", "Material Tax Classification": "Taxable under GST",
+      "Category(L1)": "Consumables", "Sub Category(L2)": "Other Consumables", "Type of Material(L3) / Type of Service(L3)": "Stationery",
+      "Build/Application/Composition of Material(L4) / Description of service(L4)": "QA DPO Pooja Items", "Shape/Structure/Class of Material(L5) / Drawing Number": "QA DPO Test",
+      "Specifications/Dimensions of Material-Make(L6)": "QA DPO Up <stamp> 1", "Type of Supplier": "L:Procured from a local supplier", ...(start === "blank" ? {} : { "Allowed for Direct PO": cap(start) }),
+    };
+    const openProduct = (): PlanStep[] => [
+      { step: "go_to", args: { screen: "path", path: "/products" } },
+      { step: "fill", args: { label: "Search", value: name } },
+      { step: "expect_table", args: { row: name, timeoutMs: 60_000 } },
+      { step: "click", args: { text: name } },
+    ];
+    const chain: PlanStep[] = [
+      ...steps.filter((st) => st.step === "require_setting"),
+      { step: "go_to", args: { screen: "path", path: "/product/bulk-upload" } },
+      { step: "click", args: { role: "button", name: "NEW UPLOAD" } },
+      { step: "click", args: { role: "button", name: "Download Template" } },
+      { step: "expect_download", args: { contains: "Allowed for Direct PO" } },
+      { step: "press", args: { key: "Escape" } },
+      { step: "make_upload_file", args: { rows: [gmmcoRow] } },
+      { step: "click", args: { role: "button", name: "NEW UPLOAD" } },
+      { step: "upload", args: { file: "made" } },
+      { step: "click", args: { role: "button", name: "OK", within: "dialog" } },
+      { step: "expect_message", args: { text: "Sheet Uploaded Successfully" } },
+      { step: "expect_table", args: { cells: { Status: "completed", "Failed Entries": "0" }, timeoutMs: 120_000 } },
+      ...openProduct(),
+      { step: "click", args: { role: "button", name: "Edit" } },
+      { step: "select", args: { label: "Allowed for Direct PO", option: cap(target) } },
+      { step: "click", args: { role: "button", name: "SAVE" } },
+      { step: "go_to", args: { screen: "path", path: "/approvals" } },
+    ];
+    const verdictWord = /\breject/i.test(expected) || /\breject/i.test(testCase.split("\n")[0]) ? "Reject" : /\bapprov/i.test(expected) && !/awaiting|in review|pending/i.test(expected) ? "Approve" : "";
+    if (/\bwithdraw/i.test(testCase.split("\n")[0])) {
+      notRun = `needs the change WITHDRAWN by its initiator; the Approval Requests screen's withdraw control has not been read yet`;
+    } else if (verdictWord) {
+      chain.push(
+        { step: "click", args: { role: "tab", name: "Pending on me" } },
+        { step: "click", args: { role: "checkbox", within: name } },
+        { step: "click", args: { role: "button", name: "Add Response" } },
+        { step: "fill", args: { placeholder: "Add Response", value: `QA ${verdictWord === "Approve" ? "approved" : "rejected"} by the automation` } },
+        { step: "click", args: { role: "button", name: verdictWord } },
+        ...openProduct(),
+        { step: "expect_value", args: { label: "Allowed for Direct PO", value: cap(verdictWord === "Approve" ? target : target) } },
+        { step: "expect_text", args: { text: verdictWord === "Approve" ? "Active" : "Rejected" } },
+      );
+    } else {
+      chain.push(
+        { step: "click", args: { role: "tab", name: "Initiated by me" } },
+        { step: "expect_table", args: { row: name, cells: { Status: "Pending" }, timeoutMs: 60_000 } },
+      );
+    }
+    if (!notRun) {
+      const dropped = steps.length;
+      steps.splice(0, steps.length, ...chain);
+      repairs.push(`a product-change case runs on its OWN fresh product (uploaded with Allowed for Direct PO ${start === "blank" ? "blank" : cap(start)}, then Edit → ${cap(target)} → SAVE → the approval${verdictWord ? ` → ${verdictWord} as Step 1 Support (this login) → its page` : " waits under Initiated by me"}); the model's ${dropped} step(s) were replaced`);
+    }
+  }
+
   // PRODUCT BULK UPLOAD, from the case's own words (3 Dec 2026 night, DEG-031 on the fallback model: the plan began with
   // "NEW UPLOAD" on no page, had no template, no made file and no OK press). The chain the screen needs is guaranteed
   // here: the page → NEW UPLOAD → Download Template → the template lands → a filled copy with the case's own rows (one
@@ -751,9 +825,14 @@ export function lintPlan(plan: TestPlan, testCase = ""): { plan: TestPlan; repai
       // job must at least be finished, so nothing is stuck in progress
       chain.push({ step: "expect_table", args: { cells: { Status: "completed" }, timeoutMs: 90_000 } });
     } else {
-      // the newest job is the first row: it finishes in the background, then says how many rows it refused
-      chain.push({ step: "expect_table", args: { cells: { Status: "completed", "Failed Entries": String(invalid.length) }, timeoutMs: 120_000 } });
-      if (invalid.length) {
+      // the newest job is the first row: it finishes in the background, then says how many rows it refused. The SAME
+      // file a second time: the app refuses every row again (seen 4 Dec 2026: Failed Entries 1) — no duplicate is made
+      chain.push({ step: "expect_table", args: { cells: { Status: "completed", "Failed Entries": String(twice ? rows.length : invalid.length) }, timeoutMs: 120_000 } });
+      if (twice) {
+        chain.push({ step: "click", args: { role: "button", name: "Download Excel" } });
+        chain.push({ step: "expect_download", args: { name: "bulk_upload_errors", contains: rows.map((v) => nameOf(v)) } });
+      }
+      if (invalid.length && !twice) {
         chain.push({ step: "click", args: { role: "button", name: "Download Excel" } });
         // the job's error sheet is named procol_product_bulk_upload_errors_…; without the name the newest download (the
         // template pressed earlier in this plan) would be read instead (DEG-026, 4 Dec 2026)

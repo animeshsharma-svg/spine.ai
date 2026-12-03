@@ -214,7 +214,10 @@ export async function preflight(cases: SheetCase[], companyId: number): Promise<
   const now = new Map<string, unknown>();
   const want = new Map<string, { key: string; needs: unknown; ids: string[] }>();
   for (const c of cases) {
-    if (/^\s*for a person to check\b/i.test(c.preconditions)) { out.forPerson.push(c.id); continue; }
+    // GMMCO (47053): the product approver "Step 1 Support" IS the Procol Support login the run uses, so a case that only
+    // needs the Product approver runs here (4 Dec 2026)
+    const approverIsUs = companyId === 47053 && /needs product approver\b/i.test(c.preconditions);
+    if (/^\s*for a person to check\b/i.test(c.preconditions) && !approverIsUs) { out.forPerson.push(c.id); continue; }
     if (c.layer === "ui" && sheetPrep(c)?.unbuilt) { out.noStart.push(c.id); continue; }
     const listed = parseConfigs(c.configs);
     for (const n of listed) { const real = await nearestSettingKey(n.key).catch(() => null); if (real) n.key = real; }
