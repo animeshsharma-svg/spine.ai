@@ -931,6 +931,17 @@ export function lintPlan(plan: TestPlan, testCase = ""): { plan: TestPlan; repai
     repairs.push(`"${goal.slice(0, 70)}…" is click{name:"${m[1]}"} — the button is pressed, and the checks after it read the outcome`);
   }
 
+  // "VERIFY <label> HAS NO SELECTED VALUE / IS LEFT EMPTY / IS BLANK" worked out on screen is expect_value{value:""} (DEG-015, 3 Dec 2026).
+  for (let i = steps.length - 1; i >= 0; i--) {
+    const st = steps[i];
+    if (st.step !== "do_on_screen" && st.step !== "ask_tester") continue;
+    const goal = String(st.args?.goal ?? st.args?.need ?? "");
+    const m = /^(?:verify|check|confirm)\s+(?:that\s+)?(?:the\s+)?["“]?([A-Z][\w/ -]{2,40}?)["”]?\s+(?:has no (?:selected )?value|is (?:left )?(?:empty|blank|unset)|shows? no value|remains? (?:empty|blank))/i.exec(goal);
+    if (!m) continue;
+    steps.splice(i, 1, { step: "expect_value", args: { label: m[1].trim(), value: "" } });
+    repairs.push(`"${goal.slice(0, 70)}…" is expect_value{label:"${m[1].trim()}", value:""} — read off the form, not worked out on screen`);
+  }
+
   // "DOUBLE-CLICK / SUBMIT TWICE" is click{times:2}, never a part worked out on screen (DEG-019, 3 Dec 2026).
   for (let i = steps.length - 1; i >= 0; i--) {
     const st = steps[i];
