@@ -354,6 +354,8 @@ interface PeopleState {
 }
 
 interface RunState {
+  /** the fresh QA purchase requisition this run raised (raiseQaPr), once */
+  raisedPr?: string;
   portal?: PortalState;
   people?: PeopleState;
   /** the tester did part of this run by hand: a later step's work may already be in Procol */
@@ -4200,7 +4202,22 @@ async function prStep(s: RunState, name: string, a: Record<string, unknown>): Pr
         const hit = lines.find((l) => l.text.toLowerCase().includes(want));
         if (hit) {
           const box = page.locator(`tr[data-row-key="${hit.key}"] input[type='checkbox']`).filter({ visible: true }).first();
-          if (!(await visibleNow(box, 5_000))) throw new Error(`the line “${hit.text.replace(/\s+/g, " ").slice(0, 60)}” has no tick-box on this view — it is not an open line item (already in progress or completed), so it cannot be ticked`);
+          if (!(await visibleNow(box, 5_000))) {
+            // THE LINE IS USED UP (a Create PO press took it, allowed or not — QADPO-PR-B's Pooja Thali, 4 Dec 2026): a
+            // fresh QA PR with this line and the ones the plan ticks next is raised by bulk upload, opened, and ticked there.
+            const after = (s.planSteps ?? []).slice(s.stepNo ?? 1);
+            const products = [String(a.pr)];
+            for (const x of after) { if (x.step === "select_pr" && x.args?.pr) { if (!products.includes(String(x.args.pr))) products.push(String(x.args.pr)); } else break; }
+            if (!s.raisedPr && products.every((p) => qaProductCode(p))) {
+              const prNo = await raiseQaPr(s, products);
+              s.raisedPr = prNo;
+              await prStep(s, "open_purchase_requisitions", {});
+              await prStep(s, "open_pr", { pr: "made" });
+              const again = await prStep(s, "select_pr", a);
+              return `${again} — the line on the PR the case named was already used up, so a fresh QA PR ${prNo} was raised (bulk upload, lines: ${products.join(" + ")}) and ticked instead`;
+            }
+            throw new Error(`the line “${hit.text.replace(/\s+/g, " ").slice(0, 60)}” has no tick-box on this view — it is not an open line item (already in progress or completed), so it cannot be ticked`);
+          }
           await box.check({ force: true }).catch(async () => {
             await page.locator(`tr[data-row-key="${hit.key}"] .ant-checkbox-wrapper`).filter({ visible: true }).first().click();
           });

@@ -1645,6 +1645,19 @@ async function execute(
 
     case "click":
       if (a.icon) return clickIcon(ctx, String(a.icon), a.within ? String(a.within) : "", timeoutMs, Math.max(0, Number(a.nth) || 0));
+      // THE TICK-BOX OF A ROW named only by its words (click{role:"checkbox", within:"QA DPO Upload …"} on Pending on me,
+      // 4 Dec 2026): the row holding the words, then its first tick-box — a tester's "tick the row".
+      if (/^(checkbox|radio)$/i.test(String(a.role ?? "")) && a.within && !a.name && !a.text && !a.label) {
+        const words = String(a.within);
+        const row = page.locator("tr, [role='row'], .ant-table-row, li, .ant-list-item, .ant-card").filter({ hasText: words }).filter({ hasNot: page.locator("th") }).last();
+        if (!(await row.count().catch(() => 0))) throw new Error(`no row holding “${words}” is on screen to tick`);
+        const box = row.locator("input[type='checkbox'], input[type='radio'], .ant-checkbox, .ant-radio, [role='checkbox'], [role='radio']").first();
+        if (!(await box.count().catch(() => 0))) throw new Error(`the row holding “${words}” has no tick-box`);
+        await box.scrollIntoViewIfNeeded().catch(() => {});
+        await box.click({ force: true, timeout: 8_000 });
+        await page.waitForTimeout(500);
+        return { detail: `ticked the row holding “${words}”`, strategy: "row tick-box" };
+      }
       return clickTarget(ctx, targetOf(a), timeoutMs, Math.max(1, Math.min(5, Number(a.times) || 1)), Math.max(0, Number(a.nth) || 0));
 
     case "scroll": {
