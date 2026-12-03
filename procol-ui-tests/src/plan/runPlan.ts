@@ -3954,7 +3954,12 @@ async function prStep(s: RunState, name: string, a: Record<string, unknown>): Pr
     case "pr_tab": {
       const tab = String(a.tab ?? "Open");
       const t = page.getByRole("tab", { name: new RegExp(`^\\s*${tab}\\b`, "i") }).or(page.getByText(new RegExp(`^\\s*${tab}\\s*$`, "i")));
-      expect(await visibleNow(t), `no “${tab}” tab on Purchase Requisitions`).toBe(true);
+      // the tabs draw a beat after the list (3 Dec 2026: "no Open tab" twice in a row on GMMCO, 235 PRs): wait longer,
+      // and the Open tab is the one the list opens on (tab=active)
+      if (!(await visibleNow(t, 20_000))) {
+        if (/^open$/i.test(tab) && /[?&]tab=(active|open)\b/.test(page.url())) return "on the Open tab (the list opened on it)";
+        expect(false, `no “${tab}” tab on Purchase Requisitions`).toBe(true);
+      }
       await t.first().click();
       await page.waitForLoadState("networkidle", { timeout: 8_000 }).catch(() => {});
       const count = (await page.getByRole("tab", { name: new RegExp(`^\\s*${tab}\\b`, "i") }).first().innerText().catch(() => "")).replace(/\D+/g, " ").trim();
@@ -4020,6 +4025,7 @@ async function prStep(s: RunState, name: string, a: Record<string, unknown>): Pr
         const hit = lines.find((l) => l.text.toLowerCase().includes(want));
         if (hit) {
           const box = page.locator(`tr[data-row-key="${hit.key}"] input[type='checkbox']`).filter({ visible: true }).first();
+          if (!(await visibleNow(box, 5_000))) throw new Error(`the line “${hit.text.replace(/\s+/g, " ").slice(0, 60)}” has no tick-box on this view — it is not an open line item (already in progress or completed), so it cannot be ticked`);
           await box.check({ force: true }).catch(async () => {
             await page.locator(`tr[data-row-key="${hit.key}"] .ant-checkbox-wrapper`).filter({ visible: true }).first().click();
           });

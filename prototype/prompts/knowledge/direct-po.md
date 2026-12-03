@@ -30,9 +30,10 @@ line item's product must be Active, picked from the product master (not free tex
 Products (all Active, codes CS1314005001001…027 under QA DPO Pooja Items > QA DPO Test): QA DPO Pooja Thali (Yes),
 QA DPO Agarbatti (Yes), QA DPO Diya (Yes), QA DPO Camphor (Yes), QA DPO Bearing (No), QA DPO Bolt (No), QA DPO Nut (No),
 QA DPO Gloves (field empty), spares QA DPO Spare 1–7.
-Purchase Requisitions (Open tab, numbers start QADPO-PR-): QADPO-PR-A (Pooja Thali + Agarbatti, both Yes),
-QADPO-PR-B (Pooja Thali Yes + Bearing No), QADPO-PR-C (Bearing, Bolt, Nut — all No), QADPO-PR-D (Gloves, field empty),
-QADPO-PR-G / H / I / K (one spare each), QADPO-PR-BIG (many line items), QADPO-PR-QTY, QADPO-PR-CAPS, QADPO-PR-DUP.
+Purchase Requisitions (Open tab, numbers start QADPO-PR-; read 3 Dec 2026): QADPO-PR-B2 (Pooja Thali Yes + Bearing No, BOTH
+line items still open — the mixed PR to use), QADPO-PR-B (only its Bearing line still open; Pooja Thali used up),
+QADPO-PR-C (Bearing, Bolt, Nut — all No, open), QADPO-PR-BIG (many Yes line items, open), QADPO-PR-DUP (Bearing twice; line 10
+in progress), QADPO-PR-QTY, QADPO-PR-CAPS. QADPO-PR-A, D, G, H, I, K are no longer on the Open tab (used up).
 Some were used up by earlier Create POs (QADPO-PR-A2 has two draft POs): a case that needs an open line item says
 "a QADPO PR with the line item still open". Draft POs made from them: 6500001235, 6500001240, 6500001241.
 A run on GMMCO is signed in as Procol Support, who adds products, raises PRs (Purchase Requisitions > Upload PRs,
