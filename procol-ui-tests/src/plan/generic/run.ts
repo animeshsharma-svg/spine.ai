@@ -2316,8 +2316,24 @@ async function attempt(
   }
 
   if (mode === "nothing_opens") {
-    await page.waitForTimeout(2_500);
-    const after = await openOverlays(page);
+    // A slow action is judged only once the app has answered (3 Dec 2026: Create PO on UAT opens the PO form 6–12 s
+    // after the click; judged after 2.5 s it read as "nothing opened" while a draft PO was being made): up to 12 s for
+    // a new overlay, a new page or a message.
+    const until = Date.now() + 12_000;
+    let after = overlaysBefore;
+    let moved = false;
+    let msg: Awaited<ReturnType<typeof waitForMessage>> | null = null;
+    while (Date.now() < until) {
+      await page.waitForTimeout(500);
+      after = await openOverlays(page);
+      if (after > overlaysBefore) break;
+      if (page.url() !== startUrl) { moved = true; break; }
+      const m = await waitForMessage(page, "error", { want: because, mark, timeoutMs: 300 });
+      if (m.matched || m.seen.length) { msg = m; break; }
+    }
+    if (moved) throw new Error(`the app allowed it: ${innerName} went through to ${new URL(page.url()).pathname} — no refusal`);
+    if (msg?.matched) return { detail: `blocked: ${msg.matched.text} (the action ran; the app refused it)`, strategy: controlStrategy ? `${controlStrategy} → message ${msg.matched.kind}` : `message ${msg.matched.kind}` };
+    if (msg?.seen.length && because) throw new Error(`the app refused with a different message: ${msg.seen.map((m) => `[${m.kind}] ${m.text}`).join(" | ")} — the case expects "${because}"`);
     if (after > overlaysBefore) {
       const title = ((await page.locator(".ant-drawer-open .ant-drawer-title, .ant-modal-title, [role='dialog'] h1, [role='dialog'] h2, [role='dialog'] h3").filter({ visible: true }).last().innerText().catch(() => "")) || "").replace(/\s+/g, " ").trim();
       throw new Error(`the app allowed it: ${title ? `"${title.slice(0, 80)}" opened` : `${after - overlaysBefore} drawer/dialog/menu opened`} after ${innerName}`);
