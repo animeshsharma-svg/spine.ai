@@ -153,7 +153,11 @@ async function fillOne(page: Page, el: Locator, kind: string, label: string, val
     }
     case "select": {
       const options = page.locator(OPEN_MENU).filter({ hasText: /\S/ });
+      // a menu the previous box left closing must not be read as this box's list (3 Dec 2026: Material Tax
+      // Classification took "ADRIYALA" from the plant's menu): close any open menu first, then open this one
+      if (await options.count().catch(() => 0)) { await page.keyboard.press("Escape").catch(() => {}); await page.waitForTimeout(350); }
       await el.locator(".ant-select-selection, .ant-select-selector").first().click({ timeout: 5_000 }).catch(() => el.click({ timeout: 5_000 }).catch(() => {}));
+      await page.waitForTimeout(350);
       await options.first().waitFor({ state: "visible", timeout: 4_000 }).catch(() => {});
       if (!(await options.count())) {
         // a search-select lists nothing until something is typed
@@ -201,17 +205,40 @@ async function fillOne(page: Page, el: Locator, kind: string, label: string, val
         if (!ACTION.test(txt) && !/\b(create|add) new\b/i.test(txt)) { first = options.nth(i); break; }
       }
       if (!first) {
-        // the list offers only an action ("Create new commodity" at the end of a category branch with nothing under
-        // it): the box is left alone and said so — pressing the action opened an "Add Categories" dialog (3 Dec 2026)
-        await page.keyboard.press("Escape").catch(() => {});
-        console.log(`[required] "${label}" offers only an action, no value — left empty`);
-        return null;
+        // The list offers only an action ("Create new commodity" at the end of GMMCO's category branch, 3 Dec 2026:
+        // no branch has a form-visible L6 value, a tester creates one). Do what the tester does: press it, fill the
+        // small dialog it opens (Name, Category Code, a Type) with QA values, press OK, and take what the box shows.
+        const action = options.first();
+        const actionText = ((await action.textContent().catch(() => "")) ?? "").replace(/\s+/g, " ").trim();
+        await action.click({ timeout: 5_000 }).catch(() => {});
+        const modal = page.locator(".ant-modal:visible, .ant-modal-wrap:not([style*='display: none']) .ant-modal").last();
+        if (!(await modal.isVisible().catch(() => false))) {
+          console.log(`[required] "${label}" offers only "${actionText}" and nothing opened — left empty`);
+          return null;
+        }
+        const stamp = Date.now().toString(36).slice(-5).toUpperCase();
+        const qaName = named(values, label) ? `${named(values, label)} ${stamp}` : `QA DPO ${label.replace(/\(L\d\)/, "").replace(/[^A-Za-z ]/g, " ").trim().split(/\s+/).slice(0, 2).join(" ")} ${stamp}`;
+        const inner = await fillRequiredFields(page, { rootSel: ".ant-modal:visible, .ant-modal-wrap:not([style*='display: none']) .ant-modal", all: true, values: { Name: qaName, "Category Code": `QADPO${stamp}`, Code: `QADPO${stamp}` } });
+        const ok = modal.getByRole("button", { name: /^(ok|save|create|add|submit)$/i }).last();
+        await ok.click({ timeout: 5_000 }).catch(() => {});
+        await page.waitForTimeout(1_500);
+        const shown = ((await el.locator(".ant-select-selection-selected-value, .ant-select-selection-item").first().innerText().catch(() => "")) ?? "").replace(/\s+/g, " ").trim();
+        console.log(`[required] "${label}": "${actionText}" pressed, its dialog filled (${inner.filled.map((f) => f.field).join(", ") || "nothing"}) and confirmed — the box now shows "${shown || "(nothing)"}"`);
+        if (!shown) {
+          const still = await modal.isVisible().catch(() => false);
+          if (still) { await modal.getByRole("button", { name: /^(cancel|close)$/i }).last().click({ timeout: 3_000 }).catch(() => {}); }
+          return null;
+        }
+        return shown;
       }
       const v = ((await first.textContent().catch(() => "")) ?? "").replace(/\s+/g, " ").trim();
       await first.click({ timeout: 5_000 }).catch(() => first.dispatchEvent("click").catch(() => {}));
       // a multi-select stays open: close it by clicking its own box again, never Escape
       if (await el.evaluate((n) => n.className.includes("multiple")).catch(() => false)) await el.click({ timeout: 2_000 }).catch(() => {});
-      return v || "the first option";
+      // what the box shows now is the truth, not the option pressed
+      await page.waitForTimeout(250);
+      const shown = ((await el.locator(".ant-select-selection-selected-value, .ant-select-selection-item").first().innerText().catch(() => "")) ?? "").replace(/\s+/g, " ").trim();
+      return shown || v || "the first option";
     }
     case "date": {
       await el.locator("input").first().click({ timeout: 5_000 }).catch(() => el.click({ timeout: 5_000 }).catch(() => {}));
