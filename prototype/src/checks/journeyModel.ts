@@ -473,7 +473,8 @@ export const isJourneyFeature = (featureId: string): boolean =>
  * run is the plain collection.
  */
 /** The most vendors one journey bids as (the workspace's QA vendors are few). */
-export const MAX_BIDDERS = 4;
+// 6 since 23 Nov 2026: the tie-ranking patterns need five vendors quoting on one event (L1, L1, L2, L2, L3)
+export const MAX_BIDDERS = 6;
 
 export function journeyPlan(featureIds: string[], opts: { stopAtTicked?: boolean; bidders?: number } = {}): JourneyPlan {
   const ids = new Set(featureIds);

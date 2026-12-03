@@ -73,6 +73,10 @@ export interface StateShape {
   lines?: number;
   quantity?: number;
   prices?: number[];
+  /** each bidder's price per line (19 Nov 2026): [[480, 500, 520], [500, 450, 0]] — a 0 leaves that line unquoted */
+  linePrices?: number[][];
+  /** build the event from an open purchase request's line, as pr_rfq does, whatever the state (19 Nov 2026: PR → RFQ → In-Principle) */
+  fromPr?: boolean;
   /** the product the case names — resolved against the company's catalog by name */
   product?: string;
   /** GST % every bid quotes (18 Nov 2026: "₹480 + 15% tax on 10 gms = ₹5,520") */
@@ -367,7 +371,7 @@ export async function amendEvent(
     audience_company_uuids: audience,
     line_items: [],
     terms_and_conditions: { clauses: [], attachments: [] },
-    show_under_open_events: true,
+    show_under_open_events: false,
     delete_draft_stage_uuids: [],
     amendment_remarks: { remarks: AMEND_REMARK(Date.now()) },
   });
@@ -450,7 +454,7 @@ export async function buildUiState(
   }
   // An RFQ from a purchase request: the PR line is picked first, so a company without an open PR is said plainly.
   let fromPr: Exclude<Awaited<ReturnType<typeof openPrLine>>, { why: string }> | undefined;
-  if (state === "pr_rfq") {
+  if (state === "pr_rfq" || opts.shape?.fromPr) {
     const pr = await withWatchdog(openPrLine(client.ctx.buyerApi), 60_000, "finding an open purchase request").catch((e) => ({ why: (e as Error).message }));
     if ("why" in pr) return { ok: false, why: `the pr_rfq state needs an open purchase request on client ${companyId}: ${pr.why}` };
     fromPr = pr;
@@ -600,6 +604,7 @@ export async function buildUiState(
         ...(second && TWO_BIDDERS.has(state) ? { extraBidders: [second] } : second && wantsSecond ? { alsoInvite: [second.companyUuid] } : {}),
         ...(idle.length ? { alsoInvite: [...(second && wantsSecond && !TWO_BIDDERS.has(state) ? [second.companyUuid] : []), ...idle] } : {}),
         ...(shape.prices?.length ? { bidPrices: shape.prices } : {}),
+        ...(shape.linePrices?.length ? { linePrices: shape.linePrices } : {}),
         ...(shape.quantity ? { quantity: shape.quantity } : {}),
         ...((shape.lines ?? 1) > 1 ? { lineItemCount: shape.lines } : {}),
         ...(stageBody ? { stageBody } : {}),
@@ -649,7 +654,7 @@ export async function buildUiState(
     vendorName = second.name;
     vendorEmail = second.email;
   }
-  if (state === "pr_rfq" && fromPr) {
+  if (fromPr) {
     values.prNo = fromPr.prNo ?? "";
     values.prLineProduct = fromPr.lines[0].name ?? "";
     values.prLineOpenQuantity = `${fromPr.lines[0].qty} ${fromPr.lines[0].unit}`;

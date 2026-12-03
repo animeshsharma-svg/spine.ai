@@ -128,14 +128,14 @@ export async function qaVendorLogins(companyId?: number): Promise<Array<{ name: 
   if (!pg) return [];
   const sql = `select distinct on (c.id) c.name, u.email
                  from companies c
-                 join buyer_seller_company_mappings b on b.dealing_with_company_id = c.id and b.client_company_id = $1 and b.status = 1
+                 join buyer_seller_company_mappings b on b.dealing_with_company_id = c.id and b.client_company_id = $1 and (b.status = 1 or c.name = any($2))
                  join user_company_mappings m on m.company_id = c.id and m.status = 1
-                 join users u on u.id = m.user_id and u.status = 1 and u.email_verified = 1
-                where c.status = 1 and u.email ilike 'qa\\_%@example.com'
-                order by c.id, u.id`;
+                 join users u on u.id = m.user_id and u.status = 1 and (u.email_verified = 1 or c.name = any($2))
+                where c.status = 1 and (u.email ilike 'qa\\_%@example.com' or (c.name = any($2) and u.email ilike '%@procol.in'))
+                order by c.id, (u.email ilike 'qa\\_%') desc, u.email`;
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const rows = (await pg.query<{ name: string; email: string }>(sql, [id])).rows.map((r) => ({ name: r.name, email: r.email }));
+      const rows = (await pg.query<{ name: string; email: string }>(sql, [id, namedTestVendors(id)])).rows.map((r) => ({ name: r.name, email: r.email }));
       logins.set(id, rows);
       return rows;
     } catch {
@@ -143,6 +143,22 @@ export async function qaVendorLogins(companyId?: number): Promise<Array<{ name: 
     }
   }
   return [];
+}
+
+/**
+ * The shared Procol test vendors a tester named for a company that has no qa_…@example.com vendor
+ * (qa-workspaces.json "testVendors" — DLF Hospitality's Demo1…Demo11, 24 Nov 2026): signed in with their
+ * procol.in login, never a real supplier of that company. Exact names only.
+ */
+export function namedTestVendors(cid: number): string[] {
+  try {
+    const file = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "prototype", "config", "qa-workspaces.json");
+    const j = JSON.parse(readFileSync(file, "utf8"));
+    const a = (j.approved ?? []).find((x: any) => Number(x.companyId) === cid);
+    return Array.isArray(a?.testVendors) ? a.testVendors.map(String) : [];
+  } catch {
+    return [];
+  }
 }
 
 /** True when this participant name is one of the client's QA vendors. */

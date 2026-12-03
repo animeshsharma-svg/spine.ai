@@ -294,6 +294,12 @@ export const STEP_CATALOG: StepSpec[] = [
     args: { vendor: "vendor name whose bid to counter (default: the first with a Counter Offer control)", price: "the counter price (number)", remark: "optional remark text" },
   },
   {
+    name: "fill_counter_sheet",
+    purpose:
+      'In a Counter Offer window that is ALREADY open (e.g. event_menu "Send Bulk Counter Offer" → "Bulk Counter Offer"), type the counter price into every line\'s Price cell, add the remark and press "Send Counter Offer" (send:false only types). The bulk path then asks which vendors — choose them with the generic steps.',
+    args: { price: "the counter price", remark: "optional remark", send: "false = type only" },
+  },
+  {
     name: "expect_counter_offer_sent",
     purpose: "Assert the comparison grid now marks the vendor's bid with a counter offer (the 'Counter offer initiated' mark).",
     args: { vendor: "vendor name (optional)" },

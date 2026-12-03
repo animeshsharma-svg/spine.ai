@@ -46,12 +46,13 @@ import { earlierAnswer, failedVendorEmails, learnAnswer, learnVendorLogin, learn
 import { invitedVendorNames } from "../db/eventAudience.js";
 import { lookUpVendor, vendorNameForEmail } from "../support/vendorDirectory.js";
 import { controlHeld, handedBackAt, handPart, released, takeHandSteps, pendingTold, takeTold } from "../support/liveControl.js";
-import { needOf, roundNow, cannotTakeBid, takesBid, evaluationEvents, eventRoute, stagesOfEvent, usersNamed, responsesOf } from "../db/pickEvent.js";
+import { needOf, roundNow, cannotTakeBid, takesBid, evaluationEvents, eventRoute, stagesOfEvent, titleOfEvent, roundRefOfEvent, usersNamed, responsesOf } from "../db/pickEvent.js";
 import { loginAsCompany, signInUser, type SignedIn } from "../db/dbLogin.js";
 import { identities, identityFor } from "../db/identities.js";
 import { orchestrate } from "../support/orchestrator.js";
 import { EvaluationPage } from "../pages/EvaluationPage.js";
 import { runEventMenuStep, type EventMenuState } from "./eventMenuSteps.js";
+import { watchActingPage } from "../support/runVideo.js";
 import { MasterQcsPage } from "../pages/MasterQcsPage.js";
 import * as XLSX from "xlsx";
 import { amountLabels, cellAt, lineBlocks, qcsNumber, rowLabels, vendorIndex } from "./qcsModel.js";
@@ -86,7 +87,9 @@ async function bidderEmail(want?: unknown): Promise<string> {
   let pool: Array<{ name: string; email: string }>;
   if (!allowRealVendors()) {
     const qa = await qaVendorLogins();
-    const invited = qa.filter((v) => invitedVendors.some((n) => isQaVendorName(n, [v.name])));
+    const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+    const exact = qa.filter((v) => invitedVendors.some((n) => same(n, v.name)));
+    const invited = exact.length ? exact : qa.filter((v) => invitedVendors.some((n) => isQaVendorName(n, [v.name])));
     pool = invited.length ? invited : qa.slice(0, 1);
     if (!pool.length) throw new Error("this client has no QA test vendor to sign in as on the vendor portal; create one, or leave SPINE_QA_VENDORS_ONLY unset to bid as a vendor on the event");
   } else if (!invitedVendors.length) {
@@ -118,7 +121,11 @@ async function bidderEmail(want?: unknown): Promise<string> {
     return pick.email;
   }
   if (want) {
-    const pick = pool.find((v) => isQaVendorName(String(want), [v.name]) || v.name.toLowerCase().includes(String(want).toLowerCase()));
+    // the exact name (or email) first: "Demo1" is contained in "Demo10" and "Demo11" (DLF, 24 Nov 2026)
+    const w = String(want).trim().toLowerCase();
+    const pick =
+      pool.find((v) => v.name.trim().toLowerCase() === w || v.email.toLowerCase() === w) ??
+      pool.find((v) => isQaVendorName(String(want), [v.name]) || v.name.toLowerCase().includes(String(want).toLowerCase()));
     if (!pick) throw new Error(`${String(want)} is not among the vendors on the event that can sign in to the vendor portal (${who(pool)})`);
     return pick.email;
   }
@@ -423,6 +430,8 @@ interface RunState {
   picked?: string;
   /** the picked event was chosen for an evaluation: its technical window is already over */
   pickedForEvaluation?: boolean;
+  /** the event's pricing round as the supplier portal lists it ("RFQ-1700"), set when open_event opened it by id */
+  roundRef?: string;
   /** Events an earlier attempt failed on: the tester chose another event, so the next pick passes them over. */
   avoidEvents?: string[];
   /** Those attempts, in words — said under open_event once another event is picked. */
@@ -1182,7 +1191,8 @@ const CREATE_SCREEN_STEP = /^(compose_stages|expect_stages|set_title|select_temp
  */
 /** Everyone invited to the run's event, from the database (the create screen shows four names and a "+N" chip). */
 async function topUpInvitedFromDb(s: RunState, cid: number | null): Promise<void> {
-  if (!allowRealVendors() || invitedFromDb || !s.title) return;
+  // QA-only runs read the list too: the QA pool below keeps only the allowed vendors on it (DLF's Demo vendors, 24 Nov 2026)
+  if (invitedFromDb || !s.title) return;
   const all = await invitedVendorNames(s.title, cid);
   if (all?.length) {
     invitedFromDb = true;
@@ -1426,7 +1436,9 @@ async function vendorBid(s: RunState, a: Record<string, unknown>): Promise<strin
 async function vendorOpenEvent(s: RunState, a: Record<string, unknown>): Promise<string> {
   if (!s.portal || s.portal.on !== "vendor") throw new Error("vendor_open_event needs switch_portal{to:\"vendor\"} first — the supplier portal is not open");
   const portal = new VendorPortalPage(s.portal.page);
-  const title = s.context.title ?? s.title;
+  // The supplier portal lists an event by its round ("Procol Support / RFQ-1720", titled "RFQ"), not by the project's
+  // title (23 Nov 2026, DLF): the round's number when the case or open_event gave one, else the title.
+  const title = String(a.ref ?? "").trim() || s.roundRef || s.context.title || s.title;
   // A freshly published event reaches the vendor's list late on UAT (the buyer's own list lags too): look
   // again every ~15s for up to two minutes before calling it NOT INVITED.
   const started = Date.now();
@@ -2074,9 +2086,15 @@ async function runStep(s: RunState, step: PlanStep): Promise<string | undefined>
     case "expect_url_contains": {
       const text = String(a.text ?? a.contains ?? "");
       if (!text) throw new Error('expect_url_contains needs a "text"');
+      // a click that redirects ("Redirecting you to PO form…", DLF 24 Nov) lands a few seconds later — give it 20 s
+      await s.page.waitForURL((u) => u.href.includes(text), { timeout: 20_000 }).catch(() => {});
       const url = s.page.url();
       if (!url.includes(text)) throw new Error(`URL is ${url} — does not contain "${text}"`);
       return `URL contains "${text}"`;
+    }
+    case "fill_counter_sheet": {
+      // the Counter Offer window opened by another step (Settings → "Send Bulk Counter Offer"): price + remark + Send
+      return await new CounterOfferPage(s.page).fillOpenWindow(Number(a.price), a.remark ? String(a.remark) : undefined, a.send !== false);
     }
     case "place_counter_offer": {
       if (!/\/project\//.test(s.page.url())) throw new Error("place_counter_offer needs the published event's page with Master QCS open — publish, take a bid, open_master_qcs first");
@@ -2280,6 +2298,16 @@ async function runStep(s: RunState, step: PlanStep): Promise<string | undefined>
       if (!id && !title) throw new Error("open_event needs an id or a title, and this plan has not created an event to return to");
       const where = await s.events.openEvent({ id, title });
       if (title && !s.title) s.title = title;
+      // An event opened by its id is THE event of the steps after it: its own title, not the plan's generated one —
+      // vendor_open_event looks the event up by title on the supplier portal (23 Nov 2026: it searched for
+      // "spine-ui-automation-…" and reported the vendor NOT INVITED to DLF's RFX-2418).
+      if (a.id && !own) {
+        // a plain number is the event's own id (24 Nov 2026: decoding "101040" as an encoded id found nothing)
+        const eg = /^\d+$/.test(String(a.id)) ? Number(a.id) : (decodeProcolId(String(a.id)) ?? 0);
+        const real = await titleOfEvent(eg).catch(() => null);
+        if (real) s.title = real;
+        s.roundRef = (await roundRefOfEvent(eg).catch(() => null)) ?? undefined;
+      }
       // An evaluation needs a technical stage. An event without one is said in one line, with a way on
       // (Aanya, 27 Oct: her "now evaluate it" on an RFQ-only event got a paragraph and a stuck explorer).
       if (evaluatesNext(s, a)) {
@@ -4460,6 +4488,7 @@ export async function runPlan(page: Page, plan: TestPlan): Promise<PlanResult> {
       s.later = plan.steps.slice(i + 1).map((x) => x.step);
       s.laterPlan = plan.steps.slice(i + 1);
       beginStep(i + 1, step.step, plan.steps.length);
+      watchActingPage(() => s.page);
       const detail = await runStep(s, step);
       // Done by the tester in the browser, not by the run: recorded as such and
       // never counted as tested — a run they finished by hand is partly tested.

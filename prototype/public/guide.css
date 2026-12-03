@@ -259,3 +259,47 @@ a.gd-link { text-decoration: none; }
 @keyframes gd-turn { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .gd-hit-note .ico { animation: none; } }
 @media (max-width: 480px) { .gd-hit { flex-direction: column; gap: 2px; } }
+
+/* ── Watch live / Watch again (public/watchLive.js) ─────────────────────────── */
+.gd-now .gd-btn.small { margin-left: 10px; padding: 3px 10px; font-size: 13px; vertical-align: middle; }
+.gd-results .gd-link.small { font-size: 12.5px; margin-left: auto; margin-right: 8px; white-space: nowrap; }
+body.wl-open { overflow: hidden; }
+.wl { position: fixed; inset: 0; z-index: 900; background: rgb(0 0 0 / 0.55); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.wl[hidden] { display: none; }
+.wl-box { background: var(--card); color: var(--text); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow-lg); width: min(1440px, 100%); height: min(920px, 100%); display: flex; flex-direction: column; overflow: hidden; }
+.wl-h { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--border); }
+.wl-title { font-size: 15px; color: var(--text-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wl-tag { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--chip-bg); color: var(--text-2); }
+.wl-tag.live { background: var(--bad-bg); color: var(--bad-text); }
+.wl-tag.live::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--bad-dot); margin-right: 6px; vertical-align: 1px; }
+.wl-x { margin-left: auto; background: none; border: 0; font-size: 18px; color: var(--text-2); cursor: pointer; padding: 4px 8px; border-radius: 8px; }
+.wl-x:hover { background: var(--row-hover); }
+.wl-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 340px; }
+.wl-pic { min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 14px; gap: 8px; overflow: auto; }
+.wl-panel { position: relative; flex: 1; min-height: 240px; background: var(--page); border: 1px solid var(--border); border-radius: 10px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.wl-panel img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
+.wl-wait { color: var(--text-muted); font-size: 14px; }
+.wl-now { margin: 0; font-size: 16px; color: var(--text-strong); font-weight: 600; }
+.wl-read { margin: 0; font-size: 14px; color: var(--text-2); }
+.wl-nav { display: flex; align-items: center; gap: 10px; }
+.wl-nav input { flex: 1; }
+.wl-video { width: 100%; max-height: 260px; border-radius: 10px; background: #000; }
+.wl-side { border-left: 1px solid var(--border); overflow: auto; padding: 14px 14px 20px; }
+.wl-side h3 { margin: 0 0 8px; font-size: 13px; color: var(--text-muted); font-weight: 600; text-transform: none; }
+.wl-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.wl-steps li { display: flex; gap: 10px; padding: 7px 8px; border-radius: 8px; font-size: 14px; line-height: 1.35; color: var(--text-2); }
+.wl-steps li small { display: block; color: var(--text-muted); font-size: 12px; margin-top: 2px; }
+.wl-steps .wl-n { flex: 0 0 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; background: var(--chip-bg); color: var(--text-2); }
+.wl-steps .is-now { background: var(--primary-tint); color: var(--text-strong); }
+.wl-steps .is-now .wl-n { background: var(--primary); color: var(--on-primary); }
+.wl-steps .is-done .wl-n { background: var(--ok-bg); color: var(--ok-text); }
+.wl-steps .is-failed { color: var(--bad-text); }
+.wl-steps .is-failed .wl-n { background: var(--bad-bg); color: var(--bad-text); }
+.wl-steps .is-skipped .wl-n { background: var(--warn-bg); color: var(--warn-text); }
+.wl-none { color: var(--text-muted); font-style: italic; }
+@media (max-width: 860px) {
+  .wl { padding: 0; }
+  .wl-box { border-radius: 0; height: 100%; }
+  .wl-body { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) minmax(0, 40%); }
+  .wl-side { border-left: 0; border-top: 1px solid var(--border); }
+}

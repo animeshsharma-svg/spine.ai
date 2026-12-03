@@ -43,6 +43,13 @@ function ffmpegPath(): string | null {
   return process.platform === "win32" ? null : "ffmpeg";
 }
 
+const FILM_MS = 700;
+let acting: (() => Page | undefined) | null = null;
+/** The page the plan's steps act on now (runPlan sets it before each step; act_as, switch_tab and the vendor portal change it). */
+export function watchActingPage(get: () => Page | undefined): void {
+  acting = get;
+}
+
 export interface RunVideo {
   /** Keep (make the video) or drop the frames. The video's path, or null when none was made. */
   finish(keep: boolean): Promise<string | null>;
@@ -53,10 +60,29 @@ export function startRunVideo(dir: string): RunVideo {
   const frames = join(dir, "frames");
   mkdirSync(frames, { recursive: true });
   const kept: { at: number; file: string }[] = [];
+  // SPINE_KEEP_FRAMES=1: keep every frame (and frames/index.json with when each was taken), pass or fail,
+  // to cut a walkthrough video from (19 Nov 2026: a recording of the whole In-Principle Approval flow).
+  const keepFrames = process.env.SPINE_KEEP_FRAMES === "1";
+  const startedAt = Date.now();
   let dropped = 0;
   let stopped = false;
-  setFrameSink((page: Page, pane: "" | "side", jpeg: Buffer) => {
-    if (stopped || pane) return; // the main picture only
+  // The live view's main picture stays on the buyer while act_as / the vendor portal / a new tab is driven, so a
+  // walkthrough films the page the steps act on instead (watchActingPage), every FILM_MS, sharper than the live view.
+  let filming = false;
+  const film = keepFrames
+    ? setInterval(() => {
+        const page = acting?.();
+        if (stopped || filming || !page || page.isClosed()) return;
+        filming = true;
+        page
+          .screenshot({ type: "jpeg", quality: 80, timeout: 5_000 })
+          .then((jpeg) => keep(page, jpeg))
+          .catch(() => {})
+          .finally(() => (filming = false));
+      }, FILM_MS)
+    : null;
+  const keep = (page: Page, jpeg: Buffer) => {
+    if (stopped) return;
     let url = "";
     try {
       url = page.url();
@@ -74,10 +100,16 @@ export function startRunVideo(dir: string): RunVideo {
     } catch {
       /* a missing frame is a shorter video, never a failed run */
     }
-  });
+  };
+  if (!film)
+    setFrameSink((page: Page, pane: "" | "side", jpeg: Buffer) => {
+      if (!pane) keep(page, jpeg); // the main picture only
+    });
   return {
     async finish(keep: boolean): Promise<string | null> {
       stopped = true;
+      if (film) clearInterval(film);
+      acting = null;
       setFrameSink(null);
       const out = join(dir, "video.webm");
       try {
@@ -116,7 +148,8 @@ export function startRunVideo(dir: string): RunVideo {
         if (made) console.log(`[video] kept a video of the run (${kept.length} pictures${dropped ? `; ${dropped} taken on a sign-in screen were left out` : ""}; long waits cut to ${LONGEST_MS / 1000} s)`);
         return made && existsSync(out) ? out : null;
       } finally {
-        rmSync(frames, { recursive: true, force: true });
+        if (keepFrames) writeFileSync(join(frames, "index.json"), JSON.stringify({ startedAt, frames: kept }));
+        else rmSync(frames, { recursive: true, force: true });
       }
     },
   };

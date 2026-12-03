@@ -53,8 +53,8 @@ export const GENERIC_STEPS: StepSpec[] = [
     name: "click",
     generic: true,
     purpose:
-      "Click an element named by role+name, label or text (e.g. the toolbar \"Items\" button, a menu item, a radio, a day in a calendar). Several matches: the first that can take a click (a covered or inert one is skipped). Fails if the element is not found or is disabled — use attempt{step:\"click\"} when the case expects the click to be refused. times:2 presses it twice in quick succession (a \"double-click / submit twice / rapid repeated clicks\" case — never do_on_screen for that).",
-    args: { ...TARGET_ARGS, times: "number of quick presses in a row, default 1; 2 for a double-submit case (optional)" },
+      "Click an element named by role+name, label or text (e.g. the toolbar \"Items\" button, a menu item, a radio, a day in a calendar). Several matches: the first that can take a click (a covered or inert one is skipped). Fails if the element is not found or is disabled — use attempt{step:\"click\"} when the case expects the click to be refused. times:2 presses it twice in quick succession (a \"double-click / submit twice / rapid repeated clicks\" case — never do_on_screen for that). icon:\"more\" (with within) clicks an icon-only control such as a ⋮ menu beside some words.",
+    args: { ...TARGET_ARGS, times: "number of quick presses in a row, default 1; 2 for a double-submit case (optional)", nth: "which of several identical controls, in screen order: 1 = the first (optional — e.g. the 3rd \"Counter Offer\" when each vendor card has one)", icon: "antd icon name of an icon-only control (\"more\", \"ellipsis\", \"setting\"; \"after\" = the unlabelled picture right after the words in within) (optional)" },
   },
   {
     name: "hover",
@@ -99,6 +99,12 @@ export const GENERIC_STEPS: StepSpec[] = [
       sheet: "the sheet to fill when it is not the first — optional",
       name: "the file name to write, default QA-DPO-upload-<stamp>.xlsx — optional",
     },
+  },
+  {
+    name: "wait",
+    generic: true,
+    purpose: "Leave the current page alone for a while (no click, no reload) — for cases that watch a screen update on its own (\"keep the buyer's page open while the vendor bids, then look\"). At most 180 seconds.",
+    args: { seconds: "how long, 1–180 (default 30)" },
   },
   {
     name: "press",
@@ -295,4 +301,4 @@ export const GENERIC_STEPS: StepSpec[] = [
 export const GENERIC_NAMES = GENERIC_STEPS.map((s) => s.name);
 
 /** Steps that only read the screen — no state changes. */
-export const GENERIC_READS = new Set(["expect_text", "expect_visible", "expect_count", "expect_value", "expect_message", "expect_remembered", "remember", "hover", "press", "expect_download", "expect_dialog", "expect_table", "expect_options"]);
+export const GENERIC_READS = new Set(["wait", "expect_text", "expect_visible", "expect_count", "expect_value", "expect_message", "expect_remembered", "remember", "hover", "press", "expect_download", "expect_dialog", "expect_table", "expect_options"]);

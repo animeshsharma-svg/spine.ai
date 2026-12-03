@@ -32,7 +32,7 @@ export interface Observation {
   stepName: string;
   url: string;
   /** rule → what was seen; empty when the screen is clean */
-  findings: Array<{ rule: "bad-text" | "raw-id" | "server-error" | "page-error" | "api-not-called"; detail: string }>;
+  findings: Array<{ rule: "bad-text" | "raw-id" | "server-error" | "refused-save" | "page-error" | "api-not-called"; detail: string }>;
   consoleErrors: string[];
   screenshot?: string;
   snapshot?: string;
@@ -51,7 +51,7 @@ export interface ScreenRecord {
   messages: string[];
   dialogs: string[];
   console: Array<{ type: "error" | "warning"; text: string }>;
-  failedRequests: Array<{ method: string; path: string; status: number }>;
+  failedRequests: Array<{ method: string; path: string; status: number; answer?: string }>;
 }
 
 interface Net {
@@ -61,6 +61,27 @@ interface Net {
   at: number;
   /** the request body as sent (truncated; never for sign-in calls, so no one-time code is kept) */
   body?: string;
+  /**
+   * What the server answered when it refused (status ≥ 400, API calls only, never sign-in calls): the error code and
+   * message, cut short. A refusal the screen never shows (1 Dec: RFQ 2's Publish answered 422 and the page just stayed)
+   * would otherwise leave no reason at all.
+   */
+  answer?: string;
+}
+
+/** "code 2032: This RFQ is locked…" from a refusal's body; tokens and long values are masked. */
+function refusalText(raw: string): string {
+  let t = raw;
+  try {
+    const j = JSON.parse(raw);
+    const e = j?.error ?? j?.errors ?? j;
+    const code = e?.code ?? e?.error_code ?? j?.code ?? j?.error_code;
+    const msg = e?.message ?? e?.msg ?? j?.message ?? (typeof e === "string" ? e : "");
+    t = [code != null ? `code ${code}` : "", msg ? String(msg) : ""].filter(Boolean).join(": ") || JSON.stringify(j);
+  } catch {
+    /* not JSON: keep the text */
+  }
+  return t.replace(/([A-Za-z0-9_-]{32,})/g, "…").replace(/\s+/g, " ").trim().slice(0, 300);
 }
 
 interface ObsState {
@@ -101,7 +122,11 @@ function attachObserver(page: Page, dir: string): void {
     if (s.responses.length > 2_000) s.responses.splice(0, 500);
     const signIn = /otp|login|authenticate|token/i.test(new URL(r.url()).pathname);
     const body = !signIn && req.method() !== "GET" ? (req.postData() ?? "").slice(0, 8_000) || undefined : undefined;
-    s.responses.push({ url: r.url(), method: req.method(), status: r.status(), at: Date.now(), ...(body ? { body } : {}) });
+    const net: Net = { url: r.url(), method: req.method(), status: r.status(), at: Date.now(), ...(body ? { body } : {}) };
+    s.responses.push(net);
+    if (!signIn && r.status() >= 400 && /\/api\//.test(r.url())) {
+      r.text().then((t) => { if (t) net.answer = refusalText(t); }).catch(() => {});
+    }
   });
   page.on("pageerror", (e) => s.pageErrors.push({ text: String(e?.message ?? e).slice(0, 300), at: Date.now() }));
   // A console line can carry a URL with a token in it (28 Oct: the WebSocket error printed its access-token):
@@ -204,6 +229,10 @@ export async function observe(page: Page, step: number, stepName: string, opts: 
   for (const r of s.responses.filter((x) => x.at >= since && x.status >= 500 && /\/api\//.test(x.url)).slice(0, 5)) {
     findings.push({ rule: "server-error", detail: `${r.method} ${new URL(r.url).pathname} answered ${r.status}` });
   }
+  // A save the server refused (4xx on a change, not a read): worth a look when the screen shows no reason for it.
+  for (const r of s.responses.filter((x) => x.at >= since && x.status >= 400 && x.status < 500 && x.method !== "GET" && /\/api\//.test(x.url)).slice(0, 3)) {
+    findings.push({ rule: "refused-save", detail: `${r.method} ${new URL(r.url).pathname} answered ${r.status}${r.answer ? ` — ${r.answer}` : ""}` });
+  }
   for (const e of s.pageErrors.filter((x) => x.at >= since).slice(0, 3)) findings.push({ rule: "page-error", detail: e.text });
   for (const p of opts.expectCalls ?? []) findings.push({ rule: "api-not-called", detail: `the screen never asked for ${p}` });
   const consoleErrors = s.consoleErrors.filter((x) => x.at >= since).map((x) => x.text).slice(0, 5);
@@ -222,7 +251,7 @@ export async function observe(page: Page, step: number, stepName: string, opts: 
       ].slice(0, 10),
       failedRequests: s.responses
         .filter((x) => x.at >= since && x.status >= 400)
-        .map((x) => ({ method: x.method, path: (() => { try { return new URL(x.url).pathname; } catch { return x.url; } })(), status: x.status }))
+        .map((x) => ({ method: x.method, path: (() => { try { return new URL(x.url).pathname; } catch { return x.url; } })(), status: x.status, ...(x.answer ? { answer: x.answer } : {}) }))
         .slice(0, 10),
     };
     mkdirSync(s.dir, { recursive: true });

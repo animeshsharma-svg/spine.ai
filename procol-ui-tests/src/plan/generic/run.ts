@@ -72,6 +72,7 @@ export interface GenericOutcome {
 
 const here = dirname(fileURLToPath(import.meta.url));
 const FIXTURES = join(here, "fixtures");
+const UPLOADS = join(here, "..", "..", "..", "uploads");
 
 /** Known QA tenants a plan may switch to (PROCOL DEMO, Demo Account 2, GMMCO) + env. */
 const ALLOWED_COMPANIES = new Set<number>([198678, 32461, 47053, ...String(process.env.UI_ALLOWED_COMPANIES ?? "").split(",").map(Number).filter((x) => x > 0)]);
@@ -148,6 +149,30 @@ async function fieldFor(el: Locator): Promise<Locator> {
   }
   const wrapped = el.locator("input:not([type='hidden']), textarea, select, [role='combobox'], [role='switch'], [role='checkbox'], [role='radio'], .ant-select, .ant-checkbox, .ant-switch").first();
   if (await wrapped.count().catch(() => 0)) return wrapped;
+  // A form laid out as rows (label cell | field cell — DLF's PO form "General Details", 24 Nov 2026): the smallest
+  // block around the words that holds exactly ONE field is the row, and that field is the one they label.
+  const rowField = await el
+    .evaluateHandle((n) => {
+      const FIELD = "input:not([type='hidden']), textarea, select, .ant-select, [role='combobox'], [role='switch'], .ant-picker";
+      let up: HTMLElement | null = n as HTMLElement;
+      for (let i = 0; i < 4 && up; i++) {
+        up = up.parentElement;
+        if (!up) break;
+        // a field nested in another (antd's search input inside .ant-select) counts once
+        const fields = Array.from(up.querySelectorAll<HTMLElement>(FIELD)).filter((f) => !f.parentElement?.closest(FIELD) || !up!.contains(f.parentElement!.closest(FIELD)));
+        if (fields.length === 1) return fields[0];
+        if (fields.length > 1) return null;
+      }
+      return null;
+    }, undefined)
+    .catch(() => null);
+  const rowEl = rowField?.asElement();
+  if (rowEl) {
+    const marked = `pw-row-field-${Date.now().toString(36)}`;
+    await rowEl.evaluate((f, m) => f.setAttribute("data-pw-row-field", m), marked).catch(() => {});
+    const loc = el.page().locator(`[data-pw-row-field="${marked}"]`).first();
+    if (await loc.count().catch(() => 0)) return loc;
+  }
   // The nearest block that holds a field — and in it, the first field AFTER
   // the words in reading order (the words label what follows them, not the
   // quantity select three fields up).
@@ -428,14 +453,10 @@ async function clickHard(ctx: GenericCtx, el: Locator, timeoutMs = 3_000): Promi
 /** Styles that make an element unclickable without disabling it. */
 async function ignoresPointer(el: Locator): Promise<boolean> {
   return el
-    .evaluate((n) => {
-      let e: HTMLElement | null = n as HTMLElement;
-      while (e) {
-        if (getComputedStyle(e).pointerEvents === "none") return true;
-        e = e.parentElement;
-      }
-      return false;
-    })
+    // pointer-events is inherited, so the element's OWN computed value is the answer. Walking up the parents
+    // was wrong: antd's pop-ups set `pointer-events: none` on .ant-modal and `auto` again on .ant-modal-content,
+    // so every card in a dialog read as inert (In-Principle Approval workflow cards, 18 Nov 2026).
+    .evaluate((n) => getComputedStyle(n as HTMLElement).pointerEvents === "none")
     .catch(() => false);
 }
 
@@ -474,7 +495,83 @@ async function formRefusal(page: Page): Promise<string> {
   return parts.join("; ");
 }
 
-async function clickTarget(ctx: GenericCtx, t: Target, timeoutMs: number, times = 1): Promise<GenericOutcome> {
+/**
+ * A control that is only an icon, with no words a person could name it by — the "⋮" menus on the In-Principle
+ * approval page (19 Nov 2026: one beside "Go back to project", one beside the approval's name; the Withdraw a
+ * initiator looks for lives behind one of them). `icon` is the antd icon name ("more", "ellipsis", "setting");
+ * `within`, when given, picks the icon whose nearby container shows those words.
+ */
+async function clickIcon(ctx: GenericCtx, icon: string, within: string, timeoutMs: number, nth = 0): Promise<GenericOutcome> {
+  const { page } = ctx;
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const marked = await page
+      .evaluate(({ icon, within, nth }) => {
+        document.querySelectorAll("[data-qa-icon-target]").forEach((x) => x.removeAttribute("data-qa-icon-target"));
+        const want = within.replace(/\s+/g, " ").trim().toLowerCase();
+        if (icon === "after" && want) {
+          // a bare, unlabelled picture drawn just after the words (the approval page's ⋮ is an <svg> with no name):
+          // the smallest element showing the words, then the first visible icon that follows it in the page
+          const holders = Array.from(document.querySelectorAll<HTMLElement>("body *")).filter(
+            (e) => (e.innerText || "").replace(/\s+/g, " ").toLowerCase().includes(want) && !Array.from(e.children).some((c) => ((c as HTMLElement).innerText || "").replace(/\s+/g, " ").toLowerCase().includes(want)),
+          );
+          for (const h of holders) {
+            const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT);
+            walker.currentNode = h;
+            let skip = nth; // nth: 1 = the second icon after the words (a warning sign often comes first)
+            for (let n = walker.nextNode(), seen = 0; n && seen < 40; n = walker.nextNode()) {
+              const el = n as HTMLElement;
+              if (h.contains(el)) continue;
+              // a count badge's rolling digits (antd scroll-number: 60+ nodes) are not icons and must not use up the
+              // budget — the top bar's bell sits right after the approvals icon's badge (19 Nov 2026)
+              if (el.closest("sup, .ant-scroll-number, .ant-badge-count")) continue;
+              seen++;
+              if (!/^(svg|img)$/i.test(el.tagName) && el.getAttribute("role") !== "img") continue;
+              const r = el.getBoundingClientRect();
+              if (!r.width || !r.height || r.width > 40) continue;
+              if (skip-- > 0) continue;
+              const host = (el.closest("button, [role='button'], a, .ant-dropdown-trigger") as HTMLElement | null) ?? (el.parentElement?.tagName === "SPAN" ? el.parentElement : el);
+              host.setAttribute("data-qa-icon-target", "1");
+              return true;
+            }
+          }
+          return false;
+        }
+        const icons = Array.from(document.querySelectorAll<HTMLElement>(`[aria-label="${icon}"], .anticon-${icon}, [data-icon="${icon}"]`)).filter((e) => e.offsetParent !== null || e.getClientRects().length > 0);
+        // the icon whose CLOSEST ancestor holding the words is nearest wins — not the first icon within five levels:
+        // in a table the rowgroup holds every row's words, so the first row's delete icon "was near" the second
+        // row's name (24 Nov 2026, Teams → remove a member: it would have removed the wrong person)
+        let best: { host: HTMLElement; level: number } | null = null;
+        for (const ic of icons) {
+          // the clickable thing around the icon (an antd button, or the icon itself)
+          const host = (ic.closest("button, [role='button'], a, .ant-dropdown-trigger") as HTMLElement | null) ?? ic;
+          let level = 0;
+          if (want) {
+            let up: HTMLElement | null = host;
+            let found = -1;
+            for (let i = 0; i < 5 && up && found < 0; i++, up = up.parentElement) if ((up.innerText || "").replace(/\s+/g, " ").toLowerCase().includes(want)) found = i;
+            if (found < 0) continue;
+            level = found;
+          }
+          if (!best || level < best.level) best = { host, level };
+          if (!want) break;
+        }
+        if (!best) return false;
+        best.host.setAttribute("data-qa-icon-target", "1");
+        return true;
+      }, { icon, within, nth })
+      .catch(() => false);
+    if (marked) {
+      await page.locator("[data-qa-icon-target]").first().click({ timeout: 5_000 });
+      await page.waitForTimeout(500);
+      return { detail: `clicked the "${icon}" icon${within ? ` near "${within}"` : ""}`, strategy: "icon by name" };
+    }
+    if (Date.now() > deadline) throw new Error(`no "${icon}" icon${within ? ` near "${within}"` : ""} on the screen`);
+    await page.waitForTimeout(500);
+  }
+}
+
+async function clickTarget(ctx: GenericCtx, t: Target, timeoutMs: number, times = 1, nth = 0): Promise<GenericOutcome> {
   const { page } = ctx;
   requireWords(t, "click");
   // Procol's own pop-ups and confirmations, never on another site (the bench).
@@ -538,6 +635,12 @@ async function clickTarget(ctx: GenericCtx, t: Target, timeoutMs: number, times 
     }
   }
   if (!matches.length) matches = [found.locator];
+  // The case names WHICH of several identical controls ("the third Counter Offer" — one per vendor card, 23 Nov 2026 on
+  // DLF's responses list, where the vendor's name sits outside the card's buttons): that one, in screen order.
+  if (nth > 0) {
+    if (matches.length < nth) throw new Error(`only ${matches.length} ${describe(t)} on screen — the case asks for number ${nth}`);
+    matches = [matches[nth - 1]];
+  }
   // "Harbor Books" among "Harbor Books Ltd" and "Harbor Books": the match that
   // reads EXACTLY as the words comes first; a longer name is a different thing.
   if (matches.length > 1) {
@@ -817,6 +920,10 @@ async function uploadSource(file: string, pageUrl: string, ctx?: GenericCtx): Pr
   if (/^(made|the made file|latest)$/i.test(file.trim())) throw new Error('upload{file:"made"}: no file was made in this plan yet — make_upload_file (after the app\'s "Download Template") must come before this step');
   const fixture = join(FIXTURES, basename(file));
   if (!/[/:]/.test(file) && existsSync(fixture)) return { path: fixture, name: basename(file) };
+  // a file the run prepared for this upload (24 Nov 2026: a QA PR sheet for DLF's "Upload PRs") — only from
+  // procol-ui-tests/uploads/, by its name
+  const prepared = join(UPLOADS, basename(file));
+  if (/^uploads\//.test(file) && existsSync(prepared)) return { path: prepared, name: basename(file) };
   // Next to the page first (as a link on it would resolve), then the site root.
   const rel = file.replace(/^\/?(public\/)?/, "");
   const urls = /^https?:\/\//.test(file) ? [file] : [new URL(rel, pageUrl).href];
@@ -1414,7 +1521,8 @@ async function execute(
       return goTo(ctx, a);
 
     case "click":
-      return clickTarget(ctx, targetOf(a), timeoutMs, Math.max(1, Math.min(5, Number(a.times) || 1)));
+      if (a.icon) return clickIcon(ctx, String(a.icon), a.within ? String(a.within) : "", timeoutMs, Math.max(0, Number(a.nth) || 0));
+      return clickTarget(ctx, targetOf(a), timeoutMs, Math.max(1, Math.min(5, Number(a.times) || 1)), Math.max(0, Number(a.nth) || 0));
 
     case "hover": {
       const t = targetOf(a);
@@ -1426,6 +1534,13 @@ async function execute(
       return { detail: `hovering ${describe(t)}`, strategy: found.strategy };
     }
 
+    case "wait": {
+      // "keep the page open and watch it" (24 Nov 2026, tie ranking LIV-008: does the buyer's grid follow a vendor's
+      // revise on its own?) — the page is left alone, no reload; bounded so a plan cannot park the browser
+      const secs = Math.min(Math.max(Number(a.seconds ?? 30) || 30, 1), 180);
+      await page.waitForTimeout(secs * 1_000);
+      return { detail: `waited ${secs}s on the page without touching it` };
+    }
     case "press": {
       const key = String(a.key ?? "").trim();
       if (!/^(Escape|Enter|Tab|ArrowDown|ArrowUp|ArrowLeft|ArrowRight|Backspace|Delete|Space|PageDown|PageUp|Home|End)$/.test(key)) throw new Error(`press: "${key}" is not an allowed key`);
@@ -1439,6 +1554,42 @@ async function execute(
       const value = a.value === undefined ? "" : String(a.value);
       const t = targetOf({ ...a, text: undefined, label: a.label ?? a.name ?? a.placeholder ?? a.target, placeholder: a.placeholder });
       requireWords(t, "fill");
+      // A rich-text box under a caption ("Closing Remarks:" above a Quill editor in the In-Principle Approval
+      // pop-up, 18 Nov 2026): no <label> ties them, so no field "has" the words — type into the editor that
+      // follows the caption within a few ancestors.
+      const caption = String(a.label ?? a.name ?? a.target ?? "").trim();
+      if (caption) {
+        const marked = await page
+          .evaluate((words) => {
+            const norm = (s: string) => s.replace(/\s+/g, " ").replace(/[:*]\s*$/, "").trim().toLowerCase();
+            const want = norm(words);
+            document.querySelectorAll("[data-qa-rich-target]").forEach((x) => x.removeAttribute("data-qa-rich-target"));
+            const caps = Array.from(document.querySelectorAll<HTMLElement>("label, span, div, p, h1, h2, h3, h4, h5, h6, strong, b"))
+              .filter((e) => e.offsetParent !== null && e.children.length <= 2 && norm(e.innerText || "") === want);
+            for (const cap of caps) {
+              let up: HTMLElement | null = cap;
+              for (let i = 0; i < 4 && up; i++, up = up.parentElement) {
+                const ed = Array.from(up.querySelectorAll<HTMLElement>("[contenteditable='true'], .ql-editor, textarea"))
+                  .find((x) => x.offsetParent !== null && (cap.compareDocumentPosition(x) & Node.DOCUMENT_POSITION_FOLLOWING));
+                if (ed) {
+                  ed.setAttribute("data-qa-rich-target", "1");
+                  return true;
+                }
+              }
+            }
+            return false;
+          }, caption)
+          .catch(() => false);
+        if (marked) {
+          const ed = page.locator("[data-qa-rich-target]").first();
+          await ed.click({ timeout: 5_000 });
+          await page.keyboard.press(process.platform === "darwin" ? "Meta+A" : "Control+A").catch(() => {});
+          if (value) await page.keyboard.type(value, { delay: 5 });
+          else await page.keyboard.press("Backspace").catch(() => {});
+          await page.waitForTimeout(300);
+          return { detail: `typed ${value ? `"${value}"` : "nothing (cleared)"} into the text box under "${caption}"`, strategy: "rich-text editor after its caption" };
+        }
+      }
       // The first VISIBLE match that is a field a person can type into — a
       // label's words also sit on a heading, a select or a button nearby.
       const deadline = Date.now() + timeoutMs;
@@ -1748,7 +1899,10 @@ async function execute(
         const opener = field.locator(".ant-select-selection, .ant-select-selector").first();
         const trigger = (await opener.count().catch(() => 0)) ? opener : field;
         const OPTIONS = "[role='option'], [role='menuitem'], [role='menuitemradio'], [role='menuitemcheckbox'], [role='treeitem'], [role='radiogroup'] [role='radio'], [role='radiogroup'] label, .ant-select-dropdown-menu-item, .ant-select-item-option, .ant-dropdown-menu-item, .ant-cascader-menu-item, [role='listbox'] li, [role='menu'] li";
-        const optionsOpen = async () => (await page.locator(OPTIONS).filter({ visible: true }).count().catch(() => 0)) > 0;
+        // an OPEN dropdown list only — the console's left navigation is itself a role=menu of menuitems and is always
+        // visible, so counting it made every antd select look already open and it was never clicked (24 Nov, DLF PO form)
+        const POPUP = "[role='listbox'], .ant-select-dropdown:not(.ant-select-dropdown-hidden), .ant-dropdown:not(.ant-dropdown-hidden), .ant-cascader-menus";
+        const optionsOpen = async () => (await page.locator(POPUP).filter({ visible: true }).locator(OPTIONS).filter({ visible: true }).count().catch(() => 0)) > 0;
         if (!(await optionsOpen())) {
           await interactive(page, trigger);
           await trigger.click({ timeout: 8_000 });

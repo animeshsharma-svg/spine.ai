@@ -39,6 +39,21 @@ export function stateForPlan(text: string, plan: PlanLike): { state: UiState; sc
   return { state, screen, technical: /technical|rfp|questionnaire|evaluat/.test(t) };
 }
 
+/**
+ * STATE POOL (18 Nov 2026, In-Principle Approval: 194 cases in hours, not a day). While on, cases that start from
+ * the SAME state and shape share one built project instead of building a fresh one each (the build + waiting for
+ * bidding to close is ~5 of a case's ~6 minutes). Only for cases that LOOK — a case that changes the project
+ * (raise, approve, publish…) runs with the pool off, so it never leaves a shared project in another state.
+ */
+type Prepared = { context?: Record<string, unknown>; state?: UiState; why?: string };
+type Explicit = { state: UiState; technical?: boolean; auction?: boolean; shape?: StateShape; strategy?: AuctionStrategy };
+const pool = new Map<string, Promise<Prepared>>();
+let pooling = false;
+export function setStatePool(on: boolean): void {
+  pooling = on;
+  if (!on) pool.clear();
+}
+
 /** Build that state through the API and return the context the plan needs (or why not). */
 export async function contextForPlan(
   text: string,
@@ -46,8 +61,33 @@ export async function contextForPlan(
   companyId: number,
   onLine?: (l: string) => void,
   /** the state the case's own pre-conditions name (a test-case sheet) — used instead of guessing from the words */
-  explicit?: { state: UiState; technical?: boolean; auction?: boolean; shape?: StateShape; strategy?: AuctionStrategy },
-): Promise<{ context?: Record<string, unknown>; state?: UiState; why?: string }> {
+  explicit?: Explicit,
+): Promise<Prepared> {
+  if (!pooling || !explicit) return buildContextForPlan(text, plan, companyId, onLine, explicit);
+  const { title: _title, ...shape } = (explicit.shape ?? {}) as StateShape & { title?: string };
+  const key = JSON.stringify([companyId, explicit.state, !!explicit.technical, !!explicit.auction, shape, explicit.strategy ?? null]);
+  const have = pool.get(key);
+  if (have) {
+    const r = await have;
+    if (r.context) {
+      onLine?.(`shared project reused: "${String(r.context.title ?? r.context.eventGroupUuid)}" (${explicit.state}) — this case only looks, so it shares the project built for the cases before it`);
+      return r;
+    }
+  }
+  const p = buildContextForPlan(text, plan, companyId, onLine, { ...explicit, shape: { ...shape, title: `QA IPA shared ${explicit.state}` } as StateShape });
+  pool.set(key, p);
+  const r = await p;
+  if (!r.context) pool.delete(key);
+  return r;
+}
+
+async function buildContextForPlan(
+  text: string,
+  plan: PlanLike,
+  companyId: number,
+  onLine?: (l: string) => void,
+  explicit?: Explicit,
+): Promise<Prepared> {
   const guessed = stateForPlan(text, plan);
   const need = guessed && explicit ? { ...guessed, state: explicit.state, technical: !!explicit.technical, auction: explicit.auction } : guessed;
   if (!need) return {};
