@@ -771,8 +771,13 @@ async function runUiCase(c: SheetCase, opts: { companyId: number; headed?: boole
   // said "auction" where the fresh compile opened the RFQ screen first)
   if (!precompiled && !reuse && !ground && !fellBack) savePlanFor(c, sp, compiled);
   if (compiled.source === "fallback") return { ...base(c, "Not run", "The steps could not be turned into browser actions (the model gave no usable plan). Nothing was run in its place.", 0), startedFrom: sp?.why };
-  if (compiled.coverage === "none" || !plan.steps.length)
+  if (compiled.coverage === "none" || !plan.steps.length) {
+    // The case cannot be done on THIS company, not an automation gap (GMMCO, 3 Dec 2026: "Material Code is
+    // filled by SAP, not typed" — five product-code cases): say "not applicable here", in the planner's own words.
+    const na = compiled.gaps.filter((g) => /read-?only|filled by sap|cannot be (done|typed|made)|not (typed|offered|available) (here|on this)|does not (exist|offer|have) (here|on this company)|this company (does not|has no)/i.test(g));
+    if (na.length) return { ...base(c, "Not run", `Not applicable on this company: ${na.join("; ")}. Nothing was run in its place.`, 0), startedFrom: sp?.why };
     return { ...base(c, "Not run", `The automation has no step yet for: ${compiled.gaps.join("; ") || "what this case checks"}. Nothing was run in its place.`, 0), startedFrom: sp?.why };
+  }
   // Settings the plan needs (require_setting) that were not switched before the case (a fresh compile, or a
   // setting named in the case's words): switch them now, run, switch them back — the same path as Configs Needed.
   const applied = opts.applied ?? [];
