@@ -54,6 +54,8 @@ export interface GenericCtx {
   site?: boolean;
   /** Files the browser saved during this plan, newest last (expect_download). */
   downloads: Array<{ name: string; path: string; download: Download }>;
+  /** Files this plan made itself (make_upload_file), newest last — upload{file:"made"} sends the latest. */
+  made: Array<{ name: string; path: string }>;
   /** What the next browser dialog (alert/confirm/prompt) should get, armed by the dialog step. */
   armedDialog?: { action: "accept" | "dismiss"; text?: string };
   /** The last browser dialog seen, for the report. */
@@ -806,7 +808,12 @@ async function switchTab(ctx: GenericCtx, a: Record<string, unknown>): Promise<G
 }
 
 /** A file the plan may upload: a fixture by name, or a file fetched from the app's own host / a URL. */
-async function uploadSource(file: string, pageUrl: string): Promise<{ path: string; name: string }> {
+async function uploadSource(file: string, pageUrl: string, ctx?: GenericCtx): Promise<{ path: string; name: string }> {
+  // a file this plan made itself (make_upload_file): "made" = the latest, or its name
+  if (ctx?.made.length) {
+    const made = /^(made|the made file|latest)$/i.test(file.trim()) ? ctx.made[ctx.made.length - 1] : [...ctx.made].reverse().find((m) => m.name === basename(file));
+    if (made) return made;
+  }
   const fixture = join(FIXTURES, basename(file));
   if (!/[/:]/.test(file) && existsSync(fixture)) return { path: fixture, name: basename(file) };
   // Next to the page first (as a link on it would resolve), then the site root.
@@ -1860,8 +1867,67 @@ async function execute(
       return { detail: `${describe(t)} is ${after ? "on" : "off"}${before === want ? " (it already was)" : ""}${others}`, strategy: found.strategy };
     }
 
+    case "make_upload_file": {
+      /**
+       * A FILLED COPY OF A DOWNLOADED TEMPLATE (GMMCO product bulk upload, 3 Dec 2026): the app's own template
+       * (its "Download Template" button, caught as a download) is read, its first data row (the sample) is the
+       * default for every row the case gives, the named columns are overwritten, a name column left to the sample
+       * gets a fresh "QA DPO Upload <stamp>" so the record is ours, and the workbook (other sheets untouched) is
+       * written for upload{file:"made"}. empty:true writes the header row only.
+       */
+      const from = a.from ? String(a.from) : "";
+      const deadline = Date.now() + Math.min(timeoutMs, 20_000);
+      let hit: GenericCtx["downloads"][number] | undefined;
+      do {
+        hit = [...ctx.downloads].reverse().find((d) => /\.xlsx?$/i.test(d.name) && (!from || pattern(from, true).test(d.name)));
+        if (!hit) await page.waitForTimeout(300);
+      } while (!hit && Date.now() < deadline);
+      if (!hit) throw new Error(`no workbook${from ? ` named "${from}"` : ""} was downloaded in this plan yet — press the app's "Download Template" first${ctx.downloads.length ? ` (downloaded: ${ctx.downloads.map((d) => d.name).join(", ")})` : ""}`);
+      const XLSX = await import("xlsx");
+      const { readFileSync } = await import("node:fs");
+      const wb = XLSX.read(readFileSync(hit.path), { type: "buffer" });
+      const wantSheet = a.sheet ? String(a.sheet) : "";
+      const sheetName = (wantSheet && wb.SheetNames.find((n) => norm(n) === norm(wantSheet))) || wb.SheetNames[0];
+      const aoa = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { header: 1, defval: "" }) as unknown as Array<Array<string | number>>;
+      const headers = (aoa[0] ?? []).map((h) => String(h).trim());
+      if (!headers.length) throw new Error(`the downloaded ${hit.name} has no header row on sheet "${sheetName}"`);
+      const sample = (aoa[1] ?? []).map((v) => String(v ?? ""));
+      const rowsIn: Array<Record<string, unknown>> = Array.isArray(a.rows) ? (a.rows as Array<Record<string, unknown>>) : a.rows && typeof a.rows === "object" ? [a.rows as Record<string, unknown>] : [];
+      const empty = a.empty === true;
+      if (!empty && !rowsIn.length) throw new Error(`make_upload_file needs rows:[{<column>: <value>}] (the template's columns: ${headers.join(" · ")}) or empty:true`);
+      const stamp = new Date().toISOString().slice(5, 16).replace(/[-T:]/g, "");
+      const unknown: string[] = [];
+      const outRows: string[][] = [];
+      const nameK = headers.findIndex((h) => /product name|material description|^name$|item name|product$/i.test(h));
+      rowsIn.forEach((r, i) => {
+        const row = headers.map((_, k) => sample[k] ?? "");
+        let named = false;
+        for (const [col, val] of Object.entries(r ?? {})) {
+          let k = headers.findIndex((h) => norm(h) === norm(col));
+          if (k < 0) k = headers.findIndex((h) => norm(h).includes(norm(col)) || norm(col).includes(norm(h)));
+          if (k < 0) {
+            unknown.push(col);
+            continue;
+          }
+          row[k] = val === null || val === undefined ? "" : String(val);
+          if (k === nameK) named = true;
+        }
+        if (nameK >= 0 && !named) row[nameK] = `QA DPO Upload ${stamp}${rowsIn.length > 1 ? ` ${i + 1}` : ""}`;
+        outRows.push(row);
+      });
+      if (unknown.length) throw new Error(`the template has no column named ${[...new Set(unknown)].map((u) => `"${u}"`).join(", ")} — its columns are: ${headers.join(" · ")}`);
+      wb.Sheets[sheetName] = XLSX.utils.aoa_to_sheet([headers, ...(empty ? [] : outRows)]);
+      const dir = mkdtempSync(join(tmpdir(), "spine-made-"));
+      const name = String(a.name ?? `QA-DPO-upload-${stamp}.xlsx`).replace(/[^\w.-]+/g, "_");
+      const path = join(dir, name);
+      XLSX.writeFile(wb, path);
+      ctx.made.push({ name, path });
+      const said = empty ? "the header row only, no data rows" : outRows.map((r, i) => `row ${i + 1}: ${headers.map((h, k) => (r[k] !== (sample[k] ?? "") || k === nameK ? `${h} = “${r[k]}”` : "")).filter(Boolean).join(", ")}`).join("; ");
+      return { detail: `made ${name} from ${hit.name} (sheet “${sheetName}”, ${headers.length} columns; the template's sample row fills what the case did not name) — ${said}` };
+    }
+
     case "upload": {
-      const src = await uploadSource(String(a.file ?? "sample.pdf"), page.url());
+      const src = await uploadSource(String(a.file ?? "sample.pdf"), page.url(), ctx);
       const file = src.name;
       const path = src.path;
       const t = targetOf({ ...a, label: a.label ?? a.name ?? a.target });

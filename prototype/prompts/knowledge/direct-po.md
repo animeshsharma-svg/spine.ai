@@ -20,8 +20,14 @@ line item's product must be Active, picked from the product master (not free tex
   (GMMCO's product creation approval), and is Active once approved.
   **Bulk Upload** (Products > Bulk Upload): download the template (column "Allowed for Direct PO"), fill, upload;
   products made this way are Active at once.
-  On the Bulk Upload screen, "NEW UPLOAD" opens the upload drawer; "Download Excel" stays greyed out until a template
-  type is chosen (MaterialCodification for GMMCO's materials) — a case downloads the template after choosing it.
+  On the Bulk Upload screen (Products > Bulk Upload, address /product/bulk-upload) "NEW UPLOAD" opens the "Upload Excel"
+  pop-up: a file box (.xlsx / .xls, up to 10 MB), "OR", and a "Download Template" button that downloads GMMCO's
+  MaterialCodification template (sheet "Products": the header row + one sample row; sheet "Data Sheet": the allowed
+  Material Types, L1 Categories, Plant Locations, UOM, Type of Supplier, Activity). OK sends the file; the upload runs in
+  the background and the list shows Status, Total / Completed / Failed Entries and, per job, an "Error Product Sheet"
+  "Download Excel" button — greyed out while the job runs or when no row failed (it is the error sheet, not the template;
+  read 3 Dec 2026 from the app's code). A row's "Allowed for Direct PO" takes Yes / No (case-insensitive) or blank; any
+  other word fails that row only, the other rows go through.
 - Purchase Requisitions: the list, then ONE PR's own page (open the PR number from the list; address
   /purchase-requisitions/<key>). On the PR's page the line items are filtered by the buttons Open n / m, In Progress, Completed: with an In Progress line item ticked (a PO already made from it) the Purchase Items menu shows no Create PO at all. Tick OPEN line items → **Purchase Items** → **Create PO**. On the LIST
   the Purchase Items menu offers only Start New Project and Purchase Contract — Create PO is not there (checked 3 Dec 2026).

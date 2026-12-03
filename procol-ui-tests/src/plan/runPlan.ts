@@ -440,6 +440,7 @@ interface RunState {
   site?: boolean;
   /** Files the browser saved during this plan (expect_download). */
   downloads: Array<{ name: string; path: string; download: Download }>;
+  made: Array<{ name: string; path: string }>;
   /** The answer armed for the next browser dialog, and the last one seen. */
   armedDialog?: { action: "accept" | "dismiss"; text?: string };
   lastDialog?: { type: string; message: string; action: string };
@@ -4291,6 +4292,7 @@ export async function runPlan(page: Page, plan: TestPlan): Promise<PlanResult> {
     stepNo: 0,
     site: !!plan.context?.site,
     downloads: [],
+    made: [],
   };
   // Downloads and browser dialogs on every tab of this run, so a step can
   // assert a saved file or answer a confirm; an unarmed dialog is dismissed.

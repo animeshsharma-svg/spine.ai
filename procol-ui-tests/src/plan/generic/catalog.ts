@@ -84,8 +84,21 @@ export const GENERIC_STEPS: StepSpec[] = [
   {
     name: "upload",
     generic: true,
-    purpose: "Attach a file to an upload control found by its label/text (opens the file chooser or fills the file input), then confirm the screen shows it.",
-    args: { label: "the upload control's label or text", file: 'a fixture ("sample.pdf" | "sample.png" | "sample.csv" | "sample.txt"), a path on the site under test ("files/orders.csv", fetched from it) or a URL' },
+    purpose: "Attach a file to an upload control found by its label/text (opens the file chooser or fills the file input), then confirm the screen shows it. With no label, the screen's only file input. file:\"made\" sends the workbook make_upload_file just wrote.",
+    args: { label: "the upload control's label or text (optional when the screen has one file input)", file: '"made" (the file make_upload_file wrote), a fixture ("sample.pdf" | "sample.png" | "sample.csv" | "sample.txt" — sample.pdf is the wrong-type file for an Excel-only upload), a path on the site under test ("files/orders.csv", fetched from it) or a URL' },
+  },
+  {
+    name: "make_upload_file",
+    generic: true,
+    purpose:
+      "Write a filled copy of the workbook the app just let the browser download (its own bulk-upload template, caught by the download listener after \"Download Template\" / \"Download Excel\"): the template's sample row is the default for every row, the named columns are overwritten, and a name column the case does not set gets a fresh \"QA DPO Upload <stamp>\". Other sheets stay as they are. Follow with upload{file:\"made\"}. Fails with the template's real column names when a named column is not there.",
+    args: {
+      rows: 'the rows to write, each {<column header as the template spells it>: <value>} — e.g. [{"Allowed for Direct PO": "Maybe"}] (one row), or several for a multi-row file',
+      empty: "true to write the header row only (an empty-file case) — optional",
+      from: "part of the downloaded template's file name when several were downloaded — optional",
+      sheet: "the sheet to fill when it is not the first — optional",
+      name: "the file name to write, default QA-DPO-upload-<stamp>.xlsx — optional",
+    },
   },
   {
     name: "press",
