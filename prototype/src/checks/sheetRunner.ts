@@ -769,6 +769,15 @@ async function runUiCase(c: SheetCase, opts: { companyId: number; headed?: boole
         ...(sp?.prepared ? { prepared: { ...compilePrepared(sp, VALUE_KEYS[sp.state] ?? []), companyId: opts.companyId } } : {}),
         ...(ground ? { screen: { label: ground.label, path: ground.path, controls: ground.controls, headings: ground.headings } } : {}),
       });
+  // EVERY plan goes through today's lint once more right here, whichever path made it (4 Dec 2026, DEG-082: a plan
+  // grounded on the PR screen kept the event chain the Create PO rule strips — the lint is idempotent, so a second pass
+  // costs nothing and guarantees the screen's own chain)
+  if (!precompiled && (compiled.plan as any)?.steps) {
+    const again = lintPlan(structuredClone(compiled.plan as any), prose);
+    const replaced = again.repairs.some((r) => /the model's \d+ step\(s\) were replaced|^not (run|applicable)/.test(r));
+    compiled = { ...compiled, plan: again.plan as any, ...(replaced ? { coverage: "full" as const, gaps: [] } : {}) };
+    for (const r of again.repairs) if (!(compiled.warnings ?? []).includes(r)) line(`Plan repair: ${r}`);
+  }
   // a require_setting the preflight refused to adopt (a hidden setting the case never named) leaves the plan
   const dropped = DROP_REQUIRE.get(c.id);
   if (dropped?.size && (compiled.plan as any)?.steps?.length) compiled = { ...compiled, plan: { ...(compiled.plan as any), steps: ((compiled.plan as any).steps as any[]).filter((st: any) => !(st.step === "require_setting" && dropped.has(String(st.args?.key ?? "")))) } };

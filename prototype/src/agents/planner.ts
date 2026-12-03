@@ -507,7 +507,9 @@ export function lintPlan(plan: TestPlan, testCase = ""): { plan: TestPlan; repai
   if (createPoCase) {
     const head = testCase.split(/\n\s*expected\b/i)[0];
     const expected = testCase.slice(head.length);
-    const stateNeed = /\b(status|product|material|service)\b[^.\n]{0,60}\b(inactive|draft|in review|pending approval|rejected|deleted)\b|\b(inactive|draft|rejected|deleted)\b[^.\n]{0,30}\b(material|product)\b|\bservice\b[^.\n]{0,80}\bactivit|\bservice pr\b/i.exec(head);
+    const stateNeed0 = /\b(status|product|material|service)\b[^.\n]{0,60}\b(inactive|draft|in review|pending approval|rejected|deleted)\b|\b(inactive|draft|rejected|deleted)\b[^.\n]{0,30}\b(material|product)\b|\bservice\b[^.\n]{0,80}\bactivit|\bservice pr\b/i.exec(head);
+    // "no PO or draft PO has been created" is about the PO, not a product state (DEG-093, 4 Dec 2026)
+    const stateNeed = stateNeed0 && !/\b(no|or|a|any)\s+(po|draft po|draft)\b|\bdraft po\b|\bpo or draft\b/i.test(stateNeed0[0]) ? stateNeed0 : null;
     const prNo = head.match(/\bQADPO-PR-[A-Z0-9]+\b/i)?.[0];
     // "Tick the QA DPO Bearing line", "Tick the Pooja Thali line", "Tick the checkbox for the QA DPO X line."
     const ticks = [...head.matchAll(/\b(?:tick|select|check)\b[^.\n]{0,40}?\b((?:QA DPO )?[A-Z][\w-]*(?: [A-Z][\w-]*){0,3}?)(?:\s*\([^)]*\))?(?:\s+line| line item|\s+row)\b/gi)]
@@ -517,7 +519,7 @@ export function lintPlan(plan: TestPlan, testCase = ""): { plan: TestPlan; repai
     if (stateNeed) {
       notRun = `needs a product in the state "${stateNeed[0].trim()}" on this company (set-up case DPO-SET-005); the run never changes a shared product's status`;
     } else if (lines.length) {
-      const refused = /\b(refus|not allowed|blocked|error|nothing is created|no po\b|no draft po|remains on|unchanged)/i.test(expected);
+      const refused = /\b(refus|not allowed|blocked|error|nothing is created|no po\b|no draft po|remains|stays|still|unchanged|not (?:created|made|opened))/i.test(expected) || /\brefus|\bblock|\bnot allowed|\bineligible/i.test(testCase.split("\n")[0]);
       // the writer's aliases (QA-DPO-BR) are not what the app prints: the refusal names the SAP code (CS1314005001003)
       const CODES: Record<string, string> = { PT: "CS1314005001001", AG: "CS1314005001002", BR: "CS1314005001003", BO: "CS1314005001004", BT: "CS1314005001004", NT: "CS1314005001005", GL: "CS1314005001006" };
       const quoted = expected.match(/["“]([^"”]{8,120})["”]/)?.[1]?.replace(/\bQA-DPO-([A-Z]{2,4})\b/g, (m, k: string) => CODES[k] ?? m);
