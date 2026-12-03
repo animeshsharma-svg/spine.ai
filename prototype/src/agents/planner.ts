@@ -502,7 +502,8 @@ export function lintPlan(plan: TestPlan, testCase = ""): { plan: TestPlan; repai
   // blank or event-shaped plans): the PR's page → tick each line the case names → Purchase Items → Create PO, read as a
   // refusal (attempt + the quoted message) or as the PO form opening. A case that needs a product in a state the run
   // cannot make (Inactive, Draft, In review, Rejected, Deleted; a service with activities) ends "Not run — needs set-up".
-  const createPoCase = !!testCase && DIRECT_PO.test(testCase) && !EXPLICIT_EVENT.test(testCase) && /create po|purchase items/i.test(testCase)
+  // judged on the case's OWN steps (before "Expected" and the PRD lines the run appends — those mention events)
+  const createPoCase = !!testCase && DIRECT_PO.test(testCase) && !EXPLICIT_EVENT.test(testCase.split(/\n\s*(?:expected|judge by|prd says)\b/i)[0]) && /create po|purchase items/i.test(testCase)
     && !/bulk[- ]?upload|add product|create product/i.test(testCase.split("\n")[0]);
   if (createPoCase) {
     const head = testCase.split(/\n\s*expected\b/i)[0];
