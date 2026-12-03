@@ -809,9 +809,16 @@ async function runUiCase(c: SheetCase, opts: { companyId: number; headed?: boole
   const toRun = prep.context ? { ...plan, context: prep.context } : plan;
   // Watch live: the steps beside the picture, numbered as the child numbers them ([plan] i/n …)
   emit({ type: "plan", id: c.id, run: planRunId, steps: plan.steps.map((s, i) => ({ n: i + 1, words: ASSERT.test(s.step) ? `Check: ${expectedWords({ step: s.step, args: s.args })}` : stepWords({ step: s.step, args: s.args }) })) });
+  // what the browser process said last, and how it ended — for a case that leaves no result behind (3 Dec 2026:
+  // two Create PO cases ended "without a result" and nothing said why; the process had never reached the browser)
+  const tail: string[] = [];
+  let ending = "";
   await new Promise<void>((resolve) => {
     // a sheet runs unattended: a question to the tester waits 2 minutes, not 15, then the case ends "Couldn't tell"
     const h = runUiPlan({ plan: toRun, companyId: opts.companyId, runId: planRunId, headed: !!opts.headed, askMs: 120_000, settingsApplied: applied }, (e: any) => {
+      if (e.type === "log" && e.line && !/^\[(frame|spot|pane)/.test(String(e.line))) { tail.push(String(e.line).slice(0, 300)); if (tail.length > 12) tail.shift(); }
+      if (e.type === "run-error") ending = `the browser process could not start: ${String(e.line ?? "")}`;
+      if (e.type === "done" && e.exitCode && !ending) ending = `the browser process ended with exit code ${e.exitCode}`;
       if (e.type === "frame" && e.frame) emit({ type: "frame", frame: e.frame });
       if (e.type === "spot") emit({ type: "spot", spot: e.spot ?? e });
       if (e.type === "ask" && e.ask) emit({ type: "tester", id: c.id, ask: e.ask });
@@ -834,9 +841,10 @@ async function runUiCase(c: SheetCase, opts: { companyId: number; headed?: boole
     // Playwright leaves the last error beside its output; a network failure reaching the environment is said
     // as such (12 Nov: page.goto net::ERR_TIMED_OUT on cpanel.ag-ri.in read as "ended without a result")
     const net = lastBrowserError();
+    const said = tail.filter((l) => /error|cannot|could not|failed|timeout|timed out|refused|invalid|unknown step|not a step/i.test(l)).slice(-3).map((l) => mask(l.replace(/^\s*\[[^\]]+\]\s*/, ""))).join(" · ");
     r.why = net
       ? `The environment did not answer the browser (${net}): a network problem on the way to the environment, not the product. Run the case again.`
-      : "The browser run ended without a result (it may have been stopped, or the login failed). Nothing can be concluded.";
+      : `The browser run ended without a result${ending ? ` — ${ending}` : " (it may have been stopped, or the login failed)"}.${said ? ` The last thing it said: ${said}.` : ""} Nothing about the product can be concluded.`;
     return r;
   }
   const steps = result.steps;
