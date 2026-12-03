@@ -1524,6 +1524,59 @@ async function execute(
       if (a.icon) return clickIcon(ctx, String(a.icon), a.within ? String(a.within) : "", timeoutMs, Math.max(0, Number(a.nth) || 0));
       return clickTarget(ctx, targetOf(a), timeoutMs, Math.max(1, Math.min(5, Number(a.times) || 1)), Math.max(0, Number(a.nth) || 0));
 
+    case "scroll": {
+      // A person scrolls: the page, or a box inside it (a wide pricing table, a long drawer). "to" names an edge;
+      // "direction" + "amount" (pixels, default 600) nudges. `within` is the words on the box to scroll in.
+      const to = String(a.to ?? "").toLowerCase();
+      const dir = String(a.direction ?? (to === "bottom" ? "down" : to === "top" ? "up" : to || "down")).toLowerCase();
+      const amount = Math.min(Math.max(Number(a.amount) || 600, 50), 20_000);
+      const within = a.within ? String(a.within) : "";
+      const moved = await page.evaluate(({ dir, amount, to, within }) => {
+        const vis = (e: Element) => e.getClientRects().length > 0;
+        const scrollable = (e: Element) => { const cs = getComputedStyle(e); return /(auto|scroll)/.test(cs.overflowY + cs.overflowX) && (e.scrollHeight > e.clientHeight + 4 || e.scrollWidth > e.clientWidth + 4); };
+        let box: Element | null = null;
+        if (within) {
+          const want = within.replace(/\s+/g, " ").trim().toLowerCase();
+          const holders = Array.from(document.querySelectorAll<HTMLElement>("body *")).filter((e) => vis(e) && (e.innerText || "").replace(/\s+/g, " ").toLowerCase().includes(want));
+          for (const h of holders.reverse()) { let up: Element | null = h; while (up && up !== document.body) { if (scrollable(up)) { box = up; break; } up = up.parentElement; } if (box) break; }
+        }
+        if (!box && /left|right/.test(dir)) {
+          // the widest scrollable thing on screen — a pricing sheet, a wide table
+          box = Array.from(document.querySelectorAll<HTMLElement>("body *")).filter((e) => vis(e) && scrollable(e) && e.scrollWidth > e.clientWidth + 4).sort((x, y) => y.clientWidth - x.clientWidth)[0] ?? null;
+        }
+        if (!box) box = Array.from(document.querySelectorAll<HTMLElement>("body *")).filter((e) => vis(e) && scrollable(e) && e.scrollHeight > e.clientHeight + 4 && e.clientHeight > innerHeight * 0.4).sort((x, y) => y.clientHeight - x.clientHeight)[0] ?? null;
+        const el = (box as HTMLElement | null) ?? document.scrollingElement ?? document.documentElement;
+        const before = { x: el.scrollLeft, y: el.scrollTop };
+        if (to === "bottom") el.scrollTop = el.scrollHeight; else if (to === "top") el.scrollTop = 0;
+        else if (to === "right") el.scrollLeft = el.scrollWidth; else if (to === "left") el.scrollLeft = 0;
+        else if (dir === "down") el.scrollTop += amount; else if (dir === "up") el.scrollTop -= amount;
+        else if (dir === "right") el.scrollLeft += amount; else if (dir === "left") el.scrollLeft -= amount;
+        return { dx: el.scrollLeft - before.x, dy: el.scrollTop - before.y, box: box ? (box as HTMLElement).className.toString().slice(0, 40) : "the page" };
+      }, { dir, amount, to, within }).catch(() => null);
+      if (!moved) throw new Error("scroll: the page did not answer");
+      await page.waitForTimeout(400);
+      if (!moved.dx && !moved.dy) return { detail: `scrolled ${to ? `to the ${to}` : dir}${within ? ` within “${within}”` : ""} — already there (nothing more to scroll)` };
+      return { detail: `scrolled ${to ? `to the ${to}` : `${dir} by ${Math.abs(moved.dx || moved.dy)}px`}${within ? ` within “${within}”` : ""}` };
+    }
+
+    case "double_click": {
+      // A real double-click (two clicks 60 ms apart as one gesture): a cell that opens for editing, a row that opens
+      // its record. Not click{times:2}, which is two separate presses for a double-submit case.
+      const t = targetOf(a);
+      requireWords(t, "double_click");
+      if (!ctx.site) await ctx.events.dismissDistractions().catch(() => false);
+      let found = await findVisible(page, t, Math.min(timeoutMs, 6_000));
+      if (!found) found = await scrollUntil(ctx, t, {}, Math.max(timeoutMs - 6_000, 5_000), false).then(() => findVisible(page, t, 2_000)).catch(() => null);
+      if (!found) throw new Error(`no ${describe(t)} to double-click on screen within ${Math.round(timeoutMs / 1000)}s`);
+      const el = (await visibleMatches(found))[0] ?? found.locator;
+      await el.scrollIntoViewIfNeeded({ timeout: 3_000 }).catch(() => {});
+      await el.dblclick({ timeout: Math.max(8_000, timeoutMs), delay: 60 });
+      ctx.lastClick = t;
+      noteSeen(targetWords(t)[0], page.url(), found.strategy);
+      await page.waitForTimeout(500);
+      return { detail: `double-clicked ${describe(t)}`, strategy: found.strategy };
+    }
+
     case "hover": {
       const t = targetOf(a);
       requireWords(t, "hover");

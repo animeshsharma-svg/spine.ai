@@ -68,10 +68,39 @@ export function startLiveFrames(page: Page, pane: "" | "side" = ""): () => void 
     if (feed.paused || feed.pending || Date.now() - feed.last < MIN_GAP_MS) return;
     void frameNow(page);
   }, FRAME_MS);
+  // THE BROWSER'S OWN SCREENCAST (3 Dec 2026, the tester: "the screen where playwright is performing testing should
+  // run smooth without any latency"): Chromium pushes a frame each time the screen changes, ~6 a second, far cheaper
+  // than page.screenshot every 800 ms. The timer above stays as the fallback (a page the screencast cannot show, or
+  // another browser). SPINE_LIVE_SCREENCAST=0 turns it off.
+  let cast: { detach: () => Promise<void> } | null = null;
+  if (process.env.SPINE_LIVE_SCREENCAST !== "0") {
+    void (async () => {
+      try {
+        const cdp = await page.context().newCDPSession(page);
+        let lastCast = 0;
+        cdp.on("Page.screencastFrame", (ev: { data: string; sessionId: number }) => {
+          void cdp.send("Page.screencastFrameAck", { sessionId: ev.sessionId }).catch(() => {});
+          if (feed.stopped || feed.paused || page.isClosed()) return;
+          const now = Date.now();
+          if (now - lastCast < 160) return; // at most ~6 a second on the wire
+          lastCast = now;
+          feed.last = now;
+          console.log(`[frame${feed.pane ? `@${feed.pane}` : ""}] ${ev.data}`);
+          frameSink?.(page, feed.pane, Buffer.from(ev.data, "base64"));
+        });
+        await cdp.send("Page.startScreencast", { format: "jpeg", quality: 45, maxWidth: 1440, maxHeight: 900, everyNthFrame: 1 });
+        cast = { detach: async () => { await cdp.send("Page.stopScreencast").catch(() => {}); await cdp.detach().catch(() => {}); } };
+        if (feed.stopped) await cast.detach();
+      } catch {
+        // not Chromium, or the page is gone: the timer's screenshots carry the view
+      }
+    })();
+  }
   const stop = () => {
     feed.stopped = true;
     active.delete(feed);
     clearInterval(timer);
+    void cast?.detach();
   };
   page.on("close", stop);
   return stop;

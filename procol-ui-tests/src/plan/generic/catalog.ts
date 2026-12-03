@@ -57,6 +57,20 @@ export const GENERIC_STEPS: StepSpec[] = [
     args: { ...TARGET_ARGS, times: "number of quick presses in a row, default 1; 2 for a double-submit case (optional)", nth: "which of several identical controls, in screen order: 1 = the first (optional — e.g. the 3rd \"Counter Offer\" when each vendor card has one)", icon: "antd icon name of an icon-only control (\"more\", \"ellipsis\", \"setting\"; \"after\" = the unlabelled picture right after the words in within) (optional)" },
   },
   {
+    name: "scroll",
+    generic: true,
+    purpose:
+      "Scroll like a person: the page, or the box named by within (a wide pricing table, a long drawer). to:\"bottom\"|\"top\"|\"left\"|\"right\" goes to that edge; direction:\"down\"|\"up\"|\"left\"|\"right\" with amount (pixels, default 600) nudges. Use it before a control that sits off-screen to the right (a column far along a wide table) or far down a long form; click / fill / expect_* scroll to their own target on their own, so scroll is for LOOKING or for a box that only loads as it scrolls.",
+    args: { to: "bottom | top | left | right (optional)", direction: "down | up | left | right (optional, default down)", amount: "pixels, default 600 (optional)", within: "words on the box to scroll inside (optional; the page when absent)" },
+  },
+  {
+    name: "double_click",
+    generic: true,
+    purpose:
+      "Double-click a control as one gesture (a cell that opens for editing on double-click, a row that opens its record, a sheet cell). NOT for a double-submit case — that is click{times:2}.",
+    args: { ...TARGET_ARGS },
+  },
+  {
     name: "hover",
     generic: true,
     purpose: "Hover an element (to reveal its tooltip or menu). Pair with expect_message{kind:\"tooltip\"}.",

@@ -881,7 +881,15 @@ async function runUiCase(c: SheetCase, opts: { companyId: number; headed?: boole
     const d = mask(f.detail ?? "");
     const words = r.steps[failedAt].words;
     const skippedBefore = steps.slice(0, failedAt).find((s) => s.status === "skipped" && /nobody answered|not tested|no step for/i.test(s.detail ?? ""));
-    if (skippedBefore) {
+    const missingPr = (f.step === "select_pr" || f.step === "open_pr") ? d.match(/no PR [“"]([^”"]+)[”"]/) : null;
+    if (missingPr && !/^\s*made\s*$/i.test(missingPr[1])) {
+      // the purchase requisition the case starts from is not on this company: the set-up case that makes it was never
+      // done (3 Dec 2026: 18 Direct PO cases looked for "QA DPO Service PR", "QA DPO Maintenance Service" — no such PR
+      // exists on GMMCO). Not a gap in the automation and not a product bug: the case is not run until the set-up is.
+      const setup = String(c.preconditions ?? "").match(/\b([A-Z]{2,6}-SET-\d{2,3})\b/)?.[1];
+      r.status = "Not run";
+      r.why = `The purchase requisition the case starts from is not on this company: no “${missingPr[1]}” on Purchase Requisitions. ${setup ? `Set-up case ${setup} has not been done here, so the record does not exist yet.` : "The set-up that makes it has not been done here."} Run the set-up first, then this case.`;
+    } else if (skippedBefore) {
       // a check that comes after a part nobody did proves nothing about that part (5 Nov: a revised bid was never
       // placed, and Master QCS rightly showed the first price — that is not a bug)
       r.status = "Couldn't tell";

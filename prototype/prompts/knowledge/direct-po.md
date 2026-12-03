@@ -82,3 +82,11 @@ service as not allowed even when every activity is Yes.
 
 **Ask first.** Which GMMCO login may the run use (never a GMMCO employee's)? Which products and PRs are the
 tester's own (names starting "QA DPO")? May a draft PO be sent for validation (it reaches real approvers)?
+
+
+## Names the written cases use for records (3 Dec 2026)
+
+- "QA DPO Material PR" / "the approved QA DPO Material PR" = one of the material PRs that still have open line items: QADPO-PR-C (QA DPO Bearing, QA DPO Bolt, QA DPO Nut — all "Allowed for Direct PO" No), QADPO-PR-B (QA DPO Bearing open; its Pooja Thali line is used up), QADPO-PR-BIG (many Yes lines plus Bearing and Nut). A case that needs a YES line uses QADPO-PR-BIG; a NO line QADPO-PR-C. open_pr takes the PR NUMBER (QADPO-PR-C), select_pr the product's name.
+- "QA DPO Service PR", "QA DPO Maintenance Service", "QA DPO Cleaning Service", "QA DPO Inspection", "QA DPO Repair", "QA DPO Sweeping", "QA DPO Mopping": NO such service products or service PR exist on GMMCO yet (set-up case DPO-SET-006 has not been done). A case that starts from them is "Not run — set-up missing", never an automation gap.
+- QADPO-PR-DUP: on 3 Dec the run itself turned its Bearing and Bolt lines "in progress" by starting events from them (the old PR → event chain). Until those draft events are deleted, PR-DUP has no open line. QADPO-PR-BIG lost its Agarbatti and Spare 3 lines the same way.
+- A product named in a case that is not in the table above (QA DPO Double Submit, QA DPO Blank Direct PO, QA DPO Spare…) is one the case itself creates on Add Product; the run makes it with a fresh stamp — never a question.

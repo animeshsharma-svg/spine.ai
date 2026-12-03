@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-03T09:38:04.917Z",
+  "generatedAt": "2026-12-03T14:58:16.305Z",
   "steps": [
     {
       "name": "open_events_list",
@@ -300,6 +300,15 @@
         "vendor": "vendor name whose bid to counter (default: the first with a Counter Offer control)",
         "price": "the counter price (number)",
         "remark": "optional remark text"
+      }
+    },
+    {
+      "name": "fill_counter_sheet",
+      "purpose": "In a Counter Offer window that is ALREADY open (e.g. event_menu \"Send Bulk Counter Offer\" → \"Bulk Counter Offer\"), type the counter price into every line's Price cell, add the remark and press \"Send Counter Offer\" (send:false only types). The bulk path then asks which vendors — choose them with the generic steps.",
+      "args": {
+        "price": "the counter price",
+        "remark": "optional remark",
+        "send": "false = type only"
       }
     },
     {
@@ -780,7 +789,8 @@
       "purpose": "In the supplier portal (after switch_portal{to:\"vendor\"}), open THIS plan's event from the vendor's events list and land on its round: stage:\"pricing\" (default: the RFQ/auction bid sheet, with the Add Bid / bid form opened when the round offers it) or stage:\"technical\" (the RFP questionnaire), or overview:true to stay on the Event Overview. Fails as NOT INVITED when the event is not in the vendor's list — a finding, never covered by opening another event.",
       "args": {
         "stage": "\"pricing\" (default) | \"technical\"",
-        "overview": "true: stay on the event's overview instead of entering a round (optional)"
+        "overview": "true: stay on the event's overview instead of entering a round (optional)",
+        "ref": "the round's number as the portal lists it, e.g. \"RFQ-1700\" (optional: an event opened by id is found by its own round number)"
       }
     },
     {
@@ -806,7 +816,7 @@
     {
       "name": "click",
       "generic": true,
-      "purpose": "Click an element named by role+name, label or text (e.g. the toolbar \"Items\" button, a menu item, a radio, a day in a calendar). Several matches: the first that can take a click (a covered or inert one is skipped). Fails if the element is not found or is disabled — use attempt{step:\"click\"} when the case expects the click to be refused. times:2 presses it twice in quick succession (a \"double-click / submit twice / rapid repeated clicks\" case — never do_on_screen for that).",
+      "purpose": "Click an element named by role+name, label or text (e.g. the toolbar \"Items\" button, a menu item, a radio, a day in a calendar). Several matches: the first that can take a click (a covered or inert one is skipped). Fails if the element is not found or is disabled — use attempt{step:\"click\"} when the case expects the click to be refused. times:2 presses it twice in quick succession (a \"double-click / submit twice / rapid repeated clicks\" case — never do_on_screen for that). icon:\"more\" (with within) clicks an icon-only control such as a ⋮ menu beside some words.",
       "args": {
         "role": "ARIA role when it is a control: button | link | tab | menuitem | checkbox | switch | radio | textbox | combobox | row | heading | dialog (optional)",
         "name": "the control's visible name, exactly as on screen, e.g. \"Items\", \"Add Bid\" (with role)",
@@ -814,7 +824,33 @@
         "text": "plain visible text (instead of role+name)",
         "placeholder": "an input's placeholder (instead of label)",
         "within": "optional region: \"dialog\" | \"menu\" | \"table\" | \"list\" | \"form\" | the text of the row/card it sits in (a name, an id — the words that tell that row from the others)",
-        "times": "number of quick presses in a row, default 1; 2 for a double-submit case (optional)"
+        "times": "number of quick presses in a row, default 1; 2 for a double-submit case (optional)",
+        "nth": "which of several identical controls, in screen order: 1 = the first (optional — e.g. the 3rd \"Counter Offer\" when each vendor card has one)",
+        "icon": "antd icon name of an icon-only control (\"more\", \"ellipsis\", \"setting\"; \"after\" = the unlabelled picture right after the words in within) (optional)"
+      }
+    },
+    {
+      "name": "scroll",
+      "generic": true,
+      "purpose": "Scroll like a person: the page, or the box named by within (a wide pricing table, a long drawer). to:\"bottom\"|\"top\"|\"left\"|\"right\" goes to that edge; direction:\"down\"|\"up\"|\"left\"|\"right\" with amount (pixels, default 600) nudges. Use it before a control that sits off-screen to the right (a column far along a wide table) or far down a long form; click / fill / expect_* scroll to their own target on their own, so scroll is for LOOKING or for a box that only loads as it scrolls.",
+      "args": {
+        "to": "bottom | top | left | right (optional)",
+        "direction": "down | up | left | right (optional, default down)",
+        "amount": "pixels, default 600 (optional)",
+        "within": "words on the box to scroll inside (optional; the page when absent)"
+      }
+    },
+    {
+      "name": "double_click",
+      "generic": true,
+      "purpose": "Double-click a control as one gesture (a cell that opens for editing on double-click, a row that opens its record, a sheet cell). NOT for a double-submit case — that is click{times:2}.",
+      "args": {
+        "role": "ARIA role when it is a control: button | link | tab | menuitem | checkbox | switch | radio | textbox | combobox | row | heading | dialog (optional)",
+        "name": "the control's visible name, exactly as on screen, e.g. \"Items\", \"Add Bid\" (with role)",
+        "label": "a form field's label (instead of role+name)",
+        "text": "plain visible text (instead of role+name)",
+        "placeholder": "an input's placeholder (instead of label)",
+        "within": "optional region: \"dialog\" | \"menu\" | \"table\" | \"list\" | \"form\" | the text of the row/card it sits in (a name, an id — the words that tell that row from the others)"
       }
     },
     {
@@ -879,6 +915,14 @@
         "from": "part of the downloaded template's file name when several were downloaded — optional",
         "sheet": "the sheet to fill when it is not the first — optional",
         "name": "the file name to write, default QA-DPO-upload-<stamp>.xlsx — optional"
+      }
+    },
+    {
+      "name": "wait",
+      "generic": true,
+      "purpose": "Leave the current page alone for a while (no click, no reload) — for cases that watch a screen update on its own (\"keep the buyer's page open while the vendor bids, then look\"). At most 180 seconds.",
+      "args": {
+        "seconds": "how long, 1–180 (default 30)"
       }
     },
     {
@@ -1336,6 +1380,7 @@
     "expect_disabled",
     "expect_enabled",
     "place_counter_offer",
+    "fill_counter_sheet",
     "expect_counter_offer_sent",
     "close_event",
     "open_event",
@@ -1405,12 +1450,15 @@
     "vendor_bid",
     "go_to",
     "click",
+    "scroll",
+    "double_click",
     "hover",
     "fill",
     "select",
     "toggle",
     "upload",
     "make_upload_file",
+    "wait",
     "press",
     "expect_text",
     "expect_visible",
@@ -1452,12 +1500,15 @@
   "generic": [
     "go_to",
     "click",
+    "scroll",
+    "double_click",
     "hover",
     "fill",
     "select",
     "toggle",
     "upload",
     "make_upload_file",
+    "wait",
     "press",
     "expect_text",
     "expect_visible",
@@ -2178,12 +2229,17 @@
       "Service",
       "Purchase Items",
       "Actions",
-      "Create PO"
+      "Create PO",
+      "QA DPO Bearing"
     ],
     "product": [
       "NEW UPLOAD",
       "Download Excel",
-      "QA DPO Spare"
+      "QA DPO Spare",
+      "file",
+      "QA DPO Bearing",
+      "QA DPO Gloves",
+      "Allowed for Direct PO"
     ],
     "products": [
       "Create Product",
@@ -2192,7 +2248,8 @@
       "Search",
       "Allowed for Direct PO",
       "Yes",
-      "QA DPO Spare"
+      "QA DPO Spare",
+      "Products"
     ]
   },
   "sourceLabels": [
@@ -16072,6 +16129,6 @@
   ],
   "labelCounts": {
     "fromSource": 569,
-    "seenLive": 102
+    "seenLive": 108
   }
 }

@@ -4136,6 +4136,18 @@ async function prStep(s: RunState, name: string, a: Record<string, unknown>): Pr
     case "choose_stages": {
       let stages = (Array.isArray(a.stages) ? a.stages : []).map(String).filter((x) => x in STAGE_WORDS);
       let asked = "";
+      // The case names no event type: RFQ, the plainest single-stage event — never a question (3 Dec 2026, the
+      // tester: "dont ask this again and again just make any"; 12 Direct PO cases each waited 2 min on it).
+      if (!stages.length) {
+        stages = ["rfq"];
+        asked = " (the case named no event type — RFQ chosen)";
+        const plan = s.planSteps;
+        if (plan && !plan.some((x) => ["select_template", "fill_questionnaires", "fill_sheet"].includes(x.step))) {
+          const here = (s.stepNo ?? 1) - 1;
+          const after = plan.findIndex((x, k) => k > here && x.step === "expect_pr_items");
+          plan.splice((after >= 0 ? after : here) + 1, 0, ...stageSteps(stages));
+        }
+      }
       if (!stages.length) {
         const answer = await askTester({
           kind: "question",

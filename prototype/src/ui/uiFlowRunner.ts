@@ -384,6 +384,9 @@ export function runUiPlan(
     // …and a step that got stuck holds the browser for the same time, not its own ten minutes: every stuck step of
     // every sheet case waited ten minutes for an answer nobody could give (24 Nov — the hold has its own variable).
     ...(opts.askMs ? { UI_EXPLORE_ASK_MS: String(opts.askMs), UI_FAIL_HOLD_MS: String(opts.askMs) } : {}),
+    // …and its explorer (a do_on_screen part) gets 12 moves, not 30 + "keep going?" rounds nobody answers: DEG-022
+    // went round the Add Product form for 10 min after a 2-min question and the case was cut with no result (3 Dec)
+    ...(opts.askMs ? { UI_EXPLORE_STEPS: process.env.UI_EXPLORE_STEPS ?? "12" } : {}),
     // the company settings the runner switched before this plan (its require_setting steps check this)
     UI_SETTINGS_APPLIED: (opts.settingsApplied ?? []).join(","),
     // A plan run can ask the tester too (no event fits the case: create one,

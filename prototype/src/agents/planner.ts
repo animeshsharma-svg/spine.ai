@@ -220,8 +220,11 @@ const MAKES_EVENT = /\b(create|make|start|raise|build|publish|convert)\b[^.;]*\b
  */
 /** A PO straight from the PR (Create PO / direct PO / the PO form): no event is made, so the PR → event chain never applies. */
 const DIRECT_PO = /\b(create po|direct po|po form|flexi order|purchase items\W{1,5}create po)\b/i;
+/** For a Direct PO case only an EXPLICIT event made from the PR turns the chain back on ("create an RFQ from the PR"), never
+ *  a mention such as "no sourcing event is required" (3 Dec 2026: 30 Create PO cases ran the PR → event chain and asked which event). */
+const EXPLICIT_EVENT = /\b(create|make|start|raise|build|publish|convert)\b[^.;]{0,60}\b(rfq|auction|rfp|technical (stage|event)|sourcing event|project)\b(?![^.;]*\b(not|never|no|without)\b)/i;
 function startsFromPr(testCase: string, steps: PlanStep[] = []): boolean {
-  if (DIRECT_PO.test(testCase) && !MAKES_EVENT.test(testCase)) return false;
+  if (DIRECT_PO.test(testCase) && !EXPLICIT_EVENT.test(testCase)) return false;
   const prStart = steps.some((st) => ["open_purchase_requisitions", "select_pr", "purchase_items", "choose_stages"].includes(st.step));
   const makes = steps.some((st) => ["choose_stages", "publish", "save_draft", "set_schedule", "invite_vendor"].includes(st.step));
   return FROM_PR.test(testCase) || (PICKS_PR.test(testCase) && MAKES_EVENT.test(testCase)) || (prStart && makes);
@@ -464,6 +467,18 @@ export function lintPlan(plan: TestPlan, testCase = ""): { plan: TestPlan; repai
     if (words.length && !roleOnly) continue;
     steps.splice(i, 1);
     repairs.push(`dropped ${st.step} with nothing to look for (empty name / label / text) — the model left the target blank`);
+  }
+
+  // "Fill the (remaining) required fields…" worked out on screen by the explorer went round the Add Product form for
+  // 10 minutes (DEG-022, 3 Dec 2026): it IS the fill_required step. A step whose words only ask for the mandatory
+  // boxes to be filled becomes fill_required (and a 'select Yes in Allowed for Direct PO' part stays as its own select).
+  for (let i = 0; i < steps.length; i++) {
+    const st = steps[i];
+    if (st.step !== "do_on_screen" && st.step !== "ask_tester") continue;
+    const goal = String(st.args?.goal ?? st.args?.need ?? "");
+    if (!/\bfill\b[^.;]{0,40}\b(required|mandatory|remaining)\b[^.;]{0,40}\b(field|box|value)s?\b/i.test(goal)) continue;
+    steps[i] = { step: "fill_required", args: {} };
+    repairs.push(`"${goal.slice(0, 70)}…" is the fill_required step (the mandatory boxes, valid values), not a part worked out on screen`);
   }
 
   // The PRD says "Actions → Create PO"; on the PR's page Create PO lives in the PURCHASE ITEMS menu (3 Dec 2026, GMMCO:
@@ -1432,6 +1447,21 @@ export function lintPlan(plan: TestPlan, testCase = ""): { plan: TestPlan; repai
     if (m) { st.args!.name = m[1]; repairs.push(`named the "${m[1]}" control by its word, not its changing count ("${nm}")`); }
   }
   const fromPr = startsFromPr(testCase, steps);
+  // A Direct PO / Create PO case the model still planned as an event from the PR: the event chain is taken out, the
+  // PR's own page is opened instead (open_pr), and Purchase Items → Create PO follows (the rule above).
+  if (!fromPr && DIRECT_PO.test(testCase)) {
+    const chain = ["purchase_items", "choose_stages", "expect_pr_items", "select_template", "fill_sheet", "fill_questionnaires", "assign_evaluator", "switch_stage", "set_title", "set_schedule", "invite_vendor", "publish", "save_draft"];
+    const before = steps.length;
+    for (let i = steps.length - 1; i >= 0; i--) if (chain.includes(steps[i].step)) steps.splice(i, 1);
+    if (steps.length < before) repairs.push(`a Create PO / direct PO case never makes an event from the PR: dropped ${before - steps.length} event step(s) (Purchase Items → Start New Project, the stages, template, sheet…)`);
+    // select_pr without open_pr before it ticks on the LIST (where Create PO is not): open the PR's own page first
+    const firstSel = steps.findIndex((st) => st.step === "select_pr");
+    if (firstSel >= 0 && !steps.slice(0, firstSel).some((st) => st.step === "open_pr")) {
+      const prNo = testCase.match(/\bQADPO-PR-[A-Z0-9]+\b/i)?.[0] ?? testCase.match(/\b(?:PR|purchase requisition)\s+(?:no\.?|number|#)?\s*([A-Z]{2,}[-\w]*\d[-\w]*)/i)?.[1];
+      steps.splice(firstSel, 0, { step: "open_pr", ...(prNo ? { args: { pr: prNo } } : {}) });
+      repairs.push(`Create PO lives on the PR's own page: open_pr${prNo ? `{pr:"${prNo}"}` : ""} added before the line item is ticked`);
+    }
+  }
   if (fromPr) {
     // create_from_pr does the whole start: Purchase Requisitions → Open → tick a PR → Purchase Items →
     // Start New Project → the stages → create, then each stage's template, questionnaires/evaluator or
