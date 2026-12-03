@@ -503,6 +503,16 @@ export function lintPlan(plan: TestPlan, testCase = ""): { plan: TestPlan; repai
     const at0 = steps.findIndex((st) => st.step === "fill_required");
     const also0 = (steps[at0].args?.also as string[] | undefined) ?? [];
     if (!also0.some((x) => /material type/i.test(x))) { steps[at0] = { step: "fill_required", args: { ...(steps[at0].args ?? {}), also: [...also0, "Material Type"] } }; repairs.push(`"Material Type" is filled too: the server refuses a product without it ("Category can't be blank") and the screen does not mark it`); }
+    // GMMCO's category cascade (L1 → L6) must follow a branch that exists: the QA products sit under Consumables →
+    // Other Consumables (read from the database, 3 Dec 2026); the sweep's arbitrary branch ("00 #" → Color…) dead-ended
+    // at L6 with only "Create new commodity" to pick
+    if (/\bGMMCO\b/i.test(testCase)) {
+      const vals0 = (steps[at0].args?.values as Record<string, string> | undefined) ?? {};
+      if (!Object.keys(vals0).some((k) => /category/i.test(k))) {
+        steps[at0] = { step: "fill_required", args: { ...(steps[at0].args ?? {}), values: { ...vals0, "Category(L1)": "Consumables", "Sub Category(L2)": "Other Consumables" } } };
+        repairs.push(`the category path the QA products use on GMMCO (Consumables → Other Consumables) is chosen, a branch that exists`);
+      }
+    }
     const allowed = testCase.match(/allowed for direct po["”]?\s*(?:=|:|set to|as|is|to)\s*["“]?(yes|no|blank|empty)\b/i)?.[1];
     const picks = steps.some((st) => st.step === "select" && /allowed for direct po/i.test(names(st)));
     if (allowed && !picks && !/blank|empty/i.test(allowed)) {

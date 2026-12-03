@@ -164,10 +164,17 @@ async function fillOne(page: Page, el: Locator, kind: string, label: string, val
       // list opened a category form (Name, Category Code) and left the product form behind a dialog (3 Dec 2026)
       const n = await options.count();
       if (!n) return null;
-      let first = options.first();
+      let first: typeof options | null = null;
       for (let i = 0; i < Math.min(n, 12); i++) {
         const txt = ((await options.nth(i).textContent().catch(() => "")) ?? "").replace(/\s+/g, " ").trim();
         if (!/^(\+|create|add|new)\b/i.test(txt) && !/\b(create|add) new\b/i.test(txt)) { first = options.nth(i); break; }
+      }
+      if (!first) {
+        // the list offers only an action ("Create new commodity" at the end of a category branch with nothing under
+        // it): the box is left alone and said so — pressing the action opened an "Add Categories" dialog (3 Dec 2026)
+        await page.keyboard.press("Escape").catch(() => {});
+        console.log(`[required] "${label}" offers only an action, no value — left empty`);
+        return null;
       }
       const v = ((await first.textContent().catch(() => "")) ?? "").replace(/\s+/g, " ").trim();
       await first.click({ timeout: 5_000 }).catch(() => first.dispatchEvent("click").catch(() => {}));
