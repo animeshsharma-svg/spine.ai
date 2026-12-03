@@ -527,7 +527,7 @@ export function lintPlan(plan: TestPlan, testCase = ""): { plan: TestPlan; repai
         ...lines.map((l) => ({ step: "select_pr", args: { pr: l } })),
         { step: "click", args: { role: "button", name: "Purchase Items" } },
         ...(refused
-          ? [{ step: "attempt", args: { step: "click", role: "menuitem", name: "Create PO", expect: "refused" } }, ...(quoted ? [{ step: "expect_message", args: { text: quoted.replace(/\s*\(.*?\)\s*/g, " ").trim() } }] : [])]
+          ? [{ step: "attempt", args: { step: "click", args: { role: "menuitem", name: "Create PO" }, expect: "refused" } }, ...(quoted ? [{ step: "expect_message", args: { text: quoted.replace(/\s*\(.*?\)\s*/g, " ").trim() } }] : [])]
           : [{ step: "click", args: { role: "menuitem", name: "Create PO" } }, { step: "expect_text", args: { text: "Purchase Order", timeoutMs: 30_000 } }]),
       ];
       const dropped = steps.length;
