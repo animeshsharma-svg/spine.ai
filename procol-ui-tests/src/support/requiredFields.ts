@@ -162,6 +162,25 @@ async function fillOne(page: Page, el: Locator, kind: string, label: string, val
       }
       // the first option that is a VALUE, not an action: "Create new category" at the top of GMMCO's Category(L1)
       // list opened a category form (Name, Category Code) and left the product form behind a dialog (3 Dec 2026)
+      // the value the plan names for this box (fill_required{values}): that option, typed into the search when the
+      // list is long (GMMCO's Category(L1) = Consumables, 3 Dec 2026 — the first value "00 #" dead-ends at L6)
+      const wantOpt = named(values, label);
+      if (wantOpt) {
+        const esc = wantOpt.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        let exact = options.filter({ hasText: new RegExp(`^\\s*${esc}\\s*$`, "i") }).first();
+        if (!(await exact.count().catch(() => 0))) {
+          await page.keyboard.type(wantOpt.slice(0, 20), { delay: 30 }).catch(() => {});
+          await page.waitForTimeout(800);
+          exact = options.filter({ hasText: new RegExp(`^\\s*${esc}\\s*$`, "i") }).first();
+          if (!(await exact.count().catch(() => 0))) exact = options.filter({ hasText: new RegExp(esc, "i") }).first();
+        }
+        if (await exact.count().catch(() => 0)) {
+          const v = ((await exact.textContent().catch(() => "")) ?? "").replace(/\s+/g, " ").trim();
+          await exact.click({ timeout: 5_000 }).catch(() => exact.dispatchEvent("click").catch(() => {}));
+          return v || wantOpt;
+        }
+        console.log(`[required] "${label}": the named value "${wantOpt}" is not in the list — the first value is taken instead`);
+      }
       const n = await options.count();
       if (!n) return null;
       let first: typeof options | null = null;
