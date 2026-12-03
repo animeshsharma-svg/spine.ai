@@ -17,7 +17,7 @@ line item's product must be Active, picked from the product master (not free tex
   On the Bulk Upload screen, "NEW UPLOAD" opens the upload drawer; "Download Excel" stays greyed out until a template
   type is chosen (MaterialCodification for GMMCO's materials) — a case downloads the template after choosing it.
 - Purchase Requisitions: the list, then ONE PR's own page (open the PR number from the list; address
-  /purchase-requisitions/<key>). On the PR's page: tick line items → **Purchase Items** → **Create PO**. On the LIST
+  /purchase-requisitions/<key>). On the PR's page the line items are filtered by the buttons Open n / m, In Progress, Completed: with an In Progress line item ticked (a PO already made from it) the Purchase Items menu shows no Create PO at all. Tick OPEN line items → **Purchase Items** → **Create PO**. On the LIST
   the Purchase Items menu offers only Start New Project and Purchase Contract — Create PO is not there (checked 3 Dec 2026).
   With a line item that is not allowed, Create PO is greyed out and its hover reads
   "Direct PO not allowed for one or more selected items"; a request sent anyway is refused with

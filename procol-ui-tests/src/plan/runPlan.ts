@@ -3915,8 +3915,16 @@ async function prStep(s: RunState, name: string, a: Record<string, unknown>): Pr
       // "Create PO" there (3 Dec 2026: on the list the same menu offers only Start New Project and Purchase Contract).
       const pr = String(a.pr ?? "").trim();
       if (!pr) throw new Error("open_pr needs pr: the PR number the case names");
-      const rowsOf = () => page.locator("tr[data-row-key]").filter({ hasText: new RegExp(`(^|\\s)${pr.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(\\s|$)`) });
-      let href = await rowsOf().first().locator("a[href*='/purchase-requisitions/']").first().getAttribute("href").catch(() => null);
+      // the row whose PR NO is exactly this number (QADPO-PR-B is not QADPO-PR-BIG): read by the row key
+      const hrefOf = async (): Promise<string | null> => {
+        const keys: string[] = await page.locator("tr[data-row-key]").evaluateAll((els, want) => els.filter((e) => ((e as HTMLElement).innerText ?? "").split(/\s+/).includes(want)).map((e) => e.getAttribute("data-row-key") ?? ""), pr).catch(() => []);
+        for (const k of keys.filter(Boolean)) {
+          const h = await page.locator(`tr[data-row-key="${k}"] a[href*='/purchase-requisitions/']`).first().getAttribute("href").catch(() => null);
+          if (h) return h;
+        }
+        return null;
+      };
+      let href = await hrefOf();
       if (!href) {
         // not on this page of the list: the list's search (Shift+F) narrows it to the PR
         const search = page.getByRole("button", { name: /^search/i }).first();
@@ -3926,7 +3934,8 @@ async function prStep(s: RunState, name: string, a: Record<string, unknown>): Pr
           await box.fill(pr).catch(() => {});
           await page.keyboard.press("Enter").catch(() => {});
           await page.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => {});
-          href = await rowsOf().first().locator("a[href*='/purchase-requisitions/']").first().getAttribute("href").catch(() => null);
+          await page.waitForTimeout(1500);
+          href = await hrefOf();
         }
       }
       if (!href) throw new Error(`no PR “${pr}” on Purchase Requisitions (this page of the tab, nor by search)`);
@@ -3935,8 +3944,12 @@ async function prStep(s: RunState, name: string, a: Record<string, unknown>): Pr
       const ok = await visibleNow(page.getByRole("button", { name: /purchase items/i }), 30_000);
       expect(ok, `PR ${pr}'s page did not open (at ${new URL(page.url()).pathname})`).toBe(true);
       s.prNo = pr;
-      const tabs = (await page.getByRole("button", { name: /^(open|in progress|completed)\s+\d+\/\d+/i }).allInnerTexts().catch(() => [])).map((t) => t.replace(/\s+/g, " ").trim()).join(", ");
-      return `opened PR ${pr}'s page${tabs ? ` (${tabs})` : ""}`;
+      const tabs = (await page.getByRole("button", { name: /^(open|in progress|completed)\s+\d+\s*\/\s*\d+/i }).allInnerTexts().catch(() => [])).map((t) => t.replace(/\s+/g, " ").trim()).join(", ");
+      // only the OPEN line items are listed (the page's "Open n / m" filter): a line already in progress (a PO made
+      // from it) shows no Create PO in the Purchase Items menu (3 Dec 2026, QADPO-PR-DUP line 10)
+      const openBtn = page.getByRole("button", { name: /^open\s+\d+\s*\/\s*\d+/i }).first();
+      if (await visibleNow(openBtn, 3_000)) { await openBtn.click().catch(() => {}); await page.waitForTimeout(1200); }
+      return `opened PR ${pr}'s page${tabs ? ` (${tabs})` : ""}, showing its open line items`;
     }
     case "pr_tab": {
       const tab = String(a.tab ?? "Open");
@@ -3999,6 +4012,25 @@ async function prStep(s: RunState, name: string, a: Record<string, unknown>): Pr
       // A QA-ONLY RUN NEVER TICKS A REAL PURCHASE REQUISITION (3 Dec 2026, GMMCO: the open PRs come from SAP and a
       // Create PO on one would make a real draft PO). With no PR named, only a row whose text carries "QA" is ticked.
       const qaOnly = process.env.SPINE_QA_VENDORS_ONLY === "1";
+      // A line item named by its product ("QA DPO Pooja Thali") or its PR number: the product sits in the row's
+      // second table (the frozen columns hold only the tick-box and the PR NO), so the name is matched on the
+      // joined line text and the box is ticked by the row's key (3 Dec 2026, a PR's own page).
+      if (a.pr) {
+        const want = String(a.pr).toLowerCase();
+        const hit = lines.find((l) => l.text.toLowerCase().includes(want));
+        if (hit) {
+          const box = page.locator(`tr[data-row-key="${hit.key}"] input[type='checkbox']`).filter({ visible: true }).first();
+          await box.check({ force: true }).catch(async () => {
+            await page.locator(`tr[data-row-key="${hit.key}"] .ant-checkbox-wrapper`).filter({ visible: true }).first().click();
+          });
+          expect(await box.isChecked(), `the line “${hit.text.slice(0, 50)}” did not tick`).toBe(true);
+          s.prNo = hit.pr || s.prNo;
+          s.prItems = (s.prItems ?? 0) + 1;
+          const pi0 = page.getByRole("button", { name: /purchase items/i });
+          expect(await pi0.first().isEnabled().catch(() => false), "Purchase Items stayed greyed out after ticking the line").toBe(true);
+          return `ticked the line “${hit.text.replace(/\s+/g, " ").slice(0, 70)}” — and Purchase Items is on`;
+        }
+      }
       let row = a.pr ? rows.filter({ hasText: String(a.pr) }).first() : rows.first();
       if (!a.pr && qaOnly) {
         const qa = rows.filter({ hasText: /\bQA/i }).first();

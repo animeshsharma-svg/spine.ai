@@ -2044,7 +2044,9 @@ function screenRules(sc: NonNullable<CompileOptions["screen"]>): string {
   const eventScreen = /^\/(orders|project)\b/.test(sc.path);
   return [
     `THE SCREEN THIS CASE IS ON: "${sc.label}" at ${sc.path}.`,
-    `- Start the plan with go_to {screen:"path", path:"${sc.path}"}${eventScreen ? " unless a domain step reaches it" : ""}.`,
+    /^\/purchase-requisitions\/[^/]+/.test(sc.path)
+      ? `- This is ONE purchase requisition's own page: reach it with open_purchase_requisitions → pr_tab{tab:"Open"} → open_pr{pr:<the PR number the case names>} — never go_to its path (the key changes).`
+      : `- Start the plan with go_to {screen:"path", path:"${sc.path}"}${eventScreen ? " unless a domain step reaches it" : ""}.`,
     `- Its controls, named EXACTLY as rendered (these are KNOWN LABELS — asserting or acting on one is covered, not a guess):\n  ${sc.controls.slice(0, 120).join(" · ")}`,
     sc.headings?.length ? `- Headings and column titles on it (known text for expect_text): ${sc.headings.slice(0, 40).join(" · ")}` : "",
     "- Every generic step that looks for something needs a name, label, placeholder or text from this list — never an empty expect_count / expect_visible.",
