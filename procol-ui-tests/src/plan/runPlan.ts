@@ -2715,7 +2715,8 @@ async function runStep(s: RunState, step: PlanStep): Promise<string | undefined>
         all.left.push(...cells.left);
       }
       const values = a.values && typeof a.values === "object" ? Object.fromEntries(Object.entries(a.values as Record<string, unknown>).map(([k, v]) => [k, String(v ?? "")])) : undefined;
-      take(await fillRequiredFields(s.page, values ? { values } : {}));
+      const also = Array.isArray(a.also) ? (a.also as unknown[]).map(String).filter(Boolean) : undefined;
+      take(await fillRequiredFields(s.page, { ...(values ? { values } : {}), ...(also ? { also } : {}) }));
       const stages = (await isSingleStageScreen(s)) ? [] : await s.create.currentStages().catch(() => [] as StageKey[]);
       if (stages.length > 1) {
         for (const st of stages) {

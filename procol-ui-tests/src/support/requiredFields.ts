@@ -208,10 +208,30 @@ async function fillOne(page: Page, el: Locator, kind: string, label: string, val
  * when omitted). `all` fills every empty control there, required or not — for a drawer opened because the app
  * named it in a refusal. Answers what was filled (field and value) and what could not be.
  */
-export async function fillRequiredFields(page: Page, opts: { rootSel?: string; all?: boolean; skip?: RegExp; /** values the plan names, by the box's label */ values?: Record<string, string> } = {}): Promise<SweepResult> {
+export async function fillRequiredFields(page: Page, opts: { rootSel?: string; all?: boolean; skip?: RegExp; /** values the plan names, by the box's label */ values?: Record<string, string>; /** boxes to fill although the screen does not mark them required (the server does: GMMCO's Material Type is its "Category") */ also?: string[] } = {}): Promise<SweepResult> {
   const filled: FieldFill[] = [];
   const left: string[] = [];
   const done = new Set<string>();
+  // the boxes the plan names although the screen does not star them: marked like the required ones, filled below
+  for (const label of opts.also ?? []) {
+    const marked = await page.evaluate(`((want) => {
+      const norm = (s) => (s || "").replace(/\\s+/g, " ").replace(/[*:]/g, "").trim().toLowerCase();
+      const items = Array.from(document.querySelectorAll(".ant-form-item, .ant-legacy-form-item")).filter((it) => it.getClientRects().length);
+      const it = items.find((x) => { const l = x.querySelector(".ant-form-item-label, .ant-legacy-form-item-label, label"); return l && norm(l.innerText || l.textContent) === norm(want); });
+      if (!it) return false;
+      const c = it.querySelector(".ant-select:not(.ant-select-disabled), textarea:not([disabled]), input:not([type=hidden]):not([disabled])");
+      if (!c) return false;
+      const has = c.classList && c.classList.contains("ant-select") ? Array.from(c.querySelectorAll(".ant-select-selection-selected-value, .ant-select-selection-item")).some((v) => v.getClientRects().length && (v.innerText || "").trim()) : !!(c.value || "").trim();
+      if (has) return "has";
+      c.setAttribute("data-spine-req", "also-" + Date.now());
+      return c.classList && c.classList.contains("ant-select") ? "select" : c.tagName === "TEXTAREA" ? "text" : "text";
+    })(${JSON.stringify(label)})`).catch(() => false) as string | false;
+    if (!marked || marked === "has") continue;
+    const el = page.locator(`[data-spine-req^="also-"]`).last();
+    const v = await fillOne(page, el, String(marked), label, opts.values).catch(() => null);
+    done.add(`${label}|${marked}`);
+    if (v) filled.push({ field: label, value: v.slice(0, 60) }); else left.push(label);
+  }
   // Filling one field can reveal another (a dependent select), so scan again until nothing new appears. A dependent
   // select turns on only after the app has fetched its options (GMMCO Add Product, 3 Dec 2026: Material Tax
   // Classification unlocks after Plant Location, a beat later — three back-to-back passes never saw it, and CREATE

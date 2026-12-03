@@ -1,5 +1,5 @@
 import type { Download, Locator, Page } from "@playwright/test";
-import { shareObserver } from "../observe.js";
+import { shareObserver, responsesSince } from "../observe.js";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { spotlightMark } from "../spotlight.js";
@@ -716,6 +716,7 @@ async function clickTarget(ctx: GenericCtx, t: Target, timeoutMs: number, times 
     }
     try {
       const hyd = await interactive(page, el);
+      const clickedAt = Date.now();
       await el.click({ timeout: matches.length > 1 ? 4_000 : Math.max(10_000, timeoutMs) });
       // times:2 — a double-submit case: press again at once, before the app can answer the first press.
       // A press the app already refuses (the button disabled or gone) is reported, not retried.
@@ -738,6 +739,23 @@ async function clickTarget(ctx: GenericCtx, t: Target, timeoutMs: number, times 
       if (!ctx.site && /^(create|save|submit|add|update|publish|confirm|next|proceed|send|apply|upload|import|done)\b/i.test(targetWords(t)[0] ?? "")) {
         const said = await formRefusal(page);
         if (said) throw new Error(`the form refused “${targetWords(t)[0]}”: ${said}`);
+        // A SAVE THE SERVER REFUSED WITH NO WORDS ON SCREEN (GMMCO Add Product, 3 Dec 2026: POST /api/products answered 422
+        // "Category can't be blank", the form stayed as it was, nothing was shown — and the case then looked for a product
+        // never made). The server's own answer is the outcome; a screen that moved on, or a save that got through, is not.
+        const urlBefore = page.url();
+        const until = Date.now() + 6_000;
+        let refused: { status: number; answer?: string; url: string } | undefined;
+        while (Date.now() < until && !refused) {
+          await page.waitForTimeout(300);
+          const since = responsesSince(page, clickedAt).filter((r) => r.method !== "GET" && /\/api\//.test(r.url) && r.status >= 400 && r.status < 500);
+          refused = since[0];
+          if (!refused && responsesSince(page, clickedAt).some((r) => r.method !== "GET" && /\/api\//.test(r.url) && r.status < 300)) break;
+          if (page.url() !== urlBefore) break;
+        }
+        if (refused && page.url() === urlBefore) {
+          const path = (() => { try { return new URL(refused.url).pathname; } catch { return refused.url; } })();
+          throw new Error(`the app refused “${targetWords(t)[0]}” without saying so on screen: ${path} answered ${refused.status}${refused.answer ? ` — ${refused.answer.slice(0, 200)}` : ""} ([product] a refusal the screen does not show)`);
+        }
       }
       return { detail: `clicked ${describe(t)}${which}${hyd}`, strategy };
     } catch (e) {
