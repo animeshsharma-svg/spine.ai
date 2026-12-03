@@ -212,8 +212,12 @@ export async function fillRequiredFields(page: Page, opts: { rootSel?: string; a
   const filled: FieldFill[] = [];
   const left: string[] = [];
   const done = new Set<string>();
-  // Filling one field can reveal another (a dependent select), so scan again until nothing new appears.
-  for (let pass = 0; pass < 3; pass++) {
+  // Filling one field can reveal another (a dependent select), so scan again until nothing new appears. A dependent
+  // select turns on only after the app has fetched its options (GMMCO Add Product, 3 Dec 2026: Material Tax
+  // Classification unlocks after Plant Location, a beat later — three back-to-back passes never saw it, and CREATE
+  // was refused "Material Tax Classification is required"): a pass that filled something waits before the next.
+  for (let pass = 0; pass < 5; pass++) {
+    if (pass > 0 && filled.length) await page.waitForTimeout(1_500);
     const found = ((await page.evaluate(`(${SCAN})(${JSON.stringify({ rootSel: opts.rootSel ?? null, all: !!opts.all })})`).catch(() => [])) ?? []) as Array<{
       id: string;
       kind: string;

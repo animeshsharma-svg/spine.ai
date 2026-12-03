@@ -1,0 +1,21 @@
+// Why fill_required skips "Material Tax Classification" and why the create refusal is not read: the markup.
+import { chromium } from "playwright";
+import { signInUser } from "../src/db/dbLogin.js";
+import { fillRequiredFields } from "../src/support/requiredFields.js";
+const browser = await chromium.launch({ headless: true });
+const page = await browser.newContext({ viewport: { width: 1500, height: 950 } }).then((c) => c.newPage());
+console.log("signed in:", (await signInUser(page, 47053, 20030, "Procol Support")).how);
+await page.goto("https://cpanel.ag-ri.in/products/add", { waitUntil: "domcontentloaded", timeout: 120_000 });
+await page.waitForTimeout(6000);
+const strip = (h: string) => h.replace(/\s+/g, " ").replace(/<svg[\s\S]*?<\/svg>/g, "<svg/>").slice(0, 900);
+const itemHtml = async (label: string) => page.evaluate((l) => { const el = Array.from(document.querySelectorAll<HTMLElement>("label, .ant-form-item-label, span, div")).find((e) => (e.innerText || "").trim().replace(/[:*]/g, "").trim() === l && e.children.length <= 2); const it = el?.closest(".ant-form-item, .ant-row, [class*=form-item]") as HTMLElement | null; return it ? it.outerHTML : "(no form item for " + l + ")"; }, label);
+console.log("MTC item BEFORE:", strip(await itemHtml("Material Tax Classification")));
+console.log("UOM item BEFORE:", strip(await itemHtml("UOM")));
+const sweep = await fillRequiredFields(page, { values: { "SAP Material Description": "QA DPO Probe7" } });
+console.log("filled:", sweep.filled.map((f) => f.field).join(" · "), "| left:", sweep.left.join(", "));
+console.log("MTC item AFTER FILL:", strip(await itemHtml("Material Tax Classification")));
+await page.getByRole("button", { name: /^create$/i }).first().click({ timeout: 5000 });
+await page.waitForTimeout(4000);
+const err = await page.evaluate(() => { const e = Array.from(document.querySelectorAll<HTMLElement>("body *")).find((x) => /is required/i.test(x.innerText || "") && x.children.length === 0); if (!e) return "(no 'is required' text)"; const chain: string[] = []; let up: HTMLElement | null = e; for (let i = 0; i < 5 && up; i++, up = up.parentElement) chain.push(`<${up.tagName.toLowerCase()} class="${up.className}">`); return `${e.outerHTML.slice(0, 200)} | ancestors: ${chain.join(" ← ")}`; });
+console.log("ERROR markup:", err);
+await browser.close();

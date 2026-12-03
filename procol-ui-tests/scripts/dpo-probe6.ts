@@ -1,0 +1,34 @@
+// Add Product on GMMCO: fill the form the way the run does, press CREATE, and read what the app answers.
+import { chromium } from "playwright";
+import { signInUser } from "../src/db/dbLogin.js";
+import { fillRequiredFields } from "../src/support/requiredFields.js";
+const browser = await chromium.launch({ headless: true });
+const ctx = await browser.newContext({ viewport: { width: 1500, height: 950 } });
+const page = await ctx.newPage();
+const net: string[] = [];
+page.on("response", async (r) => { const u = r.url(); if (/product/i.test(u) && !/\.(js|css|png|svg|woff)/.test(u) && r.request().method() !== "GET") { let body = ""; try { body = (await r.text()).slice(0, 400); } catch {} net.push(`${r.request().method()} ${r.status()} ${u} → ${body}`); } });
+console.log("signed in:", (await signInUser(page, 47053, 20030, "Procol Support")).how);
+await page.goto("https://cpanel.ag-ri.in/products/add", { waitUntil: "domcontentloaded", timeout: 120_000 });
+await page.waitForTimeout(6000);
+const name = `QA DPO Probe ${Date.now().toString(36).slice(-4)}`;
+const sweep = await fillRequiredFields(page, { values: { "SAP Material Description": name } });
+console.log("filled:", sweep.filled.map((f) => `${f.field}=${f.value}`).join(" · "), "| left:", sweep.left.join(", "));
+// Allowed for Direct PO = No via the antd select
+const item = page.locator(".ant-form-item, .ant-row").filter({ hasText: /Allowed for Direct PO/ }).last();
+await item.locator(".ant-select-selector, .ant-select").first().click({ timeout: 5000 }).catch((e) => console.log("select click:", e.message.slice(0, 80)));
+await page.waitForTimeout(800);
+const opt = page.locator(".ant-select-dropdown:not(.ant-select-dropdown-hidden) [role='option'], .ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option").filter({ hasText: /^\s*No\s*$/ }).first();
+console.log("No option visible:", await opt.isVisible().catch(() => false));
+await opt.click({ timeout: 3000 }).catch((e) => console.log("opt click:", e.message.slice(0, 80)));
+await page.waitForTimeout(500);
+const state = await page.evaluate(() => Array.from(document.querySelectorAll(".ant-form-item")).map((it) => { const l = (it.querySelector("label, .ant-form-item-label") as HTMLElement | null)?.innerText?.trim() ?? ""; const inp = it.querySelector("input, textarea") as HTMLInputElement | null; const sel = it.querySelector(".ant-select-selection-item") as HTMLElement | null; const err = (it.querySelector(".ant-form-item-explain-error, .ant-form-item-explain") as HTMLElement | null)?.innerText?.trim() ?? ""; return `${l}=${(inp?.value ?? sel?.innerText ?? "").slice(0, 30)}${err ? ` !${err}` : ""}`; }));
+console.log("form before create:", state.join(" | "));
+await page.getByRole("button", { name: /^create$/i }).first().click({ timeout: 5000 });
+await page.waitForTimeout(8000);
+console.log("url after create:", page.url());
+console.log("toasts:", (await page.locator(".ant-message, .ant-notification, .ant-alert").allInnerTexts().catch(() => [])).map((t) => t.replace(/\s+/g, " ").trim()).filter(Boolean).join(" · ") || "(none)");
+console.log("inline errors:", (await page.locator(".ant-form-item-explain-error, .ant-form-item-has-error .ant-form-item-label").allInnerTexts().catch(() => [])).map((t) => t.trim()).filter(Boolean).join(" · ") || "(none)");
+console.log("dialogs:", (await page.locator(".ant-modal:visible, .ant-drawer:visible").allInnerTexts().catch(() => [])).map((t) => t.replace(/\s+/g, " ").trim().slice(0, 300)).join(" · ") || "(none)");
+console.log("network:", net.join("\n  ") || "(no product call)");
+await page.screenshot({ path: "/Users/animesh/Desktop/procol/test-cases/dpo-compare/probe6-after-create.png", fullPage: true });
+await browser.close();

@@ -481,7 +481,8 @@ async function formRefusal(page: Page): Promise<string> {
     const labels = items.map((it) => { const l = it.querySelector(".ant-form-item-label, .ant-legacy-form-item-label, label"); return l ? txt(l).replace(/[*:]/g, "").trim() : ""; }).filter(Boolean);
     return { errs: Array.from(new Set(errs)).slice(0, 8), labels: Array.from(new Set(labels)).slice(0, 10) };
   }`;
-  const until = Date.now() + 2_500;
+  // up to 6 s: an antd v3 form (GMMCO's console) draws its "… is required" explain a moment after the press
+  const until = Date.now() + 6_000;
   let last: { errs: string[]; labels: string[] } = { errs: [], labels: [] };
   while (Date.now() < until) {
     last = ((await page.evaluate(read).catch(() => null)) as typeof last | null) ?? last;
