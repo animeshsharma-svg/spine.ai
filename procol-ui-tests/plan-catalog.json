@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-03T09:32:01.966Z",
+  "generatedAt": "2026-12-03T09:38:04.917Z",
   "steps": [
     {
       "name": "open_events_list",
@@ -392,7 +392,7 @@
       "name": "open_pr",
       "purpose": "Open ONE purchase requisition's own page from the Purchase Requisitions list (after open_purchase_requisitions and pr_tab): the page with its line items, the Open / In Progress / Completed counts, Delete Items, Actions and Purchase Items. \"Create PO\" (a PO straight from the PR, no event) lives in THIS page's Purchase Items menu — on the list the menu offers only Start New Project and Purchase Contract. Then select_pr{pr:<a line item's product name>} ticks a line item here, click{role:\"button\", name:\"Purchase Items\"} opens the menu, click{role:\"menuitem\", name:\"Create PO\"} (or attempt{…} for a refusal, expect_disabled{control:\"Create PO\"} for the greyed-out item).",
       "args": {
-        "pr": "the PR number as the list shows it, e.g. \"QADPO-PR-B\""
+        "pr": "the PR number as the list shows it, e.g. \"QADPO-PR-B\"; \"made\" = the PR this plan raised itself with make_upload_file (its PR Number cell) — the step waits up to 90 s for the background upload to land in the list"
       }
     },
     {
@@ -874,7 +874,7 @@
       "generic": true,
       "purpose": "Write a filled copy of the workbook the app just let the browser download (its own bulk-upload template, caught by the download listener after \"Download Template\" / \"Download Excel\"): the template's sample row is the default for every row, the named columns are overwritten, and a name column the case does not set gets a fresh \"QA DPO Upload <stamp>\". Other sheets stay as they are. Follow with upload{file:\"made\"}. Fails with the template's real column names when a named column is not there.",
       "args": {
-        "rows": "the rows to write, each {<column header as the template spells it>: <value>} — e.g. [{\"Allowed for Direct PO\": \"Maybe\"}] (one row), or several for a multi-row file",
+        "rows": "the rows to write, each {<column header as the template spells it>: <value>} — e.g. [{\"Allowed for Direct PO\": \"Maybe\"}] (one row), or several for a multi-row file; \"<stamp>\" inside a value becomes this run's unique stamp (a PR number such as \"QADPO-PR-<stamp>\" that open_pr{pr:\"made\"} opens later)",
         "empty": "true to write the header row only (an empty-file case) — optional",
         "from": "part of the downloaded template's file name when several were downloaded — optional",
         "sheet": "the sheet to fill when it is not the first — optional",

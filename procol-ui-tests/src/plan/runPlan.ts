@@ -440,7 +440,7 @@ interface RunState {
   site?: boolean;
   /** Files the browser saved during this plan (expect_download). */
   downloads: Array<{ name: string; path: string; download: Download }>;
-  made: Array<{ name: string; path: string }>;
+  made: Array<{ name: string; path: string; values?: Record<string, string> }>;
   /** The answer armed for the next browser dialog, and the last one seen. */
   armedDialog?: { action: "accept" | "dismiss"; text?: string };
   lastDialog?: { type: string; message: string; action: string };
@@ -3920,7 +3920,15 @@ async function prStep(s: RunState, name: string, a: Record<string, unknown>): Pr
     case "open_pr": {
       // A PR's OWN PAGE (/purchase-requisitions/<key>): its line items, and the Purchase Items menu that holds
       // "Create PO" there (3 Dec 2026: on the list the same menu offers only Start New Project and Purchase Contract).
-      const pr = String(a.pr ?? "").trim();
+      let pr = String(a.pr ?? "").trim();
+      // the PR this run raised itself (make_upload_file's "PR Number" cell): open_pr{pr:"made"}
+      const fromMade = /^(made|the made pr|the uploaded pr)$/i.test(pr);
+      if (fromMade) {
+        const vals = [...s.made].reverse().find((m) => m.values && Object.keys(m.values).some((h) => /pr (number|no)\b/i.test(h)))?.values ?? {};
+        const h = Object.keys(vals).find((k) => /pr (number|no)\b/i.test(k));
+        pr = h ? String(vals[h] ?? "").trim() : "";
+        if (!pr) throw new Error("open_pr{pr:\"made\"}: no PR was raised by make_upload_file in this plan (its PR Number cell is empty)");
+      }
       if (!pr) throw new Error("open_pr needs pr: the PR number the case names");
       // the row whose PR NO is exactly this number (QADPO-PR-B is not QADPO-PR-BIG): read by the row key
       const hrefOf = async (): Promise<string | null> => {
@@ -3932,19 +3940,29 @@ async function prStep(s: RunState, name: string, a: Record<string, unknown>): Pr
         return null;
       };
       let href = await hrefOf();
-      if (!href) {
-        // not on this page of the list: the list's search (Shift+F) narrows it to the PR
-        const search = page.getByRole("button", { name: /^search/i }).first();
-        if (await visibleNow(search, 3_000)) {
-          await search.click().catch(() => {});
-          const box = page.getByRole("textbox").filter({ visible: true }).last();
-          await box.fill(pr).catch(() => {});
-          await page.keyboard.press("Enter").catch(() => {});
-          await page.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => {});
-          await page.waitForTimeout(1500);
+      // a PR the run just uploaded lands in the list a few seconds later (the upload works in the background): look again
+      const until = Date.now() + (fromMade ? 90_000 : 0);
+      do {
+        if (!href) {
+          // not on this page of the list: the list's search (Shift+F) narrows it to the PR
+          const search = page.getByRole("button", { name: /^search/i }).first();
+          if (await visibleNow(search, 3_000)) {
+            await search.click().catch(() => {});
+            const box = page.getByRole("textbox").filter({ visible: true }).last();
+            await box.fill(pr).catch(() => {});
+            await page.keyboard.press("Enter").catch(() => {});
+            await page.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => {});
+            await page.waitForTimeout(1500);
+            href = await hrefOf();
+          }
+        }
+        if (!href && Date.now() < until) {
+          await page.waitForTimeout(5_000);
+          await page.reload(NAV).catch(() => {});
+          await s.events.dismissDistractions().catch(() => false);
           href = await hrefOf();
         }
-      }
+      } while (!href && Date.now() < until);
       if (!href) throw new Error(`no PR “${pr}” on Purchase Requisitions (this page of the tab, nor by search)`);
       await page.goto(`${CONFIG.appUrl.replace(/\/$/, "")}${href}`, NAV);
       await s.events.dismissDistractions().catch(() => false);

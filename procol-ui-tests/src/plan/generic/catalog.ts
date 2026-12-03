@@ -93,7 +93,7 @@ export const GENERIC_STEPS: StepSpec[] = [
     purpose:
       "Write a filled copy of the workbook the app just let the browser download (its own bulk-upload template, caught by the download listener after \"Download Template\" / \"Download Excel\"): the template's sample row is the default for every row, the named columns are overwritten, and a name column the case does not set gets a fresh \"QA DPO Upload <stamp>\". Other sheets stay as they are. Follow with upload{file:\"made\"}. Fails with the template's real column names when a named column is not there.",
     args: {
-      rows: 'the rows to write, each {<column header as the template spells it>: <value>} — e.g. [{"Allowed for Direct PO": "Maybe"}] (one row), or several for a multi-row file',
+      rows: 'the rows to write, each {<column header as the template spells it>: <value>} — e.g. [{"Allowed for Direct PO": "Maybe"}] (one row), or several for a multi-row file; "<stamp>" inside a value becomes this run\'s unique stamp (a PR number such as "QADPO-PR-<stamp>" that open_pr{pr:"made"} opens later)',
       empty: "true to write the header row only (an empty-file case) — optional",
       from: "part of the downloaded template's file name when several were downloaded — optional",
       sheet: "the sheet to fill when it is not the first — optional",

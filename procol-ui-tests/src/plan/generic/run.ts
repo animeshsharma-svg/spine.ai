@@ -54,8 +54,8 @@ export interface GenericCtx {
   site?: boolean;
   /** Files the browser saved during this plan, newest last (expect_download). */
   downloads: Array<{ name: string; path: string; download: Download }>;
-  /** Files this plan made itself (make_upload_file), newest last — upload{file:"made"} sends the latest. */
-  made: Array<{ name: string; path: string }>;
+  /** Files this plan made itself (make_upload_file), newest last — upload{file:"made"} sends the latest; `values` = the first row's cells by column (a PR number the plan can open later with open_pr{pr:"made"}). */
+  made: Array<{ name: string; path: string; values?: Record<string, string> }>;
   /** What the next browser dialog (alert/confirm/prompt) should get, armed by the dialog step. */
   armedDialog?: { action: "accept" | "dismiss"; text?: string };
   /** The last browser dialog seen, for the report. */
@@ -1909,7 +1909,8 @@ async function execute(
             unknown.push(col);
             continue;
           }
-          row[k] = val === null || val === undefined ? "" : String(val);
+          // "<stamp>" in a value is this run's stamp: a unique PR number / name the case leaves open
+          row[k] = val === null || val === undefined ? "" : String(val).replace(/<stamp>/gi, stamp);
           if (k === nameK) named = true;
         }
         if (nameK >= 0 && !named) row[nameK] = `QA DPO Upload ${stamp}${rowsIn.length > 1 ? ` ${i + 1}` : ""}`;
@@ -1921,7 +1922,9 @@ async function execute(
       const name = String(a.name ?? `QA-DPO-upload-${stamp}.xlsx`).replace(/[^\w.-]+/g, "_");
       const path = join(dir, name);
       XLSX.writeFile(wb, path);
-      ctx.made.push({ name, path });
+      const values: Record<string, string> = {};
+      if (outRows[0]) headers.forEach((h, k) => { values[h] = outRows[0][k]; });
+      ctx.made.push({ name, path, values });
       const said = empty ? "the header row only, no data rows" : outRows.map((r, i) => `row ${i + 1}: ${headers.map((h, k) => (r[k] !== (sample[k] ?? "") || k === nameK ? `${h} = “${r[k]}”` : "")).filter(Boolean).join(", ")}`).join("; ");
       return { detail: `made ${name} from ${hit.name} (sheet “${sheetName}”, ${headers.length} columns; the template's sample row fills what the case did not name) — ${said}` };
     }

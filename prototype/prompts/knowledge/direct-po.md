@@ -38,19 +38,30 @@ line item's product must be Active, picked from the product master (not free tex
 - Purchase Orders: the draft PO opens from Purchase Orders; "Send for Validation" starts the ERP check and the
   PO approval — never press it on a shared company without the tester's yes.
 
-**Records that exist on GMMCO UAT (made by QA on 2 Dec 2026; use these names, never a real SAP PR).**
-Products (all Active, codes CS1314005001001…027 under QA DPO Pooja Items > QA DPO Test): QA DPO Pooja Thali (Yes),
-QA DPO Agarbatti (Yes), QA DPO Diya (Yes), QA DPO Camphor (Yes), QA DPO Bearing (No), QA DPO Bolt (No), QA DPO Nut (No),
-QA DPO Gloves (field empty), spares QA DPO Spare 1–7.
-Purchase Requisitions (Open tab, numbers start QADPO-PR-; read 3 Dec 2026): QADPO-PR-B2 (Pooja Thali Yes + Bearing No, BOTH
-line items still open — the mixed PR to use), QADPO-PR-B (only its Bearing line still open; Pooja Thali used up),
-QADPO-PR-C (Bearing, Bolt, Nut — all No, open), QADPO-PR-BIG (many Yes line items, open), QADPO-PR-DUP (Bearing twice; line 10
-in progress), QADPO-PR-QTY, QADPO-PR-CAPS. QADPO-PR-A, D, G, H, I, K are no longer on the Open tab (used up).
-Some were used up by earlier Create POs (QADPO-PR-A2 has two draft POs): a case that needs an open line item says
-"a QADPO PR with the line item still open". Draft POs made from them: 6500001235, 6500001240, 6500001241.
-A run on GMMCO is signed in as Procol Support, who adds products, raises PRs (Purchase Requisitions > Upload PRs,
-PR Type Material: PR No, item no, product code, Location Code TS02, qty, UOM) and creates POs. Service PRs with
-activities cannot be made from the screens (only the SAP integration makes them).
+**Records that exist on GMMCO UAT (made by QA on 2 Dec 2026; read from the database 3 Dec 15:10 IST; use these, never a real SAP PR).**
+Products (all under QA DPO Pooja Items > QA DPO Test; name → product code → Allowed for Direct PO):
+QA DPO Pooja Thali → CS1314005001001 → Yes · QA DPO Agarbatti → CS1314005001002 → Yes · QA DPO Diya → CS1314005001018 → Yes ·
+QA DPO Camphor → CS1314005001019 → Yes · QA DPO Form Yes → CS1314005001028 → Yes · QA DPO Bulk Yes → CS1314005001020 → Yes ·
+QA DPO Bulk Yes 2 → CS1314005001027 → Yes · QA DPO Bulk Capital YES → CS1314005001025 → Yes · QA DPO Bulk Small yes → CS1314005001023 → Yes ·
+QA DPO Bearing → CS1314005001003 → No · QA DPO Bolt → CS1314005001004 → No · QA DPO Nut → CS1314005001005 → No · QA DPO Bulk No → CS1314005001021 → No ·
+QA DPO Gloves → CS1314005001006 → (empty) · QA DPO Bulk Empty → CS1314005001022 → (empty) · QA DPO Bulk Maybe → CS1314005001024 (the refused upload row) ·
+spares QA DPO Spare 1–7 → CS1314005001011…017 (Spare 4 is on hold / rejected, Spare 5 inactive — the "not Active" examples), QA DPO Broom / Floor Cleaner / Grease / Spanner Set → …007/008/009/010.
+Purchase Requisitions (numbers start QADPO-PR-; every line item is at plant TS02, UOM "ea"). STILL OPEN on 3 Dec 15:10 IST:
+QADPO-PR-C (Bearing, Bolt, Nut — all No: the "refused" PR), QADPO-PR-B (only its Bearing line is open), QADPO-PR-DUP (Bearing twice open, Bolt in progress),
+QADPO-PR-BIG (many open lines: Agarbatti, Spare 1, Spare 3, Bulk Yes, Bulk Yes 2, Form Yes = Yes; plus Bearing line 310 and Nut line 320 = No — tick only
+the Yes lines for an allowed PO, or a Yes line + Bearing for a mixed refusal), QADPO-PR-CAMPHOR (Camphor, Yes), QADPO-PR-DIYA (Diya, Yes),
+QADPO-PR-MAYBE (Bulk Maybe), QADPO-PR-H (Spare 4, not Active), QADPO-PR-I (Spare 5, not Active).
+USED UP (Completed — no open line): QADPO-PR-A, A2, B2 (both lines went into draft PO 6500001243 on 3 Dec), CAPS, D (Gloves), G, K, QTY; QADPO-PR-RFQ is in an event.
+There is NO open Pooja Thali or Gloves line any more: a case that needs one raises a fresh PR (below). Draft POs made so far: 6500001235, 6500001240, 6500001241, 6500001243.
+A case that says "QA DPO Material PR" / "the approved PR" means: the QADPO PR above whose OPEN line items match the products it ticks; none matching → raise one.
+
+**Raising a PR the run needs (Procol Support may; read 3 Dec 2026 from the app's code).** Purchase Requisitions → "Upload PRs" (address
+/purchase-requisitions/bulk-upload) → "NEW UPLOAD" → the "Upload PR Sheet" pop-up: "PR Type" (Material / Service), a file box, "Download Template".
+The Material template's columns: PR Number (Optional), PR Item Number, Product Code, Product Description (Optional), Location Code, Quantity, UOM,
+Delivery Date (DD/MM/YYYY) (Optional), Release Date (DD/MM/YYYY) (Optional), Purchase Group / Purchase Org / HSN Code / GL Account Number / Assignee Email /
+Item Description / Fixed Vendor (all Optional). One row per line item: PR Number "QADPO-PR-<stamp>", PR Item Number 10, 20, 30…, Product Code from the
+table above, Location Code TS02, Quantity, UOM ea. The upload runs in the background; the PR appears on the Open tab, already approved (no approval
+workflow for uploaded PRs on GMMCO), a minute later at most. Service PRs with activities cannot be made this way (only the SAP integration makes them).
 
 **The flows.** Product made (or edited) with the field → approval → Active → PR with that product →
 Create PO allowed / refused → draft PO → (approval, numbering, PR closing as before).

@@ -365,7 +365,7 @@ export const STEP_CATALOG: StepSpec[] = [
   {
     name: "open_pr",
     purpose: "Open ONE purchase requisition's own page from the Purchase Requisitions list (after open_purchase_requisitions and pr_tab): the page with its line items, the Open / In Progress / Completed counts, Delete Items, Actions and Purchase Items. \"Create PO\" (a PO straight from the PR, no event) lives in THIS page's Purchase Items menu — on the list the menu offers only Start New Project and Purchase Contract. Then select_pr{pr:<a line item's product name>} ticks a line item here, click{role:\"button\", name:\"Purchase Items\"} opens the menu, click{role:\"menuitem\", name:\"Create PO\"} (or attempt{…} for a refusal, expect_disabled{control:\"Create PO\"} for the greyed-out item).",
-    args: { pr: "the PR number as the list shows it, e.g. \"QADPO-PR-B\"" },
+    args: { pr: "the PR number as the list shows it, e.g. \"QADPO-PR-B\"; \"made\" = the PR this plan raised itself with make_upload_file (its PR Number cell) — the step waits up to 90 s for the background upload to land in the list" },
   },
   {
     name: "pr_tab",
