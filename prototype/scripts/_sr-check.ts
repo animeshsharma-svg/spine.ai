@@ -1,8 +1,8 @@
 // Is the GPT-6 key in, and which GPT-6 Sol model name answers? One tiny call per candidate; prints status only, never the key.
 import "dotenv/config";
 const base = process.env.SLINGRING_BASE_URL ?? "http://slingring.procol.tech";
-const key = process.env.SLINGRING_API_KEY_GPT6;
-if (!key) { console.log("SLINGRING_API_KEY_GPT6 is not in prototype/.env yet"); process.exit(2); }
+const key = process.env.SLINGRING_CHAT_API_KEY;
+if (!key) { console.log("SLINGRING_CHAT_API_KEY is not in prototype/.env yet"); process.exit(2); }
 const m = await fetch(`${base}/models`, { headers: { Authorization: `Bearer ${key}` } }).catch(() => null);
 const ids: string[] = m?.ok ? (((await m.json()) as any).data ?? []).map((x: any) => x.id) : [];
 console.log("models the key sees:", m?.status, ids.filter((x) => /GPT|EMBED/i.test(x)).join(", ") || "(none listed)");

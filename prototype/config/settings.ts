@@ -53,6 +53,17 @@ export const TUNABLES = {
 // The "brain". Provider is ONE setting so we can swap Groq → Claude later
 // without touching the agents. Keys are read from environment variables,
 // never written in code.
+/**
+ * The model a Slingring tier uses. With the GPT-6 chat key every tier is GPT-6 Sol (SLINGRING_GPT6_MODEL names it
+ * when the gateway spells it differently); without it, the tier's own setting or default. Astra is never used
+ * unless SLINGRING_ASTRA_APPROVED=1.
+ */
+function slingringTier(set: string | undefined, fallback: string): string {
+  const sol = process.env.SLINGRING_GPT6_MODEL ?? "GPT_6_1_SOL";
+  const pick = process.env.SLINGRING_CHAT_API_KEY ? sol : (set ?? fallback);
+  return /ASTRA/i.test(pick) && process.env.SLINGRING_ASTRA_APPROVED !== "1" ? sol : pick;
+}
+
 export const AI = {
   // "groq" (free, primary) | "ollama" (local offline fallback) | "claude" (paid, later)
   provider: "groq" as "groq" | "ollama" | "claude",
@@ -89,21 +100,20 @@ export const AI = {
   // Fallbacks and circuit breakers exist inside Slingring too, so a rate-limited
   // request reroutes there before it ever reaches ours.
   slingring: {
-    // THE GPT-6 KEY (4 Dec 2026, Aanya's set-up): when SLINGRING_API_KEY_GPT6 is in the env, every chat call goes
-    // through it, on GPT-6 Sol for every tier (GPT-6 Astra is locked: used only when Aanya approves it). Embeddings
-    // stay on the old key (SLINGRING_API_KEY), whose budget must be raised for them. Without the GPT-6 key nothing
-    // changes. The other checkouts that share this .env keep using the old key.
-    apiKeyEnvVar: process.env.SLINGRING_API_KEY_GPT6 ? "SLINGRING_API_KEY_GPT6" : "SLINGRING_API_KEY",
+    // THE GPT-6 KEY (4 Dec 2026, the same set-up as Aanya's servers): SLINGRING_CHAT_API_KEY carries every chat call,
+    // on GPT-6 Sol for every tier; the old SLINGRING_API_KEY is used only when the chat key is missing, and stays the
+    // key for embeddings. GPT-6 Astra runs only with SLINGRING_ASTRA_APPROVED=1 (Aanya approves it); any tier that
+    // would name an Astra model gets GPT-6 Sol instead. The shared .env is read at a server's start.
+    apiKeyEnvVar: process.env.SLINGRING_CHAT_API_KEY ? "SLINGRING_CHAT_API_KEY" : "SLINGRING_API_KEY",
     embedApiKeyEnvVar: "SLINGRING_API_KEY",
     baseUrl: process.env.SLINGRING_BASE_URL ?? "http://slingring.procol.tech",
     models: {
       // The compiler and anything else where a wrong answer costs a wrong run.
-      // $50 per 1M tokens — used deliberately, not by default.
-      reason: process.env.SLINGRING_API_KEY_GPT6 ? (process.env.SLINGRING_GPT6_MODEL ?? "HACK26_GPT_6_1_SOL") : (process.env.SLINGRING_REASON_MODEL ?? "HACK26_GPT_6_ASTRA"),
+      reason: slingringTier(process.env.SLINGRING_REASON_MODEL, "HACK26_GPT_6_ASTRA"),
       // Routing, narration, classification: the inner loop.
-      fast: process.env.SLINGRING_API_KEY_GPT6 ? (process.env.SLINGRING_GPT6_MODEL ?? "HACK26_GPT_6_1_SOL") : (process.env.SLINGRING_FAST_MODEL ?? "HACK26_GPT_5_6_LUNA"),
+      fast: slingringTier(process.env.SLINGRING_FAST_MODEL, "HACK26_GPT_5_6_LUNA"),
       // 1.1M context — for handing over a whole catalog section at once.
-      long: process.env.SLINGRING_API_KEY_GPT6 ? (process.env.SLINGRING_GPT6_MODEL ?? "HACK26_GPT_6_1_SOL") : (process.env.SLINGRING_LONG_MODEL ?? "HACK26_GPT_5_6_SOL"),
+      long: slingringTier(process.env.SLINGRING_LONG_MODEL, "HACK26_GPT_5_6_SOL"),
       embed: process.env.SLINGRING_EMBED_MODEL ?? "HACK26_TEXT_EMBED_3_LARGE",
     },
     // The model's native 3072 is shortened by the API itself (OpenAI-style

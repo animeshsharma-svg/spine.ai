@@ -1,7 +1,7 @@
 // how much of the gateway allowance is used? prints spend / limit / reset only — never a key. Both keys when both are set.
 import "dotenv/config";
 const base = process.env.SLINGRING_BASE_URL ?? "http://slingring.procol.tech";
-for (const v of ["SLINGRING_API_KEY_GPT6", "SLINGRING_API_KEY"]) {
+for (const v of ["SLINGRING_CHAT_API_KEY", "SLINGRING_API_KEY"]) {
   const key = process.env[v];
   if (!key) { console.log(v, "— not set"); continue; }
   for (const p of ["/key/info"]) {
