@@ -38,7 +38,7 @@ let slingringEmbeddingsBroken = false;
 export function embedProvider(): Provider {
   if (process.env.EMBEDDINGS_PROVIDER === "local") return "local";
   if (slingringEmbeddingsBroken) return "local";
-  return process.env[AI.slingring.apiKeyEnvVar] ? "slingring" : "local";
+  return process.env[AI.slingring.embedApiKeyEnvVar] ? "slingring" : "local";
 }
 
 /**
@@ -113,7 +113,7 @@ async function localEmbedOne(text: string): Promise<number[]> {
  * corpus goes over in a few dozen requests instead of 1,200.
  */
 async function slingringEmbedOnce(texts: string[]): Promise<Array<number[] | undefined>> {
-  const key = process.env[AI.slingring.apiKeyEnvVar]!;
+  const key = process.env[AI.slingring.embedApiKeyEnvVar]!;
   // Bounded: a request the gateway never answered held a store rebuild for
   // 49 minutes on one open connection (15 Oct). A timeout is retried like a
   // dropped connection (no status) by slingringEmbed.
@@ -274,7 +274,7 @@ export async function embedOne(text: string): Promise<number[]> {
 export async function embedFor(storeEmbedder: string, text: string): Promise<number[] | null> {
   if (storeEmbedder === `local:${AI.embeddings.model}`) return localEmbedOne(text).catch(() => null);
   if (storeEmbedder === SLINGRING_ID()) {
-    if (!process.env[AI.slingring.apiKeyEnvVar] || slingringEmbeddingsBroken) return null;
+    if (!process.env[AI.slingring.embedApiKeyEnvVar] || slingringEmbeddingsBroken) return null;
     return slingringOne(text).catch(() => null);
   }
   return null;

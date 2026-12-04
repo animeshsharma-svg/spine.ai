@@ -89,16 +89,21 @@ export const AI = {
   // Fallbacks and circuit breakers exist inside Slingring too, so a rate-limited
   // request reroutes there before it ever reaches ours.
   slingring: {
-    apiKeyEnvVar: "SLINGRING_API_KEY",
+    // THE GPT-6 KEY (4 Dec 2026, Aanya's set-up): when SLINGRING_API_KEY_GPT6 is in the env, every chat call goes
+    // through it, on GPT-6 Sol for every tier (GPT-6 Astra is locked: used only when Aanya approves it). Embeddings
+    // stay on the old key (SLINGRING_API_KEY), whose budget must be raised for them. Without the GPT-6 key nothing
+    // changes. The other checkouts that share this .env keep using the old key.
+    apiKeyEnvVar: process.env.SLINGRING_API_KEY_GPT6 ? "SLINGRING_API_KEY_GPT6" : "SLINGRING_API_KEY",
+    embedApiKeyEnvVar: "SLINGRING_API_KEY",
     baseUrl: process.env.SLINGRING_BASE_URL ?? "http://slingring.procol.tech",
     models: {
       // The compiler and anything else where a wrong answer costs a wrong run.
       // $50 per 1M tokens — used deliberately, not by default.
-      reason: process.env.SLINGRING_REASON_MODEL ?? "HACK26_GPT_6_ASTRA",
+      reason: process.env.SLINGRING_API_KEY_GPT6 ? (process.env.SLINGRING_GPT6_MODEL ?? "HACK26_GPT_6_1_SOL") : (process.env.SLINGRING_REASON_MODEL ?? "HACK26_GPT_6_ASTRA"),
       // Routing, narration, classification: the inner loop.
-      fast: process.env.SLINGRING_FAST_MODEL ?? "HACK26_GPT_5_6_LUNA",
+      fast: process.env.SLINGRING_API_KEY_GPT6 ? (process.env.SLINGRING_GPT6_MODEL ?? "HACK26_GPT_6_1_SOL") : (process.env.SLINGRING_FAST_MODEL ?? "HACK26_GPT_5_6_LUNA"),
       // 1.1M context — for handing over a whole catalog section at once.
-      long: process.env.SLINGRING_LONG_MODEL ?? "HACK26_GPT_5_6_SOL",
+      long: process.env.SLINGRING_API_KEY_GPT6 ? (process.env.SLINGRING_GPT6_MODEL ?? "HACK26_GPT_6_1_SOL") : (process.env.SLINGRING_LONG_MODEL ?? "HACK26_GPT_5_6_SOL"),
       embed: process.env.SLINGRING_EMBED_MODEL ?? "HACK26_TEXT_EMBED_3_LARGE",
     },
     // The model's native 3072 is shortened by the API itself (OpenAI-style
