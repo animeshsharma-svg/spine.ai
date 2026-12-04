@@ -826,6 +826,25 @@ export function lintPlan(plan: TestPlan, testCase = ""): { plan: TestPlan; repai
       ...uploadOnce(),
       ...(twice ? uploadOnce() : []),
     ];
+    // A TEMPLATE-ONLY case ("Click Download Excel / Download Template → check the column headers", DEG-034) never
+    // uploads a file: the chain stops at the download check, with the column the case expects (4 Dec 2026: the full
+    // chain made an extra QA product for a case that only reads the template)
+    const ownSteps = (testCase.split(/\n\s*steps:\s*\n/i)[1] ?? head).split(/\n\s*expected\b/i)[0];
+    const uploadsAFile = /\b(choose|select|attach|submit|pick)\b[^.\n]{0,50}\bfile\b|\bupload (?:the|a|an|this|that)\b[^.\n]{0,40}\b(file|sheet)\b|\bupload the file\b|\bwait for the upload/i.test(ownSteps);
+    if (!uploadsAFile && /\b(download|template|column|header)/i.test(ownSteps)) {
+      const col = (testCase.slice(head.length).match(/["“]([^"”]{3,60})["”]/)?.[1]) ?? "Allowed for Direct PO";
+      const tplChain: PlanStep[] = [
+        ...steps.filter((st) => st.step === "require_setting"),
+        { step: "go_to", args: { screen: "path", path: "/product/bulk-upload" } },
+        { step: "click", args: { role: "button", name: "NEW UPLOAD" } },
+        { step: "click", args: { role: "button", name: "Download Template" } },
+        { step: "expect_download", args: { contains: col } },
+      ];
+      const dropped0 = steps.length;
+      steps.splice(0, steps.length, ...tplChain);
+      repairs.push(`a template case only downloads the product bulk-upload template and reads its columns ("${col}"), no file is uploaded; the model's ${dropped0} step(s) were replaced`);
+      return { plan: { ...plan, steps }, repairs };
+    }
     const invalid = rows.filter((v) => v !== undefined && /maybe/i.test(v));
     const valid = rows.filter((v) => v === undefined || !/maybe/i.test(v));
     if (emptyFile) {
