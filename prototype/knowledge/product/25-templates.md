@@ -36,10 +36,13 @@ Ranking Criteria · Update. A new template has Publish instead of Update and no 
 - **Add TnC / Edit TnC** — opens "Edit Terms & Conditions" (Default Terms, the terms text, Mandatory, Upload). Done
   closes it; nothing is saved until Update. After the first save the button reads "Edit TnC".
 - **History** — opens the "Template history" drawer (see the audit trail below).
-- **Share (n)** — sharing: people and their access level; n counts people incl. the owner. Sharing is not saved until Update is clicked.
+- **Share (n)** — sharing: people or teams and their access level; n counts them incl. the owner. On a saved template
+  sharing is saved the moment you click Done ("Updated Shared Users!"), without Update, and History records it then. On a
+  brand-new template it is kept until Publish. Templates can be shared as Viewer only (the server accepts only 'viewer').
+  (seen 4 Dec afternoon)
 - **Ranking Criteria** — "Awarding Criteria": If On Lot (default Gross Total), If On Line Item (default Total Amount),
   Template Type (Buy / Sell). A new template needs Template Type before Publish. Saved on Update.
-- **Publish / Update** — saves everything on the page (columns, settings, Template Category, Terms & Conditions, Share,
+- **Publish / Update** — saves everything else on the page (columns, settings, Template Category, Terms & Conditions,
   Ranking Criteria) in one go, shows "Template Created Successfully" / "Template Updated Successfully" and goes back to
   the Templates list. Leaving without Update loses every change. (seen 4 Dec)
 
@@ -140,7 +143,7 @@ stats, User intent trade reasons.
 - Events in the "All events" filter: Created, Copied, Updated, Deleted, Sharing changed, Setting changed, Restored.
 
 ## The audit trail: Restore and who may use it
-- "Restore to this version" sits on Created / Updated / Restored entries, not on setting entries. Only a super admin or
+- "Restore to this version" sits on Created / Updated / Restored / sharing entries, not on setting entries. Only a super admin or
   Procol staff gets it. (PR #18489; seen 4 Dec)
 - It opens "Restore to this version?" with the list of changes, the warning "Restoring replaces the template. Unsaved
   edits in this editor will be lost." and "Not restored: status, template settings, owner access, and the system settings
@@ -173,8 +176,9 @@ History row that proves it worked.
 12. **Template Category**: Template Category → tick BOQ → Update. History: "GENERAL · Template Category Added BOQ".
 13. **Terms & Conditions**: Add TnC → type the terms → Done → Update. History: "TERMS & CONDITIONS · Terms & Conditions
     Updated".
-14. **Share**: Share → pick a QA person → access level → Update. History: "changed who can access this template",
-    "SHARING · <person> No access → Viewer".
+14. **Share**: Share → search a QA person or team → Viewer → Done ("Updated Shared Users!"; no Update needed). Remove:
+    the person's level → Remove → Done. History: "changed who can access this template", "SHARING · <person or team>
+    No access → Viewer" / "Viewer → No access". Restore of an earlier entry brings removed people back.
 15. **Ranking Criteria**: Ranking Criteria → If On Line Item (or If On Lot) → pick a column → Update. History: SETTINGS
     row for If On Line Item.
 16. **A template setting**: Configurations → Template configurations → the template → switch it ("Configuration

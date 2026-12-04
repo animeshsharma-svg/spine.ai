@@ -180,7 +180,8 @@ match: template|column|field|formula|custom field|mandatory field|template studi
 - yn | Can a date column refuse past dates? | => Yes
 - yn | Is the PO form made from its own template (PO template)? | => Yes
 - yn | Is one PO template tied to one RFQ template?
-- yn | Is a Share saved before Update is clicked? | => No
+- yn | Is a Share saved before Update is clicked? | => Yes
+- one | Which access level can a template be shared with? | Viewer only; Viewer or Editor; Viewer, Editor or Commenter | => Viewer only
 - yn | Are Terms & Conditions saved before Update is clicked? | => No
 - yn | Is a change kept if you leave the template page without Update? | => No
 - multi | Which column types are in Add Column? | Text; Creator Attachments; Participant Attachment; Date; Price; Amount; Number; Percentage; Dropdown; Formula; Image | => Text; Creator Attachments; Participant Attachment; Date; Price; Amount; Number; Percentage; Dropdown; Formula

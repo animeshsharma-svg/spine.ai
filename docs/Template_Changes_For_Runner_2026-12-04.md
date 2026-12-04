@@ -9,7 +9,9 @@ Hospitality, login "Procol Support"). The full product note is `prototype/knowle
 ## Rules for any run that changes a template
 - Change only a QA template the run made itself (name "QA … <date>"). Never a client's template, never a colleague's.
 - On an RFQ/Auction template **nothing is saved until Update** — new columns, Column Settings, Template Category,
-  Terms & Conditions ("Done" only closes the pop-up), Share and Ranking Criteria. Update returns to the Templates list.
+  Terms & Conditions ("Done" only closes the pop-up) and Ranking Criteria. Update returns to the Templates list.
+- Share is the exception (corrected 4 Dec afternoon): on a saved template, Share → Done saves at once ("Updated Shared
+  Users!") and History records it then. Only Viewer is accepted; Editor makes Done fail with "Insufficient parameters".
 - Template settings are different: Configurations → Template configurations → the template; each switch saves on the
   click ("Configuration successfully updated"). Put every switched setting back at the end.
 - History can lag. Usually seconds, twice over a minute. Re-open History for up to ~2 minutes before calling a row missing.
@@ -39,7 +41,7 @@ Hospitality, login "Procol Support"). The full product note is `prototype/knowle
 | 12 | Delete / duplicate a column | click the column → ⋮ → Delete (no confirm) / Duplicate → Update | "Column removed  <name> (<type>)" / "Column added  <name> Copy (<type>)" |
 | 13 | Template Category | Template Category → tick BOQ → Update (Delivery location gets hidden by itself) | GENERAL · "Template Category  Added BOQ" |
 | 14 | Terms & Conditions | Add TnC → type → Done → Update (button then reads "Edit TnC") | TERMS & CONDITIONS · "Terms & Conditions  Updated" |
-| 15 | Share | Share → QA person → access level → Update | "changed who can access this template", SHARING · "<person>  No access → Viewer" |
+| 15 | Share | Share → QA person or team → Viewer → Done (no Update) | "changed who can access this template", SHARING · "<person>  No access → Viewer" |
 | 16 | Ranking Criteria | Ranking Criteria → If On Line Item (or If On Lot) → column → Update | SETTINGS row for If On Line Item / If On Lot |
 | 17 | Template setting | Configurations → Template configurations → the template → switch (or tag list "+ Add") | "<user> changed <setting>", TEMPLATE SETTINGS · "<setting>  No → Yes" (no Restore button on these entries) |
 | 18 | RFP question | Templates → the RFP → Edit → Add New Question → Your Question, Field Type, Required → Save → Save ("RFP Template updated successfully") | QUESTIONS · "Question added  <Section> › <Question> (<type>)" |
@@ -62,4 +64,5 @@ A run that checks History rows should fail, not pass, when it sees: no Dashboard
 `total_amount` or `qa_formula_custom` instead of names; a formula shown as `price*2` instead of `{Price}*2`; "Not set" as
 the old value where the screen showed a value; a Global Sheet rename shown as removed + added; Increase auction time in
 seconds (2700) instead of minutes; an RFP question's file gone after a later Save ("Upload File <file> → Not set").
+Also: dropdown option edits leave no History entry; restore keeps a ticked BOQ; Share's Editor level is refused.
 Full list with screenshots: `procol/test-cases/template-audit-trail-run/Template_Audit_Trail_Run_4Dec.xlsx`, tab Bugs.

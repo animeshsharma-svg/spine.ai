@@ -89,8 +89,9 @@ Procol's database is read with SELECT only; no configuration changes, no deletes
 to real addresses. Anything created on UAT is a test record named QA_Platform_… or API_Test_….
 
 ### Lesson: a template change is saved only by Update (template settings are the exception)
-On an RFQ/Auction template nothing is saved until Update — not a new column, not Share, not Terms & Conditions ("Done"
-only closes the pop-up), not Ranking Criteria. Leaving the page loses it all. Template settings are the opposite: in
+On an RFQ/Auction template nothing is saved until Update — not a new column, not Terms & Conditions ("Done" only closes
+the pop-up), not Ranking Criteria. Share is the exception on a saved template: its Done saves at once ("Updated Shared
+Users!") and History records it then; only Viewer is accepted (seen 4 Dec afternoon). Leaving the page loses it all. Template settings are the opposite: in
 Configurations → Template configurations each switch saves on the click ("Configuration successfully updated").
 Where: seen 4 Dec 2026 on rfx-qa-main (DLF Hospitality); knowledge/product/25-templates.md.
 
