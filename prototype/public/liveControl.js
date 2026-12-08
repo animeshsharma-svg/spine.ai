@@ -23,6 +23,8 @@
  */
 (function () {
   const $ = (s) => document.querySelector(s);
+  // the session screen's live picture, or Home's Watch live view (watchLive.js) while it is open
+  const panelEl = () => document.querySelector("#gd-watch-panel") || $("#live-frame-panel");
   const state = { running: null, held: false, tabs: null };
   let typed = "";
   let typeTimer = null;
@@ -60,7 +62,7 @@
 
   // ── the controls on the picture ──────────────────────────────────────────
   function ensureUi() {
-    const panel = $("#live-frame-panel");
+    const panel = panelEl();
     if (!panel || panel.querySelector(".lc-bar")) return panel;
     panel.classList.add("lc-host");
     panel.tabIndex = -1;
@@ -102,7 +104,7 @@
       if (tab) return send([{ type: "tab", op: "show", id: Number(tab.dataset.tab) }]);
       if (e.target.closest(".lc-newtab")) send([{ type: "tab", op: "new" }]);
     });
-    for (const img of [$("#live-frame"), $("#live-frame-side")]) {
+    for (const img of panel.id === "gd-watch-panel" ? [$("#gd-watch-frame")] : [$("#live-frame"), $("#live-frame-side")]) {
       if (!img) continue;
       img.draggable = false;
       img.addEventListener("mousedown", onDown);
@@ -112,7 +114,6 @@
       img.addEventListener("dragstart", (e) => e.preventDefault());
     }
     panel.addEventListener("keydown", onKey);
-    document.addEventListener("paste", onPaste);
     return panel;
   }
 
@@ -168,7 +169,7 @@
   // Every 2 s to know whether a run is going; faster while they hold it, so new tabs and addresses show.
   let lastSync = 0;
   setInterval(() => {
-    if (document.visibilityState !== "visible" || !location.hash.startsWith("#/session")) return;
+    if (document.visibilityState !== "visible" || (!location.hash.startsWith("#/session") && !document.querySelector("#gd-watch-panel"))) return;
     if (Date.now() - lastSync < (state.held ? 700 : 2000)) return;
     lastSync = Date.now();
     void sync();
@@ -183,7 +184,7 @@
     state.held = true;
     paint();
     alertLine(NOTE);
-    $("#live-frame-panel")?.focus({ preventScroll: true });
+    panelEl()?.focus({ preventScroll: true });
   }
   async function handBack() {
     flushTyping();
@@ -195,7 +196,7 @@
     window.spineSession?.handedBack?.();
   }
   function alertLine(text) {
-    const note = $("#live-frame-panel .lc-note");
+    const note = panelEl()?.querySelector(".lc-note");
     if (!note) return;
     note.textContent = text;
     note.dataset.alert = "1";
@@ -234,10 +235,10 @@
     if (!p) return;
     e.preventDefault(); // no picture drag, no selecting the dashboard
     flushTyping();
-    $("#live-frame-panel")?.focus({ preventScroll: true });
+    panelEl()?.focus({ preventScroll: true });
     if (document.activeElement?.closest?.(".lc-addr")) document.activeElement.blur();
     press = { img, button: BUTTON[e.button] || "left", count: Math.max(1, Math.min(3, e.detail || 1)) };
-    ripple($("#live-frame-panel"), e.clientX, e.clientY);
+    ripple(panelEl(), e.clientX, e.clientY);
     send([{ type: "move", x: p.x, y: p.y, ...paneOf(img) }, { type: "down", x: p.x, y: p.y, button: press.button, clickCount: press.count, ...paneOf(img) }]);
     window.addEventListener("mousemove", onDragMove);
     window.addEventListener("mouseup", onUp, { once: true });
@@ -310,7 +311,7 @@
     }
   }
   function onPaste(e) {
-    const panel = $("#live-frame-panel");
+    const panel = panelEl();
     if (!state.held || !panel || !panel.contains(document.activeElement) || document.activeElement?.closest?.(".lc-chrome")) return;
     const text = e.clipboardData?.getData("text/plain");
     if (!text) return;
@@ -336,6 +337,9 @@
     host.appendChild(dot);
     setTimeout(() => dot.remove(), 600);
   }
+
+  // once for the page: a panel built again (Home's Watch live opens per case) must not paste twice
+  document.addEventListener("paste", onPaste);
 
   window.spineLiveControl = { take, handBack, get held() { return state.held; }, get running() { return state.running; } };
 })();

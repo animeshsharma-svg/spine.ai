@@ -33,6 +33,8 @@ import { prdForSheet } from "./prdDocs.js";
 import { storedApiPlan, planSpeaksForCase } from "./compiledPlans.js";
 import { appAnswers, causeOf, groupBlocks, modelAnswers, waitFor, type BlockGroup } from "./runBlocks.js";
 import { applyAnswer, askFor, type Parked, type RunAsk } from "./runAsks.js";
+import { builderLimits, hasNumbers, readBackDiff, recipeFrom, shapeFrom, stateFor } from "../ui/stateRecipe.js";
+import { readBackEvent } from "../ui/setupReadBack.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const RUNS = join(here, "..", "..", "data", "sheet-runs");
@@ -101,6 +103,10 @@ export type SheetEvent =
   | { type: "line"; id: string; line: string }
   | { type: "frame"; frame: string }
   | { type: "spot"; spot: unknown }
+  /** WATCH LIVE: the browser steps of the case about to run, in words, numbered as the run numbers them; `run` is the browser run's id (Watch again reads it) */
+  | { type: "plan"; id: string; run: string; steps: Array<{ n: number; words: string }> }
+  /** WATCH LIVE: a browser step ended; `read` is what it read or did, in the run's own words */
+  | { type: "step"; id: string; n: number; total: number; outcome: "done" | "failed" | "skipped"; read?: string }
   /** the run of a case asks the tester something (and, with `answered`, stopped waiting): {runId, n, question, detail?, options?, answered?} */
   | { type: "tester"; id: string; ask: Record<string, unknown> }
   /** a case is stuck on something the tester can tell: it is set aside with this question and the run goes on */
@@ -211,7 +217,7 @@ export async function preflight(cases: SheetCase[], companyId: number): Promise<
   const want = new Map<string, { key: string; needs: unknown; ids: string[] }>();
   for (const c of cases) {
     if (/^\s*for a person to check\b/i.test(c.preconditions)) { out.forPerson.push(c.id); continue; }
-    if (c.layer === "ui" && sheetPrep(c)?.unbuilt) { out.noStart.push(c.id); continue; }
+    if (c.layer === "ui" && prepOf(c)?.unbuilt) { out.noStart.push(c.id); continue; }
     const listed = parseConfigs(c.configs);
     for (const n of listed) { const real = await nearestSettingKey(n.key).catch(() => null); if (real) n.key = real; }
     if (c.layer === "ui")
@@ -301,7 +307,7 @@ const modelMissed = new Set<string>();
 export function hasSavedSteps(c: SheetCase): boolean {
   if (c.layer === "api") return !!savedApiPlan(c);
   const st = planFor(c);
-  const sp = sheetPrep(c);
+  const sp = prepOf(c);
   return !!st && st.meta.source !== "fallback" && !!st.plan?.steps?.length && (st.meta.state ?? "none") === (sp?.prepared && !sp.unbuilt ? sp.state : "none");
 }
 /** The saved API plan of this very case (same id AND title), validated when it was stored. */
@@ -579,6 +585,34 @@ function eventOf(context: Record<string, unknown> | undefined, steps: Array<{ de
   return project ? { key: project, label: `project ${project}` } : undefined;
 }
 
+/**
+ * The first step of a browser run that was not done — a part nobody answered, one the tester skipped, one with no
+ * step — or -1. Steps the run marked "not reached" because of it are not parts of their own. A step done by hand
+ * is done (by a person), and the plan's own "skip" (a deliberate leave-out of a negative case) is done too.
+ */
+export function firstPartNotDone(steps: Array<{ status: string; detail?: string; byHand?: boolean }>): number {
+  return steps.findIndex((s) => s.status === "skipped" && !s.byHand && !/^(not reached|done by you in the browser)\b/i.test(s.detail ?? "") && /nobody answered|not tested|no step for|skipped — you said/i.test(s.detail ?? ""));
+}
+
+/**
+ * THE START STATE THE RUN BUILDS (cause A): the writer's sheetPrep names the state; the case's own numbers
+ * (stateRecipe: "Vendor 1 … INR 100 for 6 pieces on Line 1") go into the build's shape, and a vendor's price on a
+ * live event means that bid is in. Without this every built event carried the builder's default price (139).
+ */
+export function prepOf(c: SheetCase): ReturnType<typeof sheetPrep> {
+  const sp = sheetPrep(c);
+  if (!sp || !sp.prepared || sp.unbuilt) return sp;
+  const r = recipeFrom(c);
+  if (!hasNumbers(r)) return sp;
+  return { ...sp, state: stateFor(sp.state, r), shape: { ...(sp.shape ?? {}), ...shapeFrom(r) } };
+}
+
+/** "QA Counter Offer RFQ" in the case and "the QA Counter Offer RFQ" in a step are the same name. */
+const sameTitle = (a: string, b: string) => {
+  const n = (x: string) => x.toLowerCase().replace(/[“”"']/g, "").replace(/^(the|a|an)\s+/, "").replace(/\s+/g, " ").trim();
+  return !!n(a) && !!n(b) && (n(a) === n(b) || n(a).includes(n(b)) || n(b).includes(n(a)));
+};
+
 function base(c: SheetCase, status: SheetVerdict, why: string, ms: number): SheetRunCase {
   return { id: c.id, title: c.title, module: c.module, layer: c.layer, priority: c.priority, status, why, steps: [], shots: [], ms, case: c };
 }
@@ -699,7 +733,7 @@ function savePlanFor(c: SheetCase, sp: ReturnType<typeof sheetPrep>, compiled: C
  * RFP and the drawer lost the RFQ choice). The run then reuses this plan — one compile, not two.
  */
 async function ensureStoredTextPlan(c: SheetCase, line: (l: string) => void, companyId?: number): Promise<void> {
-  const sp = sheetPrep(c);
+  const sp = prepOf(c);
   if (sp?.unbuilt) return;
   const stored = storedTextPlan(c.id);
   if (stored && planIsFor(stored, c) && stored.meta.source !== "fallback" && textPlanIsFresh(stored) && (stored.meta.state ?? "none") === (sp?.prepared && !sp.unbuilt ? sp.state : "none") && stored.plan?.steps?.length) return;
@@ -711,10 +745,21 @@ async function ensureStoredTextPlan(c: SheetCase, line: (l: string) => void, com
 }
 
 async function runUiCase(c: SheetCase, opts: { companyId: number; headed?: boolean; applied?: string[]; stopped?: () => boolean; modelDown?: boolean; grant?: boolean }, line: (l: string) => void, setStop: (s: () => void) => void, emit: (e: SheetEvent) => void, ground?: ScreenGround, precompiled?: Compiled): Promise<SheetRunCase> {
-  const sp = sheetPrep(c);
+  const sp = prepOf(c);
   if (sp?.unbuilt) return { ...base(c, "Not run", `It starts from this: ${sp.why} ${sp.unbuilt[0].toUpperCase() + sp.unbuilt.slice(1)}. Run its set-up case first and give that event's title, or run it by hand.`, 0), startedFrom: sp.why };
   const prose = sheetCaseProse(c);
+  const recipe = recipeFrom(c);
+  recipe.cannot.push(...builderLimits(recipe));
+  if (recipe.cannot.length) {
+    const why = `Set-up did not work: the case starts from ${recipe.cannot.join(" and ")}, which the builder cannot make yet. The case's own steps did not run.`;
+    addToBacklog(c, "starting event not built", why, recipe.cannot.map((p) => `cannot build: ${p}`));
+    return { ...base(c, "Not run", why, 0), startedFrom: sp?.why };
+  }
   line(sp?.prepared ? `Starts from: ${sp.why} — built by API, opened on ${sp.screenWhat}.` : "Starts from scratch: the steps create what they need.");
+  for (const v of recipe.vendors) if (v.total !== undefined && !v.lines.some((l) => l.price !== undefined) && sp?.prepared) {
+    const q = recipe.lineQty[1] ?? (v.total % 10 === 0 ? 10 : 1);
+    line(`The case gives Vendor ${v.n}'s bid only as a total (${v.total}); it is built as ${q} × ${Math.round((v.total / q) * 100) / 100} so the total holds.`);
+  }
   // The night compile (scripts/night-compile.ts) stored this case's plan already: reuse it while it is
   // newer than the compiler and the step catalog, and was compiled for the same start state. A repair
   // (ground) or a stale plan compiles afresh, as before. Saves the 20–60 s and the model call per case.
@@ -769,19 +814,51 @@ async function runUiCase(c: SheetCase, opts: { companyId: number; headed?: boole
     if (out.changed.length) out.result.why += ` Ran with ${out.changed.map((ch) => `${ch.key} switched from ${JSON.stringify(ch.from)} to ${JSON.stringify(ch.to)}`).join(", ")}; switched back afterwards.`;
     return out.result;
   }
+  // A case NEVER searches for an event by a title nobody created (cause A: "no event titled … under Live, Drafts or
+  // History"). The title the pre-conditions quote is a recipe: built by API and opened directly — or, when the words
+  // name no state the builder knows, the case stops here with that said.
+  if (!c.useEvent && recipe.namedTitles.length) {
+    const opens = plan.steps.filter((st) => st.step === "open_event" && typeof st.args?.title === "string" && recipe.namedTitles.some((t) => sameTitle(t, String(st.args!.title))));
+    if (opens.length && sp?.prepared && !sp.unbuilt) {
+      for (const st of opens) { st.step = "open_prepared"; st.args = { screen: sp.screen }; }
+      line(`"${recipe.namedTitles[0]}" is a name nobody created: the event is built from the case's pre-conditions and opened directly, not searched for.`);
+    } else if (opens.length) {
+      const why = `Set-up did not work: the case opens "${String(opens[0].args!.title)}", a name nobody created, and its pre-conditions name no state the builder knows how to make (${c.preconditions.slice(0, 160)}). Nothing was searched; the case's own steps did not run.`;
+      addToBacklog(c, "starting event not built", why, [`cannot build: the starting event "${String(opens[0].args!.title)}" from these words`]);
+      return { ...base(c, "Not run", why, 0), startedFrom: sp?.why };
+    }
+  }
   line(`Plan: ${plan.steps.length} steps — ${plan.steps.map((s) => s.step).join(" → ")}`);
   if (opts.stopped?.()) return { ...base(c, "Not run", "The run was stopped before this case finished.", 0), startedFrom: sp?.why };
   const prep = await contextForPlan(prose, plan, opts.companyId, line, sp?.prepared ? { state: sp.state, technical: sp.technical, auction: sp.auction, ...(sp.shape ? { shape: sp.shape } : {}), ...(sp.strategy ? { strategy: sp.strategy } : {}) } : undefined);
-  if (prep.why) return { ...base(c, "Couldn't tell", `The starting event could not be built: ${mask(prep.why)}.`, 0), startedFrom: sp?.why };
+  if (prep.why) return { ...base(c, "Not run", `Set-up did not work: the starting event could not be built — ${mask(prep.why)}. The case's own steps did not run.`, 0), startedFrom: sp?.why };
+  // READ IT BACK BEFORE THE CASE STARTS: Vendor 1's price must be 100 if the case says 100. A difference is a set-up
+  // miss, and the case's own steps do not run (a check against the wrong numbers proves nothing).
+  if (prep.context && sp?.prepared && hasNumbers(recipe)) {
+    const ctx = prep.context;
+    const order = [ctx.vendorName, ctx.otherVendorName].map((x) => (typeof x === "string" ? x : ""));
+    const diff = await readBackEvent(ctx).then((rows) => readBackDiff(recipe, rows, order)).catch((e) => [`the event could not be read back (${mask((e as Error).message)})`]);
+    if (diff.length) {
+      const r0 = { ...base(c, "Not run", `Set-up did not work: ${diff.join("; ")}. The case's own steps did not run.`, 0), startedFrom: sp?.why };
+      r0.event = eventOf(ctx, []);
+      addToBacklog(c, "starting event not built", r0.why, diff.map((d) => `read-back: ${d}`));
+      return r0;
+    }
+    line(`Set-up checked against the case: the event holds the prices and quantities the case names.`);
+  }
   if (opts.stopped?.()) return { ...base(c, "Not run", "The run was stopped before this case finished.", 0), startedFrom: sp?.why };
   const planRunId = `sheet-${c.id}-${Date.now().toString(36)}`;
   const toRun = prep.context ? { ...plan, context: prep.context } : plan;
+  // Watch live: the steps beside the picture, numbered as the child numbers them ([plan] i/n …)
+  emit({ type: "plan", id: c.id, run: planRunId, steps: plan.steps.map((s, i) => ({ n: i + 1, words: ASSERT.test(s.step) ? `Check: ${expectedWords({ step: s.step, args: s.args })}` : stepWords({ step: s.step, args: s.args }) })) });
   await new Promise<void>((resolve) => {
     // a sheet runs unattended: a question to the tester waits 2 minutes, not 15, then the case ends "Couldn't tell"
     const h = runUiPlan({ plan: toRun, companyId: opts.companyId, runId: planRunId, headed: !!opts.headed, askMs: 120_000, settingsApplied: applied }, (e: any) => {
       if (e.type === "frame" && e.frame) emit({ type: "frame", frame: e.frame });
       if (e.type === "spot") emit({ type: "spot", spot: e.spot ?? e });
       if (e.type === "ask" && e.ask) emit({ type: "tester", id: c.id, ask: e.ask });
+      const ended = e.type === "log" ? String(e.line ?? "").match(/\[plan\] (\d+)\/(\d+) \S+ (✓|✗|⊘|—)\s*(.*)$/) : null;
+      if (ended) emit({ type: "step", id: c.id, n: Number(ended[1]), total: Number(ended[2]), outcome: ended[3] === "✓" ? "done" : ended[3] === "✗" ? "failed" : "skipped", ...(ended[4].trim() ? { read: mask(ended[4].trim()).slice(0, 240) } : {}) });
       if (e.type === "log" && /\[plan\] \d+\/\d+/.test(String(e.line ?? ""))) line(String(e.line).replace(/^.*\[plan\]\s*/, ""));
       if (e.type === "done" || e.type === "run-error") resolve();
     });
@@ -833,9 +910,18 @@ async function runUiCase(c: SheetCase, opts: { companyId: number; headed?: boole
   // A step skipped at run time ("not tested — no step for …", a question nobody answered) is a part of the case nobody
   // checked, even when the compile called the plan full (19 Nov, SSR-001: "verify Vendor A is the only invited vendor"
   // was skipped and the case still read "Pass — every check held").
-  const skippedParts = steps.filter((s) => s.status === "skipped" && /nobody answered|not tested|no step for/i.test(s.detail ?? ""))
+  const skippedParts = steps.filter((s) => s.status === "skipped" && !/^not reached\b/i.test(s.detail ?? "") && /nobody answered|not tested|no step for/i.test(s.detail ?? ""))
     .map((s) => String(s.detail ?? "").replace(/^.*?no step for:\s*/i, "").slice(0, 160));
-  if (failedAt < 0) {
+  // NOTHING RUNS AFTER A PART THAT WAS NOT DONE (cause B): the child stops at that part and every later step is
+  // "not reached". The case's check was never made, so it is blocked at that step — never "Partly checked", never Pass.
+  const gapAt = failedAt < 0 ? firstPartNotDone(steps) : -1;
+  if (gapAt >= 0) {
+    const g = steps[gapAt];
+    const later = steps.length - gapAt - 1;
+    r.status = "Not run";
+    r.why = `Blocked at step ${gapAt + 1} (${r.steps[gapAt].words}): it was not done — ${mask(String(g.detail ?? "")).slice(0, 220)}. ${later ? `The ${later} step${later === 1 ? "" : "s"} after it did not run, so the case's check was never made.` : "The case's check was never made."}`;
+    r.failedStep = g.step;
+  } else if (failedAt < 0) {
     const gaps = [...(compiled.coverage === "partial" ? compiled.gaps : []), ...skippedParts];
     r.status = gaps.length ? "Partly checked" : "Pass";
     r.why = gaps.length

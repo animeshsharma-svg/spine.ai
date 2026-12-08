@@ -162,7 +162,7 @@ export interface Report {
   runs: Array<{ id: string; startedAt: string; endedAt?: string; status: string; total: number; tally: Record<string, number>; report: string; workbook: string }>;
   tally: Record<string, number>;
   /** the latest verdict per case */
-  latest: Record<string, { id: string; status: string; why: string; runId: string }>;
+  latest: Record<string, { id: string; status: string; why: string; runId: string; /** the browser run of a UI case (Watch again) */ planRunId?: string }>;
   bugs: Array<{ caseId: string; title: string; severity?: string; whatHappened?: string; expected?: string; runId: string; event?: string; repeat: Repeat }>;
   /** failed once, then passed when run again on a fresh event: not a bug until it fails again */
   flaky: Array<{ caseId: string; failedRun: string; passedRun: string; why: string }>;
@@ -193,7 +193,7 @@ export function report(s: Session): Report {
     const t: Record<string, number> = {};
     for (const c of r.cases) {
       t[c.status] = (t[c.status] ?? 0) + 1;
-      latest[c.id] = { id: c.id, status: c.status, why: c.why, runId: r.id };
+      latest[c.id] = { id: c.id, status: c.status, why: c.why, runId: r.id, ...(c.planRunId ? { planRunId: c.planRunId } : {}) };
       // a case with no start state creates its own event in the browser, so each run of it is on a new one
       if (!/^Not run$/.test(c.status)) history.set(c.id, [...(history.get(c.id) ?? []), { status: c.status, runId: r.id, event: c.event ?? eventInWords(c.steps), ownEvent: !c.startedFrom, at: c.failedStep }]);
       if (c.bug) bugs.push({ caseId: c.id, title: c.bug.title, severity: (c.bug as any).severity, whatHappened: (c.bug as any).whatHappened, expected: (c.bug as any).expected, runId: r.id, event: (c.event ?? eventInWords(c.steps))?.label, repeat: { state: "once", words: "" } });

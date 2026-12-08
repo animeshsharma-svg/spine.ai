@@ -95,7 +95,7 @@
   }
 
   // ── a step that takes time ───────────────────────────────────────────────
-  const newLive = (action) => ({ action, phase: action === "auto" ? "check" : action, text: "", doing: "", notes: [], flows: {}, current: null, frame: null, sections: [], cases: [], results: [], cur: null, total: 0, error: null, flowsFor: [], rules: 0 });
+  const newLive = (action) => ({ action, phase: action === "auto" ? "check" : action, text: "", doing: "", notes: [], flows: {}, current: null, frame: null, sections: [], cases: [], results: [], cur: null, watch: null, total: 0, error: null, flowsFor: [], rules: 0 });
   function hear(e) {
     const L = G.live; if (!L) return;
     let repaint = true;
@@ -104,12 +104,16 @@
     else if (e.type === "note") L.notes.push(e.text);
     else if (e.type === "flow-start") { L.current = e.id; L.flows[e.id] = { state: "running", since: e.at || Date.now() }; L.doing = ""; L.frame = null; }
     else if (e.type === "flow-done") { L.flows[e.id] = { state: e.result, why: e.why }; L.current = null; G.questions = G.questions.filter((q) => q.source !== "runner"); }
-    else if (e.type === "frame") { L.frame = e.frame; const img = $("#gd-frame"); if (img) { img.src = `data:image/jpeg;base64,${e.frame}`; img.hidden = false; img.alt = "The browser, live"; repaint = false; } }
+    else if (e.type === "frame") { L.frame = e.frame; window.spineWatch?.frame(e.frame); const img = $("#gd-frame"); if (img) { img.src = `data:image/jpeg;base64,${e.frame}`; img.hidden = false; img.alt = "The browser, live"; repaint = false; } }
+    // Watch live: the case's browser steps, how each ended, and the control each action lands on
+    else if (e.type === "plan") { if (L.watch && L.watch.id === e.id) { L.watch.steps = e.steps || []; L.watch.outcome = {}; L.watch.run = e.run; L.watch.read = ""; L.watch.spot = null; window.spineWatch?.update(L.watch); } repaint = false; }
+    else if (e.type === "step") { if (L.watch && L.watch.id === e.id) { L.watch.outcome[e.n] = e.outcome; if (e.read) L.watch.read = e.read; window.spineWatch?.update(L.watch); } repaint = false; }
+    else if (e.type === "spot") { if (L.watch) { L.watch.spot = { step: e.step, action: e.action, target: e.target }; window.spineWatch?.update(L.watch); } repaint = false; }
     else if (e.type === "section-start") L.sections.push({ kind: e.kind, label: e.label, how: e.how, planned: e.planned, count: 0, live: true });
     else if (e.type === "case") { L.cases.push({ ...e.case, module: e.module }); const sec = L.sections.at(-1); if (sec) sec.count++; }
     else if (e.type === "section-done") { const sec = L.sections.findLast((x) => x.kind === e.kind && x.live); if (sec) { sec.live = false; sec.count = e.count; } }
-    else if (e.type === "case-start") { L.cur = { ...e, since: e.at || Date.now() }; L.total = e.total || L.total; L.doing = ""; L.frame = null; }
-    else if (e.type === "case-done") { L.results.push(e); L.cur = null; G.questions = G.questions.filter((q) => q.source !== "runner"); }
+    else if (e.type === "case-start") { L.cur = { ...e, since: e.at || Date.now() }; L.total = e.total || L.total; L.doing = ""; L.frame = null; L.watch = { id: e.id, title: e.title, steps: [], outcome: {}, spot: null, read: "" }; if (window.spineWatch?.liveCase()) window.spineWatch.open(L.watch); }
+    else if (e.type === "case-done") { L.results.push(e); L.cur = null; if (L.watch && L.watch.id === e.id) { L.watch.done = e.status; window.spineWatch?.update(L.watch); } G.questions = G.questions.filter((q) => q.source !== "runner"); }
     else if (e.type === "ask" && e.question) { if (e.question.source !== "flows" && e.question.source !== "cases" && !G.questions.some((q) => q.qid === e.question.qid)) G.questions.push(e.question); }
     else if (e.type === "answered" && e.question) G.questions = G.questions.filter((q) => q.qid !== e.question.qid);
     else if (e.type === "closed") G.questions = G.questions.filter((q) => q.qid !== e.qid);
@@ -454,6 +458,8 @@
   const PILL = { Passed: "tag-ok", Failed: "tag-bad", "Could not check": "tag-warn", "Partly checked": "tag-warn", "Not run": "tag-grey", "Not run yet": "tag-grey" };
   const tallyOf = (list) => ["Passed", "Failed", "Partly checked", "Could not check", "Not run"].map((k) => [k, list.filter((r) => r.status === k).length]).filter((x) => x[1]);
   const chips = (pairs) => `<div class="gd-tally">${pairs.map(([k, n]) => `<span class="tag-v ${PILL[k]}">${n} ${h(k.toLowerCase())}</span>`).join("")}</div>`;
+  /** a finished case that ran in the browser: its pictures again */
+  const again = (r) => (r.run ? `<button type="button" class="gd-link small" data-act="watch-again" data-run="${h(r.run)}" data-title="${h(r.title)}">${icon("video")}Watch again</button>` : "");
   function runBody() {
     const v = G.view; const L = G.live && (G.live.action === "go" || G.live.action === "recheck" || G.live.action === "resume") ? G.live : null;
     if (L) {
@@ -461,9 +467,9 @@
       return (
         working(L.cur ? `Running ${L.cur.index} of ${total}` : L.text || "Starting the run", L.cur ? L.doing || "Getting ready" : null) +
         `<div class="gd-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${done}"><i style="width:${Math.round((done / total) * 100)}%"></i></div>` +
-        (L.cur ? `<p class="gd-now">${h(L.cur.title)}${since(L.cur.since)}</p>` : "") +
+        (L.cur ? `<p class="gd-now">${h(L.cur.title)}${since(L.cur.since)}<button type="button" class="gd-btn small" data-act="watch">${icon("monitor")}Watch live</button></p>` : "") +
         (L.frame ? `<img id="gd-frame" class="gd-frame" alt="The browser, live" src="data:image/jpeg;base64,${L.frame}">` : `<img id="gd-frame" class="gd-frame" alt="" hidden>`) +
-        (done ? chips(tallyOf(L.results)) + `<ul class="gd-results small">${L.results.slice(-6).reverse().map((r) => `<li><span class="gd-r-name">${h(r.title)}</span><span class="tag-v ${PILL[r.status] || "tag-grey"}">${h(r.status)}</span>${r.status !== "Passed" && (r.bug || r.why) ? `<p class="gd-why">${h(r.bug || r.why)}</p>` : ""}</li>`).join("")}</ul>` : "") +
+        (done ? chips(tallyOf(L.results)) + `<ul class="gd-results small">${L.results.slice(-6).reverse().map((r) => `<li><span class="gd-r-name">${h(r.title)}</span>${again(r)}<span class="tag-v ${PILL[r.status] || "tag-grey"}">${h(r.status)}</span>${r.status !== "Passed" && (r.bug || r.why) ? `<p class="gd-why">${h(r.bug || r.why)}</p>` : ""}</li>`).join("")}</ul>` : "") +
         notes(L) +
         `<div class="gd-acts"><button type="button" class="gd-link danger" data-act="stop">Stop</button></div>`
       );
@@ -472,7 +478,7 @@
     const ranRows = r.results.filter((x) => x.status !== "Not run yet");
     const pairs = tallyOf(ranRows);
     const rest = r.results.filter((x) => x.status === "Not run yet").length;
-    const group = (key, label, list) => { if (!list.length) return ""; const open = G.open.has(key); return `<div class="gd-fold${open ? " open" : ""}"><button type="button" class="gd-more wide" data-act="fold" data-k="${key}" aria-expanded="${open}">${h(label)} · ${list.length}${icon("chevron-down")}</button>${open ? `<ul class="gd-results small">${list.map((x) => `<li><span class="gd-r-name">${h(x.title)}</span><span class="tag-v ${PILL[x.status] || "tag-grey"}">${h(x.status)}</span>${x.why && x.status !== "Passed" ? `<p class="gd-why">${h(x.why)}</p>` : ""}</li>`).join("")}</ul>` : ""}</div>`; };
+    const group = (key, label, list) => { if (!list.length) return ""; const open = G.open.has(key); return `<div class="gd-fold${open ? " open" : ""}"><button type="button" class="gd-more wide" data-act="fold" data-k="${key}" aria-expanded="${open}">${h(label)} · ${list.length}${icon("chevron-down")}</button>${open ? `<ul class="gd-results small">${list.map((x) => `<li><span class="gd-r-name">${h(x.title)}</span>${again(x)}<span class="tag-v ${PILL[x.status] || "tag-grey"}">${h(x.status)}</span>${x.why && x.status !== "Passed" ? `<p class="gd-why">${h(x.why)}</p>` : ""}</li>`).join("")}</ul>` : ""}</div>`; };
     const fails = ranRows.filter((x) => x.status === "Failed");
     const noBug = fails.filter((x) => !r.bugs.some((b) => b.caseId === x.id));
     return (
@@ -529,6 +535,8 @@
     // plan
     if (act_ === "depth") { f.depth = b.dataset.v; return paint(); }
     if (act_ === "start" || act_ === "write") { const ids = [...(f.flows || [])]; G.open.clear(); return act("auto", { flowIds: ids, depth: f.depth || "standard", skipCheck: act_ === "write" }); }
+    if (act_ === "watch") { const L = G.live; if (L?.watch) window.spineWatch?.open(L.watch, L.frame); return; }
+    if (act_ === "watch-again") return window.spineWatch?.again(b.dataset.run, b.dataset.title);
     if (act_ === "skip-check" || act_ === "stop") { b.disabled = true; return json("POST", `/api/session/${sid()}/stop`, { skip: act_ === "skip-check" }).catch(() => {}); }
     // questions
     const card = b.closest("[data-qid]"); const qid = card?.dataset.qid;

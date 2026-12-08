@@ -44,8 +44,8 @@ export interface QaIdentity {
 export interface PersonaSpec {
   key: string;
   plays: string[];
-  /** users.role on create — member unless the case needs more */
-  role?: "member" | "manager" | "admin";
+  /** users.role on create — member unless the case needs more (the Users screen's global roles: member, manager, super_admin) */
+  role?: "member" | "manager" | "super_admin";
   note?: string;
 }
 

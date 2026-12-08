@@ -68,10 +68,10 @@ export function causeOf(status: string, why: string): BlockCause | null {
   if (/setting could not be switched|setting cannot be switched|no company setting in Procol's settings catalogue|is not a company setting/i.test(w)) return NETWORK.test(w) ? "network" : "setting-other";
   if (MODEL.test(w)) return "model";
   if (NETWORK.test(w)) return "network";
-  if (/^It starts from this:|starting event (was )?not built|could not be built/i.test(w)) return "start-state";
+  if (/^It starts from this:|^Set-up did not work\b|starting event (was )?not built|could not be built/i.test(w)) return "start-state";
   if (/second (buyer|user|person|session)|another (person|user) signed in|two people/i.test(w)) return "second-person";
   if (/for a person to check/i.test(w)) return "for-a-person";
-  if (/automation has no step yet|no step yet for/i.test(w)) return "no-step";
+  if (/automation has no step yet|no step yet for|^Blocked at step \d+ .*it was not done/i.test(w)) return "no-step";
   return null;
 }
 

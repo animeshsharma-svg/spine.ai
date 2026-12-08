@@ -14,6 +14,8 @@ import { existsSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readTrail } from "../ui/trailStore.js";
+import { readPlanResult } from "../ui/uiFlowRunner.js";
+import { expectedWords, stepWords } from "../agents/journeyCases.js";
 import type { RouteHandler } from "./index.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -26,7 +28,9 @@ export const handle: RouteHandler = async (ctx) => {
     ctx.json({ error: "no such run" }, 404);
     return true;
   }
-  const trail = readTrail(runId);
+  // A test-sheet case's browser run (sheet-<case>-…) keeps no trail: its steps are in the run's own result file
+  // (Watch again on Home and Test sheets, 2 Dec)
+  const trail = readTrail(runId) ?? fromPlanResult(runId);
   if (!trail) {
     ctx.json({ error: "no such run" }, 404);
     return true;
@@ -55,6 +59,31 @@ export const handle: RouteHandler = async (ctx) => {
     durationMs: trail.durationMs,
     steps: trail.steps,
     pictures,
+    // the run's video (runVideo.ts keeps one when the case fails)
+    video: existsSync(join(dir, "video.webm")) ? join(dir, "video.webm") : null,
   });
   return true;
 };
+
+/** A plan run's steps, as a trail: one row per step, its outcome and what it read. */
+function fromPlanResult(runId: string): { flowKey: string; exitCode: number | null; startedAt: string; durationMs: number; steps: unknown[] } | null {
+  const r = readPlanResult(runId) as { startedAt?: string; durationMs?: number; steps?: Array<{ step: string; args?: Record<string, unknown>; status: string; detail?: string }> } | null;
+  if (!r?.steps?.length) return null;
+  const failed = r.steps.some((x) => x.status === "failed");
+  return {
+    flowKey: "plan",
+    exitCode: failed ? 1 : 0,
+    startedAt: r.startedAt ?? "",
+    durationMs: Number(r.durationMs) || 0,
+    steps: r.steps.map((x, i) => ({ n: i + 1, step: x.step, words: wordsOf(x), status: x.status, detail: String(x.detail ?? "").replace(/eyJ[A-Za-z0-9_-]{20,}/g, "…").slice(0, 300) })),
+  };
+}
+
+/** a step in the words the live view used (the same as the run report's) */
+function wordsOf(x: { step: string; args?: Record<string, unknown> }): string {
+  try {
+    return /^(expect_|attempt$|extend_time$)/.test(x.step) ? `Check: ${expectedWords({ step: x.step, args: x.args })}` : stepWords({ step: x.step, args: x.args });
+  } catch {
+    return x.step.replace(/_/g, " ");
+  }
+}
