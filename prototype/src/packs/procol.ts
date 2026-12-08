@@ -94,7 +94,9 @@ export async function vendorSession(ctx: PackCtx, v: Vendor, companyId = ctx.com
   const have = ctx.state.values[key];
   if (have && Date.now() - have.at < 40 * 60_000) return have.api;
   const [{ authenticate }, { CONFIG }, { ApiClient }] = await Promise.all([imp("auth/login.ts"), imp("config.ts"), imp("api/client.ts")]);
-  const login = await authenticate({ ...CONFIG.identities.vendor, email: v.email, tenantCompanyId: companyId });
+  // a sign-in that fails once (the OTP service, the login limit) is tried again after 20 s; a second failure is Not run, never a product fail
+  let login: any;
+  for (let i = 0; i < 2 && !login; i++) { login = await authenticate({ ...CONFIG.identities.vendor, email: v.email, tenantCompanyId: companyId }).catch((e: Error) => { if (i === 0) { ctx.line(`  … ${v.name}'s sign-in failed (${e.message.slice(0, 80)}); trying again in 20 s`); return undefined; } throw new PackNotRun(`${v.name} could not sign in to the supplier app (${e.message.slice(0, 120)}) — the case could not be judged; run it again`); }); if (!login) await sleep(20_000); }
   const api = await ApiClient.create(login, { baseURL: CONFIG.baseURL, appVersion: login.appVersion, identity: "vendor", companyId });
   ctx.state.values[key] = { api, at: Date.now() };
   ctx.line(`  signed in to the supplier app as ${v.name} (${v.email.replace(/^(..).*(@.*)$/, "$1…$2")}).`);
@@ -519,6 +521,7 @@ export async function vendorQuote(ctx: PackCtx, b: Built, v: Vendor, price: numb
   const any = opts.expect === "reject" ? "any" : "accept";
   const open = await ctx.call(`${v.name} opens the round on the supplier app${opts.what ? ` (${opts.what})` : ""}`, "GET", `/trade/${stage}?response_type=template&additional_fields=order_details`, undefined, { api, as: v.name, expect: "any" });
   const od = open.data?.order_details?.[0];
+  if (open.status === 401) { delete ctx.state.values[`vendorApi:${(b as any).companyId ?? ctx.companyId}:${v.email}`]; throw new PackNotRun(`${v.name}'s supplier-app session did not hold (signed out) — the case could not be judged; run it again`); }
   if (!od?.product?.trade_product_uuid) { if (opts.expect === "reject" && !open.ok) return { ok: false, refusedBy: open, last: open }; throw new PackNotRun(`${v.name} could not read the round's line item (${open.status} ${open.message ?? ""})`); }
   const p = od.product;
   const tp = { trade_product_uuid: p.trade_product_uuid, trade_product_id: p.trade_product_id, trade_product_category_uuid: p.trade_product_category_uuid, product_id: p.id, product_code: p.product_code };
@@ -584,4 +587,21 @@ export async function pendingApprovals(ctx: PackCtx, opts: { api?: any; as?: str
   const reply = await getEither(ctx, `Open Approvals → Pending on me${opts.as ? ` as ${opts.as}` : ""}`, ["/approval_workflow/approval_requests/get_pending_approvals", "/approval_workflow/get_pending_approvals"], opts);
   const tasks: any[] = Array.isArray(reply.data?.pending_tasks) ? reply.data.pending_tasks : [];
   return { reply, tasks };
+}
+
+/**
+ * The ranks of ONE stage (a converted auction, not the project's summary): the Responses list's indicators carry a
+ * global rank per vendor for the stage asked; where that list shows no rank number, the project's Master QCS is read.
+ */
+export async function readStageRanks(ctx: PackCtx, b: Built, title: string): Promise<RankRow[]> {
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const ind = await eventIndicators(ctx, b, { stageUuid: b.stageUuid });
+    const rows: RankRow[] = ind.rows.map((r) => ({ name: r.name, rank: r.rank, overall: null, status: r.seen ? "active" : "no row", rate: null, amount: null }));
+    const quoting = b.vendors.filter((v) => v.price !== undefined).map((v) => v.name);
+    if (rows.some((r) => r.rank !== null) && !rows.some((r) => quoting.includes(r.name) && r.rank === null && r.status === "active")) { ctx.note(title, `${ranksLine(rows)} (the stage's Responses list)`); return rows; }
+    if (!ind.rows.some((r) => r.seen)) break;
+    if (attempt === 0) ctx.line("  … the stage's ranks are not all in yet; reading again");
+    await sleep(10_000);
+  }
+  return readRanks(ctx, b, { title: `${title} (the project's Master QCS; the stage's list shows no rank number)` });
 }

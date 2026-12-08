@@ -12,7 +12,7 @@
  */
 import { registerPack, type FeatureCase, type PackCtx } from "./core.js";
 import { nowSec } from "./procol.js";
-import { awardLine, bidSheet, buildEvent, closeRound, convertToAuction, counterOffer, discardProposal, downloadReport, eventIndicators, expectRanks, extendSubmission, proposalWorkflows, quoteDetails, rankInReport, readProposal, readRanks, rejectBid, sleep, startAwarding, stageClock, surrogateBid, vendorAnswersCounterOffer, vendorQuote, vendorSession, withdrawEvent, type Built } from "./procol.js";
+import { awardLine, bidSheet, buildEvent, closeRound, convertToAuction, counterOffer, discardProposal, downloadReport, eventIndicators, expectRanks, extendSubmission, proposalWorkflows, quoteDetails, rankInReport, readProposal, readRanks, readStageRanks, rejectBid, sleep, startAwarding, stageClock, surrogateBid, vendorAnswersCounterOffer, vendorQuote, vendorSession, withdrawEvent, type Built } from "./procol.js";
 
 const DLF = 43386;
 const DEMO = 198678;
@@ -418,7 +418,7 @@ C.push({
     const a = ctx.event<Built>(ctx.state.values.auctionKey ?? "toAuction:auction");
     const c = await closeRound(ctx, a);
     ctx.check("the auction's bidding and evaluation are over", c.over, c.over ? undefined : `the auction is still ${c.current}`);
-    expectRanks(ctx, await readRanks(ctx, a, { title: "Read the auction's ranks before its own awarding" }), { Demo1: 2, Demo2: 2, Demo3: 3 }, "on the ended auction, before its own awarding");
+    expectRanks(ctx, await readStageRanks(ctx, a, "Read the auction's own ranks before its own awarding"), { Demo1: 2, Demo2: 2, Demo3: 3 }, "on the ended auction, before its own awarding");
   },
 });
 C.push({
@@ -430,10 +430,10 @@ C.push({
     const a = ctx.event<Built>(ctx.state.values.auctionKey ?? "toAuction:auction");
     const { proposalUuid } = await startAwarding(ctx, a, { title: "Click Start Awarding on the project after the auction ended" });
     if (!proposalUuid) return;
-    let rows = await readRanks(ctx, a, { title: "Read the auction's ranks after Start Awarding" });
+    let rows = await readStageRanks(ctx, a, "Read the auction's own ranks after Start Awarding");
     const want = { Demo1: 1, Demo2: 1, Demo3: 2 };
     const ok = Object.entries(want).every(([nm, w]) => rows.find((r) => r.name === nm)?.rank === w);
-    if (!ok) { await awardLine(ctx, a, proposalUuid, a.vendors[0], 10); rows = await readRanks(ctx, a, { title: "Read the auction's ranks after a line was awarded on the carried draft" }); }
+    if (!ok) { await awardLine(ctx, a, proposalUuid, a.vendors[0], 10); rows = await readStageRanks(ctx, a, "Read the auction's own ranks after a line was awarded on the carried draft"); }
     expectRanks(ctx, rows, want, ok ? "on the auction during awarding" : "on the auction after a line was awarded on the carried draft (Start Awarding alone left the RFQ-time ranks)");
   },
 });
