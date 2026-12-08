@@ -1,5 +1,6 @@
 // Dry run of a feature pack's cases in-process (no server): npx tsx scripts/_pack-dry.ts <pack id> [from] [to]
 import "dotenv/config";
+process.env.SPINE_PACK_STATE_TAG ??= "dry"; // never share the server's run state
 import { listPacks, runFeatureCase, sheetRowOf } from "../src/packs/index.js";
 const [packId, fromS, toS] = process.argv.slice(2);
 const pack = listPacks().find((p) => p.id === packId);

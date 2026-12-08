@@ -152,7 +152,8 @@ export function sheetRowOf(pack: FeaturePack, c: FeatureCase): SheetCase {
 // ── the run state, one per pack, kept while the pack's cases run one after another ───────────────────────────
 const states = new Map<string, PackState>();
 const STATE_TTL_MS = 4 * 60 * 60_000;
-const stateFile = (packId: string) => join(STATE_DIR, `${packId}.json`);
+/** a dry run from a script keeps its own state file (SPINE_PACK_STATE_TAG), so it never shares one with the server's run of the same pack */
+const stateFile = (packId: string) => join(STATE_DIR, `${packId}${process.env.SPINE_PACK_STATE_TAG ? `-${process.env.SPINE_PACK_STATE_TAG}` : ""}.json`);
 /** the state is kept on disk after every case, so a run goes on after a server restart (sessions are not kept: they are opened again) */
 function saveState(s: PackState): void {
   try {
