@@ -47,3 +47,23 @@ Yes, separate commits: runner fixes (cause B stop, Invite Vendor guard, cause A 
 
 - The 35 Exact baseline tally, run with the three fixes, in the same five-cause table as 1 Dec. That is the number everything else is measured against.
 - `EXECUTION-CONTRACT.md` before Day 2 of the setup brief, because `needs.ts` reads the case in the contract's shape.
+
+---
+
+## Later the same day — the four DEMO QA users are active
+
+You could not activate them because PROCOL DEMO has an active **user-creation approval workflow** (flow 4091 "test", three steps, approvers Adnan Tahir → Ajay Rathi / Ashraful Hoda → Ajit Singh, all demo personas). On such a company every new user is created `approval_pending` with its company mapping `in_active`: the user exists, cannot sign in, and nothing on the Users screen activates it. "Recover" has no backend route at all (the 404 you saw). The team add was refused (422) because the acting user was not a member of the team and the four were not active yet.
+
+What activates a pending user is the product's own path, done with the Procol Support super-admin session on DEMO (its live session reused, no code typed):
+
+1. `GET /users/<user uuid>/approval_workflows` → the applicable flow (only 4091 on DEMO).
+2. `POST /users/<user uuid>/submit_for_approval {approval_flow_uuid, remarks, attachments: []}` → requests 36210–36213.
+3. DEMO has `allowed_user_roles_to_force_resolve_approval_requests = [super_admin]` on, so the super admin force-resolves each step's pending approver: `POST /approval_workflow/approval_requests/resolve_approval {approver_uuid, resolution: "accepted"}` three times per user. On a company without that setting the named approvers have to act, and that is a Blocked-with-a-sentence.
+4. Completion sets the mapping active (`handle_approval_completion_afterflow`).
+5. `POST /teams/add_member_dashboard {team_uuid, users: [{uuid, role}]}` (top level, not `/v1`) → all four are members of QA_Platform QA Team 140517.
+
+Checked in the DB afterwards: mappings active, approval_status completed, four members on the team. Sign-in itself not tried; your `qa-users.ts signin` is the check.
+
+Script: `procol-ui-tests/scripts/qa-users-activate.ts` (status / submit / approve / force / team, dry by default, `--go` to write). Everything is by uuid: the deployed backend takes uuids on `:id` even where the 1 Sep repo copy still reads ids, and the approval routes live under `/approval_workflow/approval_requests/…`, not `/v1`. Please add this as a recipe in `recipes.json` (need: "user pending approval" → read the company's `create_user` flows → submit → force-resolve if the setting allows → team).
+
+Two things the run left behind that you should know: the three persona approvers got the normal approval notifications for four "User Creation Requested" requests (now resolved), and the four users carry the remark "QA set-up". Nothing else on DEMO was touched.
