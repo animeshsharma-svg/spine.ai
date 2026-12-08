@@ -309,7 +309,9 @@ Plan the sheet as NUMBERED MODULES in the order a person meets the feature: "0. 
 
 Inside every module list SCENARIOS — one line each, one small check each: a short tag (2–4 words) and the case title in plain words. Cover, for every rule and field: the normal use, every refusal (negative), the limits (edge: empty, zero, the exact limit, one over, past dates, double click, two people at once), who may and may not do it, every state it can be in, what changes on the other side (vendor / approver / buyer), and what the feature changes on other screens. Put the negative scenarios of a module first.
 
-For every box a person types into in this feature, plan the inputs a tester always tries — one scenario each, with the box's own label in double quotes in the title ("Award Quantity" is typed as 0). A number: 0, a negative number, exactly the limit and one above it when the document gives a limit, the box left as it opens without typing. A percentage: 0 %, exactly 100 %, 101 %. A search box or a code: different capital letters, a space before and after, a hyphen. A date or time: one that has already passed, an end before the start. A file: the wrong type, an empty file, the same file twice. The title of such a scenario says only what is typed, in a few words ("Counter Price" is typed as 0); what the app must do with it is the case's expected result, never part of the title, and never "record what happens".
+STAY ON THE FEATURE. Every scenario must check a rule of THIS feature or something the feature changes: if the check would pass exactly the same on a Procol without the feature, it is not a scenario of this sheet. A screen the feature only passes through (a counter offer box, a login, a search, the vendor's usual quote form) gets no scenarios of its own — only what the feature changes on it. The one exception is at most one regression scenario per neighbouring screen the document names ("the counter offer still works as before"). Never pad a module with standard checks of a screen; a short module about the feature beats a long one about the screen.
+
+For every box the DOCUMENT itself adds or changes in this feature (never a box the screen already had), plan the inputs a tester always tries — one scenario each, with the box's own label in double quotes in the title ("Award Quantity" is typed as 0). A number: 0, a negative number, exactly the limit and one above it when the document gives a limit, the box left as it opens without typing. A percentage: 0 %, exactly 100 %, 101 %. A search box or a code: different capital letters, a space before and after, a hyphen. A date or time: one that has already passed, an end before the start. A file: the wrong type, an empty file, the same file twice. The title of such a scenario says only what is typed, in a few words ("Counter Price" is typed as 0); what the app must do with it is the case's expected result, never part of the title, and never "record what happens".
 
 Write the WORKED EXAMPLE once: the test company, the people (named, with their role), the event (type, line items with unit and quantity), the vendors and their prices, the dates — concrete values every case reuses. Use the names the document and the company give; otherwise neutral ones like "QA_Platform Vendor 1".
 
@@ -370,6 +372,37 @@ export async function outlineFor(card: Understanding, prd: string, depth: Depth,
 }
 
 /**
+ * STAY ON THE FEATURE (8 Dec 2026): on the tie-ranking sheet 37 of 184 written cases never mentioned a rank — the
+ * planner had padded the counter offer module with the counter price box's standard checks. A scenario is about the
+ * feature when its words (with its module's) share a word with the feature's own vocabulary: its title, summary, rules,
+ * flows, states and fields. The set-up module and a scenario the plan marks as regression are kept whatever their words.
+ * Returns the titles left out.
+ */
+const FOCUS_SMALL = new Set(["the", "and", "for", "can", "does", "that", "with", "from", "are", "was", "has", "have", "must", "may", "when", "what", "which", "who", "how", "many", "one", "than", "this", "their", "they", "its", "not", "any", "all", "some", "more", "most", "into", "after", "before", "while", "once", "then", "than", "page", "screen", "click", "clicks", "open", "opens", "user", "buyer", "vendor", "event", "events", "rfq", "rfp", "auction", "procol", "test", "case", "typed", "type", "box", "field", "value", "button", "shows", "show", "read", "reads", "sees", "see", "list", "tab", "message", "error", "refused", "allowed", "same", "other", "each", "every", "new", "again", "still", "only", "also", "very"]);
+const focusStem = (w: string) => { for (const suf of ["ings", "ing", "ies", "es", "ed", "s"]) if (w.length > suf.length + 3 && w.endsWith(suf)) return w.slice(0, -suf.length) + (suf === "ies" ? "y" : ""); return w; };
+const focusWords = (t: string) => new Set(String(t ?? "").toLowerCase().replace(/[^a-z0-9 ]+/g, " ").split(" ").filter((w) => w.length > 2 && !FOCUS_SMALL.has(w)).map(focusStem));
+export function focusFilter(card: Understanding, o: Outline): string[] {
+  const vocab = focusWords([card.title, card.summary, ...card.features.map((f) => `${f.name} ${(f as any).what ?? ""}`), ...card.rules.map((r) => r.text), ...card.flows.map((f) => `${f.name} ${f.endState ?? ""}`), ...card.states.map((s) => s.name), ...card.data.map((d) => d.field)].join(". "));
+  if (vocab.size < 4) return [];
+  const out: string[] = [];
+  for (const m of o.modules) {
+    if (/set-?up/i.test(m.name)) continue;
+    const modWords = focusWords(`${m.name} ${m.scope}`);
+    const modOn = [...modWords].some((w) => vocab.has(w));
+    const keep: typeof m.scenarios = [];
+    for (const sc of m.scenarios) {
+      if (/regression|still works|as before|unchanged/i.test(`${sc.tag} ${sc.title}`)) { keep.push(sc); continue; }
+      const on = [...focusWords(`${sc.tag} ${sc.title}`)].some((w) => vocab.has(w));
+      if (on || (modOn && !/\bis typed as\b|\bleft (empty|blank)\b|\btyped (as|with)\b/i.test(sc.title))) keep.push(sc);
+      else out.push(sc.title);
+    }
+    m.scenarios = keep;
+  }
+  o.modules = o.modules.filter((m) => m.scenarios.length);
+  return out;
+}
+
+/**
  * A plan below the size the depth asks for is topped up module by module: "list N more scenarios for this module, none
  * of which repeats these". (30 Nov 2026: a weaker model planned 62 of 120; the team's sheets run 120–430.)
  */
@@ -381,7 +414,7 @@ export async function topUp(card: Understanding, o: Outline, depth: Depth): Prom
     const short = target - have;
     const per = Math.max(2, Math.ceil(short / o.modules.length));
     await Promise.all(o.modules.map(async (m) => {
-      const user = `FEATURE: ${card.title} — ${card.summary}\nMODULE: ${m.name} — ${m.scope}\nRULES OF THE FEATURE:\n${card.rules.slice(0, 30).map((r) => `- ${r.text}`).join("\n")}\nSCENARIOS ALREADY IN THIS MODULE (never repeat or reword these):\n${m.scenarios.map((x) => `- ${x.title}`).join("\n")}\n\nList ${per} MORE scenarios for this module that a careful tester would add: missing refusals, limits (empty, zero, the exact limit, one over, past dates, double click, two people at once), who may not do it, other states, the other side (vendor / approver), what it changes on other screens. One small check each, plain words, no code words. JSON only: {"scenarios":[{"tag":"…","title":"…","type":"Positive|Negative|Edge","priority":"Critical|High|Medium|Low"}]}`;
+      const user = `FEATURE: ${card.title} — ${card.summary}\nMODULE: ${m.name} — ${m.scope}\nRULES OF THE FEATURE:\n${card.rules.slice(0, 30).map((r) => `- ${r.text}`).join("\n")}\nSCENARIOS ALREADY IN THIS MODULE (never repeat or reword these):\n${m.scenarios.map((x) => `- ${x.title}`).join("\n")}\n\nList ${per} MORE scenarios for this module that a careful tester would add — each about THIS feature's rules or what it changes, never a standard check of a screen the feature only passes through (a scenario that would pass the same without the feature is not wanted): missing refusals, limits (empty, zero, the exact limit, one over, past dates, double click, two people at once), who may not do it, other states, the other side (vendor / approver), what it changes on other screens. One small check each, plain words, no code words. JSON only: {"scenarios":[{"tag":"…","title":"…","type":"Positive|Negative|Edge","priority":"Critical|High|Medium|Low"}]}`;
       const raw = await chat([{ role: "system", content: OUTLINE_SYSTEM }, { role: "user", content: user }], { tier: "fast", temperature: 0.3, maxTokens: 3000, timeoutMs: 120_000 }).catch(() => "");
       const j = jsonOf(raw);
       const list = (Array.isArray(j?.scenarios) ? j.scenarios : Array.isArray(j) ? j : []).map((x: any) => ({ tag: words(x?.tag), title: clean(x?.title), type: ttype(x?.type), priority: prio(x?.priority) }))
@@ -553,6 +586,8 @@ export async function runModuleGeneration(s: Session, card: Understanding, prd: 
   const o = await outlineFor(card, prd, depth, placeAndRequired + (docSettings ? `\nTHE SETTINGS THE DOCUMENT NAMES (Procol's own name and key; a setting on the event's template is switched on the template, not in the company's settings — plan one scenario with it On and one with it Off where the document says both matter):\n${docSettings}` : "") + (docReq ? `\n${docReq}` : ""));
   if (!o.modules.length) throw new Error("I could not plan the modules just now (the model gave no usable outline). Try again in a minute.");
   const more = await topUp(card, o, depth);
+  const off = focusFilter(card, o);
+  if (off.length) emit({ type: "line", line: `${off.length} planned scenario(s) were about a screen the feature only passes through, not about the feature — left out: ${off.slice(0, 3).map((t) => `“${t.slice(0, 60)}”`).join(", ")}${off.length > 3 ? "…" : ""}.` });
   if (more) emit({ type: "line", line: `Added ${more} more scenario(s) where the plan was thin.` });
   // the inputs a tester always tries on a field and the plan left out (zero, a negative number, capital letters, the field left as it opens …)
   const tried = addVariants(o.modules);

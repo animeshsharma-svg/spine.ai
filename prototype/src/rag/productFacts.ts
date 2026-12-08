@@ -181,6 +181,26 @@ export function beliefsFor(text: string, max = 14): string {
 }
 const stem = (w: string) => { for (const suf of ["ings", "ing", "ies", "es", "ed", "s"]) if (w.length > suf.length + 3 && w.endsWith(suf)) return w.slice(0, -suf.length) + (suf === "ies" ? "y" : ""); return w; };
 const stems = (s: string) => new Set(norm(s).split(" ").filter((w) => w.length > 2 && !SMALL.has(w)).map(stem));
+/**
+ * The same thing said in other words (8 Dec 2026): a question asks "can the maker take back a request that is waiting?"
+ * and the document says "the initiator can recall a pending request" — one sentence answers the other, so the words
+ * are read as one before they are compared. Only the product's own synonyms, never anything that changes the meaning.
+ */
+const SYN: Array<[RegExp, string]> = [
+  [/\b(maker|requester|requestor|creator|raiser|submitter|owner of the request)\b/g, "initiator"],
+  [/\b(take back|takes back|taken back|withdraw|withdraws|withdrawn|cancel the request|pull back|pulls back)\b/g, "recall"],
+  [/\b(waiting|awaiting|open|in progress|not yet (approved|decided|answered))\b/g, "pending"],
+  [/\b(approver|approvers|approving person|the person who approves)\b/g, "approver"],
+  [/\b(turn down|turned down|turns down|decline|declines|declined|refuse|refuses|refused)\b/g, "reject"],
+  [/\b(okay|ok|accept|accepts|accepted|sign off|signs off|signed off)\b/g, "approve"],
+  [/\b(supplier|suppliers|seller|sellers|bidder|bidders|participant|participants)\b/g, "vendor"],
+  [/\b(quote|quotes|quoted|offer|offers|offered)\b/g, "bid"],
+  [/\b(grey(ed)?( |-)?out|disabled|not clickable|cannot be clicked|inactive)\b/g, "greyed"],
+  [/\b(message|toast|tooltip|error text|notice)\b/g, "message"],
+  [/\b(mandatory|compulsory|needed|must be given|must be filled)\b/g, "required"],
+  [/\b(remark|remarks|comment|comments|note|reason)\b/g, "reason"],
+];
+const canon = (s: string) => { let t = String(s ?? "").toLowerCase(); for (const [re, to] of SYN) t = t.replace(re, to); return t; };
 const SMALL = new Set(["the", "and", "for", "can", "does", "that", "with", "from", "are", "was", "has", "have", "must", "may", "when", "what", "which", "who", "how", "many", "one", "than", "this", "their", "they", "its", "not", "any", "all", "some", "more", "most", "into", "after", "before", "while", "once"]);
 /**
  * The unanswered questions closest to a requirement — never one a tester marked "Not sure", and never one the
@@ -192,8 +212,10 @@ export function openQuestionsFor(text: string, k = 3, opts: { answeredBy?: strin
   const ans = factAnswers();
   const mods = opts.modules ?? modulesOf(text, 5);
   const tw = stems(text);
-  const said = (opts.answeredBy ?? []).flatMap((x) => String(x).split(/(?<=[.!?;])\s+/)).map(stems).filter((x) => x.size >= 3);
-  const told = (q: BankQuestion) => { const qs = stems(q.text); if (qs.size < 3) return false; return said.some((r) => { let n = 0; for (const w of qs) if (r.has(w)) n++; return n / qs.size >= 0.6; }); };
+  const sentences = (opts.answeredBy ?? []).flatMap((x) => String(x).split(/(?<=[.!?;])\s+/)).map((x) => stems(canon(x))).filter((x) => x.size >= 3);
+  // one sentence, or two next to each other (a rule and its exception are often two sentences)
+  const said = sentences.flatMap((r, i) => (i + 1 < sentences.length ? [r, new Set([...r, ...sentences[i + 1]])] : [r]));
+  const told = (q: BankQuestion) => { const qs = stems(canon(q.text)); if (qs.size < 3) return false; return said.some((r) => { let n = 0; for (const w of qs) if (r.has(w)) n++; return n / qs.size >= 0.6; }); };
   return questionBank().flatMap((m) => m.questions).filter((q) => !ans[q.key] && mods.includes(q.module))
     .map((q) => { let n = 0; for (const w of stems(q.text)) if (tw.has(w)) n++; return { q, n: n * 2 + (5 - mods.indexOf(q.module)) * 0.2 + (q.thinks ? 0 : 1.5) }; })
     .filter((x) => x.n >= 3.5 && !told(x.q)).sort((a, b) => b.n - a.n).slice(0, k).map((x) => x.q);

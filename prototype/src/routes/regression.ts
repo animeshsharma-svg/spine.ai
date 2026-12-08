@@ -14,6 +14,7 @@ import { learnFromRun } from "../session/learn.js";
 import { activeSheetRun, answerRunAsk, listSheetRuns, preflight, preflightWords, runSheetCases } from "../checks/sheetRunner.js";
 import { sheetPrep } from "../checks/sheetCases.js";
 import { restorePendingSettings } from "../checks/companySettings.js";
+import { listPacks, packState } from "../packs/index.js";
 
 const COLUMNS = ["key", "id", "module", "feature", "stage", "layer", "priority", "kind", "title", "state", "needs", "runnable", "source", "prev", "part"] as const;
 
@@ -28,6 +29,8 @@ export const handle: RouteHandler = async (ctx) => {
       builtAt: s.builtAt, counts: s.counts, stages: STAGES, modules: s.modules, setup: s.setup, columns: COLUMNS,
       rows: s.cases.map((c) => COLUMNS.map((k) => c[k])),
       active: activeSheetRun(),
+      // the feature packs: one click ticks a pack's cases; a pack runs on its own company
+      packs: listPacks().map((p) => ({ id: p.id, label: p.label, what: p.what, companyId: p.companyId, companyName: p.companyName, also: p.alsoCompany?.companyName, minutes: p.minutes, keys: p.cases.map((c) => c.id), events: Object.values(packState(p.id)?.events ?? {}).map((e: any) => ({ ref: e.ref, title: e.title })) })),
     }), true;
   }
   if (ctx.path === "/api/regression/case") {
@@ -71,7 +74,9 @@ export const handle: RouteHandler = async (ctx) => {
   if (ctx.path === "/api/regression/run" && m === "POST") {
     const b = await ctx.body();
     const keys: string[] = Array.isArray(b?.keys) ? b.keys.map(String) : [];
-    const companyId = Number(b?.companyId) || 198678;
+    // a feature pack runs on its own company (the pack's cases say so), whatever the page's client picker shows
+    const pack = b?.pack ? listPacks().find((p) => p.id === String(b.pack)) : undefined;
+    const companyId = pack ? pack.companyId : Number(b?.companyId) || 198678;
     const out = ctx.sse();
     let closed = false;
     ctx.req.on("close", () => { closed = true; });
@@ -84,13 +89,13 @@ export const handle: RouteHandler = async (ctx) => {
       const leaveOut = new Set<string>(Array.isArray(b?.leaveOut) ? b.leaveOut.map(String) : []);
       const rows = order.ids.map((k) => runRow(k)).filter((r): r is NonNullable<typeof r> => !!r).filter((r) => !leaveOut.has(r.id));
       if (leaveOut.size) emit({ type: "line", line: `${leaveOut.size} case(s) left out, as chosen before the run.` });
-      emit({ type: "order", ids: order.ids, setupCases: order.setupCases, unknown: order.unknown, total: rows.length, note: `${rows.length} case(s), set-up first, then the flow's stages in order, P0 first.` });
+      emit({ type: "order", ids: order.ids, setupCases: order.setupCases, unknown: order.unknown, total: rows.length, note: pack ? `${rows.length} automation(s) of “${pack.label}”, in the flow's order, on ${pack.companyName}.` : `${rows.length} case(s), set-up first, then the flow's stages in order, P0 first.` });
       if (!rows.length) { emit({ type: "error", why: "None of the ticked keys is a case the runner can take." }); return out.end(), true; }
       await restorePendingSettings().catch(() => undefined);
       const sheet = `regression-${Date.now().toString(36)}`;
       // ask as you go: a stuck case is set aside with one question (the "ask" event) and the run goes on; the page
       // answers through POST /api/regression/answer
-      const run = await runSheetCases(rows, { companyId, sheet, headed: !!b?.headed, repair: true, switchSettings: b?.switchSettings === true, onAsk: () => {}, askWaitMin: Number(process.env.SHEET_ASK_WAIT_MIN ?? 5), emit });
+      const run = await runSheetCases(rows, { companyId, sheet, headed: !!b?.headed, repair: true, switchSettings: b?.switchSettings === true, understand: !pack, companyName: pack?.companyName, onAsk: () => {}, askWaitMin: Number(process.env.SHEET_ASK_WAIT_MIN ?? 5), emit });
       const tally: Record<string, number> = {};
       for (const c of run.cases) tally[c.status] = (tally[c.status] ?? 0) + 1;
       await learnFromRun(run, (l) => emit({ type: "line", line: l }));

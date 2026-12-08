@@ -19,6 +19,7 @@ import { compileTestCase, lintPlan } from "../agents/planner.js";
 import { saveTextPlan, storedTextPlan, textPlanIsFresh } from "./compiledUiText.js";
 import { compileApiPlan, applyLineItemCount } from "../agents/apiPlanner.js";
 import { runApiPlan } from "./apiPlanRunner.js";
+import { isFeatureCase, runFeatureCase } from "../packs/index.js";
 import { apiResultInWords, API_CHECK_GUIDE, isServerError, wrongPlaceOnly, type HumanApiStep } from "./humanApi.js";
 import { runUiPlan, readPlanResult } from "../ui/uiFlowRunner.js";
 import { contextForPlan } from "../ui/prepareForPlan.js";
@@ -306,6 +307,7 @@ const modelMissed = new Set<string>();
 
 /** Can this case run without the model writing its steps? UI: a saved plan of this very case; API: a saved, validated plan. */
 export function hasSavedSteps(c: SheetCase): boolean {
+  if (isFeatureCase(c)) return true;
   if (c.layer === "api") return !!savedApiPlan(c);
   const st = planFor(c);
   const sp = sheetPrep(c);
@@ -421,6 +423,8 @@ export async function runSheetCases(cases: SheetCase[], opts: { companyId: numbe
       let r: SheetRunCase;
       let u: CaseUnderstanding | null = null;
       try {
+        // a feature pack's case is a scripted API automation: no reading, no settings, no model — it runs as written
+        if (isFeatureCase(c)) r = await runFeatureCase(c, line); else {
         // Read the case first (the runner prompt + the sheet's PRD): its checks, what the PRD says must be true,
         // and anything it needs that this run cannot use. The PRD is the judge, never the code under test.
         if (opts.understand !== false && !modelDown) {
@@ -500,12 +504,13 @@ export async function runSheetCases(cases: SheetCase[], opts: { companyId: numbe
             }
           }
         } else r = await runOne();
+        }
       } catch (e) {
         r = base(c, "Couldn't tell", `The run broke before it could finish: ${mask((e as Error).message)}.`, 0);
       }
       r.case = c;
       // stuck on something the tester can tell? set it aside with one question and go on (not recorded now)
-      if (opts.onAsk && !stopped) {
+      if (opts.onAsk && !stopped && !isFeatureCase(c)) {
         const a = askFor(c, r, { asked: askedOf.get(c.id) ?? 0, howAsks, company: opts.companyName ?? "this company", openIds: new Set(parked.keys()) });
         if (a) {
           r.ms = Date.now() - t0;

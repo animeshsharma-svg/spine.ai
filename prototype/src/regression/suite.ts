@@ -30,6 +30,7 @@ import { loadCases as apiLibrary, type TestCaseRecord } from "../checks/caseLibr
 import { storedTextPlan } from "../checks/compiledUiText.js";
 import { routeFor } from "../checks/caseRouting.js";
 import type { UiState } from "../ui/uiSetup.js";
+import { listPacks, packOfCase, sheetRowOf, type FeaturePack, type FeatureCase } from "../packs/index.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const DATA = join(here, "..", "..", "data");
@@ -44,7 +45,9 @@ export interface SuiteCase {
   /** unique in the suite: the id, or id@sheet when another sheet reuses the id (every session numbers from GEN-001) */
   key: string;
   id: string;
-  source: "sheet" | "catalog" | "api";
+  source: "sheet" | "catalog" | "api" | "feature";
+  /** a feature pack's case: its place in the pack's flow (the run keeps that order) */
+  seq?: number;
   /** the sheet it came from (sheet cases) or the catalog group */
   from: string;
   module: string;
@@ -550,6 +553,14 @@ function fromApi(c: TestCaseRecord): SuiteCase {
   };
 }
 
+function fromPack(p: FeaturePack, c: FeatureCase, i: number): SuiteCase {
+  return {
+    key: c.id, id: c.id, source: "feature", from: p.label, module: "packs", feature: `packs.${p.id}`, stage: c.stage, layer: "api", priority: c.priority, kind: c.kind,
+    title: c.title, state: null, needs: null, runnable: "now", role: c.role ?? "Buyer", preconditions: c.preconditions, configs: "None", testData: "-", steps: c.steps, expected: c.expected,
+    why: `Part ${i + 1} of ${p.cases.length} of the “${p.label}” flow, run on ${p.companyName}.`, seq: i,
+  };
+}
+
 // ── one case per stage of the flow ───────────────────────────────────────────
 /**
  * A case that walks the whole journey in one go (create the event → publish → the vendor bids → award) is cut
@@ -647,6 +658,8 @@ export function buildSuite(opts: { write?: boolean; rewrites?: boolean } = {}): 
   }
   for (const c of allCases()) { if (seen.has(c.id)) continue; seen.add(c.id); cases.push(...splitFlow(fromCatalog(c))); }
   for (const c of apiLibrary()) { if (!c?.id || seen.has(c.id)) continue; seen.add(c.id); cases.push(fromApi(c)); }
+  // the feature packs: API automations written as a flow of cases, one module of their own, in the pack's order
+  for (const p of listPacks()) p.cases.forEach((pc, i) => { if (seen.has(pc.id)) return; seen.add(pc.id); cases.push(fromPack(p, pc, i)); });
   const rewritten = opts.rewrites === false ? 0 : applyRewrites(cases);
   if (rewritten) console.log(`[regression] ${rewritten} case(s) shown in the model's rewrite`);
   // the chain, with the count of cases resting on each node
@@ -661,6 +674,13 @@ export function buildSuite(opts: { write?: boolean; rewrites?: boolean } = {}): 
     if (other) features.push({ id: `${g.id}.other`, label: `Other ${g.label.toLowerCase()} cases`, what: "Cases of this module that name no one feature of it.", count: other });
     return { id: g.id, label: g.label, step: g.step, what: g.what, features, count: mine.length };
   });
+  const packsModule: SuiteModule = {
+    id: "packs", label: "Feature packs — API automations", step: null,
+    what: "One feature each, run end to end through Procol's own API calls on the company that has it: the event is built, the vendors quote, bidding is ended, the rule is read back at every stage. One click on the pack ticks everything it needs.",
+    features: listPacks().map((p) => ({ id: `packs.${p.id}`, label: p.label, what: p.what, count: cases.filter((c) => c.feature === `packs.${p.id}`).length })),
+    count: cases.filter((c) => c.module === "packs").length,
+  };
+  if (packsModule.count) modules.unshift(packsModule);
   const tally = (f: (c: SuiteCase) => string) => { const o: Record<string, number> = {}; for (const c of cases) o[f(c)] = (o[f(c)] ?? 0) + 1; return o; };
   const suite: Suite = {
     builtAt: new Date().toISOString(), modules, setup, cases,
@@ -729,7 +749,9 @@ export function runOrder(ids: string[]): { ids: string[]; setupCases: string[]; 
   const PR: Record<Priority, number> = { P0: 0, P1: 1, P2: 2, P3: 3 };
   // a part's parts before it run first, whether or not they were ticked (a part continues from them)
   for (const c of [...picked]) { let p = c.prev; while (p) { const b = byId.get(p.toUpperCase()); if (b && !picked.includes(b)) picked.push(b); p = b?.prev; } }
-  picked.sort((a, b) => (a.stage < 0 ? 9 : a.stage) - (b.stage < 0 ? 9 : b.stage) || depth(node.get(a.needs ?? "")) - depth(node.get(b.needs ?? "")) || (setupCases.has(b.id) ? 1 : 0) - (setupCases.has(a.id) ? 1 : 0) || PR[a.priority] - PR[b.priority] || a.id.localeCompare(b.id));
+  // a feature pack's cases keep the pack's own order (set-up, then the flow) and run before anything else
+  const packFirst = (c: SuiteCase) => (c.source === "feature" ? 0 : 1);
+  picked.sort((a, b) => packFirst(a) - packFirst(b) || (packFirst(a) === 0 ? (a.seq ?? 0) - (b.seq ?? 0) || a.id.localeCompare(b.id) : 0) || (a.stage < 0 ? 9 : a.stage) - (b.stage < 0 ? 9 : b.stage) || depth(node.get(a.needs ?? "")) - depth(node.get(b.needs ?? "")) || (setupCases.has(b.id) ? 1 : 0) - (setupCases.has(a.id) ? 1 : 0) || PR[a.priority] - PR[b.priority] || a.id.localeCompare(b.id));
   return { ids: picked.map((c) => c.key), setupCases: [...setupCases], unknown };
 }
 
@@ -740,6 +762,7 @@ export function runRow(key: string): SheetCase | null {
   const want = sc.id.toUpperCase();
   const P: Record<Priority, string> = { P0: "Critical", P1: "High", P2: "Medium", P3: "Low" };
   if (sc.part) return { id: sc.id, sheet: "regression", module: sc.module, scenario: sc.from, title: sc.title, role: sc.role, portal: /vendor/i.test(sc.role) ? "Vendor portal" : "Buyer portal", preconditions: sc.preconditions, configs: sc.configs, testData: sc.testData, steps: sc.steps, expected: sc.expected, priority: P[sc.priority], testType: sc.kind, status: "Not Run", layer: sc.layer };
+  if (sc.source === "feature") { const f = packOfCase(sc.id); return f ? sheetRowOf(f.pack, f.c) : null; }
   if (sc.source === "sheet") return sheetCases().find((c) => c.id.toUpperCase() === want && c.sheet === sc.from) ?? sheetCases().find((c) => c.id.toUpperCase() === want) ?? null;
   if (sc.source === "api") {
     const rec = apiLibrary().find((c) => c.id.toUpperCase() === want);
