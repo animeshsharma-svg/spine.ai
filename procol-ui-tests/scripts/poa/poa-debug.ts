@@ -1,0 +1,15 @@
+import { chromium } from "@playwright/test";
+import { loginAsCompany } from "../../src/db/dbLogin.js";
+const browser = await chromium.launch();
+const page = await (await browser.newContext({ viewport: { width: 1500, height: 950 } })).newPage();
+const calls: string[] = [];
+page.on("response", (r) => { const u = r.url(); if (/sec-api\.ag-ri\.in/.test(u)) calls.push(`${r.request().method()} ${r.status()} ${u.replace(/^https:\/\/sec-api\.ag-ri\.in\/api/, "").slice(0, 120)}`); });
+await loginAsCompany(page, 43569, 20454);
+await page.waitForTimeout(6000);
+console.log("after login url:", page.url());
+const keys = await page.evaluate(() => Object.keys(localStorage));
+console.log("localStorage keys:", keys.join(", "));
+await page.screenshot({ path: "/Users/animesh/Desktop/procol-rca-wt/prototype/data/evidence/poa-ti/look-home.png" });
+console.log(calls.filter((c) => !/ 200 /.test(c)).slice(0, 20).join("\n"));
+console.log("200s:", calls.filter((c) => / 200 /.test(c)).length);
+await browser.close();
