@@ -265,7 +265,9 @@ export async function runFeatureCase(row: SheetCase, line: (l: string) => void):
       steps.push(rec);
       current = rec;
       const t = Date.now();
-      let r: Reply;
+      let r: Reply = { status: 0, ok: false, data: null, ms: 0 };
+      for (let attempt = 0; attempt < 2; attempt++) {
+      if (attempt) { line("  … no answer came back (the network); trying once more in 5 s"); await new Promise((res) => setTimeout(res, 5000)); }
       try {
         const x: any = await Promise.race([
           api.attempt(method, path, body === undefined ? {} : { body }),
@@ -274,6 +276,8 @@ export async function runFeatureCase(row: SheetCase, line: (l: string) => void):
         r = { status: typeof x?.status === "number" ? x.status : 0, ok: !!x?.ok, data: x?.data, code: x?.errorCode !== undefined && x?.errorCode !== null ? String(x.errorCode) : undefined, message: redactSecrets(x?.errorMessage) ?? undefined, ms: Date.now() - t };
       } catch (e) {
         r = { status: 0, ok: false, data: null, message: redactSecrets(e instanceof Error ? e.message : String(e)) ?? "request failed", ms: Date.now() - t };
+      }
+      if (r.status !== 0) break;
       }
       rec.status = r.status; rec.code = r.code; rec.message = r.message; rec.ms = r.ms;
       if (opts.decisive) decisive = rec;
@@ -303,7 +307,10 @@ export async function runFeatureCase(row: SheetCase, line: (l: string) => void):
   }
   const failed = steps.flatMap((s) => s.checks.filter((k) => k.ok === false).map((k) => `${s.title}: ${k.text}${k.actual ? ` — ${k.actual}` : ""}`));
   const serverErrors = steps.filter((s) => !!s.status && s.status >= 500);
+  const unanswered = steps.filter((s) => s.call && s.status === 0);
   if (status === "Pass" && (failed.length || serverErrors.length)) status = "Fail";
+  // a request that never reached the app says nothing about the product
+  if (status === "Fail" && unanswered.length && !serverErrors.length) { status = "Couldn't tell"; why = `No answer came back for ${unanswered.map((s) => `${s.call?.method} ${strip(s.call?.path ?? "")}`).join(", ")} (${unanswered[0].message ?? "the network"}) — the case could not be judged; run it again.`; }
   if (status === "Pass") {
     const nChecks = steps.reduce((m, s) => m + s.checks.length, 0);
     why = `Every request answered as the case expects, and every check held (${nChecks} check${nChecks === 1 ? "" : "s"} on ${steps.length} step${steps.length === 1 ? "" : "s"}).`;

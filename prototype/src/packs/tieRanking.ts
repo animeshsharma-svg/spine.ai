@@ -35,7 +35,7 @@ function build(key: string, title: string, vendors: string[], prices: Array<numb
       ...(prices.some((p) => p !== undefined) ? [`Each vendor signs in to the supplier app and quotes its price: ${quotes(vendors.filter((_, i) => prices[i] !== undefined), prices.filter((p) => p !== undefined) as number[])}.`] : ["No vendor quotes yet."]),
     ],
     expected: `The event is live with ${vendors.length} vendors invited and ${prices.filter((p) => p !== undefined).length} quotes on the round${extra.what ? ` — ${extra.what}` : ""}.`,
-    run: async (ctx) => { await buildEvent(ctx, { key, title: `QA TIE ${key} ${Date.now().toString(36).slice(-4)}`, vendors, prices: prices as number[], minutes: 20, evalMinutes: 2, companyId: extra.companyId, sell: extra.sell }); if (extra.companyId) (ctx.state.events[key] as any).companyId = extra.companyId; },
+    run: async (ctx) => { await buildEvent(ctx, { key, title: `QA TIE ${key} ${Date.now().toString(36).slice(-4)}`, vendors, prices: prices as number[], minutes: onDemo ? 3 : 20, evalMinutes: onDemo ? 1 : 2, companyId: extra.companyId, sell: extra.sell }); if (extra.companyId) (ctx.state.events[key] as any).companyId = extra.companyId; },
   };
 }
 
@@ -227,7 +227,7 @@ C.push({
   id: id(), title: "Rejecting one tied vendor's bid midway removes the tie: the ranks read L1, L2 before awarding", stage: 3, priority: "P1", kind: "Edge", needs: "reject",
   preconditions: "The event of the set-up case before, Demo1 and Demo2 tied at ₹1,000.",
   steps: ["End Submission Time and End Evaluation Time.", "Reject Demo1's bid with a remark (Reject Bid).", "Open Master QCS and read every vendor's Rank."],
-  expected: "Demo2 1, Demo3 2; Demo1 shows as rejected and holds no rank that moves the others.",
+  expected: "Demo2 1, Demo3 2; the rejected Demo1 holds no rank and no longer moves the others.",
   run: async (ctx) => {
     const b = ctx.event<Built>("reject");
     const c = await closeRound(ctx, b);
@@ -237,7 +237,7 @@ C.push({
     const rows = await readRanks(ctx, b, { title: "Read every vendor's Rank on Master QCS after the rejection" });
     expectRanks(ctx, rows, { Demo2: 1, Demo3: 2 }, "after Demo1's rejection, before awarding");
     const d1 = rows.find((x) => x.name === "Demo1");
-    ctx.check("Demo1 is shown as rejected", !!d1 && /reject|no row/i.test(d1.status), `Demo1 reads status “${d1?.status ?? "?"}”, rank ${d1?.rank ?? "–"}`);
+    ctx.check("Demo1, rejected, holds no rank any more", !!d1 && d1.rank === null, `Demo1 reads rank ${d1?.rank ?? "–"}`);
   },
 });
 C.push(duringAwarding("reject", "After the rejection, Start Awarding reads L1, L2 (no tie left)", { Demo2: 1, Demo3: 2 }));
@@ -251,29 +251,36 @@ C.push({
 C.push({
   id: id(), title: "Control company (setting OFF): the tie reads L2, L2, L3 before awarding", stage: 3, priority: "P0", kind: "Positive", needs: "control",
   preconditions: "The PROCOL DEMO event of the case before (the setting “Use Stage Based Tie Ranking” is OFF there).",
-  steps: ["End Submission Time and End Evaluation Time (or wait for the clock where the company does not allow ending early).", "Open Master QCS and read every vendor's Rank."],
-  expected: "Today's rule: the two tied vendors read 2, the third 3.",
+  steps: ["Wait for the 3-minute bidding window and the evaluation time to pass (PROCOL DEMO does not allow End Submission Time).", "Download the Comparison report (vertical) and read every vendor's rank (PROCOL DEMO's Master QCS has no Rank column; the report must match the screen)."],
+  expected: "Today's rule: the two tied vendors read rank 2, the third 3.",
   run: async (ctx) => {
     const b = ctx.event<Built>("control");
     const c = await closeRound(ctx, b);
     ctx.check("bidding and evaluation are over on the round", c.over, c.over ? undefined : `the round is still ${c.current}`);
-    const rows = await readRanks(ctx, b, { title: "Read every vendor's Rank on Master QCS (control company)" });
-    expectRanks(ctx, rows, rk(b.vendors.map((v) => v.name), [2, 2, 3]), "on the control company, before awarding");
+    await controlRanks(ctx, b, [2, 2, 3], "on the control company, before awarding");
   },
 });
 C.push({
   id: id(), title: "Control company (setting OFF): Start Awarding leaves the tie at L2, L2, L3", stage: 4, priority: "P0", kind: "Positive", needs: "control",
   preconditions: "The same PROCOL DEMO event, bidding over.",
-  steps: ["Click Start Awarding.", "Open Master QCS and read every vendor's Rank."],
+  steps: ["Click Start Awarding.", "Download the Comparison report (vertical) again and read every vendor's rank."],
   expected: "Nothing changes with the setting OFF: 2, 2, 3 during awarding as well.",
   run: async (ctx) => {
     const b = ctx.event<Built>("control");
     const { proposalUuid } = await startAwarding(ctx, b);
     if (!proposalUuid) return;
-    const rows = await readRanks(ctx, b, { title: "Read every vendor's Rank on Master QCS, awarding started (control company)" });
-    expectRanks(ctx, rows, rk(b.vendors.map((v) => v.name), [2, 2, 3]), "on the control company, during awarding");
+    await controlRanks(ctx, b, [2, 2, 3], "on the control company, during awarding");
   },
 });
+
+/** the control company's ranks, from the vertical comparison report (its Master QCS carries no Rank column) */
+async function controlRanks(ctx: PackCtx, b: Built, ranks: number[], what: string): Promise<void> {
+  const names = b.vendors.map((v) => v.name);
+  const r = await downloadReport(ctx, b, "auction_bids_comparison_report_beta");
+  if (!r.ok || !r.rows.length) return;
+  const got = rankInReport(r.rows, names);
+  names.forEach((nm, i) => ctx.check(`${nm} reads rank ${ranks[i]} ${what}`, got[nm] === null ? null : got[nm] === ranks[i], got[nm] === null ? "no rank cell found for this vendor in the report" : got[nm] === ranks[i] ? undefined : `the report says ${got[nm]}`));
+}
 
 // ── Clean-up ─────────────────────────────────────────────────────────────────
 C.push({

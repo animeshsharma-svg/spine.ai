@@ -327,9 +327,9 @@ export async function counterOffer(ctx: PackCtx, b: Built, v: Vendor, price: num
   const reply = await ctx.call(`Send ${v.name} a counter offer of ₹${price} per ${b.line.unit}`, "POST", "/additional_request/raise_additional_request", body, { api });
   if (!reply.ok) return { reply };
   // the reply carries no id: the counter offer is the newest request on the vendor's bid (SELECT)
-  const bidId = decodeId(String(bidUuid)) ?? 0;
   let row: any;
-  for (let i = 0; i < 5 && !row; i++) { row = (await dbQuery(`select id from additional_requests where item_id = $1 and item_type ilike '%bid%' order by id desc limit 1`, [bidId]).catch(() => []))[0]; if (!row) await sleep(1500); }
+  // the app stores a counter offer against the vendor's priced line (BidTradeProduct: the vendor's company + the round's line), one request per line
+  for (let i = 0; i < 5 && !row; i++) { row = (await dbQuery(`select ar.id from additional_requests ar join bid_trade_products btp on btp.id = ar.item_id and ar.item_type = 'BidTradeProduct' where btp.company_id = $1 and btp.trade_product_id in (select id from trade_products where trade_request_id = $2) order by ar.id desc limit 1`, [v.companyId, b.tradeId]).catch(() => []))[0]; if (!row) await sleep(1500); }
   return { reply, requestUuid: row ? String(Number(row.id)) : undefined };
 }
 /** the vendor answers the counter offer as the supplier app does: the request's id, the answer and a remark */
