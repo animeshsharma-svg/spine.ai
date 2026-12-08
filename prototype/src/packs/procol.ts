@@ -324,13 +324,13 @@ export async function proposalWorkflows(ctx: PackCtx, b: Built, proposalUuid: st
 }
 
 // ── bids: counter offer, surrogate, reject ───────────────────────────────────
-export async function counterOffer(ctx: PackCtx, b: Built, v: Vendor, price: number): Promise<{ reply: Reply; requestUuid?: string }> {
+export async function counterOffer(ctx: PackCtx, b: Built, v: Vendor, price: number, opts: { expect?: "accept" | "reject" | "any" } = {}): Promise<{ reply: Reply; requestUuid?: string }> {
   const api = await apiFor(ctx, b);
   const { buildCounterOfferBody } = await imp("flows/bodies.ts");
   const bidUuid = (v as any).bidUuid;
   if (!b.line || !bidUuid) throw new PackNotRun(`${v.name}'s bid or the line item ids are not known — a counter offer cannot be sent`);
   const body = buildCounterOfferBody({ bidUuid, productUuid: b.line.productUuid, productQualityUuid: b.line.qualityUuid, locationUuid: b.line.locationUuid, lineItemUuid: b.line.lineItemUuid, quantityValue: b.line.qty, quantityUnit: b.line.unit, counterPrice: price, tradeProduct: b.line.tradeProduct });
-  const reply = await ctx.call(`Send ${v.name} a counter offer of ₹${price} per ${b.line.unit}`, "POST", "/additional_request/raise_additional_request", body, { api });
+  const reply = await ctx.call(`Send ${v.name} a counter offer of ₹${price} per ${b.line.unit}`, "POST", "/additional_request/raise_additional_request", body, { api, expect: opts.expect ?? "accept", decisive: opts.expect === "reject" });
   if (!reply.ok) return { reply };
   // the reply carries no id: the counter offer is the newest request on the vendor's bid (SELECT)
   let row: any;

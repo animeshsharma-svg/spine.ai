@@ -225,8 +225,8 @@ C.push({
     const l = await draftLots(ctx, b, { expect: "reject" });
     if (!l.ok) ctx.check("the lots refusal names the in-principle lock", /principle|locked/i.test(l.message ?? ""), `it said “${l.message ?? ""}” (code ${l.code ?? "none"})`);
     const { counterOffer } = await import("./procol.js");
-    const co = await counterOffer(ctx, b, b.vendors[0], 480).catch((e) => ({ reply: { ok: false, status: 0, data: null, message: String(e?.message ?? e), ms: 0 } as any, requestUuid: undefined }));
-    ctx.check("the counter offer on the locked RFQ 1 is refused", co.reply.status === 0 ? null : !co.reply.ok && co.reply.status < 500, co.reply.ok ? "the app ACCEPTED a counter offer on the locked RFQ" : `${co.reply.status || "could not be sent"} ${co.reply.message ?? ""}`);
+    const co = await counterOffer(ctx, b, b.vendors[0], 480, { expect: "reject" }).catch((e) => ({ reply: { ok: false, status: 0, data: null, message: String(e?.message ?? e), ms: 0 } as any, requestUuid: undefined }));
+    if (!co.reply.ok && co.reply.status > 0) ctx.check("the counter offer refusal names the in-principle lock", /principle|locked/i.test(co.reply.message ?? ""), `it said “${co.reply.message ?? ""}”`);
   },
 });
 C.push({
