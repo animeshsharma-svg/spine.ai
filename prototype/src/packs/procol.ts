@@ -83,7 +83,7 @@ export async function vendorsByName(companyId: number, names: string[], buyerApi
   const qa: any[] = await qaVendorsFor(companyId, buyerApi, Math.max(4, names.length)).catch(() => []);
   const usable = qa.filter((v) => /^qa_.*@example\.com$/i.test(String(v.email ?? "")));
   if (usable.length < names.length) throw new PackNotRun(`${companyId} has ${usable.length} QA test vendor(s) that can sign in; this case needs ${names.length}.`);
-  return names.map((n, i) => ({ name: String(usable[i].name ?? usable[i].vendorName ?? `QA vendor ${i + 1}`), companyUuid: String(usable[i].vendorCompanyUuid), companyId: Number(usable[i].vendorCompanyId), email: String(usable[i].email) }));
+  return names.map((n, i) => ({ name: String(usable[i].name ?? usable[i].vendorName ?? `QA vendor ${i + 1}`), companyUuid: String(usable[i].vendorCompanyUuid), companyId: Number(usable[i].vendorCompanyId) || (decodeId(String(usable[i].vendorCompanyUuid)) ?? 0), email: String(usable[i].email) }));
 }
 
 /** A vendor's own API session (the supplier app's login), for the named test vendor only. */
@@ -196,7 +196,7 @@ export async function apiFor(ctx: PackCtx, b: Built & { companyId?: number }): P
 export interface RankRow { name: string; rank: number | null; overall: number | null; status: string; rate: number | null; amount: number | null }
 
 /** The ranks the Master QCS shows (the sheet details the screen reads per vendor): Rank and Overall Ranking. */
-export async function readRanks(ctx: PackCtx, b: Built, opts: { proposalUuid?: string; title?: string; api?: any; as?: string } = {}): Promise<RankRow[]> {
+export async function readRanks(ctx: PackCtx, b: Built, opts: { proposalUuid?: string; title?: string; api?: any; as?: string; /** vendors that may rightly read no rank (rejected, no quote) */ mayBeEmpty?: string[] } = {}): Promise<RankRow[]> {
   const api = opts.api ?? (await apiFor(ctx, b));
   let out: RankRow[] = [];
   const num = (v: unknown) => (v === null || v === undefined || v === "" ? null : Number.isFinite(Number(v)) ? Number(v) : null);
@@ -216,8 +216,11 @@ export async function readRanks(ctx: PackCtx, b: Built, opts: { proposalUuid?: s
     if (overall === null) walk(d, "overall_rank", (x) => { if (overall === null) overall = num(x?.value ?? x); });
     out.push({ name: v.name, rank: num(first.ra_rank?.value ?? first.rank?.value), overall, status: String(first.status?.value ?? (r?.status === 204 ? "no row" : "")), rate: num(first.rfq_final_rate?.value ?? first.price?.value), amount: num(first.rfq_final_amount?.value ?? first.total_amount?.value) });
   }
-  if (out.some((r) => r.rank !== null)) break;
-  if (attempt === 0) ctx.line("  … no rank yet on Master QCS — the app is still working the closed round out; reading again");
+  // the app works ranks out a few seconds after a quote or a close: read again while a vendor who quoted still has none
+  const empty = out.filter((r) => r.rank === null && !(opts.mayBeEmpty ?? []).includes(r.name) && b.vendors.find((v) => v.name === r.name)?.price !== undefined);
+  if (!empty.length) break;
+  if (attempt === 0) ctx.line(`  … ${empty.map((r) => r.name).join(", ")} read no rank yet on Master QCS — the app is still working the round out; reading again`);
+  if (attempt >= 5 && out.some((r) => r.rank !== null)) break;
   await sleep(10_000);
   }
   ctx.note(opts.title ?? "Read the ranks the buyer's Master QCS shows", `${ranksLine(out)} (as ${opts.as ?? "the buyer"})`);
@@ -242,7 +245,10 @@ export interface StageClock { status: string; current: string; endingAt: number;
 /** The round's clock and state as the app has it now. */
 export async function stageClock(ctx: PackCtx, b: Built, api?: any): Promise<StageClock> {
   const a = api ?? (await apiFor(ctx, b));
-  const r = await a.attempt("GET", `/trade/${b.stageUuid}?response_type=template&additional_fields=order_details`, {});
+  // a reply that never came (the network) must not read as "the round is over": read again, then give up as Not run
+  let r: any;
+  for (let i = 0; i < 3; i++) { r = await a.attempt("GET", `/trade/${b.stageUuid}?response_type=template&additional_fields=order_details`, {}).catch(() => undefined); if (r?.ok && r?.data?.ending_at) break; await sleep(4000); }
+  if (!r?.ok || !r?.data?.ending_at) throw new PackNotRun(`the round's clock could not be read (${r?.status ?? "no reply"} ${r?.errorMessage ?? ""}) — run the case again`);
   const d = r?.data ?? {};
   const now = nowSec();
   const endingAt = Number(d.ending_at ?? 0); const extra = Number(d.extra_closing_time ?? endingAt);
@@ -438,4 +444,144 @@ export async function withdrawEvent(ctx: PackCtx, b: Built): Promise<Reply> {
 export async function readEvent(ctx: PackCtx, b: Built, title = "Read the event"): Promise<Reply> {
   const api = await apiFor(ctx, b);
   return ctx.call(title, "GET", `/event_groups/${b.eventGroupUuid}`, undefined, { api });
+}
+
+// ── the other places a rank or a lock shows (added 8 Dec 2026 after the dev's review of #18139 / #17764) ─────
+/** the first number under a key that means "rank" inside the object that names this vendor (shallowest match) */
+export function rankNear(data: unknown, who: { companyUuid: string; name: string }): { rank: number | null; color?: string; best?: boolean; seen: boolean } {
+  const KEYS = /^(rank|bid_rank|vendor_rank|ra_rank|overall_rank)$/;
+  const num = (v: unknown): number | null => { const s = typeof v === "object" && v && "value" in (v as any) ? (v as any).value : v; const m = String(s ?? "").trim().match(/^L?\s*(\d+)$/i); return m ? Number(m[1]) : null; };
+  let found: { depth: number; rank: number | null; color?: string; best?: boolean } | null = null;
+  let seen = false;
+  const mentions = (o: any) => { const t = JSON.stringify(o); return t.includes(who.companyUuid) || t.includes(who.name); };
+  const walk = (o: any, depth: number) => {
+    if (!o || typeof o !== "object") return;
+    if (!Array.isArray(o) && mentions(o)) {
+      for (const [k, v] of Object.entries(o)) {
+        if (!KEYS.test(k)) continue;
+        seen = true;   // the place carries a rank field for this vendor (even if empty)
+        const r = num(v);
+        const bb = v && typeof v === "object" && typeof (v as any).best_bidder === "boolean" ? (v as any).best_bidder : undefined;
+        if ((r !== null || bb !== undefined) && (!found || depth < found.depth || (found.rank === null && r !== null))) found = { depth, rank: r, color: typeof o.color === "string" ? o.color : typeof (o as any).traffic_light_color === "string" ? (o as any).traffic_light_color : found?.color, best: bb ?? found?.best };
+      }
+    }
+    for (const v of Object.values(o)) walk(v, depth + 1);
+  };
+  walk(data, 0);
+  // the indicators keep each vendor's row under the vendor's own company id (a key, not a value)
+  if (!found && data && typeof data === "object") { const idd = (data as any).auction_identifiers_data?.[who.companyUuid]; if (idd) { seen = true; const inl: any = Object.values(idd.inline ?? {})[0]; const r = num(inl?.rank) ?? num(idd.global?.rank); found = { depth: 1, rank: r, best: typeof inl?.rank?.best_bidder === "boolean" ? inl.rank.best_bidder : undefined }; } }
+  return found ? { rank: (found as any).rank, color: (found as any).color, best: (found as any).best, seen } : { rank: null, seen };
+}
+/** a GET that may live under /v1 or not (the console calls both families): the first that is not "not found" */
+async function getEither(ctx: PackCtx, title: string, paths: string[], opts: { api?: any; as?: string } = {}): Promise<Reply> {
+  let r: Reply = { status: 0, ok: false, data: null, ms: 0 };
+  for (const p of paths) { r = await ctx.call(title, "GET", p, undefined, { ...opts, expect: "any" }); if (r.status !== 404) break; }
+  return r;
+}
+/** The quote's own page (Responses → a vendor's quote): the rank the approval bar reads for this vendor. */
+export async function quoteDetails(ctx: PackCtx, b: Built, v: Vendor, opts: { api?: any; as?: string; stageUuid?: string } = {}): Promise<{ reply: Reply; rank: number | null; color?: string; best?: boolean; seen: boolean }> {
+  const bidUuid = (v as any).bidUuid;
+  if (!bidUuid) throw new PackNotRun(`${v.name} has no quote on the round to open`);
+  const stage = opts.stageUuid ?? b.stageUuid;
+  const api = opts.api ?? (await apiFor(ctx, b));
+  const reply = await getEither(ctx, `Open ${v.name}'s quote (the quote page the approval bar reads)`, [`/v1/trade/${stage}/quote_details/${bidUuid}?additional_fields=order_details`, `/trade/${stage}/quote_details/${bidUuid}?additional_fields=order_details`], { api, as: opts.as });
+  return { reply, ...rankNear(reply.data, v) };
+}
+/** The vendor's quote as a sheet (Responses → the bid sheet): its rank and traffic-light colour. */
+export async function bidSheet(ctx: PackCtx, b: Built, v: Vendor, opts: { api?: any; as?: string } = {}): Promise<{ reply: Reply; rank: number | null; color?: string; best?: boolean; seen: boolean }> {
+  const bidUuid = (v as any).bidUuid;
+  if (!bidUuid) throw new PackNotRun(`${v.name} has no quote on the round to open`);
+  const api = opts.api ?? (await apiFor(ctx, b));
+  const reply = await ctx.call(`Open ${v.name}'s quote as a sheet (the bid sheet)`, "GET", `/bids/${bidUuid}?response_type=template`, undefined, { api, as: opts.as, expect: "any" });
+  return { reply, ...rankNear(reply.data, v) };
+}
+/** The round's indicators (the Responses list: each vendor's rank and colour), as the buyer or as a vendor. */
+export async function eventIndicators(ctx: PackCtx, b: Built, opts: { api?: any; as?: string; stageUuid?: string } = {}): Promise<{ reply: Reply; rows: Array<{ name: string; rank: number | null; color?: string; best?: boolean; seen: boolean }> }> {
+  const stage = opts.stageUuid ?? b.stageUuid;
+  const api = opts.api ?? (await apiFor(ctx, b));
+  const reply = await getEither(ctx, `Read the round's indicators (the Responses list's ranks and colours)${opts.as ? ` as ${opts.as}` : ""}`, [`/v1/trade/${stage}/event_indicators`, `/trade/${stage}/event_indicators`], { api, as: opts.as });
+  return { reply, rows: b.vendors.map((v) => ({ name: v.name, ...rankNear(reply.data, v) })) };
+}
+/** the indicators keep each vendor's row under its company id; the names row of the pack's vendors is matched by id */
+export function indicatorRows(b: Built, data: any): Array<{ name: string; rank: number | null; best?: boolean; seen: boolean }> {
+  return b.vendors.map((v) => ({ name: v.name, ...rankNear(data, v) }));
+}
+/** Extend Submission Time on the round by some minutes from now (the settings menu's Extend). */
+export async function extendSubmission(ctx: PackCtx, b: Built, minutes: number, opts: { expect?: "accept" | "reject" | "any"; expectCode?: string; stageUuid?: string } = {}): Promise<Reply> {
+  const api = await apiFor(ctx, b);
+  return ctx.call(`Extend Submission Time on the round by ${minutes} minutes (Settings menu)`, "PATCH", `/trade/${opts.stageUuid ?? b.stageUuid}`, { increase_auction_time: nowSec() + minutes * 60, remarks: "QA feature pack — extended" }, { api, expect: opts.expect ?? "accept", expectCode: opts.expectCode, decisive: opts.expect === "reject" });
+}
+/** A vendor's own quote on a stage (RFQ or auction), as the supplier app sends it: open a quote → price the line item → submit. */
+export async function vendorQuote(ctx: PackCtx, b: Built, v: Vendor, price: number, opts: { stageUuid?: string; expect?: "accept" | "reject"; what?: string } = {}): Promise<{ ok: boolean; refusedBy?: Reply; last: Reply }> {
+  const stage = opts.stageUuid ?? b.stageUuid;
+  const api = await vendorSession(ctx, v, (b as any).companyId ?? ctx.companyId);
+  const { buildCreateBid, buildBidProductsBody, buildSubmitBidBody } = await imp("flows/bodies.ts");
+  const any = opts.expect === "reject" ? "any" : "accept";
+  const open = await ctx.call(`${v.name} opens the round on the supplier app${opts.what ? ` (${opts.what})` : ""}`, "GET", `/trade/${stage}?response_type=template&additional_fields=order_details`, undefined, { api, as: v.name, expect: "any" });
+  const od = open.data?.order_details?.[0];
+  if (!od?.product?.trade_product_uuid) { if (opts.expect === "reject" && !open.ok) return { ok: false, refusedBy: open, last: open }; throw new PackNotRun(`${v.name} could not read the round's line item (${open.status} ${open.message ?? ""})`); }
+  const p = od.product;
+  const tp = { trade_product_uuid: p.trade_product_uuid, trade_product_id: p.trade_product_id, trade_product_category_uuid: p.trade_product_category_uuid, product_id: p.id, product_code: p.product_code };
+  const unit = String(p.unit_type ?? od.creator_quantity?.configuration?.unit_type ?? "Nos"); const qty = Number(od.creator_quantity?.value ?? 10);
+  const cb = await ctx.call(`${v.name} starts a quote`, "POST", "/v1/bids", buildCreateBid({ pricingTradeUuid: stage, vendorCompanyUuid: v.companyUuid }), { api, as: v.name, expect: any, decisive: opts.expect === "reject" });
+  const bidUuid = cb.data?.bid_uuid ?? cb.data?.uuid;
+  if (!cb.ok || !bidUuid) return { ok: false, refusedBy: cb, last: cb };
+  const built = buildBidProductsBody({ pricingTradeUuid: stage, vendorCompanyUuid: v.companyUuid, productUuid: String(p.uuid), productQualityUuid: String(od.variant?.uuid ?? ""), locationUuid: String(od.buyer_hub?.uuid ?? ""), lineItemUuid: String(p.event_group_line_item_uuid), quantityValue: qty, quantityUnit: unit, price, tradeProduct: tp });
+  const pr = await ctx.call(`${v.name} prices the line item at ₹${price} per ${unit}`, "POST", `/v1/bids/${bidUuid}/create_bid_products`, built.body, { api, as: v.name, expect: any });
+  if (!pr.ok) return { ok: false, refusedBy: pr, last: pr };
+  const sb = await ctx.call(`${v.name} submits the quote`, "PATCH", `/v1/bids/${bidUuid}`, buildSubmitBidBody({ pricingTradeUuid: stage, vendorCompanyUuid: v.companyUuid, total: built.total }), { api, as: v.name, expect: any, decisive: true });
+  if (!sb.ok || sb.data?.success === false) return { ok: false, refusedBy: sb, last: sb };
+  const tradeId = decodeId(stage) ?? b.tradeId;
+  const rows = await dbQuery(`select b.id from bid_trades bt join bids b on b.id = bt.bid_id where bt.trade_request_id = $1 and b.company_id = $2 order by b.id desc limit 1`, [tradeId, v.companyId]).catch(() => []);
+  if (rows[0]) (v as any).bidUuid = encodeId(Number(rows[0].id));
+  v.price = price;
+  return { ok: true, last: sb };
+}
+/** Convert the closed RFQ round into a rank auction (Convert to Auction), to the vendors who quoted; the auction comes back as its own round. */
+export async function convertToAuction(ctx: PackCtx, b: Built, minutes = 3, evalMinutes = 1): Promise<{ reply: Reply; auction?: Built }> {
+  const api = await apiFor(ctx, b);
+  if (!b.line) throw new PackNotRun("the round's line item ids are not known — it cannot be converted");
+  const t = await api.attempt("GET", `/trade/${b.stageUuid}?response_type=template&additional_fields=order_details`, {});
+  const templateUuid = String(t?.data?.template_uuid ?? "");
+  const { buildAuctionBody } = await imp("flows/bodies.ts");
+  const bst = nowSec() + 60; const bet = bst + minutes * 60;
+  const body: any = buildAuctionBody({ pricingTradeUuid: b.stageUuid, vendorCompanyUuid: b.vendors[0].companyUuid, productUuid: b.line.productUuid, productQualityUuid: b.line.qualityUuid, locationUuid: b.line.locationUuid, lineItemUuid: b.line.lineItemUuid, pricingTemplateUuid: templateUuid, quantityValue: b.line.qty, quantityUnit: b.line.unit, useRfqQuotes: true, timing: { bst, bet, ect: bet + evalMinutes * 60 } });
+  body.audience_company_uuids = b.vendors.filter((v) => v.price !== undefined).map((v) => v.companyUuid);
+  const reply = await ctx.call(`Convert the round to an auction (${minutes}-minute window, ${evalMinutes}-minute evaluation) for the vendors who quoted`, "POST", "/trade/move_to_auction", body, { api, decisive: true });
+  const uuid = reply.data?.uuid ? String(reply.data.uuid) : undefined;
+  if (!reply.ok || !uuid) return { reply };
+  const auction: Built = { ...b, key: `${b.key}:auction`, stageUuid: uuid, tradeId: decodeId(uuid) ?? 0, bidEnd: bet, evalEnd: bet + evalMinutes * 60, vendors: b.vendors.map((v) => ({ ...v, bidUuid: undefined } as Vendor)) };
+  auction.line = await readLine(ctx, auction).catch(() => b.line);
+  ctx.state.events[auction.key] = auction;
+  return { reply, auction };
+}
+/** Edit the project's line item (a new quantity) as the create screen's Save sends it. */
+export async function editLineItem(ctx: PackCtx, b: Built, qty: number, opts: { expect?: "accept" | "reject" | "any"; expectCode?: string } = {}): Promise<Reply> {
+  const api = await apiFor(ctx, b);
+  if (!b.line) throw new PackNotRun("the project's line item ids are not known");
+  return ctx.call(`Edit the project's line item: quantity ${qty} ${b.line.unit}`, "PATCH", `/event_groups/${b.eventGroupUuid}`, { line_items: [{ uuid: b.line.lineItemUuid, product_uuid: b.line.productUuid, product_quality_uuid: b.line.qualityUuid, quantity: { unitSymbol: b.line.unit, value: qty } }] }, { api, expect: opts.expect ?? "accept", expectCode: opts.expectCode, decisive: opts.expect === "reject" });
+}
+export async function editTerms(ctx: PackCtx, b: Built, opts: { expect?: "accept" | "reject" | "any"; expectCode?: string } = {}): Promise<Reply> {
+  const api = await apiFor(ctx, b);
+  return ctx.call("Edit the project's Terms & Conditions", "PATCH", `/event_groups/${b.eventGroupUuid}`, { terms_and_conditions: "QA feature pack — edited terms" }, { api, expect: opts.expect ?? "accept", expectCode: opts.expectCode, decisive: opts.expect === "reject" });
+}
+/** Split the round's line item into lots — the first save the drawer makes (the lots as a draft). */
+export async function draftLots(ctx: PackCtx, b: Built, opts: { expect?: "accept" | "reject" | "any"; expectCode?: string } = {}): Promise<Reply> {
+  const api = await apiFor(ctx, b);
+  if (!b.line) throw new PackNotRun("the round's line item ids are not known");
+  return ctx.call("Split the line items into lots (save the lots as a draft)", "PATCH", `/event_groups/${b.eventGroupUuid}/save_draft_lots`, { lots: { "1": { lot_title: "Lot 1", old_trade_product_uuids: [b.line.tradeProduct.trade_product_uuid], description: "" } } }, { api, expect: opts.expect ?? "accept", expectCode: opts.expectCode, decisive: opts.expect === "reject" });
+}
+/** The project's approvals history as the Approvals tab reads it (one approval type). */
+export async function approvalsHistory(ctx: PackCtx, b: Built, type = "in_principle_approval", opts: { api?: any; as?: string; expect?: "accept" | "reject" | "any" } = {}): Promise<{ reply: Reply; items: any[] }> {
+  const api = opts.api ?? (await apiFor(ctx, b));
+  const reply = await ctx.call(`Read the project's approvals history (${type.replace(/_/g, " ")})${opts.as ? ` as ${opts.as}` : ""}`, "GET", `/event_groups/${b.eventGroupUuid}/get_approvals?approval_type=${type}`, undefined, { api, as: opts.as, expect: opts.expect ?? "accept", decisive: opts.expect === "reject" });
+  const d = reply.data;
+  const items: any[] = Array.isArray(d) ? d : Array.isArray(d?.approval_requests) ? d.approval_requests : Array.isArray(d?.data) ? d.data : [];
+  return { reply, items };
+}
+/** The approver's Pending on me list. */
+export async function pendingApprovals(ctx: PackCtx, opts: { api?: any; as?: string } = {}): Promise<{ reply: Reply; tasks: any[] }> {
+  const reply = await getEither(ctx, `Open Approvals → Pending on me${opts.as ? ` as ${opts.as}` : ""}`, ["/approval_workflow/approval_requests/get_pending_approvals", "/approval_workflow/get_pending_approvals"], opts);
+  const tasks: any[] = Array.isArray(reply.data?.pending_tasks) ? reply.data.pending_tasks : [];
+  return { reply, tasks };
 }

@@ -13,7 +13,7 @@
  * No company setting, template or workflow is changed; QA workflows on Amity are never created.
  */
 import { PackNotRun, registerPack, type FeatureCase, type PackCtx } from "./core.js";
-import { buildEvent, closeRound, dbQuery, nowSec, readEvent, readRanks, sleep, startAwarding, stageClock, vendorSession, withdrawEvent, type Built } from "./procol.js";
+import { approvalsHistory, buildEvent, closeRound, dbQuery, draftLots, editLineItem, editTerms, extendSubmission, nowSec, pendingApprovals, readEvent, readRanks, sleep, startAwarding, stageClock, vendorQuote, vendorSession, withdrawEvent, type Built } from "./procol.js";
 import { encodeId } from "../checks/procolIds.js";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -44,8 +44,14 @@ const STATUS: Record<number, string> = { 0: "inactive", 1: "waiting", 2: "approv
 const statusWord = (s: number | undefined) => (s === undefined ? "none" : STATUS[s] ?? `status ${s}`);
 
 /** The submit pop-up's preview: eligible or not, the value, the L1 vendor and the one workflow that applies. */
-async function preview(ctx: PackCtx, b: Built, title = "Open “Submit for In-Principle Approval” (the pop-up's preview)") {
-  const r = await ctx.call(title, "GET", `/event_groups/${b.eventGroupUuid}/in_principle_approval/preview`, undefined, { expect: "any" });
+async function preview(ctx: PackCtx, b: Built, title = "Open “Submit for In-Principle Approval” (the pop-up's preview)", opts: { waitEnded?: boolean } = {}) {
+  let r = await ctx.call(title, "GET", `/event_groups/${b.eventGroupUuid}/in_principle_approval/preview`, undefined, { expect: "any" });
+  // the app counts the round as ended a little after its clock says so: when the case ended it on purpose, read again for up to 3 minutes
+  for (let i = 0; opts.waitEnded && i < 9 && r.data?.eligible !== true && /bidding_not_ended|not ended/i.test(String(r.data?.reason ?? "")); i++) {
+    if (i === 0) ctx.note("The app still counts bidding as running — reading the pop-up again", "up to 3 minutes");
+    await sleep(20_000);
+    r = await ctx.call("Open the pop-up again", "GET", `/event_groups/${b.eventGroupUuid}/in_principle_approval/preview`, undefined, { expect: "any" });
+  }
   const d = r.data ?? {};
   return { r, eligible: d.eligible === true, reason: String(d.reason ?? ""), value: Number(d.approval_value ?? 0), l1: String(d.l1_vendor?.name ?? ""), lines: Number(d.line_items_count ?? 0), flows: (d.approval_flows ?? []) as Array<{ uuid: string; name: string }> };
 }
@@ -124,7 +130,7 @@ C.push({
   expected: "The project is eligible; Total Value for Approval (L1) is QA vendor A's total; No. of Line Items is 1; exactly one Approval Workflow is listed, with Procol Support as its approver.",
   run: async (ctx) => {
     const b = ctx.event<Built>("ipaMain");
-    const p = await preview(ctx, b);
+    const p = await preview(ctx, b, undefined, { waitEnded: true });
     ctx.check("the project is eligible for In-Principle Approval", p.eligible, p.eligible ? undefined : `not eligible: ${p.reason || "no reason given"}`);
     ctx.check("the L1 vendor named is QA vendor A (₹500 per unit)", p.l1 === b.vendors[0].name, `it names “${p.l1}”`);
     ctx.check("the approval value is QA vendor A's total (₹5,000 before tax, or with tax)", p.value === 5000 || (p.value > 5000 && p.value <= 5900), `it reads ₹${p.value}`);
@@ -189,6 +195,93 @@ C.push({
     const after = await requestOf(b.egId);
     ctx.check("still the same single request on the project", !!before && !!after && before.id === after.id, `before ${before?.id ?? "none"}, after ${after?.id ?? "none"}`);
     if (r.ok) ctx.check("no second approval was created", false, "the app accepted a second submit");
+  },
+});
+C.push({
+  id: id(), title: "While the approval waits, RFQ 1's line items and Terms & Conditions cannot be edited", stage: 3, priority: "P0", kind: "Negative", needs: "ipaMain",
+  preconditions: "The same project with its approval waiting.",
+  steps: ["Open the project's line items and change the laptop's quantity from 10 to 12; Save.", "Edit the Terms & Conditions; Save."],
+  expected: "Both saves are refused with the message that the RFQ is locked because of the in-principle approval; the line item still reads 10.",
+  run: async (ctx) => {
+    const b = ctx.event<Built>("ipaMain");
+    const e1 = await editLineItem(ctx, b, 12, { expect: "reject" });
+    if (!e1.ok) ctx.check("the refusal names the in-principle lock (the buyer's own message)", /principle|locked/i.test(e1.message ?? ""), `it said “${e1.message ?? ""}” (code ${e1.code ?? "none"})`);
+    const e2 = await editTerms(ctx, b, { expect: "reject" });
+    if (!e2.ok) ctx.check("the Terms & Conditions refusal names the in-principle lock", /principle|locked/i.test(e2.message ?? ""), `it said “${e2.message ?? ""}” (code ${e2.code ?? "none"})`);
+    const t = await ctx.call("Read RFQ 1's line item again", "GET", `/trade/${b.stageUuid}?response_type=template&additional_fields=order_details`, undefined, { expect: "any" });
+    const qty = Number(t.data?.order_details?.[0]?.creator_quantity?.value ?? NaN);
+    ctx.check("the laptop's quantity still reads 10", qty === 10, `it reads ${qty}`);
+  },
+});
+C.push({
+  id: id(), title: "While the approval waits, RFQ 1 cannot be extended, split into lots, or counter-offered", stage: 3, priority: "P1", kind: "Negative", needs: "ipaMain",
+  preconditions: "The same project with its approval waiting.",
+  steps: ["From the Settings menu try Extend Submission Time on RFQ 1 by 5 minutes.", "Try to split RFQ 1's line items into lots.", "Send QA vendor A a counter offer on RFQ 1."],
+  expected: "Each is refused: the locked RFQ cannot be reopened, re-cut into lots, or negotiated while the approval waits.",
+  run: async (ctx) => {
+    const b = ctx.event<Built>("ipaMain");
+    const x = await extendSubmission(ctx, b, 5, { expect: "reject" });
+    if (!x.ok) ctx.check("the extend refusal names the lock (or the ended round)", /principle|locked|ended|closed|extend/i.test(x.message ?? ""), `it said “${x.message ?? ""}” (code ${x.code ?? "none"})`);
+    const l = await draftLots(ctx, b, { expect: "reject" });
+    if (!l.ok) ctx.check("the lots refusal names the in-principle lock", /principle|locked/i.test(l.message ?? ""), `it said “${l.message ?? ""}” (code ${l.code ?? "none"})`);
+    const { counterOffer } = await import("./procol.js");
+    const co = await counterOffer(ctx, b, b.vendors[0], 480).catch((e) => ({ reply: { ok: false, status: 0, data: null, message: String(e?.message ?? e), ms: 0 } as any, requestUuid: undefined }));
+    ctx.check("the counter offer on the locked RFQ 1 is refused", co.reply.status === 0 ? null : !co.reply.ok && co.reply.status < 500, co.reply.ok ? "the app ACCEPTED a counter offer on the locked RFQ" : `${co.reply.status || "could not be sent"} ${co.reply.message ?? ""}`);
+  },
+});
+C.push({
+  id: id(), title: "While the approval waits, a vendor's revised quote on RFQ 1 is refused with the supplier's own plain message (it never mentions the in-principle approval)", stage: 2, priority: "P0", kind: "Negative", needs: "ipaMain",
+  preconditions: "The same project with its approval waiting; QA vendor A's supplier-app login.",
+  steps: ["QA vendor A signs in to the supplier app, opens RFQ 1 and tries to submit a revised quote of ₹490.", "Read the message the supplier app shows."],
+  expected: "The revise is refused; the message is the supplier's plain one (the RFQ cannot be quoted now) and does not reveal the buyer's in-principle approval.",
+  run: async (ctx) => {
+    const b = ctx.event<Built>("ipaMain");
+    const q = await vendorQuote(ctx, b, b.vendors[0], 490, { expect: "reject", what: "a revised quote on the locked RFQ 1" });
+    ctx.check("the vendor's revised quote is refused", !q.ok, q.ok ? "the app ACCEPTED a new quote on the locked RFQ 1" : undefined);
+    const m = q.refusedBy?.message ?? "";
+    if (!q.ok) ctx.check("the supplier's message does not mention the in-principle approval (buyer-only words)", !/principle/i.test(m), `it said “${m}” (code ${q.refusedBy?.code ?? "none"})`);
+  },
+});
+C.push({
+  id: id(), title: "A vendor cannot read the approvals history, the sheet's price-recovery figures, or the pop-up's preview", stage: 3, priority: "P1", kind: "Negative", needs: "ipaMain",
+  preconditions: "The same project with its approval waiting; QA vendor B's supplier-app login.",
+  steps: ["As QA vendor B, ask for the project's approvals history (in-principle).", "As QA vendor B, read the Master QCS sheet's set-up and look for price-recovery figures.", "As QA vendor B, open the Submit for In-Principle Approval pop-up's preview on this project, and on a project that does not exist."],
+  expected: "The history is refused; the sheet's set-up carries no price-recovery or best-RFQ 2 figures; the preview is refused, and the answer for the real project is the same as for a made-up one (a vendor cannot tell which projects exist).",
+  run: async (ctx) => {
+    const b = ctx.event<Built>("ipaMain");
+    const v = b.vendors[1];
+    const api = await vendorSession(ctx, v);
+    await approvalsHistory(ctx, b, "in_principle_approval", { api, as: v.name, expect: "reject" });
+    const sch = await ctx.call(`${v.name} reads the sheet's set-up`, "GET", `/sheets/schema?view_type=summary_view&event_group_uuid=${b.eventGroupUuid}&event_group_id=${b.eventGroupUuid}`, undefined, { api, as: v.name, expect: "any" });
+    const txt = JSON.stringify(sch.data ?? {});
+    ctx.check("the vendor's sheet set-up carries no price-recovery figures", !/price_recovery|best_rfq2|approved_value/i.test(txt), /price_recovery|best_rfq2|approved_value/i.test(txt) ? "it carries price-recovery words" : undefined);
+    const real = await ctx.call(`${v.name} opens the pop-up's preview on the project`, "GET", `/event_groups/${b.eventGroupUuid}/in_principle_approval/preview`, undefined, { api, as: v.name, expect: "reject", decisive: true });
+    const fake = await ctx.call(`${v.name} opens the preview on a project that does not exist`, "GET", `/event_groups/Mjk5OTk5OTk5/in_principle_approval/preview`, undefined, { api, as: v.name, expect: "any" });
+    ctx.check("the vendor gets the same answer for the real project and for a made-up one", !real.ok && !fake.ok && real.status === fake.status && (real.code ?? "") === (fake.code ?? ""), `real: ${real.status} code ${real.code ?? "none"}; made-up: ${fake.status} code ${fake.code ?? "none"}`);
+  },
+});
+C.push({
+  id: id(), title: "The project's approvals history lists the waiting request, and the approver sees it under Pending on me with the approval value", stage: 3, priority: "P1", kind: "Positive", needs: "ipaMain",
+  preconditions: "The same project with its approval waiting on Procol Support.",
+  steps: ["Open the project's Approvals tab (In-Principle Approval).", "As the approver, open Approvals → Pending on me."],
+  expected: "The history shows exactly this one in-principle request (no award approvals mixed in); Pending on me shows the project's card with its approval value (QA vendor A's ₹5,000 total, or with tax).",
+  run: async (ctx) => {
+    const b = ctx.event<Built>("ipaMain");
+    const req: IpaReq | undefined = ctx.state.values.ipaReq ?? (await requestOf(b.egId)) ?? undefined;
+    if (!req) throw new PackNotRun("no approval request is waiting on the project");
+    const h = await approvalsHistory(ctx, b);
+    if (h.reply.ok) {
+      ctx.check("the history lists one in-principle request", h.items.length === 1, `${h.items.length} item(s) listed`);
+      const t = JSON.stringify(h.items);
+      ctx.check("it is this project's waiting request", t.includes(req.uuid) || t.includes(String(req.id)), "the listed request is not the one raised in this run");
+      ctx.check("no award (proposal) approval is mixed into the in-principle history", !/"Proposal"/.test(t), "a proposal approval is listed under in-principle");
+    }
+    const pnd = await pendingApprovals(ctx);
+    if (pnd.reply.ok) {
+      const card = pnd.tasks.find((x) => JSON.stringify(x).includes(b.ref) || JSON.stringify(x).includes(b.title) || JSON.stringify(x).includes(b.eventGroupUuid));
+      ctx.check("the project's card is under Pending on me", !!card, `${pnd.tasks.length} pending task(s), none for ${b.ref}`);
+      if (card) { const t = JSON.stringify(card); const v = t.match(/(?:approval_value|approved_value|value_for_approval|amount)"\s*:\s*"?([\d.,]+)/i); ctx.check("the card carries the approval value (₹5,000, or with tax up to ₹5,900)", v ? (Number(v[1].replace(/,/g, "")) === 5000 || (Number(v[1].replace(/,/g, "")) > 5000 && Number(v[1].replace(/,/g, "")) <= 5900)) : null, v ? `it reads ${v[1]}` : "no value field found on the card"); }
+    }
   },
 });
 C.push({
@@ -259,6 +352,29 @@ C.push({
   },
 });
 C.push({
+  id: id(), title: "While RFQ 2 runs: each RFQ 1 bidder has exactly one bid carried onto RFQ 2, RFQ 1's line items still cannot be edited, and a second publish of RFQ 2 copies nothing twice", stage: 1, priority: "P1", kind: "Negative", needs: "ipaMain",
+  preconditions: "The same project with RFQ 2 live.",
+  steps: ["Count each vendor's bids on RFQ 2 (the RFQ 1 quotes carried over).", "Edit RFQ 1's line item quantity; Save.", "Publish RFQ 2 a second time and count the bids again."],
+  expected: "One carried bid per RFQ 1 bidder (never two copies); the line item edit is refused (still locked after approval); a second publish of RFQ 2 leaves the carried bids as they are (one each).",
+  run: async (ctx) => {
+    const b = ctx.event<Built>("ipaMain");
+    const rfq2 = ctx.state.values.rfq2Live;
+    if (!rfq2) throw new PackNotRun("RFQ 2 was not published in this run");
+    const rows = await dbQuery(`select b.company_id, count(*)::int as n from bid_trades bt join bids b on b.id = bt.bid_id where bt.trade_request_id = $1 group by b.company_id`, [rfq2.id]);
+    ctx.note("Count the bids carried onto RFQ 2 (SELECT)", rows.map((r) => `${b.vendors.find((v) => v.companyId === Number(r.company_id))?.name ?? r.company_id}: ${r.n}`).join(", ") || "none");
+    const bidders = b.vendors.filter((v) => v.price !== undefined);
+    ctx.check(`${bidders.length} vendor(s) carried onto RFQ 2 — one per RFQ 1 bidder`, rows.length === bidders.length, `${rows.length} vendor(s) have bids on RFQ 2`);
+    for (const r of rows) { const nm = b.vendors.find((v) => Number(v.companyId) === Number(r.company_id))?.name ?? `vendor ${r.company_id}`; ctx.check(`${nm} has exactly one bid on RFQ 2 (never two copies)`, Number(r.n) === 1, `${r.n} bid(s)`); }
+    await editLineItem(ctx, b, 12, { expect: "reject" });
+    const { buildPublishBody } = await imp("flows/bodies.ts");
+    const pub = { ...buildPublishBody({ title: b.title, technicalTradeUuid: rfq2.uuid, pricingTradeUuid: rfq2.uuid, vendorCompanyUuid: b.vendors[0].companyUuid }), draft_trade_request_uuids: [rfq2.uuid], audience_company_uuids: b.vendors.map((v) => v.companyUuid) };
+    const p2 = await ctx.call("Publish RFQ 2 a second time (the review feared the carried bids would be copied twice)", "PATCH", `/event_groups/${b.eventGroupUuid}`, pub, { expect: "any" });
+    ctx.note("What the second publish did", p2.ok ? "the app took it as a plain save of the live project (no refusal)" : `refused: ${p2.message ?? p2.status}`);
+    const again = await dbQuery(`select count(*)::int as n from bid_trades bt where bt.trade_request_id = $1`, [rfq2.id]);
+    ctx.check("no extra bid copies appeared on RFQ 2 after the second publish", Number(again[0]?.n ?? 0) === rows.reduce((m, r) => m + Number(r.n), 0), `${again[0]?.n} bid(s) now`);
+  },
+});
+C.push({
   id: id(), title: "A vendor quotes lower on RFQ 2 and the screen shows the price recovered against the approved value", stage: 2, priority: "P0", kind: "Positive", needs: "ipaMain",
   preconditions: "The same project with RFQ 2 live.",
   steps: ["QA vendor A signs in to the supplier app, opens RFQ 2 and quotes ₹470 per unit (was ₹500 on RFQ 1).", "As the buyer, read RFQ 2's Master QCS: RFQ 1 Total, RFQ 2 Total and Price recovered."],
@@ -316,6 +432,18 @@ C.push({
   },
 });
 C.push({
+  id: id(), title: "After RFQ 2 ended a fresh In-Principle Approval cannot be raised on the project (one approval per project)", stage: 4, priority: "P2", kind: "Negative", needs: "ipaMain",
+  preconditions: "The same project with RFQ 2 ended.",
+  steps: ["Open the Submit for In-Principle Approval pop-up again."],
+  expected: "The project is not eligible: the approval was already done for it (the dev confirmed this is intended, even after RFQ 2 is over).",
+  run: async (ctx) => {
+    const b = ctx.event<Built>("ipaMain");
+    const p = await preview(ctx, b, "Open the pop-up after RFQ 2 ended");
+    ctx.check("the project is not eligible for a second approval", !p.eligible, p.eligible ? "it says eligible again" : `reason: ${p.reason}`);
+    if (!p.eligible) ctx.check("the reason says the approval was already done", /already|done|complete|exist/i.test(p.reason), `reason reads “${p.reason}”`);
+  },
+});
+C.push({
   id: id(), title: "A vendor cannot open the buyer's approval page, and the project read gives a vendor no In-Principle details", stage: 3, priority: "P1", kind: "Negative", needs: "ipaMain",
   preconditions: "The same project; QA vendor B's supplier-app login.",
   steps: ["As QA vendor B, request the approval page's data.", "As QA vendor B, read the project."],
@@ -365,7 +493,7 @@ C.push({
     const b = ctx.event<Built>("ipaReject");
     const c = await closeRound(ctx, b);
     ctx.check("bidding and evaluation are over on the RFQ", c.over, c.over ? undefined : `the round is still ${c.current}`);
-    const p = await preview(ctx, b);
+    const p = await preview(ctx, b, undefined, { waitEnded: true });
     if (!p.eligible) throw new PackNotRun(`the project is not eligible: ${p.reason}`);
     const f = await safeFlow(ctx, p.flows);
     const { r, req } = await raise(ctx, b, f, "Rejection flow — raised to be rejected.");
@@ -381,6 +509,20 @@ C.push({
     await sleep(5000);
     const rfq2 = await rfq2Of(b);
     ctx.check("no RFQ 2 stage was created after a rejection", !rfq2, rfq2 ? `${rfq2.ref} “${rfq2.title}” exists` : undefined);
+  },
+});
+C.push({
+  id: id(), title: "After a rejection, Start Awarding on RFQ 1 stays refused until a new approval is raised; splitting it into lots is recorded (product has not decided)", stage: 4, priority: "P1", kind: "Negative", needs: "ipaReject",
+  preconditions: "The same project with its approval rejected.",
+  steps: ["Click Start Awarding on the project.", "Try to split RFQ 1's line items into lots."],
+  expected: "Start Awarding is refused with the message that awarding needs a new in-principle approval after the rejection; what the lots split does is recorded for the product owner (the review asked whether it should be blocked too).",
+  run: async (ctx) => {
+    const b = ctx.event<Built>("ipaReject");
+    const { reply, proposalUuid } = await startAwarding(ctx, b, { expect: "reject", title: "Click Start Awarding after the rejection" });
+    if (proposalUuid) { ctx.check("no awarding proposal was created after the rejection", false, `a proposal ${proposalUuid} was created`); await ctx.call("Discard the proposal that should not exist (clean-up)", "POST", "/proposal/discard_draft_proposal", { proposal_uuid: proposalUuid }, { expect: "any" }); }
+    else if (!reply.ok) ctx.check("the refusal says a new in-principle approval is needed after the rejection", /principle|approval|reject/i.test(reply.message ?? ""), `it said “${reply.message ?? ""}” (code ${reply.code ?? "none"})`);
+    const l = await draftLots(ctx, b, { expect: "any" });
+    ctx.check("splitting the rejected RFQ 1 into lots (recorded for the product owner: the review asked for it to be blocked)", null, l.ok ? "the app ACCEPTED the lots draft after the rejection" : `refused: ${l.status} “${l.message ?? ""}”`);
   },
 });
 C.push({
@@ -411,6 +553,49 @@ C.push({
   },
 });
 
+C.push({
+  id: id(), title: "Raising the approval and Start Awarding at the same instant: only one of the two goes through", stage: 3, priority: "P1", kind: "Edge", needs: "ipaReject",
+  preconditions: "The same project, its second attempt recalled (nothing waiting, RFQ 1 unlocked).",
+  steps: ["At the same moment, submit for In-Principle Approval and click Start Awarding.", "Read the request and the proposals."],
+  expected: "Exactly one wins: either the approval waits and no proposal exists, or a proposal exists and the approval was refused — never both (a pending approval on a project that is being awarded).",
+  run: async (ctx) => {
+    const b = ctx.event<Built>("ipaReject");
+    const p = await preview(ctx, b, "Open the pop-up before the race");
+    if (!p.eligible) throw new PackNotRun(`the project is not eligible: ${p.reason}`);
+    const f = await safeFlow(ctx, p.flows);
+    const { buildProposalBody } = await imp("flows/bodies.ts");
+    ctx.note("Fire both at once", "Submit for In-Principle Approval and Start Awarding in the same instant");
+    const [a, w] = await Promise.all([
+      ctx.call("Submit for In-Principle Approval (raced)", "POST", `/event_groups/${b.eventGroupUuid}/in_principle_approval`, { approval_flow_uuid: f.uuid, attachments: [], remarks: "Raced against Start Awarding.", step_uuid_vs_user_uuid: {}, peer_uuid: null }, { expect: "any" }),
+      ctx.call("Start Awarding (raced)", "POST", "/proposal", buildProposalBody({ eventGroupUuid: b.eventGroupUuid }), { expect: "any" }),
+    ]);
+    await sleep(2500);
+    const req = await requestOf(b.egId);
+    const waiting = !!req && req.status === 1;
+    const proposalUuid = w.ok && w.data?.uuid ? String(w.data.uuid) : undefined;
+    ctx.check("exactly one of the two went through", (a.ok ? 1 : 0) + (w.ok ? 1 : 0) === 1, `approval ${a.ok ? "accepted" : `refused (${a.message ?? a.status})`}; Start Awarding ${w.ok ? "accepted" : `refused (${w.message ?? w.status})`}`);
+    ctx.check("never a waiting approval together with an open proposal", !(waiting && proposalUuid), waiting && proposalUuid ? "both exist on the project" : undefined);
+    if (proposalUuid) await ctx.call("Discard the raced proposal (clean-up)", "POST", "/proposal/discard_draft_proposal", { proposal_uuid: proposalUuid }, { expect: "any" });
+    if (waiting && req) await ctx.call("Recall the raced approval (clean-up)", "POST", `/approval_workflow/approval_requests/${req.uuid}/withdraw_approval`, { remarks: "Recalled — raced test", attachments: [] }, { expect: "any" });
+  },
+});
+
+// ── For a person: what the review named that this pack cannot reach by API ────
+const person = (title: string, why: string, steps: string[], expected: string, pre: string): FeatureCase => ({ id: id(), title, stage: 3, priority: "P1", kind: "Edge", preconditions: pre, steps, expected, manual: why, run: async () => undefined });
+C.push(person("A new version of the project while the approval waits withdraws the old version's request (no RFQ 2 on the old version later)", "the review asked for it and the dev has not answered; making versions leaves drafts on Amity that the pack cannot clean — a person's run",
+  ["Raise the approval on a closed RFQ; create a new version of the project.", "Read the old version's request; approve it if it still waits."], "The old version's request is withdrawn when the version is made; approving it later never creates RFQ 2 on the old version.", "Amity University; a closed laptop RFQ."));
+C.push(person("Cloning a project that has an RFQ 2 gives a clean draft (RFQ 2 is not copied as a second plain RFQ)", "the review found the clone copies RFQ 2 as a second RFQ and fails on save; cloning leaves drafts the pack cannot clean",
+  ["Clone a project whose RFQ 2 exists.", "Open the clone's draft and save it."], "The clone has one RFQ and saves; it carries no approval state from the original.", "Amity University; a project with RFQ 2."));
+C.push(person("The pop-up's preview does not reveal the L1 vendor and total while bids are still masked (unlock with OTP first)", "bid masking is a company setting the pack never switches; needs a masked project and the OTP unlock — a person's run",
+  ["On a company with bid masking on, close an RFQ and open the pop-up before unlocking the bids."], "The preview hides the L1 vendor and value until the bids are unlocked.", "A company with bid masking on."));
+C.push(person("RFQ 2 continued to an auction: the Master QCS and the auction summary still show the approved value, the best RFQ 2 value and the price recovered", "Convert to Auction on RFQ 2 and awarding on the auction run for a long time on Amity; the review found both figures blank — a person's run after the fix",
+  ["Convert a live RFQ 2 to an auction; vendors bid; end it; award on the auction.", "Read Master QCS and download the auction summary report."], "Both show the approved value, the best RFQ 2 value and the price recovered; the best RFQ 2 value comes from RFQ 2, not from the auction's bids.", "Amity University; a project with RFQ 2."));
+C.push(person("An approver outside the company cannot be put on a step from the pop-up", "trying it would send a real person outside Amity an approval — never by automation",
+  ["In the pop-up, pick a workflow with 'approver can be chosen' and choose a user of another company."], "The submit is refused; no one outside the company is asked.", "Amity University; a workflow with a choosable approver step."));
+C.push(person("A delegate of the approver can approve the in-principle request", "needs a delegation set up on a real approver's account — the tester's call",
+  ["The approver delegates approvals to a QA user; raise the approval; the delegate opens Pending on me and approves."], "The delegate sees the card and can approve; RFQ 2 is created.", "Amity University; a delegation from the approver to a QA user."));
+C.push(person("Turning the feature off after a rejection does not leave the project stuck (awarding RFQ 1 is possible again, or the approval can be raised)", "switching the company's feature setting needs the tester's yes and is put back afterwards",
+  ["Reject an approval; switch the In-Principle feature off for the company; click Start Awarding; switch it back."], "With the feature off the project is not stuck: Start Awarding works (or the message says what to do).", "Amity University; the feature setting."));
 // ── Clean-up ─────────────────────────────────────────────────────────────────
 C.push({
   id: id(), title: "Clean-up: the QA IPA projects of this run are withdrawn", stage: 5, priority: "P3", kind: "Positive",
@@ -427,9 +612,9 @@ C.push({
 registerPack({
   id: "in-principle",
   label: "In-Principle Approval & price recovery (RFQ 2)",
-  what: "Submit a closed RFQ for approval at its L1 value, the lock on RFQ 1 while it waits, approve → RFQ 2 created and published, a lower quote and the price recovered; a rejection needs a reason and keeps the project active; a second attempt and its recall; what a vendor can and cannot see.",
+  what: "Submit a closed RFQ for approval at its L1 value; while it waits RFQ 1 is locked (no awarding, no line item / T&C edits, no extend, no lots, no counter offer, a vendor's revise refused with the supplier's plain message); the history and Pending on me; approve → RFQ 2 created and published (one carried bid per vendor, no second publish), a lower quote and the price recovered; a rejection needs a reason, keeps the project active and blocks awarding until a new attempt; recall; the raise-vs-award race; what a vendor can and cannot see. Edges the API cannot reach are listed for a person.",
   companyId: AMITY,
   companyName: "Amity University",
-  minutes: 30,
+  minutes: 40,
   cases: C,
 });

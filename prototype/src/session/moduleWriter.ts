@@ -311,6 +311,8 @@ Inside every module list SCENARIOS — one line each, one small check each: a sh
 
 STAY ON THE FEATURE. Every scenario must check a rule of THIS feature or something the feature changes: if the check would pass exactly the same on a Procol without the feature, it is not a scenario of this sheet. A screen the feature only passes through (a counter offer box, a login, a search, the vendor's usual quote form) gets no scenarios of its own — only what the feature changes on it. The one exception is at most one regression scenario per neighbouring screen the document names ("the counter offer still works as before"). Never pad a module with standard checks of a screen; a short module about the feature beats a long one about the screen.
 
+WHERE ELSE DOES IT SHOW (the gap lens — 8 Dec 2026, from the developers' review of two features: most slips were in a SECOND place, not on the main screen). For every number, label, state or lock the feature changes, plan one scenario per OTHER place the same thing shows, each named by that place: the list the row sits in, the quote's own page and its warning bar, the sheet view, the approver's pending-task card, the project's history tab, every report and PDF (downloaded, emailed, attached to the PO), the email and push the other side gets, the supplier app's view of the same thing (what must NOT change for the vendor), and the same screen read a second time after the state changed (a stale copy). Then plan the SHAPES a tester never tries by default: entries made in a mixed order (not best first); a value missing (no score, no quote, an empty field); roles reversed (a buyer company invited as a vendor; a Procol staff login); a second stage of the same project (RFQ then auction; an older stage's draft still open); lots; a sell (forward) event; the setting OFF on a control company (nothing may change there, reports included); the state ended early by a button while the clock still runs, then reopened; two people (or two clicks) at the same instant; and what an outsider (another company, a vendor) is told — the message must be the plain one, and the same whether the thing exists or not. Each of these is one scenario in the module of its screen; when a shape cannot be tested on this company, still plan it and say in the title what it needs.
+
 For every box the DOCUMENT itself adds or changes in this feature (never a box the screen already had), plan the inputs a tester always tries — one scenario each, with the box's own label in double quotes in the title ("Award Quantity" is typed as 0). A number: 0, a negative number, exactly the limit and one above it when the document gives a limit, the box left as it opens without typing. A percentage: 0 %, exactly 100 %, 101 %. A search box or a code: different capital letters, a space before and after, a hyphen. A date or time: one that has already passed, an end before the start. A file: the wrong type, an empty file, the same file twice. The title of such a scenario says only what is typed, in a few words ("Counter Price" is typed as 0); what the app must do with it is the case's expected result, never part of the title, and never "record what happens".
 
 Write the WORKED EXAMPLE once: the test company, the people (named, with their role), the event (type, line items with unit and quantity), the vendors and their prices, the dates — concrete values every case reuses. Use the names the document and the company give; otherwise neutral ones like "QA_Platform Vendor 1".
@@ -425,6 +427,55 @@ export async function topUp(card: Understanding, o: Outline, depth: Depth): Prom
     have = o.modules.reduce((n, m) => n + m.scenarios.length, 0);
   }
   return added;
+}
+
+
+/**
+ * THE GAP LENS (8 Dec 2026). The developers' review of the tie-ranking and In-Principle changes (PR 18139 / 17764)
+ * found ~30 slips; spine's 184 written cases would have caught 4. Nearly every miss was the SAME number shown in a
+ * second place (the quote page's bar, the pending-task card, the vendor's PDF, a cached report) or a data shape the
+ * writer never varies (quotes in a mixed order, a missing score, a buyer company as vendor, RFQ then auction, lots,
+ * a sell event, the setting off, ended-by-button, two clicks at once, an outsider's message). After the outline and
+ * the top-up, one more pass asks, lens item by lens item, whether a scenario covers it, and adds one where none does.
+ */
+export const GAP_LENS: Array<{ key: string; ask: string }> = [
+  { key: "list row", ask: "the list the row sits in (Responses / the event list / the project list) shows the changed value" },
+  { key: "quote page + bar", ask: "the quote's own page and its warning bar (e.g. 'not your L1 vendor') agree with the main screen" },
+  { key: "sheet view", ask: "the sheet view of the same quote agrees with the main screen" },
+  { key: "pending-task card", ask: "the approver's pending-task card shows the changed value / state" },
+  { key: "history tab", ask: "the project's history / approvals tab lists the change and nothing else's" },
+  { key: "reports + PDFs", ask: "every report and PDF (downloaded, emailed, attached to the PO) shows the changed value, and a copy made before the change is not served after it" },
+  { key: "email / push", ask: "the email and push the other side gets say the right thing and link to the right page" },
+  { key: "supplier app unchanged", ask: "the supplier app's view of the same thing keeps today's rule where the feature is buyer-only" },
+  { key: "read twice", ask: "the same screen read again after the state changed shows the new state (no stale copy)" },
+  { key: "mixed order", ask: "entries made in a mixed order (not best first) rank / sort the same" },
+  { key: "missing value", ask: "a missing value (no score, no quote, an empty field) does not become first or break the screen" },
+  { key: "roles reversed", ask: "a buyer company invited as a vendor, or a Procol staff login, sees the right side's view" },
+  { key: "second stage", ask: "a second stage of the same project (RFQ then auction; an older stage's draft still open) follows the rule for its own stage" },
+  { key: "lots", ask: "with lots, only the lot concerned changes" },
+  { key: "sell event", ask: "a sell (forward) event ranks the other way round" },
+  { key: "setting off", ask: "on a company with the setting OFF nothing changes, reports included" },
+  { key: "ended early / reopened", ask: "ended early by a button while the clock still runs, and reopened, the state follows the real status" },
+  { key: "same instant", ask: "two people (or two clicks) at the same instant leave one consistent result" },
+  { key: "outsider's message", ask: "another company or a vendor gets the plain message, the same whether the thing exists or not" },
+];
+export async function lensPass(card: Understanding, o: Outline): Promise<{ added: number; uncovered: string[]; covered: string[] }> {
+  const titles = o.modules.flatMap((m) => m.scenarios.map((x) => `[${m.n}] ${x.title}`));
+  const user = `FEATURE: ${card.title} — ${card.summary}\nRULES OF THE FEATURE:\n${card.rules.slice(0, 30).map((r) => `- ${r.text}`).join("\n")}\nMODULES: ${o.modules.map((m) => `${m.n}=${m.name}`).join("; ")}\nSCENARIOS PLANNED (module number in brackets):\n${titles.join("\n")}\n\nTHE GAP LENS — for each item say whether a planned scenario already covers it FOR THIS FEATURE (name the scenario), or add ONE scenario that would (module number, tag, plain title, type, priority), or say "not relevant" when the feature has no such place or shape (e.g. no reports are touched). A scenario about a place the feature does not change is not wanted. Items:\n${GAP_LENS.map((g) => `- ${g.key}: ${g.ask}`).join("\n")}\n\nJSON only: {"items":[{"key":"…","status":"covered|added|not relevant","by":"the covering scenario's title (when covered)","module":2,"tag":"…","title":"…","type":"Positive|Negative|Edge","priority":"Critical|High|Medium|Low"}]}`;
+  const raw = await chat([{ role: "system", content: OUTLINE_SYSTEM }, { role: "user", content: user }], { tier: "fast", temperature: 0.2, maxTokens: 3500, timeoutMs: 150_000 }).catch(() => "");
+  const j = jsonOf(raw);
+  const items: any[] = Array.isArray(j?.items) ? j.items : [];
+  let added = 0; const uncovered: string[] = []; const covered: string[] = [];
+  for (const it of items) {
+    const key = String(it?.key ?? "");
+    if (it?.status === "covered") { covered.push(key); continue; }
+    if (it?.status !== "added" || !clean(it?.title)) { continue; }
+    const m = o.modules.find((x) => x.n === Number(it.module)) ?? o.modules[o.modules.length - 1];
+    if (!m || m.scenarios.some((y) => y.title.toLowerCase() === clean(it.title).toLowerCase())) continue;
+    m.scenarios.push({ tag: words(it.tag) || key, title: clean(it.title), type: ttype(it.type), priority: prio(it.priority) });
+    added++; uncovered.push(key);
+  }
+  return { added, uncovered, covered };
 }
 
 // ── 2. ask, one point at a time, just before the module it concerns ────────────────────────────────────────────
@@ -589,6 +640,10 @@ export async function runModuleGeneration(s: Session, card: Understanding, prd: 
   const off = focusFilter(card, o);
   if (off.length) emit({ type: "line", line: `${off.length} planned scenario(s) were about a screen the feature only passes through, not about the feature — left out: ${off.slice(0, 3).map((t) => `“${t.slice(0, 60)}”`).join(", ")}${off.length > 3 ? "…" : ""}.` });
   if (more) emit({ type: "line", line: `Added ${more} more scenario(s) where the plan was thin.` });
+  // the gap lens: the second places the same thing shows, and the shapes a writer never varies by default
+  const lens = await lensPass(card, o).catch(() => ({ added: 0, uncovered: [] as string[], covered: [] as string[] }));
+  if (lens.added) emit({ type: "line", line: `The gap lens added ${lens.added} scenario(s) the plan had missed: ${lens.uncovered.slice(0, 6).join(", ")}${lens.uncovered.length > 6 ? "…" : ""}.` });
+  else if (lens.covered.length) emit({ type: "line", line: `The gap lens found every relevant second place and data shape already planned (${lens.covered.length} items).` });
   // the inputs a tester always tries on a field and the plan left out (zero, a negative number, capital letters, the field left as it opens …)
   const tried = addVariants(o.modules);
   if (tried.length) emit({ type: "line", line: `Added ${tried.length} input(s) the plan had not tried (${[...new Set(tried.map((t) => `"${t.field}"`))].slice(0, 4).join(", ")}).` });

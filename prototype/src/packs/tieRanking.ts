@@ -11,7 +11,8 @@
  * setting OFF) with its QA_Platform vendors. Every event the pack makes is titled "QA TIE …" and withdrawn at the end.
  */
 import { registerPack, type FeatureCase, type PackCtx } from "./core.js";
-import { awardLine, buildEvent, closeRound, counterOffer, discardProposal, downloadReport, expectRanks, proposalWorkflows, rankInReport, readProposal, readRanks, rejectBid, startAwarding, stageClock, surrogateBid, vendorAnswersCounterOffer, withdrawEvent, type Built } from "./procol.js";
+import { nowSec } from "./procol.js";
+import { awardLine, bidSheet, buildEvent, closeRound, convertToAuction, counterOffer, discardProposal, downloadReport, eventIndicators, expectRanks, extendSubmission, proposalWorkflows, quoteDetails, rankInReport, readProposal, readRanks, rejectBid, sleep, startAwarding, stageClock, surrogateBid, vendorAnswersCounterOffer, vendorQuote, vendorSession, withdrawEvent, type Built } from "./procol.js";
 
 const DLF = 43386;
 const DEMO = 198678;
@@ -75,6 +76,56 @@ function duringAwarding(key: string, title: string, expected: Ranks, opts: { why
   };
 }
 
+
+/**
+ * THE OTHER PLACES THE SAME RANK SHOWS (8 Dec 2026 — the dev's review of #18139 found most slips here, not on Master
+ * QCS): the quote page the approval bar reads ("This is not your L1 vendor"), the bid sheet, the Responses list's
+ * indicators and colours, and the vendor's own view, which must keep today's rule. Read in both orders (quote page
+ * first, then sheet first) because the two share a cache the review found stale once awarding starts.
+ */
+function secondPlaces(key: string, title: string, expected: Ranks, when: string, opts: { order: "quote-first" | "sheet-first"; vendorStays: number; stage: 3 | 4 }): FeatureCase {
+  const names = Object.keys(expected);
+  const want = names.map((nm) => `${nm} ${expected[nm]}`).join(", ");
+  return {
+    id: id(), title, stage: opts.stage, priority: "P0", kind: "Positive", needs: key,
+    preconditions: `The same event ${when}.`,
+    steps: [
+      opts.order === "quote-first" ? "Open the second tied vendor's quote page (Responses → the quote the approval bar reads), then the first tied vendor's bid sheet." : "Open the first tied vendor's bid sheet, then the second tied vendor's quote page (the other order).",
+      "Read the Responses list's ranks and traffic-light colours.",
+      "Sign in to the supplier app as the first tied vendor and read their own rank.",
+    ],
+    expected: `Every buyer place reads ${want}; the vendor still reads their own rank as ${opts.vendorStays} (today's rule); the colours are recorded for the product call on traffic lights.`,
+    run: async (ctx) => {
+      const b = ctx.event<Built>(key);
+      const [v1, v2] = [b.vendors[0], b.vendors[1]];
+      const reads: Array<{ place: string; v: typeof v1; rank: number | null; color?: string; best?: boolean; seen: boolean }> = [];
+      const q = async () => { const r = await quoteDetails(ctx, b, v2); reads.push({ place: `${v2.name}'s quote page`, v: v2, ...r }); };
+      const sh = async () => { const r = await bidSheet(ctx, b, v1); reads.push({ place: `${v1.name}'s bid sheet`, v: v1, ...r }); };
+      if (opts.order === "quote-first") { await q(); await sh(); } else { await sh(); await q(); }
+      const ind = await eventIndicators(ctx, b);
+      for (const row of ind.rows) reads.push({ place: `the Responses list`, v: b.vendors.find((x) => x.name === row.name)!, rank: row.rank, color: row.color, best: row.best, seen: row.seen });
+      // DLF's RFQ templates show no rank NUMBER on these places (the Responses list has no Rank column, the quote page's rank
+      // box is empty); then the place cannot contradict Master QCS, and the Responses list's "best bidder" mark is checked instead
+      const bestWanted = Math.min(...Object.values(expected));
+      for (const r of reads) {
+        const w = expected[r.v.name];
+        if (w === undefined) continue;
+        if (r.rank !== null) ctx.check(`${r.v.name} reads rank ${w} on ${r.place} ${when}`, r.rank === w, r.rank === w ? undefined : `it reads ${r.rank}`);
+        else ctx.check(`${r.v.name}: ${r.place} ${when} shows no rank number (DLF's RFQ template keeps it empty there) — nothing to contradict Master QCS`, null, r.seen ? "the rank box is empty" : "no rank box on this page");
+        if (r.best !== undefined) ctx.check(`${r.v.name} ${w === bestWanted ? "carries" : "does not carry"} the best-bidder mark on ${r.place} ${when}`, r.best === (w === bestWanted), `best bidder reads ${r.best}`);
+      }
+      const colours = reads.filter((r) => r.color).map((r) => `${r.v.name} ${r.color} (${r.place})`);
+      if (colours.length) ctx.check(`traffic-light colours ${when} (recorded — product decides whether a tied L1 gets the L1 colour)`, null, colours.join("; "));
+      const vapi = await vendorSession(ctx, v1);
+      const mine = await eventIndicators(ctx, b, { api: vapi, as: v1.name });
+      const me = mine.rows.find((x) => x.name === v1.name);
+      ctx.check(`${v1.name} reads their own rank as ${opts.vendorStays} on the supplier app ${when} (vendors keep today's rule)`, !me || me.rank === null ? null : me.rank === opts.vendorStays, !me || me.rank === null ? "no rank number shown to the vendor (DLF RFQs show vendors no rank)" : me.rank === opts.vendorStays ? undefined : `the vendor reads ${me.rank}`);
+      const others = mine.reply.ok ? b.vendors.filter((x) => x.name !== v1.name && JSON.stringify(mine.reply.data ?? {}).includes(x.companyUuid)) : [];
+      if (mine.reply.ok) ctx.check(`${v1.name}'s own view carries no other vendor's row`, others.length === 0, others.length ? `it carries ${others.map((x) => x.name).join(", ")}` : undefined);
+    },
+  };
+}
+
 const C: FeatureCase[] = [];
 
 // ── Flow A: five vendors, a tie at the top ───────────────────────────────────
@@ -97,6 +148,7 @@ C.push({
     }
   },
 });
+C.push(secondPlaces("tieTop", "Before awarding the quote page, the bid sheet, the Responses list and the vendor's own view all read L2, L2 (quote page first)", rk(D, [2, 2, 3, 3, 4]), "before awarding (bidding over)", { order: "quote-first", vendorStays: 2, stage: 3 }));
 C.push(duringAwarding("tieTop", "Start Awarding: the tied best vendors become L1, L1 and the rest move up (L1, L1, L2, L2, L3)", rk(D, [1, 1, 2, 2, 3]), { why: "With the setting ON and bidding over, awarding in progress uses dense ranks from 1." }));
 C.push({
   id: id(), title: "The awarding proposal counts the second tied vendor's award as L1 value, not non-L1", stage: 4, priority: "P1", kind: "Positive", needs: "tieTop",
@@ -146,6 +198,7 @@ C.push({
     ctx.check("no non-L1 award rule is triggered for the tied L1 vendor", nonL1.length === 0, nonL1.length ? `${nonL1.map((f) => f.name).join(", ")} would apply` : undefined);
   },
 });
+C.push(secondPlaces("tieTop", "During awarding the quote page, the bid sheet and the Responses list read L1, L1 (sheet first — the cache filled before awarding must not be served); the vendor still reads L2", rk(D, [1, 1, 2, 2, 3]), "during awarding", { order: "sheet-first", vendorStays: 2, stage: 4 }));
 C.push({
   id: id(), title: "Cancel awarding: the ranks go back to L2, L2, L3, L3, L4", stage: 4, priority: "P0", kind: "Positive", needs: "tieTop",
   preconditions: "The same event with its draft awarding proposal.",
@@ -162,6 +215,26 @@ C.push({
   },
 });
 C.push(duringAwarding("tieTop", "Start Awarding again: the ranks read L1, L1, L2, L2, L3 once more", rk(D, [1, 1, 2, 2, 3]), { why: "A new draft proposal puts the round back in awarding." }));
+C.push({
+  id: id(), title: "Reopen the round during awarding (Extend Submission Time): the ranks go back to L2, L2 while it is live, and read L1, L1 again once it ends", stage: 4, priority: "P1", kind: "Edge", needs: "tieTop",
+  preconditions: "The same event with its awarding draft open (ranks L1, L1, L2, L2, L3).",
+  steps: ["From the Settings menu, Extend Submission Time by 3 minutes (the round is live again with the draft still there).", "Open Master QCS and read every vendor's Rank.", "End Submission Time and End Evaluation Time again.", "Read Master QCS again and download the Comparison report (vertical)."],
+  expected: "While the reopened round is live the ranks follow the live rule (Demo1 2, Demo2 2, Demo3 3, Demo4 3, Demo6 4 — by design, the draft does not count while bidding runs); once it ends they read L1, L1, L2, L2, L3 again, and a freshly downloaded report says the same (no stale copy from before).",
+  run: async (ctx) => {
+    const b = ctx.event<Built>("tieTop");
+    const r = await extendSubmission(ctx, b, 3, { expect: "any" });
+    if (!r.ok) { ctx.check("the round can be reopened by Extend Submission Time", null, `the app said ${r.status} ${r.message ?? ""} — the reopen edge is not reachable on this company`); return; }
+    await sleep(4000);
+    const live = await readRanks(ctx, b, { title: "Read every vendor's Rank while the reopened round is live" });
+    expectRanks(ctx, live, rk(D, [2, 2, 3, 3, 4]), "while the reopened round is live (awarding draft still there)");
+    const c = await closeRound(ctx, b);
+    ctx.check("the reopened round is over again", c.over, c.over ? undefined : `the round is still ${c.current}`);
+    const after = await readRanks(ctx, b, { title: "Read every vendor's Rank after the reopened round ended" });
+    expectRanks(ctx, after, rk(D, [1, 1, 2, 2, 3]), "after the reopened round ended, awarding still in progress");
+    const rep = await downloadReport(ctx, b, "auction_bids_comparison_report_beta");
+    if (rep.ok && rep.rows.length) { const got = rankInReport(rep.rows, D); for (const [nm, want] of Object.entries(rk(D, [1, 1, 2, 2, 3]))) ctx.check(`${nm} reads rank ${want} in the vertical comparison report downloaded after the reopen`, got[nm] === null ? null : got[nm] === want, got[nm] === null ? "no rank cell found" : got[nm] === want ? undefined : `the file says ${got[nm]} (a stale copy?)`); }
+  },
+});
 
 // ── Flow B: a tie below L1 — nothing changes ─────────────────────────────────
 const B4 = D.slice(0, 4);
@@ -234,7 +307,7 @@ C.push({
     ctx.check("bidding and evaluation are over on the round", c.over, c.over ? undefined : `the round is still ${c.current}`);
     const r = await rejectBid(ctx, b, b.vendors[0]);
     if (!r.ok) return;
-    const rows = await readRanks(ctx, b, { title: "Read every vendor's Rank on Master QCS after the rejection" });
+    const rows = await readRanks(ctx, b, { title: "Read every vendor's Rank on Master QCS after the rejection", mayBeEmpty: ["Demo1"] });
     expectRanks(ctx, rows, { Demo2: 1, Demo3: 2 }, "after Demo1's rejection, before awarding");
     const d1 = rows.find((x) => x.name === "Demo1");
     ctx.check("Demo1, rejected, holds no rank any more", !!d1 && d1.rank === null, `Demo1 reads rank ${d1?.rank ?? "–"}`);
@@ -249,38 +322,136 @@ C.push({
   steps: ["On PROCOL DEMO, create an RFQ with one line item and invite three QA_Platform test vendors.", "Publish it; two vendors quote ₹100 and the third ₹110."],
 });
 C.push({
-  id: id(), title: "Control company (setting OFF): the tie reads L2, L2, L3 before awarding", stage: 3, priority: "P0", kind: "Positive", needs: "control",
+  id: id(), title: "Control company (setting OFF): the tie reads L2, L2, L3 before awarding, in both comparison reports", stage: 3, priority: "P0", kind: "Positive", needs: "control",
   preconditions: "The PROCOL DEMO event of the case before (the setting “Use Stage Based Tie Ranking” is OFF there).",
-  steps: ["Wait for the 3-minute bidding window and the evaluation time to pass (PROCOL DEMO does not allow End Submission Time).", "Download the Comparison report (vertical) and read every vendor's rank (PROCOL DEMO's Master QCS has no Rank column; the report must match the screen)."],
-  expected: "Today's rule: the two tied vendors read rank 2, the third 3.",
+  steps: ["Wait for the 3-minute bidding window and the evaluation time to pass (PROCOL DEMO does not allow End Submission Time).", "Download the Comparison report (vertical) and the Comparison report (horizontal) and read every vendor's rank (PROCOL DEMO's Master QCS has no Rank column; the reports must match the screen)."],
+  expected: "Today's rule: the two tied vendors read rank 2, the third 3, in both reports.",
   run: async (ctx) => {
     const b = ctx.event<Built>("control");
     const c = await closeRound(ctx, b);
     ctx.check("bidding and evaluation are over on the round", c.over, c.over ? undefined : `the round is still ${c.current}`);
-    await controlRanks(ctx, b, [2, 2, 3], "on the control company, before awarding");
+    await controlRanks(ctx, b, [2, 2, 3], "on the control company, before awarding", "before");
   },
 });
 C.push({
-  id: id(), title: "Control company (setting OFF): Start Awarding leaves the tie at L2, L2, L3", stage: 4, priority: "P0", kind: "Positive", needs: "control",
+  id: id(), title: "Control company (setting OFF): Start Awarding changes nothing — both reports read exactly as before awarding", stage: 4, priority: "P0", kind: "Positive", needs: "control",
   preconditions: "The same PROCOL DEMO event, bidding over.",
-  steps: ["Click Start Awarding.", "Download the Comparison report (vertical) again and read every vendor's rank."],
-  expected: "Nothing changes with the setting OFF: 2, 2, 3 during awarding as well.",
+  steps: ["Click Start Awarding.", "Download both comparison reports again and compare every vendor's rank with the files downloaded before awarding."],
+  expected: "Nothing changes with the setting OFF: 2, 2, 3 during awarding as well, and every rank cell is the same as before awarding (a company without the setting must see no change from this feature).",
   run: async (ctx) => {
     const b = ctx.event<Built>("control");
     const { proposalUuid } = await startAwarding(ctx, b);
     if (!proposalUuid) return;
-    await controlRanks(ctx, b, [2, 2, 3], "on the control company, during awarding");
+    await controlRanks(ctx, b, [2, 2, 3], "on the control company, during awarding", "during");
   },
 });
 
-/** the control company's ranks, from the vertical comparison report (its Master QCS carries no Rank column) */
-async function controlRanks(ctx: PackCtx, b: Built, ranks: number[], what: string): Promise<void> {
+/** the control company's ranks, from both comparison reports (its Master QCS carries no Rank column); the "during" read must equal the "before" read */
+async function controlRanks(ctx: PackCtx, b: Built, ranks: number[], what: string, phase: "before" | "during"): Promise<void> {
   const names = b.vendors.map((v) => v.name);
-  const r = await downloadReport(ctx, b, "auction_bids_comparison_report_beta");
-  if (!r.ok || !r.rows.length) return;
-  const got = rankInReport(r.rows, names);
-  names.forEach((nm, i) => ctx.check(`${nm} reads rank ${ranks[i]} ${what}`, got[nm] === null ? null : got[nm] === ranks[i], got[nm] === null ? "no rank cell found for this vendor in the report" : got[nm] === ranks[i] ? undefined : `the report says ${got[nm]}`));
+  for (const cat of ["auction_bids_comparison_report_beta", "auction_bids_comparison_report"]) {
+    const label = cat.endsWith("beta") ? "vertical" : "horizontal";
+    const r = await downloadReport(ctx, b, cat);
+    if (!r.ok || !r.rows.length) continue;
+    const got = rankInReport(r.rows, names);
+    names.forEach((nm, i) => ctx.check(`${nm} reads rank ${ranks[i]} in the ${label} report ${what}`, got[nm] === null ? null : got[nm] === ranks[i], got[nm] === null ? "no rank cell found for this vendor in the report" : got[nm] === ranks[i] ? undefined : `the report says ${got[nm]}`));
+    const key = `control:${label}:before`;
+    if (phase === "before") ctx.state.values[key] = got;
+    else if (ctx.state.values[key]) { const was = ctx.state.values[key] as Record<string, number | null>; const same = names.every((nm) => was[nm] === got[nm]); ctx.check(`the ${label} report during awarding is the same as before awarding (setting OFF: no change)`, same, same ? undefined : names.map((nm) => `${nm} ${was[nm] ?? "–"} → ${got[nm] ?? "–"}`).join(", ")); }
+  }
 }
+
+// ── Flow I: quotes entered in a mixed order (not cheapest first) ─────────────
+const MIX = [1100, 1000, 1300, 1000, 1100];
+const MIX_BEFORE: Ranks = { Demo2: 2, Demo4: 2, Demo1: 3, Demo6: 3, Demo3: 4 };
+const MIX_DURING: Ranks = { Demo2: 1, Demo4: 1, Demo1: 2, Demo6: 2, Demo3: 3 };
+C.push(build("mixed", "quotes entered in a mixed order — Demo1 ₹1,100, Demo2 ₹1,000, Demo3 ₹1,300, Demo4 ₹1,000, Demo6 ₹1,100 (the tie is not the first two quotes)", D, MIX));
+C.push(beforeAwarding("mixed", "Mixed order: the tied best vendors (the 2nd and 4th to quote) read L2, L2 before awarding", MIX_BEFORE, { close: true, why: "The order the quotes came in must not matter." }));
+C.push(duringAwarding("mixed", "Mixed order: Start Awarding reads L1, L1 for the 2nd and 4th vendors to quote", MIX_DURING));
+C.push({
+  id: id(), title: "Mixed order: the horizontal comparison report's L1 columns are the tied vendors, not the first two quotes", stage: 4, priority: "P1", kind: "Edge", needs: "mixed",
+  preconditions: "The same event with its awarding draft open.",
+  steps: ["Download the Comparison report (horizontal) with every column ticked.", "Read each vendor's rank in the file."],
+  expected: "Demo2 and Demo4 read rank 1, Demo1 and Demo6 rank 2, Demo3 rank 3 — the report sorts by price, not by the order the quotes came in.",
+  run: async (ctx) => {
+    const b = ctx.event<Built>("mixed");
+    const r = await downloadReport(ctx, b, "auction_bids_comparison_report");
+    if (!r.ok || !r.rows.length) return;
+    const got = rankInReport(r.rows, D);
+    for (const [nm, want] of Object.entries(MIX_DURING)) ctx.check(`${nm} reads rank ${want} in the horizontal comparison report during awarding`, got[nm] === null ? null : got[nm] === want, got[nm] === null ? "no rank cell found for this vendor in the file" : got[nm] === want ? undefined : `the file says ${got[nm]}`);
+  },
+});
+
+// ── Flow J: RFQ awarding started, then converted to an auction (the draft carried over) ─
+C.push(build("toAuction", "two vendors tied at ₹1,000 and a third at ₹1,100, to be converted to an auction after awarding started", D3, [1000, 1000, 1100]));
+C.push({
+  id: id(), title: "Start Awarding on the RFQ, then Convert to Auction: the vendors quote the same tie on the auction", stage: 4, priority: "P1", kind: "Edge", needs: "toAuction",
+  preconditions: "The event of the set-up case before, bidding open.",
+  steps: ["End Submission Time and End Evaluation Time; click Start Awarding (ranks L1, L1, L2).", "Convert the round to an auction with a 3-minute window for the vendors who quoted.", "Demo1, Demo2 and Demo3 sign in to the supplier app and bid ₹1,000, ₹1,000 and ₹1,100 on the auction (one rupee less each if the auction wants a lower first bid)."],
+  expected: "The RFQ's draft is open; the auction is live as a new round with the three bids on it (the same tie at the top).",
+  run: async (ctx) => {
+    const b = ctx.event<Built>("toAuction");
+    const c = await closeRound(ctx, b);
+    ctx.check("bidding and evaluation are over on the RFQ", c.over, c.over ? undefined : `the round is still ${c.current}`);
+    const { proposalUuid } = await startAwarding(ctx, b);
+    if (!proposalUuid) return;
+    expectRanks(ctx, await readRanks(ctx, b, { title: "Read the RFQ's ranks with the draft open" }), { Demo1: 1, Demo2: 1, Demo3: 2 }, "on the RFQ during awarding");
+    const { auction } = await convertToAuction(ctx, b, 3, 1);
+    if (!auction) return;
+    ctx.state.values.auctionKey = auction.key;
+    if (nowSec() < auction.bidEnd - 3 * 60 + 5) await sleep((auction.bidEnd - 3 * 60 + 5 - nowSec()) * 1000);
+    const prices = [1000, 1000, 1100];
+    let drop = 0;
+    for (const [i, v] of auction.vendors.entries()) {
+      let q = await vendorQuote(ctx, auction, v, prices[i] - drop, { stageUuid: auction.stageUuid, expect: "reject", what: "the auction" });
+      if (!q.ok && /lower|less|decrement|minimum|below/i.test(q.refusedBy?.message ?? "") && drop === 0) { drop = 1; ctx.note("The auction wants a lower first bid — every vendor bids one rupee less (the tie stays)", q.refusedBy?.message ?? ""); q = await vendorQuote(ctx, auction, v, prices[i] - drop, { stageUuid: auction.stageUuid, expect: "reject", what: "the auction" }); }
+      ctx.check(`${v.name}'s auction bid of ₹${prices[i] - drop} is accepted`, q.ok, q.ok ? undefined : `${q.refusedBy?.status ?? ""} ${q.refusedBy?.message ?? "refused"}`);
+    }
+  },
+});
+C.push({
+  id: id(), title: "When the auction ends, its ranks read L2, L2, L3: the RFQ-time draft does not count for the new round until its own awarding starts", stage: 4, priority: "P0", kind: "Edge", needs: "toAuction",
+  preconditions: "The same project with the RFQ's draft open and the auction live with three bids.",
+  steps: ["Wait for the auction's window and evaluation to end (or end them from the Settings menu).", "Open the auction's Master QCS and read every vendor's Rank."],
+  expected: "Demo1 2, Demo2 2, Demo3 3 — a draft that holds only the RFQ's responses must not switch the auction to awarding ranks.",
+  run: async (ctx) => {
+    const a = ctx.event<Built>(ctx.state.values.auctionKey ?? "toAuction:auction");
+    const c = await closeRound(ctx, a);
+    ctx.check("the auction's bidding and evaluation are over", c.over, c.over ? undefined : `the auction is still ${c.current}`);
+    expectRanks(ctx, await readRanks(ctx, a, { title: "Read the auction's ranks before its own awarding" }), { Demo1: 2, Demo2: 2, Demo3: 3 }, "on the ended auction, before its own awarding");
+  },
+});
+C.push({
+  id: id(), title: "Start Awarding on the auction: its tied best vendors read L1, L1 (the carried draft now holds the auction's responses)", stage: 4, priority: "P0", kind: "Edge", needs: "toAuction",
+  preconditions: "The same project, auction ended, the RFQ-time draft still open.",
+  steps: ["Click Start Awarding on the project (it reopens the carried draft).", "Open the auction's Master QCS and read every vendor's Rank.", "If still L2, L2: award the line item to Demo1 on the draft and read again."],
+  expected: "Demo1 1, Demo2 1, Demo3 2 on the auction once awarding on it starts (the draft counts for the auction as soon as it awards the auction's bids).",
+  run: async (ctx) => {
+    const a = ctx.event<Built>(ctx.state.values.auctionKey ?? "toAuction:auction");
+    const { proposalUuid } = await startAwarding(ctx, a, { title: "Click Start Awarding on the project after the auction ended" });
+    if (!proposalUuid) return;
+    let rows = await readRanks(ctx, a, { title: "Read the auction's ranks after Start Awarding" });
+    const want = { Demo1: 1, Demo2: 1, Demo3: 2 };
+    const ok = Object.entries(want).every(([nm, w]) => rows.find((r) => r.name === nm)?.rank === w);
+    if (!ok) { await awardLine(ctx, a, proposalUuid, a.vendors[0], 10); rows = await readRanks(ctx, a, { title: "Read the auction's ranks after a line was awarded on the carried draft" }); }
+    expectRanks(ctx, rows, want, ok ? "on the auction during awarding" : "on the auction after a line was awarded on the carried draft (Start Awarding alone left the RFQ-time ranks)");
+  },
+});
+
+// ── For a person: the edges the review named that this pack cannot reach by API ─
+const person = (title: string, why: string, steps: string[], expected: string, pre: string): FeatureCase => ({ id: id(), title, stage: 4, priority: "P1", kind: "Edge", preconditions: pre, steps, expected, manual: why, run: async () => undefined });
+C.push(person("Two lots: only the lot whose awarding started reads L1, L1; the other lot keeps L2, L2", "splitting a round into lots makes every vendor re-confirm each lot on the supplier portal before it can be awarded (seen 7 Dec 2026) — a person's run",
+  ["Build a two-line-item RFQ with Demo1 and Demo2 tied on both; end bidding; split the line items into two lots.", "Each vendor re-confirms both lots on the supplier portal.", "Start Awarding on Lot 1 only; read both lots' Master QCS."], "Lot 1 reads Demo1 1, Demo2 1; Lot 2 still reads Demo1 2, Demo2 2.", "DLF Hospitality; a two-line-item RFQ to Demo1 and Demo2."));
+C.push(person("A buyer company invited as a vendor sees the vendor's ranks (today's rule), never the buyer's L1, L1", "needs a company that is a buyer on Procol to be on DLF's vendor list and to quote — the pack never invites anyone but the Demo test vendors",
+  ["Invite a buyer company (one that owns events of its own) as a vendor on a DLF RFQ, with Demo1 tied at the same price.", "End bidding; Start Awarding on DLF's side.", "Sign in as that buyer company and open the event's Responses."], "The invited buyer company reads ranks by today's rule (L2, L2), because it is a vendor on this event; DLF's buyer reads L1, L1.", "DLF Hospitality with a buyer company on its vendor list."));
+C.push(person("Forward auction (sell): a vendor with no score is not ranked L1", "the dev deferred this fix to a follow-up change, and a forward auction needs its own template on DLF — check once that change is on UAT",
+  ["Create a forward (sell) auction; two vendors bid, a third is invited and never bids.", "End the auction; Start Awarding; read Master QCS."], "The vendor without a bid holds no rank; the highest bid is L1.", "DLF Hospitality with a forward auction template."));
+C.push(person("Closing a tied best vendor's bid during awarding does not raise the lower-rank approval, and the approver's pending task card reads L1", "DLF's bid-close approval rule goes to a real approver; a QA rule needs the tester's yes and is removed afterwards (7 Dec 2026)",
+  ["With a rank-based bid-close approval rule on DLF, end bidding on a tied RFQ and Start Awarding.", "Reject (close) the bid of one tied best vendor.", "As the approver, open Approvals → Pending on me."], "No 'lower rank' approval is raised for the tied L1 vendor; if a request appears, its card reads rank L1, the same as Master QCS.", "DLF Hospitality with a rank-based bid-close approval workflow whose approver is a QA user."));
+C.push(person("The bid-accept PDF and the rank-change email a vendor gets during awarding still say L2 (vendors keep today's rule)", "mail, not the API — read the vendor's inbox (Mailpit on UAT) after awarding starts",
+  ["With awarding started on a tied RFQ, accept Demo1's bid so the bid-accept PDF is mailed to Demo1.", "Open the PDF and any rank-change email in Demo1's inbox."], "Demo1's PDF and emails show L2 (today's rule), never the buyer's L1.", "DLF Hospitality; Demo1's inbox."));
+C.push(person("Two line items: the totals tie but the line items differ — Overall Ranking changes to L1, L1 while each line item keeps its own rank", "the pack builds one line item per event; the two-line-item build is a person's run",
+  ["Build an RFQ with two line items; Demo1 quotes ₹100 and ₹200, Demo2 ₹200 and ₹100 (equal totals), Demo3 ₹150 and ₹200.", "End bidding; Start Awarding; read Master QCS."], "Overall Ranking: Demo1 1, Demo2 1, Demo3 2. Line item 1 Rank: Demo1 1, Demo3 2, Demo2 3; line item 2: Demo2 1, Demo1 2, Demo3 2.", "DLF Hospitality; a two-line-item RFQ."));
 
 // ── Clean-up ─────────────────────────────────────────────────────────────────
 C.push({
@@ -298,10 +469,10 @@ C.push({
 registerPack({
   id: "tie-ranking",
   label: "Tie bid — stage-based tie ranking",
-  what: "Tied best vendors read L2, L2 before awarding and L1, L1 once awarding starts (setting ON, bidding over): Master QCS, the proposal's L1 value and the reports, with counter offers, surrogate bids, a rejection midway and a control company with the setting OFF.",
+  what: "Tied best vendors read L2, L2 before awarding and L1, L1 once awarding starts (setting ON, bidding over): Master QCS, the quote page, the bid sheet, the Responses list, the proposal's L1 value and the reports; counter offers, surrogate bids, a rejection midway, quotes in a mixed order, a reopened round, RFQ → auction with the draft carried over, the vendor's own view, and a control company with the setting OFF (reports unchanged). Edges the API cannot reach are listed for a person.",
   companyId: DLF,
   companyName: "DLF Hospitality",
   alsoCompany: { companyId: DEMO, companyName: "PROCOL DEMO" },
-  minutes: 45,
+  minutes: 70,
   cases: C,
 });

@@ -100,6 +100,8 @@ export interface FeatureCase {
   expected: string;
   /** what the case rests on: an event key an earlier case builds */
   needs?: string;
+  /** set: the case is written for a person, not automated — why (the run marks it "Not run — for a person: …") */
+  manual?: string;
   run: (ctx: PackCtx) => Promise<void>;
 }
 
@@ -233,6 +235,7 @@ export async function runFeatureCase(row: SheetCase, line: (l: string) => void):
   const found = packOfCase(row.id);
   if (!found) return base("Not run", `No feature pack has a case ${row.id}.`);
   const { pack, c, index } = found;
+  if (c.manual) return base("Not run", `For a person: ${c.manual}`);
   const state = stateFor(pack, index);
   const steps: PackStepRec[] = [];
   let n = 0;
