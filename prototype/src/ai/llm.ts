@@ -40,7 +40,7 @@ export interface ChatOptions {
 type Mode = "slingring" | "groq" | "fallback";
 
 export function llmMode(): Mode {
-  if (process.env[AI.slingring.apiKeyEnvVar]) return "slingring";
+  if (chatKey()) return "slingring";
   if (AI.provider === "groq" && process.env[AI.groq.apiKeyEnvVar]) return "groq";
   return "fallback";
 }
@@ -100,9 +100,28 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 // ── providers ───────────────────────────────────────────────────────────────
 
+/**
+ * ASTRA LOCK — one env flag, SLINGRING_ASTRA_APPROVED.
+ *   unset → old behaviour: every tier uses the model settings.ts / .env names, Astra included.
+ *   "0"   → locked: an Astra model is swapped for SLINGRING_SOL_MODEL (default GPT_6_1_SOL), said once in the log.
+ *   "1"   → Astra allowed.
+ * Only Aanya may set it to 1 (3 Dec 2026: "gpt6 sol for all the functionality … gpt6 astra only when i approve");
+ * her .env sets 0. No key or model string lives here — both come from env.
+ */
+let astraRefusedSaid = false;
 function slingringModel(tier: Tier = "fast"): string {
-  return AI.slingring.models[tier];
+  const want = AI.slingring.models[tier];
+  const flag = process.env.SLINGRING_ASTRA_APPROVED;
+  if (/ASTRA/i.test(want) && flag !== undefined && flag !== "1") {
+    const sol = process.env.SLINGRING_SOL_MODEL ?? "GPT_6_1_SOL";
+    if (!astraRefusedSaid) { astraRefusedSaid = true; console.log(`[llm] ${want} needs Aanya's yes (SLINGRING_ASTRA_APPROVED=1): the ${tier} tier runs on ${sol}`); }
+    return sol;
+  }
+  return want;
 }
+
+/** The key chat calls use: SLINGRING_CHAT_API_KEY (the GPT-6 key, 3 Dec) when set, else the gateway key. Embeddings keep SLINGRING_API_KEY (the GPT-6 key cannot embed). */
+const chatKey = () => process.env.SLINGRING_CHAT_API_KEY || process.env[AI.slingring.apiKeyEnvVar];
 
 /**
  * Slingring speaks OpenAI: same request, same response. One retry on 429/503
@@ -110,7 +129,7 @@ function slingringModel(tier: Tier = "fast"): string {
  * cheap and a demo stalling on a transient is not.
  */
 async function slingringChat(messages: ChatMessage[], opts: ChatOptions): Promise<string> {
-  const key = process.env[AI.slingring.apiKeyEnvVar]!;
+  const key = chatKey()!;
   const model = slingringModel(opts.tier);
   // The gateway reroutes freely — on 2026-09-11 every HACK26 GPT model was
   // being served by azure_ai/Kimi-K2.7-Code, a REASONING model that spends
@@ -395,7 +414,7 @@ export async function chat(messages: ChatMessage[], opts: ChatOptions = {}): Pro
 
 async function chatNow(messages: ChatMessage[], opts: ChatOptions = {}): Promise<string> {
   const chain: Array<[string, () => Promise<string>]> = [];
-  if (process.env[AI.slingring.apiKeyEnvVar] && !slingringOverBudget()) chain.push([`slingring:${slingringModel(opts.tier)}`, () => slingringChat(messages, opts)]);
+  if (chatKey() && !slingringOverBudget()) chain.push([`slingring:${slingringModel(opts.tier)}`, () => slingringChat(messages, opts)]);
   if (process.env[AI.groq.apiKeyEnvVar]) chain.push(["groq", () => groqChat(messages, opts)]);
   if (process.env.GOOGLE_API_KEY) chain.push(["gemini", () => geminiChat(messages, opts)]);
   if (!chain.length) return "";
