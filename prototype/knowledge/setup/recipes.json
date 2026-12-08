@@ -1,0 +1,2925 @@
+{
+ "_about": "The set-up recipes as data (procol-setup skill, brief of 5 Dec 2026). One row per need; the resolver (prototype/src/checks/needs.ts, Day 2) and the case writer read the same file. 'words' are only phrases seen in a case or PRD. codeStatus: built = spine does it today; partial = part of it; none yet = a person or a script outside the repo does it. Change a row and its reference in the same commit.",
+ "schemaVersion": 1,
+ "updated": "2026-12-08",
+ "kinds": [
+  "company",
+  "login",
+  "product",
+  "user",
+  "setting",
+  "template",
+  "workflow",
+  "vendor",
+  "start-state",
+  "console",
+  "other",
+  "template+company+event"
+ ],
+ "needs": [
+  {
+   "need": "right_company_and_environment",
+   "ref": "companies.md",
+   "kind": "company",
+   "words": [
+    "on PROCOL DEMO",
+    "for GMMCO",
+    "on the sandbox",
+    "on Procol UAT",
+    "in PROCOL DEMO on Procol UAT"
+   ],
+   "readFirst": [
+    "Home → Where snapshot (env-profiles.json)",
+    "qa-workspaces.json row"
+   ],
+   "build": [
+    "pick the company in Home → Where (search by name or number)"
+   ],
+   "yes": "none to read",
+   "restore": "nothing",
+   "impossibleWhen": [],
+   "traps": [
+    "a company exists on UAT and the sandbox with different data"
+   ],
+   "code": [
+    "src/session/environment.ts runEnvironmentStep",
+    "public/guide.js Where"
+   ],
+   "codeStatus": "built"
+  },
+  {
+   "need": "company_added_to_spine",
+   "ref": "companies.md",
+   "kind": "company",
+   "words": [
+    "test a new client",
+    "a client never tested"
+   ],
+   "readFirst": [
+    "qa-workspaces.json approved[]",
+    "UAT_COMPANIES",
+    "env-profiles.json"
+   ],
+   "build": [
+    "saved place (Home → Where / _env-add.ts)",
+    "qa-workspaces.json entry with buyerUserId, settings, qaVendorsOnly:true",
+    "UAT_COMPANIES line",
+    "read the snapshot once"
+   ],
+   "yes": "the tester's and Animesh's yes to list it in qa-workspaces.json",
+   "restore": "remove the entries when testing ends",
+   "impossibleWhen": [],
+   "traps": [
+    "without buyerUserId spine signs in as the newest console session — a real colleague"
+   ],
+   "code": [
+    "src/session/environment.ts",
+    "config/qa-workspaces.json",
+    "_env-add.ts (on demo since 8 Dec)"
+   ],
+   "codeStatus": "partial"
+  },
+  {
+   "need": "preview_or_sandbox_environment",
+   "ref": "companies.md",
+   "kind": "company",
+   "words": [
+    "staging preview",
+    "preview link",
+    "on the sandbox",
+    "p2p-v3 preview"
+   ],
+   "readFirst": [
+    "the preview's website address and API address",
+    "the sandbox's login code"
+   ],
+   "build": [
+    "API cases: Environment → Custom URL… = the API address",
+    "browser cases: the added-client feature (app + API address)"
+   ],
+   "yes": "none to read",
+   "restore": "switch the environment back to UAT",
+   "impossibleWhen": [
+    "browser cases on a preview website on the demo branch (added-client feature not ported)"
+   ],
+   "traps": [
+    "a preview pointing at the wrong API → 'We couldn't send the code'",
+    "UAT tokens are refused on the sandbox"
+   ],
+   "code": [
+    "public/app.js customBase",
+    "stash aanya-backup-2026-12-02 addedClients.ts / target.ts"
+   ],
+   "codeStatus": "partial"
+  },
+  {
+   "need": "qa_vendors_only_on_company",
+   "ref": "companies.md",
+   "kind": "company",
+   "words": [
+    "every run"
+   ],
+   "readFirst": [
+    "qaVendorsOnly(companyId)",
+    "SPINE_QA_VENDORS_ONLY"
+   ],
+   "build": [
+    "start servers with SPINE_QA_VENDORS_ONLY=1",
+    "qaVendorsOnly:true in qa-workspaces.json"
+   ],
+   "yes": "none",
+   "restore": "never",
+   "impossibleWhen": [],
+   "traps": [
+    "the demo branch does not list PROCOL DEMO as QA-only — a server from it without the env invites 200+ real vendors (23 Nov)"
+   ],
+   "code": [
+    "src/checks/eventVendors.ts qaVendorsOnly",
+    "procol-ui-tests/src/db/qaVendors.ts allowRealVendors",
+    "runPlan.ts INVITE_ALL"
+   ],
+   "codeStatus": "built"
+  },
+  {
+   "need": "buyer_session",
+   "ref": "sign-in.md",
+   "kind": "login",
+   "words": [
+    "log in as the buyer (event owner)",
+    "as the event owner",
+    "signed in as the buyer"
+   ],
+   "readFirst": [
+    "qa-workspaces.json buyerUserId",
+    "procol-ui-tests/.auth/ session",
+    "the company's newest DB session"
+   ],
+   "build": [
+    "resolveCompanyLogin(companyId, buyerUserId)",
+    "signInUser: saved session, else the login screen with the UAT code"
+   ],
+   "yes": "ask which user when the company has no buyerUserId",
+   "restore": "nothing",
+   "impossibleWhen": [],
+   "traps": [
+    "newest-session fallback may be a colleague",
+    "GMMCO 20030 shared with a real person → 'Authentication failed'"
+   ],
+   "code": [
+    "procol-ui-tests/src/db/multiClient.ts resolveCompanyLogin",
+    "procol-ui-tests/src/db/dbLogin.ts signInUser"
+   ],
+   "codeStatus": "built"
+  },
+  {
+   "need": "uat_login_code",
+   "ref": "sign-in.md",
+   "kind": "login",
+   "words": [
+    "using the phone number and OTP",
+    "enter the OTP"
+   ],
+   "readFirst": [
+    "the login's company: verified / signup-pending / vendor mapping"
+   ],
+   "build": [
+    "loginOtpCandidates (tenant code first, ≤4 tries)",
+    "press 'Continue with Mobile Number' first"
+   ],
+   "yes": "none (codes are read, never printed)",
+   "restore": "nothing",
+   "impossibleWhen": [],
+   "traps": [
+    "~20 logins/min on one phone → banned 1 h (404)",
+    "705 → auto-accept terms only for qa_…@example.com",
+    "inactive company link → 'Invalid OTP' (DEMO QA users, 3 Dec)"
+   ],
+   "code": [
+    "procol test/src/auth/uatOtp.ts loginOtpCandidates",
+    "procol test/src/auth/login.ts authenticate"
+   ],
+   "codeStatus": "partial"
+  },
+  {
+   "need": "qa_user_signed_in",
+   "ref": "sign-in.md",
+   "kind": "login",
+   "words": [
+    "log in as the approver",
+    "as Buyer 2",
+    "log in as the requester",
+    "as the second buyer"
+   ],
+   "readFirst": [
+    "qa-identities.json: userId, status",
+    "the person's saved session"
+   ],
+   "build": [
+    "act_as: own browser context, saved session else login with their UAT code",
+    "one authenticated call first with app_version 9.4.x"
+   ],
+   "yes": "none for an existing QA identity",
+   "restore": "close the context",
+   "impossibleWhen": [
+    "the identity does not exist or is inactive"
+   ],
+   "traps": [
+    "a publish step hangs for an act_as user — click Publish, expect 'Starts on', click in the dialog"
+   ],
+   "code": [
+    "src/checks/qaIdentities.ts identityFor",
+    "planner.ts act_as",
+    "scripts/qa-users.ts signin",
+    "scripts/ipa-setup.ts signin"
+   ],
+   "codeStatus": "partial"
+  },
+  {
+   "need": "client_console_session",
+   "ref": "sign-in.md",
+   "kind": "login",
+   "words": [
+    "on the console as the support login"
+   ],
+   "readFirst": [
+    "is the login a real CSM or an ordinary mapped user"
+   ],
+   "build": [
+    "openConsoleAs: 4 localStorage keys; support-company key only for a real CSM"
+   ],
+   "yes": "none on an approved company",
+   "restore": "close the tab",
+   "impossibleWhen": [],
+   "traps": [
+    "support-company key for an ordinary user → 101 on Save / Publish / End Submission (M3M, 1 Dec)"
+   ],
+   "code": [
+    "consoleSession.ts openConsoleAs (on demo since 8 Dec)"
+   ],
+   "codeStatus": "none yet"
+  },
+  {
+   "need": "staff_console_session",
+   "ref": "sign-in.md",
+   "kind": "login",
+   "words": [
+    "only Procol staff can switch it",
+    "Admin Controls"
+   ],
+   "readFirst": [
+    "a staff session saved for this run (.auth/console.json)"
+   ],
+   "build": [
+    "the tester signs in on console.ag-ri.in once; spine reuses the tab"
+   ],
+   "yes": "a Procol staff login the tester opens",
+   "restore": "switch the console company back; advise rotation",
+   "impossibleWhen": [
+    "no staff session given"
+   ],
+   "traps": [
+    "never print the session"
+   ],
+   "code": [
+    "none yet"
+   ],
+   "codeStatus": "none yet"
+  },
+  {
+   "need": "vendor_portal_session",
+   "ref": "sign-in.md",
+   "kind": "login",
+   "words": [
+    "log in to the vendor portal as QA_Platform Vendor 1",
+    "as the vendor"
+   ],
+   "readFirst": [
+    "readVendorState (has a login)",
+    "the buyer whose code it uses"
+   ],
+   "build": [
+    "sign in on vendor-app.ag-ri.in with the vendor's email and a mapped buyer's code; desktop width"
+   ],
+   "yes": "none for a QA vendor; never a real vendor",
+   "restore": "close the context",
+   "impossibleWhen": [
+    "the vendor is not a QA vendor"
+   ],
+   "traps": [
+    "a vendor-app token on /orders → 401 and the vendor session dies",
+    "narrow window → 'Download the Procol App'"
+   ],
+   "code": [
+    "src/checks/actors.ts vendorSessionFor",
+    "src/checks/matrixVendors.ts vendorClient"
+   ],
+   "codeStatus": "built"
+  },
+  {
+   "need": "right_app_for_call",
+   "ref": "sign-in.md",
+   "kind": "login",
+   "words": [],
+   "readFirst": [
+    "appOf(route)"
+   ],
+   "build": [
+    "send through appAccess.ts; Authorization: Bearer in-page"
+   ],
+   "yes": "none",
+   "restore": "nothing",
+   "impossibleWhen": [],
+   "traps": [
+    "buyer token on a vendor-only route, or client token on a console-only route → 401 AND that session is signed out"
+   ],
+   "code": [
+    "src/checks/appAccess.ts appOf, appRefusal"
+   ],
+   "codeStatus": "built"
+  },
+  {
+   "need": "database_read",
+   "ref": "sign-in.md",
+   "kind": "login",
+   "words": [],
+   "readFirst": [
+    "VPN on"
+   ],
+   "build": [
+    "SELECT / WITH only"
+   ],
+   "yes": "none; writes never",
+   "restore": "nothing",
+   "impossibleWhen": [
+    "VPN off"
+   ],
+   "traps": [
+    "replica stalls → retry once, never loop",
+    "created_at is 5 h 30 min behind UTC"
+   ],
+   "code": [
+    "src/checks/companySettings.ts read",
+    "src/ui/setupReadBack.ts"
+   ],
+   "codeStatus": "built"
+  },
+  {
+   "need": "product_exists_by_name",
+   "ref": "products.md",
+   "kind": "product",
+   "words": [
+    "the test product",
+    "product Bolt",
+    "test product",
+    "the test product line"
+   ],
+   "readFirst": [
+    "GET /products/search?query=<name> (the option whose name IS the product)",
+    "products.status (3/4 = in review)"
+   ],
+   "build": [
+    "search the exact name",
+    "map another company's product via config/test-data-map.json after reading this company's value"
+   ],
+   "yes": "none",
+   "restore": "nothing",
+   "impossibleWhen": [],
+   "traps": [
+    "list search defaults to Product Code",
+    "one regex of the whole text; hidden characters unsearchable",
+    "in-review products hidden from the list"
+   ],
+   "code": [
+    "src/ui/uiSetup.ts shape.product",
+    "config/test-data-map.json"
+   ],
+   "codeStatus": "built"
+  },
+  {
+   "need": "fresh_product_bulk_upload",
+   "ref": "products.md",
+   "kind": "product",
+   "words": [
+    "a new product",
+    "a product created for this case",
+    "bulk upload",
+    "duplicate product code"
+   ],
+   "readFirst": [
+    "the company's bulk template (Products + Data Sheet)"
+   ],
+   "build": [
+    "Products → Bulk Upload → Download Template → fill → Upload File → job row (Download Excel = errors)"
+   ],
+   "yes": "none on approved companies; the tester's yes on a client",
+   "restore": "deactivate if allowed; list it",
+   "impossibleWhen": [],
+   "traps": [
+    "uploaded products are Active at once",
+    "GMMCO: one product per L6 commodity",
+    "products_populate 'Item Code' skips the duplicate check (PB-50)",
+    "POST /products needs RAW category_id / unit_ids"
+   ],
+   "code": [
+    "generic upload step (procol-ui-tests/src/plan/generic/catalog.ts)",
+    "make_upload_file: none yet"
+   ],
+   "codeStatus": "partial"
+  },
+  {
+   "need": "product_added_with_approval",
+   "ref": "products.md",
+   "kind": "product",
+   "words": [
+    "add a product",
+    "Add Product",
+    "Material Creation approval"
+   ],
+   "readFirst": [
+    "the company's mandatory product fields",
+    "the Material Creation flow's approver"
+   ],
+   "build": [
+    "fill mandatory fields (GMMCO list incl. 6-level category, 'Create new commodity')",
+    "Select Approval Flow (this login's step)",
+    "/approvals → Pending on me → Add Response → Approve"
+   ],
+   "yes": "none where the approver is this login; never a real approver",
+   "restore": "list the product",
+   "impossibleWhen": [
+    "the only Material Creation flow ends on a real person"
+   ],
+   "traps": [
+    "only .has-error explains are refusals",
+    "in-review products are not in the Products list"
+   ],
+   "code": [
+    "fill_required (planner.ts, runPlan.ts)",
+    "procol-ui-tests/src/support/requiredFields.ts textFor",
+    "dpo-restore-setup.ts, dpo-approve-pending.ts (on learn)"
+   ],
+   "codeStatus": "partial"
+  },
+  {
+   "need": "product_all_variants_inactive",
+   "ref": "products.md",
+   "kind": "product",
+   "words": [
+    "inactive product",
+    "all variants switched off",
+    "variants that cannot be switched off"
+   ],
+   "readFirst": [
+    "product_qualities for the product"
+   ],
+   "build": [],
+   "yes": "never",
+   "restore": "—",
+   "impossibleWhen": [
+    "always: creating a product adds an ACTIVE variant; editing one adds a new ACTIVE variant"
+   ],
+   "traps": [
+    "do not try — say so"
+   ],
+   "code": [
+    "none (impossible)"
+   ],
+   "codeStatus": "none yet"
+  },
+  {
+   "need": "product_extended_field",
+   "ref": "products.md",
+   "kind": "product",
+   "words": [
+    "Allowed for Direct PO",
+    "a product not allowed for Direct PO",
+    "extended field"
+   ],
+   "readFirst": [
+    "extended_fields (item_type Product)"
+   ],
+   "build": [
+    "edit the field on the case's OWN fresh product → approval → approve"
+   ],
+   "yes": "none on our own product; never on a shared client product",
+   "restore": "not automatic — a rejected change is not reverted",
+   "impossibleWhen": [],
+   "traps": [
+    "3 Dec drift: a shared 'No' product flipped to Yes",
+    "GMMCO dev's Yes products untouchable"
+   ],
+   "code": [
+    "none yet"
+   ],
+   "codeStatus": "none yet"
+  },
+  {
+   "need": "product_unit_matches_template",
+   "ref": "products.md",
+   "kind": "product",
+   "words": [
+    "unit nos",
+    "unit Each",
+    "per kg",
+    "per box"
+   ],
+   "readFirst": [
+    "the template's unit and the product's units"
+   ],
+   "build": [
+    "pick a product with the template's unit or pass choose.unit"
+   ],
+   "yes": "none",
+   "restore": "nothing",
+   "impossibleWhen": [],
+   "traps": [
+    "'The unit bag is not present'",
+    "mixed units possible (KG gases)"
+   ],
+   "code": [
+    "src/checks/eventJourney.ts choose.unit"
+   ],
+   "codeStatus": "built"
+  },
+  {
+   "need": "delivery_location",
+   "ref": "products.md",
+   "kind": "product",
+   "words": [
+    "Delivery location",
+    "QA delivery location North",
+    "Plant",
+    "first active hub",
+    "Test Warehouse"
+   ],
+   "readFirst": [
+    "buyer_hubs and their status"
+   ],
+   "build": [
+    "pick the cell on the create screen (starts EMPTY)",
+    "first-active-hub cases: PATCH /buyer_hubs/edit {id, status:'in_active'} for seconds, then restore"
+   ],
+   "yes": "none to pick; inactive only on approved companies, restored at once",
+   "restore": "hub back to active, read back",
+   "impossibleWhen": [],
+   "traps": [
+    "dropdown cells wait up to 6 s for the server option",
+    "another company's location names → map them"
+   ],
+   "code": [
+    "runPlan.ts completeRequiredCells",
+    "fillFirstLineItem",
+    "hub inactive/restore: none yet"
+   ],
+   "codeStatus": "partial"
+  },
+  {
+   "need": "pr_line_item_code",
+   "ref": "products.md",
+   "kind": "product",
+   "words": [
+    "item code",
+    "Item Code",
+    "material code",
+    "Product Code"
+   ],
+   "readFirst": [
+    "the PR line's item code",
+    "the template's locked columns"
+   ],
+   "build": [
+    "use PR lines with an item code (M3M SVC-DUMMY-11191618-01…10)"
+   ],
+   "yes": "never edit a client's ERP data",
+   "restore": "nothing",
+   "impossibleWhen": [
+    "the template requires an Item Code and the company's PR lines have none"
+   ],
+   "traps": [
+    "M3M QA PRs cannot be published on the Project Purchase Template"
+   ],
+   "code": [
+    "src/checks/eventJourney.ts fromPr"
+   ],
+   "codeStatus": "partial"
+  },
+  {
+   "need": "test_data_mapped",
+   "ref": "products.md",
+   "kind": "product",
+   "words": [
+    "Default Variant",
+    "Plant Name (LOC-0001)",
+    "CYLINDER WITH KEY & KNOB"
+   ],
+   "readFirst": [
+    "this company's own value (SELECT)"
+   ],
+   "build": [
+    "add the mapping to config/test-data-map.json after reading the real value"
+   ],
+   "yes": "none",
+   "restore": "nothing",
+   "impossibleWhen": [],
+   "traps": [
+    "variant / location / unit compared with another company's test data is not a bug"
+   ],
+   "code": [
+    "config/test-data-map.json",
+    "sheetCases.sheetCaseProse"
+   ],
+   "codeStatus": "built"
+  },
+  {
+   "need": "qa_user_with_role",
+   "ref": "users-roles.md",
+   "kind": "user",
+   "words": [
+    "as a member",
+    "as a manager",
+    "the requester",
+    "the approver",
+    "second buyer",
+    "second test buyer",
+    "view-only user",
+    "deactivated user",
+    "Requester A",
+    "Requester B"
+   ],
+   "readFirst": [
+    "qa-identities.json (status active)",
+    "dashboard_configuration user + authorized_permissions"
+   ],
+   "build": [
+    "POST /users/create_user {name, email qa_<stamp>_<key>@example.com, test phone, phone_prefix, role}",
+    "read back (SELECT)",
+    "record with plays"
+   ],
+   "yes": "the tester's yes to create users on a company (given for PROCOL DEMO, 3 Dec)",
+   "restore": "users stay; a deactivated-user case deactivates its own",
+   "impossibleWhen": [
+    "the company is not in qa-workspaces.json"
+   ],
+   "traps": [
+    "3 Dec DEMO: users 28397–28400 created but their DEMO link is inactive → 'Invalid OTP'; activation needs a further yes"
+   ],
+   "code": [
+    "src/checks/qaIdentities.ts ensureQaUsers",
+    "scripts/qa-users.ts",
+    "scripts/ipa-setup.ts users"
+   ],
+   "codeStatus": "partial"
+  },
+  {
+   "need": "user_in_team_with_role",
+   "ref": "users-roles.md",
+   "kind": "user",
+   "words": [
+    "member of the Testing team",
+    "team manager",
+    "Change Owner offers",
+    "added to a team"
+   ],
+   "readFirst": [
+    "team_members (status 1), team type / hubs / categories"
+   ],
+   "build": [
+    "our team QA_Platform QA Team (POST /teams)",
+    "POST /teams/add_member_dashboard {team_uuid, users:[{role, uuid}]}",
+    "read back"
+   ],
+   "yes": "none for our own team; the tester's yes for a client's team",
+   "restore": "remove our users from our team only for 'removed member' cases",
+   "impossibleWhen": [],
+   "traps": [
+    "no team → 'You haven't been added to a team yet', every read 455/101",
+    "3 Dec DEMO: adding inactive users to team 140517 refused (422)",
+    "a team added after the project gives no access"
+   ],
+   "code": [
+    "src/checks/qaIdentities.ts ensureQaTeam"
+   ],
+   "codeStatus": "partial"
+  },
+  {
+   "need": "user_with_designation",
+   "ref": "users-roles.md",
+   "kind": "user",
+   "words": [
+    "planner",
+    "section incharge",
+    "line incharge",
+    "area incharge"
+   ],
+   "readFirst": [
+    "user_company_mappings.extended_fields",
+    "planner_role_based_permissions_enabled"
+   ],
+   "build": [
+    "set the designation on our own QA user's company link"
+   ],
+   "yes": "none on our own QA user",
+   "restore": "clear it after",
+   "impossibleWhen": [],
+   "traps": [
+    "a designation hides Change Owner and Clone unless planner_role_based_permissions_enabled"
+   ],
+   "code": [
+    "none yet"
+   ],
+   "codeStatus": "none yet"
+  },
+  {
+   "need": "user_with_visibility_tokens",
+   "ref": "users-roles.md",
+   "kind": "user",
+   "words": [
+    "user with category X only",
+    "limited to a subcategory",
+    "only hub"
+   ],
+   "readFirst": [
+    "user_company_mappings.trade_identifier tokens"
+   ],
+   "build": [
+    "an existing QA user with exactly those tokens; else set them on our own"
+   ],
+   "yes": "none on our own; never on a real user",
+   "restore": "tokens back",
+   "impossibleWhen": [],
+   "traps": [
+    "tokens decide PR lists and assignee dropdowns"
+   ],
+   "code": [
+    "none yet"
+   ],
+   "codeStatus": "none yet"
+  },
+  {
+   "need": "second_person_same_time",
+   "ref": "other-people.md",
+   "kind": "user",
+   "words": [
+    "in another buyer session",
+    "as Buyer 2",
+    "at the same time",
+    "in both browser sessions at the same time",
+    "a separate buyer session",
+    "the requester and second requester at the same time"
+   ],
+   "readFirst": [
+    "a QA identity per person, active, signed in once this run"
+   ],
+   "build": [
+    "actor pool: one context per person; 'at the same time' = two contexts on the same button pressed together, or two API requests together"
+   ],
+   "yes": "the QA identities must exist; never a real person",
+   "restore": "close the contexts",
+   "impossibleWhen": [
+    "no QA identity can sign in (DEMO, 3 Dec)"
+   ],
+   "traps": [
+    "one buyer signed in twice may sign the first out → one QA buyer per lane"
+   ],
+   "code": [
+    "src/checks/qaIdentities.ts",
+    "planner.ts act_as",
+    "actor pool + same-time step: none yet"
+   ],
+   "codeStatus": "partial"
+  },
+  {
+   "need": "same_person_second_window",
+   "ref": "other-people.md",
+   "kind": "user",
+   "words": [
+    "click Submit again while the first submission is processing",
+    "open in two tabs",
+    "two buyer portal sessions for the same event"
+   ],
+   "readFirst": [],
+   "build": [
+    "a second page on the same session (identity buyer_tab2)"
+   ],
+   "yes": "none",
+   "restore": "close it",
+   "impossibleWhen": [],
+   "traps": [],
+   "code": [
+    "none yet (buyer_tab2 not in this repo)"
+   ],
+   "codeStatus": "none yet"
+  },
+  {
+   "need": "notification_for_recipient",
+   "ref": "other-people.md",
+   "kind": "user",
+   "words": [
+    "receives a notification",
+    "the bell shows"
+   ],
+   "readFirst": [
+    "the recipient's own session"
+   ],
+   "build": [
+    "GET /notification/menu_items as the recipient (DynamoDB, never Postgres)"
+   ],
+   "yes": "the recipient must be a QA identity",
+   "restore": "—",
+   "impossibleWhen": [
+    "no session for the recipient"
+   ],
+   "traps": [
+    "without it the check is Blocked with the exact expected text"
+   ],
+   "code": [
+    "pra-mine.ts, pra-notif-probe.ts"
+   ],
+   "codeStatus": "partial"
+  },
+  {
+   "need": "company_setting_switched",
+   "ref": "settings.md",
+   "kind": "setting",
+   "words": [
+    "Configs Needed",
+    "switched on",
+    "switched off",
+    "= On",
+    "= Off"
+   ],
+   "readFirst": [
+    "currentValue(companyId, key) — compare first"
+   ],
+   "build": [
+    "POST /custom_configuration/update_or_create {config_key, item_type:'Company', modifications:{value}}",
+    "read back (app + DB ≤30 s)",
+    "log setting-changes.jsonl; keep setting-pending.json"
+   ],
+   "yes": "none on approved companies (PROCOL DEMO, Amity)",
+   "restore": "always restored, also after a crash (restorePendingSettings)",
+   "impossibleWhen": [
+    "the key is in config/setting-blockers.json"
+   ],
+   "traps": [
+    "547 refusals in one night came before compare-first",
+    "setting-pending.json is one file — careful with several runs"
+   ],
+   "code": [
+    "src/checks/companySettings.ts withSettings, currentValue, restorePendingSettings"
+   ],
+   "codeStatus": "built"
+  },
+  {
+   "need": "company_setting_needs_yes",
+   "ref": "settings.md",
+   "kind": "setting",
+   "words": [
+    "Configs Needed"
+   ],
+   "readFirst": [
+    "compare first",
+    "knownTestCompany(companyId)"
+   ],
+   "build": [
+    "one question per run naming the setting, cases and restore; on a yes the same switch"
+   ],
+   "yes": "the tester's yes for THIS run",
+   "restore": "always restored",
+   "impossibleWhen": [
+    "the company is not a known test workspace"
+   ],
+   "traps": [
+    "a yes is for this run only"
+   ],
+   "code": [
+    "companySettings.withSettings(…, grant)",
+    "runAsks.ts",
+    "sheetRunner.preflight"
+   ],
+   "codeStatus": "built"
+  },
+  {
+   "need": "hidden_setting",
+   "ref": "settings.md",
+   "kind": "setting",
+   "words": [
+    "only a Procol employee",
+    "hidden setting",
+    "feature switch"
+   ],
+   "readFirst": [
+    "catalogue hidden flag",
+    "the company's current value — run if it matches"
+   ],
+   "build": [
+    "staff tab on console.ag-ri.in: localStorage procol_support_dashboard_company = client uuid; fetch sec-api…/custom_configuration/update_or_create?client_company_uuid=<uuid>"
+   ],
+   "yes": "a Procol staff session the tester opened",
+   "restore": "the same fetch with the old value; read back",
+   "impossibleWhen": [
+    "no staff session"
+   ],
+   "traps": [
+    "blocked sentence: needs <key> = <value>; only Procol staff can switch it (console.ag-ri.in → Admin Controls)"
+   ],
+   "code": [
+    "companySettings.ts (error 1103 → BLOCKED)",
+    "staff-tab switch: none yet",
+    "_cfg.ts (on no branch yet)"
+   ],
+   "codeStatus": "partial"
+  },
+  {
+   "need": "setting_words_to_key",
+   "ref": "settings.md",
+   "kind": "setting",
+   "words": [
+    "Configs Needed",
+    "Counter Offers Allowed",
+    "RFQ counter offers",
+    "Extend Submission Time company control"
+   ],
+   "readFirst": [
+    "settingsCatalog()",
+    "data/setting-map.json"
+   ],
+   "build": [
+    "nearestSettingKey: ≥2 meaning words, never a turned-round setting unless said"
+   ],
+   "yes": "—",
+   "restore": "—",
+   "impossibleWhen": [
+    "the words name no real key → send back to the writer"
+   ],
+   "traps": [
+    "not settings: counter offers, extend submission time, price cap value, tick size, evaluation time, surrogate bidding",
+    "'po approval absent' is a workflow",
+    "settingsCatalog reads only item_type 1"
+   ],
+   "code": [
+    "src/checks/companySettings.ts nearestSettingKey, settingsFor",
+    "config-places.json / config-ideas.json (learn branch)"
+   ],
+   "codeStatus": "partial"
+  },
+  {
+   "need": "partial_awarding_on",
+   "ref": "settings.md",
+   "kind": "template+company+event",
+   "words": [
+    "split award",
+    "award 6 to",
+    "Quantity Offered",
+    "partially award",
+    "Award Quantities 3 each and 3 each"
+   ],
+   "readFirst": [
+    "global_config.is_partial_awarding_enabled",
+    "template.award_quantity_widget",
+    "event.closing_mode"
+   ],
+   "build": [
+    "switch company setting is_partial_awarding_enabled (approved companies)",
+    "pick a template with the Award Quantity widget or make the event through Create Event / Recreate Order",
+    "configure_single_stage{closing:'line_item_based'}"
+   ],
+   "yes": "company setting on a non-approved company",
+   "restore": "setting back; delete own copy",
+   "impossibleWhen": [
+    "company has disallow_partial_line_item_awarding (SLR)"
+   ],
+   "traps": [
+    "API-built projects have no Award Quantity widget (23 Nov)"
+   ],
+   "code": [
+    "companySettings.withSettings",
+    "configure_single_stage step",
+    "allocate_award step",
+    "_tie-template.ts (on demo since 8 Dec)"
+   ],
+   "codeStatus": "partial"
+  },
+  {
+   "need": "lock_vendors_addition_off",
+   "ref": "settings.md",
+   "kind": "setting",
+   "words": [
+    "lock_vendors_addition_in_event_creation = Off",
+    "Invite Vendor and Publish are greyed out"
+   ],
+   "readFirst": [
+    "lock_vendors_addition_in_event_creation (ON on DEMO)"
+   ],
+   "build": [
+    "switch Off for the case"
+   ],
+   "yes": "none on DEMO",
+   "restore": "back to On",
+   "impossibleWhen": [],
+   "traps": [
+    "with it On the create screen greys out Invite Vendor and Publish"
+   ],
+   "code": [
+    "companySettings.withSettings"
+   ],
+   "codeStatus": "built"
+  },
+  {
+   "need": "default_event_type",
+   "ref": "settings.md",
+   "kind": "setting",
+   "words": [
+    "default_event_type = rfq",
+    "the create screen must open with this type selected"
+   ],
+   "readFirst": [
+    "default_event_type (DEMO: rfi)"
+   ],
+   "build": [
+    "switch to the plan's first create screen's type"
+   ],
+   "yes": "none on DEMO",
+   "restore": "back",
+   "impossibleWhen": [],
+   "traps": [
+    "the single-stage drawer loses a changed type (10 Nov)"
+   ],
+   "code": [
+    "src/checks/sheetRunner.ts (from configure_single_stage)"
+   ],
+   "codeStatus": "built"
+  },
+  {
+   "need": "event_versioning_on",
+   "ref": "settings.md",
+   "kind": "setting",
+   "words": [
+    "Create New Version",
+    "version .1",
+    "versioning on"
+   ],
+   "readFirst": [
+    "is_event_versioning_enabled"
+   ],
+   "build": [
+    "usually already on (DEMO); hidden elsewhere → staff"
+   ],
+   "yes": "a staff session where off and hidden",
+   "restore": "as it was",
+   "impossibleWhen": [
+    "off and no staff session (Demo Account 2, Amity)"
+   ],
+   "traps": [
+    "a version must come before an award proposal"
+   ],
+   "code": [
+    "companySettings.withSettings",
+    "uiSetup.ts amended"
+   ],
+   "codeStatus": "partial"
+  },
+  {
+   "need": "setting_effect_known",
+   "ref": "settings.md",
+   "kind": "setting",
+   "words": [],
+   "readFirst": [
+    "the setting's effect (button / column / refusal)"
+   ],
+   "build": [
+    "read the effect before step 1 so a missing button is a set-up miss"
+   ],
+   "yes": "—",
+   "restore": "—",
+   "impossibleWhen": [],
+   "traps": [
+    "vendor masking on a round counts only with is_vendor_masking_allowed_for_everyone"
+   ],
+   "code": [
+    "settings_effects.py, greyed-out.json, refusing-settings.json (learn branch)",
+    "none in the runner yet"
+   ],
+   "codeStatus": "none yet"
+  },
+  {
+   "need": "right_template",
+   "ref": "templates.md",
+   "kind": "template",
+   "words": [
+    "existing pricing template",
+    "Buy Template",
+    "Project Purchase Template",
+    "RFQ Template - Materials",
+    "pricing template"
+   ],
+   "readFirst": [
+    "the company's templates, columns, template settings"
+   ],
+   "build": [
+    "pick by need (price sheet, PR columns, multi-currency, lock quote, partial awarding, serial) and say which",
+    "RFP template → configure_single_stage{eventType} first"
+   ],
+   "yes": "none",
+   "restore": "nothing",
+   "impossibleWhen": [],
+   "traps": [
+    "a stage with no template: 'Please select a valid column for savings'",
+    "technical stage needs Vendor Assessment",
+    "eRFX create screen is template first"
+   ],
+   "code": [
+    "eventJourney.ts choose.pricingTemplateUuid",
+    "configure_single_stage",
+    "StateShape.template"
+   ],
+   "codeStatus": "partial"
+  },
+  {
+   "need": "template_setting_switched",
+   "ref": "templates.md",
+   "kind": "template",
+   "words": [
+    "Event template setting:",
+    "Allow tie bid = No",
+    "Lock Quote After Submission",
+    "Allow to add price cap",
+    "is_buyer_not_allowed_to_add_surrogate_bid"
+   ],
+   "readFirst": [
+    "custom_configurations item_type Template for the template (a Company row overrides)"
+   ],
+   "build": [
+    "POST /custom_configuration/update_or_create {config_key, item_type:'Template', uuid:<encoded template id>, modifications:{value}} BEFORE the event is made"
+   ],
+   "yes": "Animesh's / the tester's yes on a client template; prefer a QA copy",
+   "restore": "old value back; read back",
+   "impossibleWhen": [],
+   "traps": [
+    "copied into trade_requests.config at creation; body.configurations on the event is ignored",
+    "the settings reader does not read the Template catalogue yet"
+   ],
+   "code": [
+    "prototype/scripts/_tie-template.ts (on demo since 8 Dec)"
+   ],
+   "codeStatus": "partial"
+  },
+  {
+   "need": "tie_bid_disallowed",
+   "ref": "templates.md",
+   "kind": "template",
+   "words": [
+    "Allow tie bid = No",
+    "A first bid matching another vendor's line price is refused",
+    "ties another vendor's live bid"
+   ],
+   "readFirst": [
+    "is_tie_bid_allowed on the template"
+   ],
+   "build": [
+    "template setting switch (above) on a QA copy before the event"
+   ],
+   "yes": "a yes for a client template",
+   "restore": "back to the old value",
+   "impossibleWhen": [],
+   "traps": [
+    "DLF: use_stage_based_tie_ranking only there"
+   ],
+   "code": [
+    "none yet"
+   ],
+   "codeStatus": "none yet"
+  },
+  {
+   "need": "multi_currency_template",
+   "ref": "templates.md",
+   "kind": "template",
+   "words": [
+    "multi-currency",
+    "Edit Currencies",
+    "USD"
+   ],
+   "readFirst": [
+    "isMultiCurrencyEnabled on the template"
+   ],
+   "build": [
+    "pick a template with multi-currency on ('test currency' allows only USD)"
+   ],
+   "yes": "none",
+   "restore": "nothing",
+   "impossibleWhen": [
+    "no template with it on"
+   ],
+   "traps": [
+    "PROCOL DEMO Buy Template 2804 has it off → no Edit Currencies button"
+   ],
+   "code": [
+    "_cur.ts (on demo since 8 Dec)"
+   ],
+   "codeStatus": "none yet"
+  },
+  {
+   "need": "template_qa_copy",
+   "ref": "templates.md",
+   "kind": "template",
+   "words": [
+    "QA TVAL",
+    "QA TAT",
+    "template column rules"
+   ],
+   "readFirst": [
+    "our own copies (QA tag)"
+   ],
+   "build": [
+    "POST /templates/:id/duplicate from the console",
+    "or POST /templates {template_for, template_type:'default'}",
+    "DELETE /templates/<uuid> after"
+   ],
+   "yes": "a console session; none afterwards for our own",
+   "restore": "delete the copy",
+   "impossibleWhen": [
+    "no console session"
+   ],
+   "traps": [
+    "duplicate from the client app → 401 and sign-out",
+    "an inactive template cannot be re-activated",
+    "names unique per company (422 code 8)"
+   ],
+   "code": [
+    "none yet"
+   ],
+   "codeStatus": "none yet"
+  },
+  {
+   "need": "po_forms_enabled",
+   "ref": "templates.md",
+   "kind": "template",
+   "words": [
+    "PO form",
+    "Generate PO",
+    "PO form contains",
+    "dedicated no-approval PO path"
+   ],
+   "readFirst": [
+    "custom_po_enabled",
+    "an ACTIVE t-po template"
+   ],
+   "build": [
+    "award → proposal → POST /proposal/<uuid>/create_po_form → /po-form/<uuid> → Submit Proposal"
+   ],
+   "yes": "none on DEMO",
+   "restore": "list records",
+   "impossibleWhen": [
+    "M3M: no active t-po template, cannot re-activate"
+   ],
+   "traps": [
+    "without create_po_form: 'Please award for at least one Vendor'"
+   ],
+   "code": [
+    "create_po_form (aw-e2e-ui.ts)",
+    "aw-e2e-build.ts",
+    "_award_pf.ts, _submit.ts (on demo since 8 Dec)"
+   ],
+   "codeStatus": "partial"
+  },
+  {
+   "need": "template_studio_template",
+   "ref": "templates.md",
+   "kind": "template",
+   "words": [
+    "Template Studio",
+    "onboarding template",
+    "intake template",
+    "Intake Condition Mapping"
+   ],
+   "readFirst": [
+    "the company's active buyer-form / intake templates"
+   ],
+   "build": [
+    "console → Manage Templates (client_company_uuid on every call)"
+   ],
+   "yes": "a console session; a yes for anything that becomes ACTIVE",
+   "restore": "delete our own",
+   "impossibleWhen": [],
+   "traps": [
+    "a new buyer-form template becomes the company's active one"
+   ],
+   "code": [
+    "ts-api-run.ts, ts-ui-run.ts (on demo since 8 Dec)"
+   ],
+   "codeStatus": "none yet"
+  },
+  {
+   "need": "template_audit_trail_available",
+   "ref": "templates.md",
+   "kind": "template",
+   "words": [
+    "Template History",
+    "restore a version",
+    "audit trail"
+   ],
+   "readFirst": [
+    "is_template_audit_trail_available"
+   ],
+   "build": [
+    "run on the sandbox / preview"
+   ],
+   "yes": "restore: super admin / Procol staff only",
+   "restore": "—",
+   "impossibleWhen": [
+    "on UAT"
+   ],
+   "traps": [],
+   "code": [
+    "none yet"
+   ],
+   "codeStatus": "none yet"
+  },
+  {
+   "need": "approval_workflow_qa_approver",
+   "ref": "workflows.md",
+   "kind": "workflow",
+   "words": [
+    "approval required",
+    "the approver approves",
+    "the approver rejects",
+    "award approval",
+    "PO approver",
+    "In-Principle approval"
+   ],
+   "readFirst": [
+    "approval_flows of that type; which one the pop-up picks (initiator team role × category × value)"
+   ],
+   "build": [
+    "use a flow ending on the login or a QA identity",
+    "else create QA_Platform AW … (create_approval_flows) and read it back"
+   ],
+   "yes": "a yes per workflow change (Animesh, 3 Dec)",
+   "restore": "delete only our own (aw-cleanup.ts)",
+   "impossibleWhen": [
+    "the only applying flows end on real people"
+   ],
+   "traps": [
+    "team edit page PATCHes every flow of the team",
+    "Amity QA flows deleted 20 Nov — never re-create",
+    "DEMO QA approver 28398 inactive (3 Dec)"
+   ],
+   "code": [
+    "scripts/ipa-setup.ts flow",
+    "procol-ui-tests/scripts/aw-cleanup.ts",
+    "ema-flow.ts (on demo since 8 Dec)"
+   ],
+   "codeStatus": "partial"
+  },
+  {
+   "need": "no_approval_workflow",
+   "ref": "workflows.md",
+   "kind": "workflow",
+   "words": [
+    "PO approval = Absent",
+    "award_approval absent",
+    "po_approval absent",
+    "no approval",
+    "no-approval PO path"
+   ],
+   "readFirst": [
+    "every flow of that type and whether one applies (catch-all 'test' flows)"
+   ],
+   "build": [
+    "run where no flow applies; never switch a client's flow off"
+   ],
+   "yes": "switching off our own QA flow: none; anyone else's: never",
+   "restore": "our flow back on",
+   "impossibleWhen": [
+    "a catch-all flow applies to everything and is not ours"
+   ],
+   "traps": [
+    "1 Dec: read as a company setting and refused"
+   ],
+   "code": [
+    "none yet"
+   ],
+   "codeStatus": "none yet"
+  },
+  {
+   "need": "approve_as_approver",
+   "ref": "workflows.md",
+   "kind": "workflow",
+   "words": [
+    "the approver approves",
+    "reject with a remark",
+    "Add Response",
+    "Approval Remarks"
+   ],
+   "readFirst": [
+    "GET …/get_pending_approvals (approver's session)",
+    "the TAT"
+   ],
+   "build": [
+    "/approvals?viewType=approver → tick row → Add Response → remark → Approve / Reject",
+    "API: POST resolve_approval {approver_uuid, resolution}"
+   ],
+   "yes": "none as the login or a QA approver; never a real person",
+   "restore": "—",
+   "impossibleWhen": [
+    "the approver is a real person"
+   ],
+   "traps": [
+    "approvals expire (TAT) — DEMO award TAT 1 min",
+    "drawer cards carry no project name → confirm in the DB"
+   ],
+   "code": [
+    "src/ui/ipaStates.ts resolve_approval",
+    "_approve.ts (on demo since 8 Dec)"
+   ],
+   "codeStatus": "partial"
+  },
+  {
+   "need": "submit_guard",
+   "ref": "workflows.md",
+   "kind": "workflow",
+   "words": [
+    "Submit Proposal",
+    "Submit for approval",
+    "Send for Validation"
+   ],
+   "readFirst": [
+    "the workflow name and approvers in the Submit window"
+   ],
+   "build": [
+    "read who it goes to; not a QA person / the login → STOP"
+   ],
+   "yes": "never send to a real person",
+   "restore": "—",
+   "impossibleWhen": [],
+   "traps": [
+    "SLR Submit listed real approvers",
+    "Amity 'R&D b' → placeholder gmail users",
+    "never 'Send for Validation' on GMMCO"
+   ],
+   "code": [
+    "none yet"
+   ],
+   "codeStatus": "none yet"
+  },
+  {
+   "need": "withdraw_approval_or_draft",
+   "ref": "workflows.md",
+   "kind": "workflow",
+   "words": [
+    "withdraw the approval",
+    "Withdraw Proposal",
+    "recall"
+   ],
+   "readFirst": [
+    "the proposal's state"
+   ],
+   "build": [
+    "⋮ beside 'Go back to project' → Withdraw Approval",
+    "POST /proposal/discard_draft_proposal {proposal_id} for an empty draft"
+   ],
+   "yes": "none on our own event",
+   "restore": "—",
+   "impossibleWhen": [],
+   "traps": [
+    "an empty draft proposal hides Start Awarding"
+   ],
+   "code": [
+    "discard_draft_proposal (run-deep3.ts, send.ts)"
+   ],
+   "codeStatus": "partial"
+  },
+  {
+   "need": "approval_by_email",
+   "ref": "workflows.md",
+   "kind": "workflow",
+   "words": [
+    "approve from the email",
+    "the approval email"
+   ],
+   "readFirst": [
+    "procol_variables.allowed_real_emails",
+    "Mailpit"
+   ],
+   "build": [
+    "read the mail in Mailpit or the tester's Gmail"
+   ],
+   "yes": "the tester's own mailbox",
+   "restore": "—",
+   "impossibleWhen": [
+    "mail is Graph-sent (DLF)"
+   ],
+   "traps": [
+    "ahoy_messages proves rendering, not delivery"
+   ],
+   "code": [
+    "menLib.ts (Mailpit)"
+   ],
+   "codeStatus": "partial"
+  },
+  {
+   "need": "qa_vendor_on_company",
+   "ref": "vendors.md",
+   "kind": "vendor",
+   "words": [
+    "Vendor A",
+    "Vendor B",
+    "QA_Platform Vendor 1",
+    "QA_Platform Vendor 2",
+    "Vendor 1 and Vendor 2"
+   ],
+   "readFirst": [
+    "qaVendorsFor(companyId)",
+    "the company's row"
+   ],
+   "build": [
+    "POST /invitations/send_invite {skip_vendor_onboarding:true} → verify_otp → POST /v1/vendor_signup",
+    "record it"
+   ],
+   "yes": "none on DEMO / Demo Account 2; the tester's yes elsewhere; GMMCO never",
+   "restore": "vendors stay",
+   "impossibleWhen": [
+    "GMMCO"
+   ],
+   "traps": [
+    "each DEMO QA vendor has two companies — award the invited one (Home → 826)"
+   ],
+   "code": [
+    "src/checks/matrixVendors.ts ensureQaVendors, qaVendorsFor"
+   ],
+   "codeStatus": "built"
+  },
+  {
+   "need": "qa_vendor_can_sign_in",
+   "ref": "vendors.md",
+   "kind": "vendor",
+   "words": [
+    "log in to the vendor portal"
+   ],
+   "readFirst": [
+    "readVendorState"
+   ],
+   "build": [
+    "as above + the portal sign-in"
+   ],
+   "yes": "none",
+   "restore": "—",
+   "impossibleWhen": [],
+   "traps": [
+    "vendor-app token on /orders kills the session"
+   ],
+   "code": [
+    "src/checks/actors.ts vendorSessionFor"
+   ],
+   "codeStatus": "built"
+  },
+  {
+   "need": "vendor_code_on_qa_vendor",
+   "ref": "vendors.md",
+   "kind": "vendor",
+   "words": [
+    "Vendor Code",
+    "vendor.code is required",
+    "Vendor Name fills only from Vendor Code"
+   ],
+   "readFirst": [
+    "buyer_seller_company_mappings vendor code"
+   ],
+   "build": [
+    "set the code on the mapping through the vendor screen"
+   ],
+   "yes": "ask before writing one on a client",
+   "restore": "clear if a later case needs none",
+   "impossibleWhen": [],
+   "traps": [
+    "QA vendors have none by default; DLF Demo2 has one"
+   ],
+   "code": [
+    "none yet"
+   ],
+   "codeStatus": "none yet"
+  },
+  {
+   "need": "invite_named_vendor",
+   "ref": "vendors.md",
+   "kind": "vendor",
+   "words": [
+    "invite",
+    "Invite Vendor",
+    "Search vendors you want to add",
+    "Vendor D is not invited"
+   ],
+   "readFirst": [
+    "participants already on the event (products add their mapped vendors)"
+   ],
+   "build": [
+    "named → search and add exactly that one; not named → the run's QA vendors; never 'Invite Vendor / Invite N more'"
+   ],
+   "yes": "—",
+   "restore": "—",
+   "impossibleWhen": [
+    "the case presses 'Invite Vendor' (all suggested) on a QA-only run → Blocked"
+   ],
+   "traps": [
+    "248 suggested vendors on DEMO (23 Nov)",
+    "API renames titles to spine-API-automation-<n>"
+   ],
+   "code": [
+    "CreateEventPage.ts inviteExactly, removeNonQaParticipants",
+    "runPlan.ts INVITE_ALL, auditPublishedAudience"
+   ],
+   "codeStatus": "built"
+  },
+  {
+   "need": "qa_vendor_own_bid",
+   "ref": "vendors.md",
+   "kind": "vendor",
+   "words": [
+    "has submitted a bid",
+    "has a submitted bid",
+    "quoted",
+    "bid of INR",
+    "line 1 bid of",
+    "bid total",
+    "two bidders"
+   ],
+   "readFirst": [
+    "bid_trade_products per vendor per line (setupReadBack)"
+   ],
+   "build": [
+    "the journey's bid step with the case's numbers (bidPrices, linePrices, extraBidders)",
+    "read back before step 1"
+   ],
+   "yes": "none for QA vendors",
+   "restore": "—",
+   "impossibleWhen": [
+    "more than two bidders",
+    "a later bidder without the first",
+    "a vendor quoting less than the line"
+   ],
+   "traps": [
+    "before 3 Dec every built bid was 139",
+    "two bidders with no prices bid 100 / 90"
+   ],
+   "code": [
+    "eventJourney.ts bidPrices, linePrices, extraBidders",
+    "src/ui/stateRecipe.ts",
+    "src/ui/setupReadBack.ts"
+   ],
+   "codeStatus": "partial"
+  },
+  {
+   "need": "surrogate_bid",
+   "ref": "vendors.md",
+   "kind": "vendor",
+   "words": [
+    "surrogate bid",
+    "Add Bid",
+    "on behalf of the vendor",
+    "Surrogate Bid Reference"
+   ],
+   "readFirst": [
+    "the vendor is invited (and in the technical stage)"
+   ],
+   "build": [
+    "Participants → vendor's Actions → Add Bid → prices → Surrogate Bid Reference → Submit Quote"
+   ],
+   "yes": "none on our own event",
+   "restore": "—",
+   "impossibleWhen": [
+    "is_buyer_not_allowed_to_add_surrogate_bid on the template"
+   ],
+   "traps": [
+    "needed where Master QCS hides API bids (M3M)"
+   ],
+   "code": [
+    "qcsAudienceSteps.ts, runPlan.ts (surrogate steps)"
+   ],
+   "codeStatus": "built"
+  },
+  {
+   "need": "event_state_draft",
+   "ref": "start-states.md",
+   "kind": "start-state",
+   "words": [
+    "draft",
+    "not yet published"
+   ],
+   "readFirst": [
+    "readBackEvent + readBackDiff after the build"
+   ],
+   "build": [
+    "buildUiState(companyId, 'draft', shape from the case)"
+   ],
+   "yes": "none (our own event)",
+   "restore": "nothing; list it",
+   "impossibleWhen": [],
+   "traps": [
+    "the app shifts a past start — wait on ending_at"
+   ],
+   "code": [
+    "src/ui/uiSetup.ts buildUiState",
+    "src/ui/setupReadBack.ts"
+   ],
+   "codeStatus": "built"
+  },
+  {
+   "need": "event_state_live",
+   "ref": "start-states.md",
+   "kind": "start-state",
+   "words": [
+    "is live",
+    "live for bidding"
+   ],
+   "readFirst": [
+    "readBackEvent + readBackDiff after the build"
+   ],
+   "build": [
+    "buildUiState(companyId, 'live', shape from the case)"
+   ],
+   "yes": "none (our own event)",
+   "restore": "nothing; list it",
+   "impossibleWhen": [],
+   "traps": [
+    "the app shifts a past start — wait on ending_at"
+   ],
+   "code": [
+    "src/ui/uiSetup.ts buildUiState",
+    "src/ui/setupReadBack.ts"
+   ],
+   "codeStatus": "built"
+  },
+  {
+   "need": "event_state_bid",
+   "ref": "start-states.md",
+   "kind": "start-state",
+   "words": [
+    "has a submitted bid",
+    "live with Vendor 1's bid"
+   ],
+   "readFirst": [
+    "readBackEvent + readBackDiff after the build"
+   ],
+   "build": [
+    "buildUiState(companyId, 'bid', shape from the case)"
+   ],
+   "yes": "none (our own event)",
+   "restore": "nothing; list it",
+   "impossibleWhen": [],
+   "traps": [
+    "the app shifts a past start — wait on ending_at"
+   ],
+   "code": [
+    "src/ui/uiSetup.ts buildUiState",
+    "src/ui/setupReadBack.ts"
+   ],
+   "codeStatus": "built"
+  },
+  {
+   "need": "event_state_closed",
+   "ref": "start-states.md",
+   "kind": "start-state",
+   "words": [
+    "closed",
+    "ended",
+    "reached its end time",
+    "bidding has closed"
+   ],
+   "readFirst": [
+    "readBackEvent + readBackDiff after the build"
+   ],
+   "build": [
+    "buildUiState(companyId, 'closed', shape from the case)"
+   ],
+   "yes": "none (our own event)",
+   "restore": "nothing; list it",
+   "impossibleWhen": [],
+   "traps": [
+    "the app shifts a past start — wait on ending_at"
+   ],
+   "code": [
+    "src/ui/uiSetup.ts buildUiState",
+    "src/ui/setupReadBack.ts"
+   ],
+   "codeStatus": "built"
+  },
+  {
+   "need": "event_state_closed_two_bids",
+   "ref": "start-states.md",
+   "kind": "start-state",
+   "words": [
+    "closed with two bids",
+    "two awarded vendors"
+   ],
+   "readFirst": [
+    "readBackEvent + readBackDiff after the build"
+   ],
+   "build": [
+    "buildUiState(companyId, 'closed_two_bids', shape from the case)"
+   ],
+   "yes": "none (our own event)",
+   "restore": "nothing; list it",
+   "impossibleWhen": [],
+   "traps": [
+    "the app shifts a past start — wait on ending_at"
+   ],
+   "code": [
+    "src/ui/uiSetup.ts buildUiState",
+    "src/ui/setupReadBack.ts"
+   ],
+   "codeStatus": "built"
+  },
+  {
+   "need": "event_state_proposal",
+   "ref": "start-states.md",
+   "kind": "start-state",
+   "words": [
+    "award proposal being prepared",
+    "in awarding"
+   ],
+   "readFirst": [
+    "readBackEvent + readBackDiff after the build"
+   ],
+   "build": [
+    "buildUiState(companyId, 'proposal', shape from the case)"
+   ],
+   "yes": "none (our own event)",
+   "restore": "nothing; list it",
+   "impossibleWhen": [],
+   "traps": [
+    "the app shifts a past start — wait on ending_at"
+   ],
+   "code": [
+    "src/ui/uiSetup.ts buildUiState",
+    "src/ui/setupReadBack.ts"
+   ],
+   "codeStatus": "built"
+  },
+  {
+   "need": "event_state_awarded",
+   "ref": "start-states.md",
+   "kind": "start-state",
+   "words": [
+    "awarded",
+    "approved award"
+   ],
+   "readFirst": [
+    "readBackEvent + readBackDiff after the build"
+   ],
+   "build": [
+    "buildUiState(companyId, 'awarded', shape from the case)"
+   ],
+   "yes": "none (our own event)",
+   "restore": "nothing; list it",
+   "impossibleWhen": [],
+   "traps": [
+    "the app shifts a past start — wait on ending_at"
+   ],
+   "code": [
+    "src/ui/uiSetup.ts buildUiState",
+    "src/ui/setupReadBack.ts"
+   ],
+   "codeStatus": "built"
+  },
+  {
+   "need": "event_state_converted",
+   "ref": "start-states.md",
+   "kind": "start-state",
+   "words": [
+    "converted to a live auction"
+   ],
+   "readFirst": [
+    "readBackEvent + readBackDiff after the build"
+   ],
+   "build": [
+    "buildUiState(companyId, 'converted', shape from the case)"
+   ],
+   "yes": "none (our own event)",
+   "restore": "nothing; list it",
+   "impossibleWhen": [],
+   "traps": [
+    "the app shifts a past start — wait on ending_at"
+   ],
+   "code": [
+    "src/ui/uiSetup.ts buildUiState",
+    "src/ui/setupReadBack.ts"
+   ],
+   "codeStatus": "built"
+  },
+  {
+   "need": "event_state_withdrawn",
+   "ref": "start-states.md",
+   "kind": "start-state",
+   "words": [
+    "withdrawn"
+   ],
+   "readFirst": [
+    "readBackEvent + readBackDiff after the build"
+   ],
+   "build": [
+    "buildUiState(companyId, 'withdrawn', shape from the case)"
+   ],
+   "yes": "none (our own event)",
+   "restore": "nothing; list it",
+   "impossibleWhen": [],
+   "traps": [
+    "the app shifts a past start — wait on ending_at"
+   ],
+   "code": [
+    "src/ui/uiSetup.ts buildUiState",
+    "src/ui/setupReadBack.ts"
+   ],
+   "codeStatus": "built"
+  },
+  {
+   "need": "event_state_amended",
+   "ref": "start-states.md",
+   "kind": "start-state",
+   "words": [
+    "amendment",
+    "amended"
+   ],
+   "readFirst": [
+    "readBackEvent + readBackDiff after the build"
+   ],
+   "build": [
+    "buildUiState(companyId, 'amended', shape from the case)"
+   ],
+   "yes": "none (our own event)",
+   "restore": "nothing; list it",
+   "impossibleWhen": [],
+   "traps": [
+    "the app shifts a past start — wait on ending_at"
+   ],
+   "code": [
+    "src/ui/uiSetup.ts buildUiState",
+    "src/ui/setupReadBack.ts"
+   ],
+   "codeStatus": "built"
+  },
+  {
+   "need": "event_state_uninvited",
+   "ref": "start-states.md",
+   "kind": "start-state",
+   "words": [
+    "is not invited"
+   ],
+   "readFirst": [
+    "readBackEvent + readBackDiff after the build"
+   ],
+   "build": [
+    "buildUiState(companyId, 'uninvited', shape from the case)"
+   ],
+   "yes": "none (our own event)",
+   "restore": "nothing; list it",
+   "impossibleWhen": [],
+   "traps": [
+    "the app shifts a past start — wait on ending_at"
+   ],
+   "code": [
+    "src/ui/uiSetup.ts buildUiState",
+    "src/ui/setupReadBack.ts"
+   ],
+   "codeStatus": "built"
+  },
+  {
+   "need": "event_state_pr_rfq",
+   "ref": "start-states.md",
+   "kind": "start-state",
+   "words": [
+    "RFQ made from that PR",
+    "PR-based"
+   ],
+   "readFirst": [
+    "readBackEvent + readBackDiff after the build"
+   ],
+   "build": [
+    "buildUiState(companyId, 'pr_rfq', shape from the case)"
+   ],
+   "yes": "none (our own event)",
+   "restore": "nothing; list it",
+   "impossibleWhen": [],
+   "traps": [
+    "the app shifts a past start — wait on ending_at"
+   ],
+   "code": [
+    "src/ui/uiSetup.ts buildUiState",
+    "src/ui/setupReadBack.ts"
+   ],
+   "codeStatus": "built"
+  },
+  {
+   "need": "control_present_before_step1",
+   "ref": "start-states.md",
+   "kind": "start-state",
+   "words": [],
+   "readFirst": [
+    "the opened screen: control present / enabled / visible"
+   ],
+   "build": [
+    "check before step 1; missing or greyed = Set-up did not work unless the case expects it"
+   ],
+   "yes": "—",
+   "restore": "—",
+   "impossibleWhen": [],
+   "traps": [
+    "1 Dec: a DISABLED Counter Offer was called an automation gap"
+   ],
+   "code": [
+    "none yet"
+   ],
+   "codeStatus": "none yet"
+  },
+  {
+   "need": "evaluation_window_running",
+   "ref": "start-states.md",
+   "kind": "start-state",
+   "words": [
+    "in Evaluation",
+    "evaluation window",
+    "Send Bulk Counter Offer"
+   ],
+   "readFirst": [
+    "recipeFrom: cannot / builderLimits"
+   ],
+   "build": [],
+   "yes": "—",
+   "restore": "—",
+   "impossibleWhen": [
+    "always today: evaluation_two_bids is not built"
+   ],
+   "traps": [
+    "the case stops before the compile as 'Set-up did not work: … cannot make … yet' (lesson 56)"
+   ],
+   "code": [
+    "src/ui/stateRecipe.ts (names it)",
+    "build: none yet"
+   ],
+   "codeStatus": "none yet"
+  },
+  {
+   "need": "third_bidder",
+   "ref": "start-states.md",
+   "kind": "start-state",
+   "words": [
+    "Vendor 3",
+    "Vendor C",
+    "four submitted quotes",
+    "Vendor 1 through Vendor 4"
+   ],
+   "readFirst": [
+    "recipeFrom: cannot / builderLimits"
+   ],
+   "build": [],
+   "yes": "—",
+   "restore": "—",
+   "impossibleWhen": [
+    "always today: the builder makes at most two bidders"
+   ],
+   "traps": [
+    "the case stops before the compile as 'Set-up did not work: … cannot make … yet' (lesson 56)"
+   ],
+   "code": [
+    "src/ui/stateRecipe.ts (names it)",
+    "build: none yet"
+   ],
+   "codeStatus": "none yet"
+  },
+  {
+   "need": "partial_quantity_quote",
+   "ref": "start-states.md",
+   "kind": "start-state",
+   "words": [
+    "quoted quantity 8",
+    "Vendor A quoted all 10 pieces"
+   ],
+   "readFirst": [
+    "recipeFrom: cannot / builderLimits"
+   ],
+   "build": [],
+   "yes": "—",
+   "restore": "—",
+   "impossibleWhen": [
+    "always today: bids always cover the full line"
+   ],
+   "traps": [
+    "the case stops before the compile as 'Set-up did not work: … cannot make … yet' (lesson 56)"
+   ],
+   "code": [
+    "src/ui/stateRecipe.ts (names it)",
+    "build: none yet"
+   ],
+   "codeStatus": "none yet"
+  },
+  {
+   "need": "per_line_quantities",
+   "ref": "start-states.md",
+   "kind": "start-state",
+   "words": [
+    "Line 1 Quantity Requested 10 each and Line 2 Quantity Requested 6 each"
+   ],
+   "readFirst": [
+    "recipeFrom: cannot / builderLimits"
+   ],
+   "build": [],
+   "yes": "—",
+   "restore": "—",
+   "impossibleWhen": [
+    "always today: one quantity for all lines"
+   ],
+   "traps": [
+    "the case stops before the compile as 'Set-up did not work: … cannot make … yet' (lesson 56)"
+   ],
+   "code": [
+    "src/ui/stateRecipe.ts (names it)",
+    "build: none yet"
+   ],
+   "codeStatus": "none yet"
+  },
+  {
+   "need": "pending_counter_offer",
+   "ref": "start-states.md",
+   "kind": "start-state",
+   "words": [
+    "a pending counter offer"
+   ],
+   "readFirst": [
+    "recipeFrom: cannot / builderLimits"
+   ],
+   "build": [],
+   "yes": "—",
+   "restore": "—",
+   "impossibleWhen": [
+    "always today: no builder step"
+   ],
+   "traps": [
+    "the case stops before the compile as 'Set-up did not work: … cannot make … yet' (lesson 56)"
+   ],
+   "code": [
+    "src/ui/stateRecipe.ts (names it)",
+    "build: none yet"
+   ],
+   "codeStatus": "none yet"
+  },
+  {
+   "need": "accepted_counter_offer",
+   "ref": "start-states.md",
+   "kind": "start-state",
+   "words": [
+    "has accepted INR"
+   ],
+   "readFirst": [
+    "recipeFrom: cannot / builderLimits"
+   ],
+   "build": [],
+   "yes": "—",
+   "restore": "—",
+   "impossibleWhen": [
+    "always today: no builder step"
+   ],
+   "traps": [
+    "the case stops before the compile as 'Set-up did not work: … cannot make … yet' (lesson 56)"
+   ],
+   "code": [
+    "src/ui/stateRecipe.ts (names it)",
+    "build: none yet"
+   ],
+   "codeStatus": "none yet"
+  },
+  {
+   "need": "declined_invitation",
+   "ref": "start-states.md",
+   "kind": "start-state",
+   "words": [
+    "has declined the invitation"
+   ],
+   "readFirst": [
+    "recipeFrom: cannot / builderLimits"
+   ],
+   "build": [],
+   "yes": "—",
+   "restore": "—",
+   "impossibleWhen": [
+    "always today: no builder step"
+   ],
+   "traps": [
+    "the case stops before the compile as 'Set-up did not work: … cannot make … yet' (lesson 56)"
+   ],
+   "code": [
+    "src/ui/stateRecipe.ts (names it)",
+    "build: none yet"
+   ],
+   "codeStatus": "none yet"
+  },
+  {
+   "need": "second_round_quotes",
+   "ref": "start-states.md",
+   "kind": "start-state",
+   "words": [
+    "in round 2",
+    "Round 1 and Round 2"
+   ],
+   "readFirst": [
+    "recipeFrom: cannot / builderLimits"
+   ],
+   "build": [],
+   "yes": "—",
+   "restore": "—",
+   "impossibleWhen": [
+    "always today: no builder step"
+   ],
+   "traps": [
+    "the case stops before the compile as 'Set-up did not work: … cannot make … yet' (lesson 56)"
+   ],
+   "code": [
+    "src/ui/stateRecipe.ts (names it)",
+    "build: none yet"
+   ],
+   "codeStatus": "none yet"
+  },
+  {
+   "need": "request_window",
+   "ref": "start-states.md",
+   "kind": "start-state",
+   "words": [
+    "Request Best Price window",
+    "Request Cost Breakdown"
+   ],
+   "readFirst": [
+    "recipeFrom: cannot / builderLimits"
+   ],
+   "build": [],
+   "yes": "—",
+   "restore": "—",
+   "impossibleWhen": [
+    "always today: no builder step"
+   ],
+   "traps": [
+    "the case stops before the compile as 'Set-up did not work: … cannot make … yet' (lesson 56)"
+   ],
+   "code": [
+    "src/ui/stateRecipe.ts (names it)",
+    "build: none yet"
+   ],
+   "codeStatus": "none yet"
+  },
+  {
+   "need": "service_rfq",
+   "ref": "start-states.md",
+   "kind": "start-state",
+   "words": [
+    "service PR",
+    "service RFQ"
+   ],
+   "readFirst": [
+    "recipeFrom: cannot / builderLimits"
+   ],
+   "build": [],
+   "yes": "—",
+   "restore": "—",
+   "impossibleWhen": [
+    "always today: service PRs come from SAP / the dev"
+   ],
+   "traps": [
+    "the case stops before the compile as 'Set-up did not work: … cannot make … yet' (lesson 56)"
+   ],
+   "code": [
+    "src/ui/stateRecipe.ts (names it)",
+    "build: none yet"
+   ],
+   "codeStatus": "none yet"
+  },
+  {
+   "need": "contract",
+   "ref": "start-states.md",
+   "kind": "start-state",
+   "words": [
+    "contract",
+    "Purchase via contract",
+    "Superseded contract"
+   ],
+   "readFirst": [
+    "recipeFrom: cannot / builderLimits"
+   ],
+   "build": [],
+   "yes": "—",
+   "restore": "—",
+   "impossibleWhen": [
+    "always today: no builder step (GMMCO: award → Create Contract)"
+   ],
+   "traps": [
+    "the case stops before the compile as 'Set-up did not work: … cannot make … yet' (lesson 56)"
+   ],
+   "code": [
+    "src/ui/stateRecipe.ts (names it)",
+    "build: none yet"
+   ],
+   "codeStatus": "none yet"
+  },
+  {
+   "need": "withdrawn_proposal",
+   "ref": "start-states.md",
+   "kind": "start-state",
+   "words": [
+    "withdrawn proposal"
+   ],
+   "readFirst": [
+    "recipeFrom: cannot / builderLimits"
+   ],
+   "build": [],
+   "yes": "—",
+   "restore": "—",
+   "impossibleWhen": [
+    "always today: no builder step"
+   ],
+   "traps": [
+    "the case stops before the compile as 'Set-up did not work: … cannot make … yet' (lesson 56)"
+   ],
+   "code": [
+    "src/ui/stateRecipe.ts (names it)",
+    "build: none yet"
+   ],
+   "codeStatus": "none yet"
+  },
+  {
+   "need": "overdue_approval",
+   "ref": "start-states.md",
+   "kind": "start-state",
+   "words": [
+    "Overdue"
+   ],
+   "readFirst": [
+    "recipeFrom: cannot / builderLimits"
+   ],
+   "build": [],
+   "yes": "—",
+   "restore": "—",
+   "impossibleWhen": [
+    "always today: no builder step (DEMO award TAT is 1 min)"
+   ],
+   "traps": [
+    "the case stops before the compile as 'Set-up did not work: … cannot make … yet' (lesson 56)"
+   ],
+   "code": [
+    "src/ui/stateRecipe.ts (names it)",
+    "build: none yet"
+   ],
+   "codeStatus": "none yet"
+  },
+  {
+   "need": "recreate_order_copy",
+   "ref": "start-states.md",
+   "kind": "start-state",
+   "words": [
+    "Recreate Order",
+    "a copy"
+   ],
+   "readFirst": [
+    "recipeFrom: cannot / builderLimits"
+   ],
+   "build": [],
+   "yes": "—",
+   "restore": "—",
+   "impossibleWhen": [
+    "always today: no builder step"
+   ],
+   "traps": [
+    "the case stops before the compile as 'Set-up did not work: … cannot make … yet' (lesson 56)"
+   ],
+   "code": [
+    "src/ui/stateRecipe.ts (names it)",
+    "build: none yet"
+   ],
+   "codeStatus": "none yet"
+  },
+  {
+   "need": "po_in_status",
+   "ref": "start-states.md",
+   "kind": "start-state",
+   "words": [
+    "generated PO",
+    "declined PO",
+    "released PO",
+    "PO not active",
+    "Order Failed"
+   ],
+   "readFirst": [
+    "orders.purchase_order_status (0/1/2/3)"
+   ],
+   "build": [
+    "award → approve → order",
+    "Update PO Status on the console where the ERP declines"
+   ],
+   "yes": "a console session for Update PO Status",
+   "restore": "—",
+   "impossibleWhen": [
+    "'PO not active' on companies without GRN (M3M)"
+   ],
+   "traps": [
+    "DLF ERP push needs vendor code + pr_number + plant doc series"
+   ],
+   "code": [
+    "create_po, expect_po_items steps",
+    "verifyRows.ts ordersOfEventGroup",
+    "statuses: none yet"
+   ],
+   "codeStatus": "partial"
+  },
+  {
+   "need": "pr_line_in_state",
+   "ref": "start-states.md",
+   "kind": "start-state",
+   "words": [
+    "open quantity 10",
+    "partly used",
+    "PR line",
+    "Qty Open",
+    "in progress",
+    "closed PR line"
+   ],
+   "readFirst": [
+    "the PR line's status and quantities (SELECT)"
+   ],
+   "build": [],
+   "yes": "never a client's real ERP PR",
+   "restore": "—",
+   "impossibleWhen": [
+    "PRs only from the ERP (DLF, Laxmi)"
+   ],
+   "traps": [
+    "new POs leave lines 'in progress'; amendment awards close them"
+   ],
+   "code": [
+    "none yet"
+   ],
+   "codeStatus": "none yet"
+  },
+  {
+   "need": "new_version",
+   "ref": "start-states.md",
+   "kind": "start-state",
+   "words": [
+    "Create New Version",
+    "version .1",
+    "numbered copy"
+   ],
+   "readFirst": [
+    "can_create_new_version (versioning on, published, latest, no award proposal, no lot split)"
+   ],
+   "build": [
+    "POST /item_versions before the award"
+   ],
+   "yes": "none on our own event",
+   "restore": "—",
+   "impossibleWhen": [
+    "an award proposal already exists",
+    "Gulbrandsen (VER-B01)"
+   ],
+   "traps": [],
+   "code": [
+    "src/ui/uiSetup.ts amendEvent, item_versions"
+   ],
+   "codeStatus": "built"
+  },
+  {
+   "need": "round_extended",
+   "ref": "start-states.md",
+   "kind": "start-state",
+   "words": [
+    "extend the round",
+    "End Submission Time",
+    "End Evaluation Time"
+   ],
+   "readFirst": [
+    "the round's ending_at"
+   ],
+   "build": [
+    "PATCH /trade/<uuid> {increase_auction_time}"
+   ],
+   "yes": "none on our own event",
+   "restore": "—",
+   "impossibleWhen": [
+    "End Submission / Evaluation Time without trade_force_close"
+   ],
+   "traps": [
+    "30-minute default windows"
+   ],
+   "code": [
+    "_extend.ts (on demo since 8 Dec)"
+   ],
+   "codeStatus": "none yet"
+  },
+  {
+   "need": "fresh_copy",
+   "ref": "start-states.md",
+   "kind": "start-state",
+   "words": [],
+   "readFirst": [
+    "was the record made for this case?"
+   ],
+   "build": [
+    "repeat a Fail on a fresh event; edit own copies only"
+   ],
+   "yes": "—",
+   "restore": "—",
+   "impossibleWhen": [],
+   "traps": [
+    "~25 % of recorded 500s were shared-event contamination"
+   ],
+   "code": [
+    "src/server.ts guardSandbox",
+    "session/execution.ts repeatOf"
+   ],
+   "codeStatus": "built"
+  },
+  {
+   "need": "not_ours_baseline",
+   "ref": "start-states.md",
+   "kind": "start-state",
+   "words": [],
+   "readFirst": [
+    "the company's not-ours list"
+   ],
+   "build": [
+    "never act on those records"
+   ],
+   "yes": "never",
+   "restore": "—",
+   "impossibleWhen": [],
+   "traps": [
+    "the same login made the dev's events on DLF"
+   ],
+   "code": [
+    "none yet (not enforced in code)"
+   ],
+   "codeStatus": "none yet"
+  },
+  {
+   "need": "update_po_status",
+   "ref": "console.md",
+   "kind": "console",
+   "words": [
+    "the PO is generated",
+    "amend a generated PO",
+    "Update PO Status"
+   ],
+   "readFirst": [
+    "orders.purchase_order_status, invoice_no unique"
+   ],
+   "build": [
+    "console → Admin Controls → last item → Update PO Status (PO Number + Invoice Number = sourcing order id)"
+   ],
+   "yes": "a console session the tester opened",
+   "restore": "—",
+   "impossibleWhen": [
+    "no console session"
+   ],
+   "traps": [
+    "M3M declines every new PO"
+   ],
+   "code": [
+    "none yet"
+   ],
+   "codeStatus": "none yet"
+  },
+  {
+   "need": "manage_templates_console",
+   "ref": "console.md",
+   "kind": "console",
+   "words": [
+    "Manage Templates",
+    "Template Studio"
+   ],
+   "readFirst": [
+    "the company's templates"
+   ],
+   "build": [
+    "console → Admin Controls → Manage Templates"
+   ],
+   "yes": "a console session",
+   "restore": "delete our own",
+   "impossibleWhen": [],
+   "traps": [
+    "a new buyer-form template becomes active"
+   ],
+   "code": [
+    "ts-api-run.ts, ts-ui-run.ts (on demo since 8 Dec)"
+   ],
+   "codeStatus": "none yet"
+  },
+  {
+   "need": "console_company_switch",
+   "ref": "console.md",
+   "kind": "console",
+   "words": [
+    "switch the company"
+   ],
+   "readFirst": [
+    "real CSM or ordinary mapped user?"
+   ],
+   "build": [
+    "localStorage procol_support_dashboard_company = client uuid (CSM / staff tab only)"
+   ],
+   "yes": "the tester's console session",
+   "restore": "switch back",
+   "impossibleWhen": [],
+   "traps": [
+    "ordinary user → 101 on Save / Publish (M3M, 1 Dec)"
+   ],
+   "code": [
+    "consoleSession.ts (on demo since 8 Dec)"
+   ],
+   "codeStatus": "none yet"
+  },
+  {
+   "need": "email_in_mailbox",
+   "ref": "other-people.md",
+   "kind": "other",
+   "words": [
+    "an email is sent",
+    "the email shows",
+    "email to the vendor"
+   ],
+   "readFirst": [
+    "allowed_real_emails; Mailpit"
+   ],
+   "build": [
+    "Mailpit (curl) or the tester's Gmail; wait ≥20 min before calling a mail missing"
+   ],
+   "yes": "the tester's own mailbox",
+   "restore": "—",
+   "impossibleWhen": [
+    "Graph-sent mail (DLF)"
+   ],
+   "traps": [
+    "Gmail stacks same-subject threads"
+   ],
+   "code": [
+    "menLib.ts (Mailpit)"
+   ],
+   "codeStatus": "partial"
+  },
+  {
+   "need": "manual_by_nature",
+   "ref": "other-people.md",
+   "kind": "other",
+   "words": [
+    "For a person to check",
+    "SMS",
+    "mobile app",
+    "SAP",
+    "ERP screen",
+    "Sentry",
+    "server logs",
+    "Ask the QA teammate to inspect"
+   ],
+   "readFirst": [],
+   "build": [
+    "mark 'For a person to check' before the run"
+   ],
+   "yes": "—",
+   "restore": "—",
+   "impossibleWhen": [
+    "always"
+   ],
+   "traps": [
+    "discovering it after the run wastes a set-up"
+   ],
+   "code": [
+    "session/execution.ts FOR_A_PERSON"
+   ],
+   "codeStatus": "built"
+  }
+ ],
+ "companies": [
+  {
+   "companyId": 198678,
+   "name": "PROCOL DEMO",
+   "env": "uat",
+   "login": "Procol Support (automation buyer)",
+   "settings": "switchable, restored",
+   "qaVendors": [
+    71167,
+    71169,
+    71171,
+    71173
+   ],
+   "qaUsers": {
+    "second_buyer": 28397,
+    "approver": 28398,
+    "requester_a": 28399,
+    "requester_b": 28400,
+    "status": "inactive in DEMO since 3 Dec — cannot sign in"
+   },
+   "notOurs": [
+    "RFX-2688",
+    "RFX-378",
+    "RFX-381",
+    "RFX-382"
+   ],
+   "facts": [
+    "lock_vendors_addition_in_event_creation ON",
+    "default_event_type rfi",
+    "no contracts",
+    "award approval TAT 1 min",
+    "each QA vendor has an invited and a Home company"
+   ]
+  },
+  {
+   "companyId": 32461,
+   "name": "Demo Account 2",
+   "env": "uat",
+   "settings": "needs a yes",
+   "qaVendors": [
+    71175,
+    71177,
+    71179,
+    71181
+   ],
+   "facts": [
+    "versioning off",
+    "own login code"
+   ]
+  },
+  {
+   "companyId": 43569,
+   "name": "M3M NOIDA",
+   "env": "uat",
+   "login": "support login 20454 (ordinary mapped user)",
+   "settings": "yes per switch; hidden need staff",
+   "qaVendors": [],
+   "notOurs": [
+    "event_groups <= 102296",
+    "orders <= 24513"
+   ],
+   "facts": [
+    "no GRN",
+    "no active t-po template",
+    "ERP declines every PO → Update PO Status",
+    "QA PRs cannot publish on Project Purchase Template",
+    "Master QCS hides API bids"
+   ]
+  },
+  {
+   "companyId": 43386,
+   "name": "DLF Hospitality",
+   "env": "uat",
+   "login": "Procol Support 19046",
+   "settings": "needs a yes",
+   "qaVendors": "none qa_…; Demo1/2/3/4/6 (+10/11) pinned by name",
+   "notOurs": [
+    "RFQ-1629…1658",
+    "RFX-2366…2377",
+    "flows 6815–6817"
+   ],
+   "facts": [
+    "real people",
+    "PRs only from ERP",
+    "show_under_open_events:false on publish",
+    "use_stage_based_tie_ranking ON",
+    "trade_force_close ON"
+   ]
+  },
+  {
+   "companyId": 68835,
+   "name": "Blue Star Indirect",
+   "env": "uat",
+   "login": "Procol Support 23261",
+   "settings": "needs a yes",
+   "qaVendors": [
+    74918,
+    74920,
+    74923
+   ],
+   "notOurs": [
+    "RFX-377…415"
+   ],
+   "facts": [
+    "award approval → real approvers",
+    "serial bidding ON"
+   ]
+  },
+  {
+   "companyId": 55379,
+   "name": "Amity University",
+   "env": "uat",
+   "login": "Procol Support 20755",
+   "settings": "standing yes (switch and restore)",
+   "notOurs": [
+    "workflows 7145/7146",
+    "RFX-939…966",
+    "RFX-1330",
+    "RFX-1331"
+   ],
+   "facts": [
+    "QA workflows deleted 20 Nov — never re-create",
+    "only flow 7292 is safe",
+    "placeholder gmail users never approvers"
+   ]
+  },
+  {
+   "companyId": 50169,
+   "name": "Gulbrandsen",
+   "env": "uat",
+   "login": "u-20401 (approver u-20252)",
+   "settings": "hide_company_name_in_emails with restore",
+   "qaVendors": [
+    74284,
+    74286
+   ],
+   "facts": [
+    "Create New Version broken (VER-B01)"
+   ]
+  },
+  {
+   "companyId": 47053,
+   "name": "GMMCO",
+   "env": "uat",
+   "login": "Procol Support 20030 (sometimes shared)",
+   "settings": "hidden need staff; others a yes",
+   "qaVendors": "never",
+   "notOurs": [
+    "products 728663L, CA0101001004001, CS0301001001001, 1122L",
+    "PRs 0170000490…"
+   ],
+   "facts": [
+    "real tenant",
+    "PRs from SAP",
+    "never Send for Validation",
+    "fx_duplicate_amendment_guard_enabled ON (hidden)"
+   ]
+  },
+  {
+   "companyId": 44158,
+   "name": "SLR Metaliks",
+   "env": "uat",
+   "login": "auction-team u-19247 (once)",
+   "settings": "needs a yes",
+   "facts": [
+    "auction team ON",
+    "96 award flows → real approvers",
+    "disallow_partial_line_item_awarding"
+   ]
+  },
+  {
+   "companyId": 32836,
+   "name": "Grasim",
+   "env": "uat",
+   "settings": "read only",
+   "facts": [
+    "control company"
+   ]
+  },
+  {
+   "companyId": 38158,
+   "name": "Laxmi Organic",
+   "env": "uat",
+   "settings": "read only",
+   "facts": [
+    "PRs only from ERP",
+    "never Create PO on a real PR"
+   ]
+  },
+  {
+   "companyId": 56777,
+   "name": "Ashoka",
+   "env": "uat",
+   "settings": "read only",
+   "facts": [
+    "control company"
+   ]
+  },
+  {
+   "companyId": 41533,
+   "name": "Blue Star Limited",
+   "env": "uat",
+   "settings": "read only"
+  },
+  {
+   "companyId": 57675,
+   "name": "Decathlon",
+   "env": "uat",
+   "settings": "read only"
+  },
+  {
+   "companyId": 50198,
+   "name": "AppSecure",
+   "env": "uat",
+   "settings": "read only"
+  },
+  {
+   "companyId": 43274,
+   "name": "Carus",
+   "env": "uat",
+   "settings": "read only"
+  },
+  {
+   "companyId": 54986,
+   "name": "Jindal sandbox",
+   "env": "p2p-v3 preview + custom backend",
+   "facts": [
+    "own deployment since 1 Dec"
+   ]
+  }
+ ]
+}
