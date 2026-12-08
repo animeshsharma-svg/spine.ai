@@ -23,6 +23,8 @@ import { buildProducts } from "../master/params.js";
 import { WidgetConfig } from "../helpers/inlineSheet.js";
 import { PlanStep, STEP_CATALOG, TestPlan } from "./steps.js";
 import { runGenericStep } from "./generic/run.js";
+/** The product's invite-everyone controls: "Invite Vendor(s)", "Invite all", "Invite 12 more participants". */
+export const INVITE_ALL = /(?<![\w-])invite\s+(vendors?|all|\d+\s+more\s+participants?)\b/i;
 import { toastMark, appMessagesSince } from "./generic/messages.js";
 import { probeControls } from "./probe.js";
 import { extendTime, readEnd, clockDiff, shownAt } from "./eventTime.js";
@@ -715,7 +717,7 @@ async function publishDryStop(s: RunState, press: () => Promise<void>): Promise<
  * cannot be read, or when the case pressed "Invite Vendor" on purpose.
  */
 async function auditPublishedAudience(s: RunState): Promise<void> {
-  if (allowRealVendors() || (s as RunState & { invitedAll?: boolean }).invitedAll || !s.title?.trim()) return;
+  if (allowRealVendors() || !s.title?.trim()) return;
   await s.page.waitForTimeout(2_500); // the audience is saved with the round, a moment after the redirect
   const all = await invitedVendorNames(s.title).catch(() => null);
   if (!all?.length) return;
@@ -1516,6 +1518,16 @@ async function runStep(s: RunState, step: PlanStep): Promise<string | undefined>
   // The event menus: Withdraw (project ⋮ or stage Settings), Add Price Cap, Extend Submission Time, any item (eventMenuSteps.ts).
   const menuStep = await runEventMenuStep({ page: s.page, state: (s.menuState ??= {}) }, step);
   if (menuStep !== null) return menuStep;
+  // QA VENDORS ONLY, EVERY RUN (Animesh, 3 Dec 2026): a plain click on the product's "Invite Vendor" (every vendor it
+  // suggests) or "Invite N more participants" is never made on a QA-only run, whichever step names it.
+  if (!allowRealVendors()) {
+    const inner = step.step === "attempt" && step.args?.step === "click" ? ((step.args?.args ?? {}) as Record<string, unknown>) : step.step === "click" ? (step.args ?? {}) : null;
+    const pressed = inner ? `${inner.name ?? ""} ${inner.text ?? ""} ${inner.label ?? ""}` : "";
+    if (INVITE_ALL.test(pressed)) {
+      s.notTested = `not tested — the case presses "${pressed.trim()}" (every vendor the product suggests), and runs use QA vendors only, so it was not pressed`;
+      return `not pressed: "${pressed.trim()}" would invite every vendor the product suggests`;
+    }
+  }
   const generic = await runGenericStep(s, step, (inner) => runStep(s, inner));
   if (generic) {
     s.lastStrategy = generic.strategy;
@@ -3489,6 +3501,13 @@ async function runStep(s: RunState, step: PlanStep): Promise<string | undefined>
         // tested both ways). The product's own button is pressed even on a QA-only run, because pressing it IS the
         // case; the bidders it then names are added by search (QA vendors only), so the bidding stays on QA vendors.
         if (a.all) {
+          // QA VENDORS ONLY, EVERY RUN (Animesh, 3 Dec 2026): "Invite Vendor" invites every vendor the product
+          // suggests — 200+ real companies on PROCOL DEMO. On a QA-only run it is never pressed: the step is not done,
+          // so the case stops here as blocked with this cause (nothing after it runs).
+          if (!allowRealVendors()) {
+            s.notTested = `not tested — the case presses "Invite Vendor" (every vendor the product suggests), and runs use QA vendors only, so it was not pressed`;
+            return `not pressed: "Invite Vendor" would invite every vendor the product suggests`;
+          }
           await s.single.inviteVendor();
           const extra: string[] = [];
           for (const n of names) if (await s.single.addParticipant(n)) extra.push(n);
@@ -3548,6 +3567,13 @@ async function runStep(s: RunState, step: PlanStep): Promise<string | undefined>
       // all:true — the "Invite Vendor" half of an invite pair (20 Nov 2026), on the multi-stage screen: the product's
       // own button, then the named bidders by search (QA vendors only).
       if (a.all) {
+        // QA VENDORS ONLY, EVERY RUN (Animesh, 3 Dec 2026): "Invite Vendor" invites every vendor the product
+        // suggests — 200+ real companies on PROCOL DEMO. On a QA-only run it is never pressed: the step is not done,
+        // so the case stops here as blocked with this cause (nothing after it runs).
+        if (!allowRealVendors()) {
+          s.notTested = `not tested — the case presses "Invite Vendor" (every vendor the product suggests), and runs use QA vendors only, so it was not pressed`;
+          return `not pressed: "Invite Vendor" would invite every vendor the product suggests`;
+        }
         await s.create.inviteVendor();
         const extra: string[] = [];
         for (const nm of names) if (await s.create.addParticipantByName(nm)) extra.push(nm);
@@ -3591,7 +3617,7 @@ async function runStep(s: RunState, step: PlanStep): Promise<string | undefined>
       if (await isSingleStageScreen(s)) {
         // QA-ONLY: a vendor that is not a QA test vendor is taken off before publishing (it would be emailed) — unless
         // the case pressed "Invite Vendor" on purpose (the invite pair's all-suggested half, 20 Nov 2026).
-        if (!allowRealVendors() && !(s as RunState & { invitedAll?: boolean }).invitedAll) {
+        if (!allowRealVendors()) {
           const qaNames = await qaVendorNames();
           const others = (await s.create.participantNames().catch(() => [] as string[])).filter((v) => !isQaVendorName(v, qaNames));
           if (others.length) {
@@ -3661,7 +3687,7 @@ async function runStep(s: RunState, step: PlanStep): Promise<string | undefined>
       // one did not — a draft built by API and reopened here carried the 248 vendors PROCOL DEMO suggests, and the
       // plan (set the schedule, publish) e-mailed them all. Unless the case pressed "Invite Vendor" on purpose
       // (the invite pair's all-suggested half), only QA test vendors are on the event when Publish is pressed.
-      if (!allowRealVendors() && !(s as RunState & { invitedAll?: boolean }).invitedAll) {
+      if (!allowRealVendors()) {
         // A SAVED DRAFT, REOPENED, IS NOT PUBLISHED ON A QA-ONLY RUN. The chips showed one QA vendor and the browser's
         // own request carried one; the published event had 248 (PROCOL DEMO, event 100902) — whatever adds them is
         // not on this screen, so it cannot be taken off here. Until that is understood, this press is not made; a
@@ -4335,6 +4361,9 @@ export async function runPlan(page: Page, plan: TestPlan): Promise<PlanResult> {
   const COMMAND = /^\s*(stop|abort|cancel|end it|stop (the|this) (run|test)|skip( (this|the next|next) step)?)\s*[.!]*\s*$/i;
   const kept = new Set<string>();
   let stoppedBy = "";
+  // A PART THAT WAS NOT DONE STOPS THE CASE THERE (execution brief, cause B: 8 of 33 runs on 1 Dec checked the screen
+  // after a part nobody did, and a check made then proves nothing). Every later step is "not reached"; nothing runs.
+  let blocked: { n: number; why: string } | null = null;
 
   // An index loop: a case that failed on a picked event can start again from open_event.
   for (let i = 0; i < plan.steps.length; i++) {
@@ -4345,6 +4374,7 @@ export async function runPlan(page: Page, plan: TestPlan): Promise<PlanResult> {
       if (cmd && /^\s*skip/i.test(cmd)) {
         results.push({ step: step.step, args: step.args, status: "skipped", untested: true, detail: `skipped — you said “${cmd.trim()}”`, ms: 0 });
         console.log(`[plan] ${i + 1}/${plan.steps.length} ${step.step} ⊘ skipped — you said “${cmd.trim()}”`);
+        blocked = { n: i + 1, why: `you said “${cmd.trim()}”` };
         continue;
       }
       if (cmd) stoppedBy = cmd.trim();
@@ -4357,6 +4387,11 @@ export async function runPlan(page: Page, plan: TestPlan): Promise<PlanResult> {
     if (stoppedBy) {
       results.push({ step: step.step, args: step.args, status: "skipped", untested: true, detail: `not run — you said “${stoppedBy}”`, ms: 0 });
       console.log(`[plan] ${i + 1}/${plan.steps.length} ${step.step} ⊘ not run — you said “${stoppedBy}”`);
+      continue;
+    }
+    if (blocked) {
+      results.push({ step: step.step, args: step.args, status: "skipped", detail: `not reached — step ${blocked.n} was not done (${blocked.why.slice(0, 140)}), so nothing after it ran`, ms: 0 });
+      console.log(`[plan] ${i + 1}/${plan.steps.length} ${step.step} — not reached (step ${blocked.n} was not done)`);
       continue;
     }
     if (jumpTo > i) {
@@ -4401,6 +4436,7 @@ export async function runPlan(page: Page, plan: TestPlan): Promise<PlanResult> {
         s.notTested = undefined;
         results.push({ step: step.step, args: step.args, status: "skipped", untested: true, detail: why, ms: Date.now() - started });
         console.log(`[plan] ${i + 1}/${plan.steps.length} ${step.step} ⊘ not tested — ${why}`);
+        blocked = { n: i + 1, why };
         continue;
       }
       if (/^expect_/.test(step.step)) await spotlightVerify(page, `${step.step}${detail ? ` — ${detail}` : ""}`).catch(() => {});

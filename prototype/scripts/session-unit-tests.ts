@@ -610,3 +610,77 @@ test("a session asks a few product questions in its chat; the answer becomes a p
   clearAnswer(first.ref!.bank);
   deleteSession(s.id); deleteSession(s2.id);
 });
+
+// ── cause B: nothing runs after a part that was not done (execution brief, 3 Dec) ──────────────────────────────
+import { firstPartNotDone } from "../src/checks/sheetRunner.js";
+import { causeOf } from "../src/checks/runBlocks.js";
+import { needOf } from "../src/checks/runAsks.js";
+
+test("the first part not done is the step nobody answered, not the steps it left unreached", () => {
+  const steps = [
+    { status: "ok", detail: "opened the event" },
+    { status: "skipped", detail: "no step for: Open the status filter — nobody answered the question, so it was not tested" },
+    { status: "skipped", detail: "not reached — step 2 was not done (no step for: Open the status filter — nobody answered…), so nothing after it ran" },
+  ];
+  assert.equal(firstPartNotDone(steps), 1);
+  assert.equal(firstPartNotDone([{ status: "ok" }, { status: "skipped", detail: "skipped — you said “skip”" }]), 1);
+});
+
+test("a step done by hand, a deliberate negative-case leave-out, or a failure is not a part left undone", () => {
+  assert.equal(firstPartNotDone([{ status: "skipped", detail: "done by you in the browser, not tested by the run" }]), -1);
+  assert.equal(firstPartNotDone([{ status: "ok", detail: "deliberately left out invite_vendor (negative test)" }]), -1);
+  assert.equal(firstPartNotDone([{ status: "ok" }, { status: "failed", detail: "shows 139" }, { status: "skipped" }]), -1);
+});
+
+test("a case blocked at a part not done groups as 'no step' and its question names the missing part", () => {
+  const why = "Blocked at step 3 (Do on screen: open the filter): it was not done — no step for: Open the status filter — nobody answered the question, so it was not tested. The 2 steps after it did not run, so the case's check was never made.";
+  assert.equal(causeOf("Not run", why), "no-step");
+  assert.equal(needOf(why), "Open the status filter");
+});
+
+// ── cause A: the starting situation is read from the case's own numbers, built, and read back (3 Dec) ──────────
+import { readBackDiff, recipeFrom, shapeFrom, stateFor } from "../src/ui/stateRecipe.js";
+
+test("a live event's line price and quantity become Vendor 1's bid, and a live event with a bid is the 'bid' state", () => {
+  const r = recipeFrom({ preconditions: 'The "Price Check RFQ" is live, Vendor 1 has a submitted bid, Line 1 current price is INR 100 and quantity is 6, and no counter offer is pending.' });
+  assert.deepEqual(r.vendors, [{ n: 1, lines: [{ line: 1, price: 100, qty: 6 }] }]);
+  assert.deepEqual(r.lineQty, { 1: 6 });
+  assert.deepEqual(r.cannot, []);
+  assert.deepEqual(r.namedTitles, ["Price Check RFQ"]);
+  assert.deepEqual(shapeFrom(r), { prices: [100], quantity: 6 });
+  assert.equal(stateFor("live", r), "bid");
+});
+
+test("the bid wordings a sheet uses all read the same numbers", () => {
+  assert.deepEqual(recipeFrom({ preconditions: "Vendor 1 has submitted a bid of INR 100 for 6 pieces on Line 1." }).vendors, [{ n: 1, lines: [{ line: 1, price: 100, qty: 6 }] }]);
+  assert.deepEqual(recipeFrom({ preconditions: "QA_Platform Vendor 1 has a live line 1 bid of 100.00." }).vendors, [{ n: 1, lines: [{ line: 1, price: 100 }] }]);
+  const partial = recipeFrom({ preconditions: "The RFQ is closed.", testData: "Line 1 requested quantity 10; Vendor 1 quoted quantity 8 at INR 100 each" });
+  assert.deepEqual(partial.vendors, [{ n: 1, lines: [{ line: 1, price: 100, qty: 8 }] }]);
+  assert.deepEqual(partial.lineQty, { 1: 10 });
+  const two = recipeFrom({ preconditions: "Bidding has closed.", testData: "QA_Platform Vendor 1 quote 5 each at INR 100 with 10% tax; QA_Platform Vendor 2 quote 3 each at INR 90 with 10% tax" });
+  assert.deepEqual(shapeFrom(two).prices, [100, 90]);
+  assert.equal(stateFor("closed", two), "closed_two_bids");
+});
+
+test("parts the builder cannot make are named, and a negation is not one", () => {
+  assert.deepEqual(recipeFrom({ preconditions: "A copy of the test RFQ has a pending counter offer for Vendor 1, and the RFQ has ended." }).cannot, ["a pending counter offer on the vendor's bid"]);
+  assert.deepEqual(recipeFrom({ preconditions: "Vendor A has declined the invitation with a reason." }).cannot, ["a vendor that has declined the invitation"]);
+  assert.deepEqual(recipeFrom({ preconditions: "Vendor 1 has a submitted bid and no counter offer is pending." }).cannot, []);
+});
+
+test("the read-back says what differs, in the case's terms, and nothing when the event holds what the case names", () => {
+  const r = recipeFrom({ preconditions: "Vendor 1 has submitted a bid of INR 100 for 6 pieces on Line 1." });
+  const order = ["QA_Platform Vendor 1 1790820862139"];
+  assert.deepEqual(readBackDiff(r, [{ vendorName: order[0], line: 1, price: 139, qty: 6, lineQty: 6 }], order), ["wanted Vendor 1 (QA_Platform Vendor 1 1790820862139) at 100 on line 1, the event shows 139"]);
+  assert.deepEqual(readBackDiff(r, [{ vendorName: order[0], line: 1, price: 100, qty: 6, lineQty: 6 }], order), []);
+  assert.deepEqual(readBackDiff(r, [], order), ["wanted a bid from Vendor 1 (QA_Platform Vendor 1 1790820862139), the event has none"]);
+});
+
+import { builderLimits } from "../src/ui/stateRecipe.js";
+test("what the builder cannot make from the numbers is named: more than two bidders, or a later bidder alone", () => {
+  assert.deepEqual(builderLimits(recipeFrom({ preconditions: "Vendor 1 has a live line 1 bid of 100.00. Vendor 2 has a live line 1 bid of 110.00." })), []);
+  assert.deepEqual(builderLimits(recipeFrom({ preconditions: "x", testData: "Vendor 1 at 90 per kg; Vendor 2 at 95 per kg; Vendor 3 at 99 per kg" })), ["3 vendors with bids (the builder makes at most two)"]);
+  assert.deepEqual(builderLimits(recipeFrom({ preconditions: "x", testData: "6 pieces awarded to Vendor B at INR 100 per piece" })), ["a bid from Vendor 2 without one from Vendor 1 (the builder bids in order, first vendor first)"]);
+  const total = recipeFrom({ preconditions: "The ended copy has a submitted bid.", testData: "QA_Platform Vendor 1 bid total INR 1,200" });
+  assert.deepEqual(shapeFrom(total), { prices: [120], quantity: 10 });
+});
