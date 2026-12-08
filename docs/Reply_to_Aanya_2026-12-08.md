@@ -19,7 +19,7 @@ Already on `demo` (you may have missed them): `aw-e2e-build.ts` and `aw-cleanup.
 
 The `learn` branch holds the rest: `dpo-restore-setup.ts`, `dpo-approve-pending.ts`, `dpo-login-check.ts` (in `procol-ui-tests/scripts/`), `settings_effects.py`, and the knowledge files under `prototype/knowledge/settings/` (`refusing-settings`, `config-places`, `config-ideas`) and `prototype/knowledge/product/` (`permissions`, `greyed-out`, `required-fields`). `learn` is `demo` plus 113 commits, no divergence, so it merges clean whenever we decide to.
 
-Pushed today: `spine/demo` now ends at the commit "Set-up scripts gathered for the procol-setup skill …" (this reply and the setup brief are in `docs/` on it), and `spine/learn` is new at 91adaedb. Branch from `demo` as before; read `learn`'s knowledge files with `git show learn:<path>` as the brief says.
+Pushed today: `spine/demo` now ends at the commit "Set-up scripts gathered for the procol-setup skill …" (this reply and the setup brief are in `docs/` on it), and `spine/learn` is new at a6b1edf8 (8 Dec, feature packs 49 + 31 cases on it). Branch from `demo` as before; read `learn`'s knowledge files with `git show learn:<path>` as the brief says.
 
 Scanned before pushing: no keys, no OTPs, no phone numbers, no personal emails in any of them. Every script takes its session from env or the `.auth` files, which stay untracked.
 
