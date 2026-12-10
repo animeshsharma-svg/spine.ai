@@ -611,3 +611,18 @@ match: test|priority|severity|bug|regression|uat|test data
 - one | When the document and the screen disagree, which one is right? | The document; The screen; Ask the product person each time
 - yn | Should spine test on a phone-size screen too?
 - multi | Which browsers must be tested? | Chrome; Edge; Safari; Firefox
+
+## PRM · Roles and permissions
+Answered by the Jindal UAT run of 10 Dec 2026 (sourcing roles, PR #18808). See product/sourcing-roles.md.
+- one | Admin role has Bid Create/Update but no Event Read — can an Admin user place a surrogate bid? | => Through the API yes; on the screen no (the event does not open); bid Excel and unlock refused
+- one | Who decides sourcing on a roles-on company: roles or Member/Manager/Admin? | => Roles only; the user type makes no difference
+- one | Does a role change need a new sign-in? | => No — the next call follows the new switches
+- one | Who can discard a draft award? | => Only the user who made it, and only with Proposal Delete (super admins / Procol staff skip checks)
+- one | Can a user with Proposal Create act on someone else's draft award? | => No — the draft is not found for them; sheet upload refused
+- one | Does submitting an award need PO Create to make the PO? | => No — with no approval flow the submit selects the award and generates the PO at once
+- one | Who can change an event's owner? | => The owner (or super admin) with Ownership transfer Create; the new owner must be in the owner's team
+- one | Who can open an event page on Jindal? | => The owner, approvers, chat-assigned or shared users, super admins — whatever the role (owner-only setting)
+- one | Can a user with PR Update but no PR Read assign a PR? | => Yes by API; the PR page is hidden
+- one | Who can write PR assignment rules? | => Super admin / Procol only; reading the rules needs only PR Read
+- one | Does Approval flows Delete cover removing a step? | => It should (guide); on this build Update alone removes a step (bug PRM-B05)
+- one | Is the P2P "Purchase Order" page covered by roles? | => No — it follows team rules (open question 9)

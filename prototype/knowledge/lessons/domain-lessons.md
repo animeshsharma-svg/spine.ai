@@ -126,3 +126,15 @@ Make a QA template (Templates → Create Template → RFQ/Auction or RFP, named 
 lists made in a Dropdown column become company lists and editing their options changes every template using them, so
 never edit an existing company list. Template settings switched for a test must be put back.
 Where: 4 Dec 2026 run rules.
+
+### Lesson: a hidden button is not a block — always send the API call
+On a roles-on company the screen and the server disagree in both directions: Create Event, Create New Version, Invite Vendor
+show for users the server refuses, and some refusals have nothing on screen. For every blocked case send the same call with
+that user's session and read the record before and after; for every allowed case read it back.
+Where: Jindal UAT, 10 Dec 2026 (PRM-B01, PRM-B02).
+
+### Lesson: Member / Manager / Admin don't decide sourcing when roles are on
+With "Role based permission module" On and "Permission v1" Off, sourcing and PR follow the user's roles only — the same user
+with the Buyer role answered identically as Member and as Admin type; an Admin with no role is refused everything in sourcing.
+Products, users and teams still follow the team (Member / Manager / Admin in a team). Super admins, Procol staff and vendors skip.
+Where: Jindal UAT, 10 Dec 2026.
