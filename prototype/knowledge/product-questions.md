@@ -90,7 +90,7 @@ match: onboarding|onboard|prospect|vendor form|buyer form|revalidation|re-valida
 - yn | Can the vendor save the form and finish later? | => Yes
 - yn | Can the buyer fill the form for the vendor?
 - yn | Does a filled form go for approval before the vendor is active? | => Yes
-- yn | Can an approver send the form back to the vendor for changes?
+- yn | Can an approver send the form back to the vendor for changes? | => No — the buyer's onboarding page has only Send For Approval and Reject (Amity sandbox, 11 Dec 2026)
 - yn | After rejection, can the same vendor be onboarded again?
 - yn | Can a vendor be invited to an event before onboarding is finished?
 - yn | Can a vendor get a PO before onboarding is finished?
@@ -101,6 +101,20 @@ match: onboarding|onboard|prospect|vendor form|buyer form|revalidation|re-valida
 - one | Who starts a re-validation? | It starts by itself on a date; A buyer starts it; Both
 - yn | Can a vendor bid while their re-validation is pending?
 - yn | Does an approved vendor form update the vendor's details in the vendor list? | => Yes
+
+Format rules — answered by the Amity sandbox run of 10–11 Dec 2026 (RGX, #18769 / #1431 / #6460). See product/vendor-onboarding-format-rules.md.
+- one | How do I make PAN's format depend on Country in onboarding? | => Template Studio → onboarding form → Logic → Add rule "Country is India" → Add effect "Set format (regex)" on PAN Details, pattern + message
+- yn | Can a format rule be put on the buyer form in Template Studio? | => No — the buyer form has no Logic tab; only the API can add one
+- yn | Can an event (RFI / RFQ) template carry a format rule? | => No — Logic is only on Vendor Onboarding Form templates
+- yn | Can a super admin switch "Enable Conditional Regex In Vendor Onboarding" on the settings screen? | => No — it is hidden; the Procol team switches it
+- yn | Does a rule added to the template reach a vendor already in onboarding? | => No — rules are copied into the vendor's form at Start Onboarding
+- yn | Does the server check a field's own format (one with no condition)? | => No — only the vendor screen shows a hint
+- yn | Does the vendor screen stop a new vendor's Submit when a format is wrong? | => No — only the server does (bug RGX-B01)
+- yn | Are spaces before or after a value trimmed before the format check? | => On the screen yes, on the server no (bug RGX-B02)
+- yn | Is a hidden field checked against its format rule? | => No
+- yn | Is an empty field under an active format rule refused on Submit? | => Yes — "Please fill '<field>'" from the server
+- yn | Is each box of a repeatable field checked on its own? | => Yes — empty extra boxes are skipped
+- yn | Are buyer-form answers (Vendor Code) shown on the vendor's page after approval? | => No — kept on the server only (open question)
 
 ## INT · Intake requests
 match: intake|request form|requester|indent
