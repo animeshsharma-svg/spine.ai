@@ -27,7 +27,7 @@ async function main() {
       }
     });
     console.error(
-      `✅ Indexed ${res.chunks} chunks (${res.dims}-dim) into ${res.store === "postgres" ? "Postgres" : "data/vector-store.json"} in ${Date.now() - t}ms` +
+      `✅ Indexed ${res.chunks} chunks (${res.dims}-dim) into ${res.store === "postgres" ? "Postgres" : "data/vector-store.json + .vectors.bin"} in ${Date.now() - t}ms` +
         (res.store === "postgres" ? ` — ${res.embedded} embedded, ${res.removed} removed, the rest unchanged.` : "."),
     );
     console.error(`  by kind: ${Object.entries(res.byKind).map(([k, n]) => `${k} ${n}`).join(", ")}`);

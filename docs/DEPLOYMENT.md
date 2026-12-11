@@ -15,7 +15,7 @@ separate frontend service and no build step: the UI is plain HTML/JS/CSS under `
 | Browser tests | Playwright **Chromium**, headless, one at a time (an in-process slot) | `procol-ui-tests/` (spawned as `npx playwright test`) |
 | API tests | plain HTTPS calls to Procol's UAT API | `procol test/`, `prototype/src/checks/*` |
 | spine.ai's own database | **PostgreSQL 15+ with the `pgvector` extension** — runs, results, cases, memory vectors, evidence index | 22 migrations in `prototype/db/migrations` |
-| Memory (RAG) | a vector store: Postgres+pgvector when `SPINE_DB_URL` is set, else a JSON file `prototype/data/vector-store.json` (~13,600 chunks) | `prototype/src/rag` |
+| Memory (RAG) | a vector store: Postgres+pgvector when `SPINE_DB_URL` is set, else two files, `prototype/data/vector-store.json` (the chunks) + `vector-store.vectors.bin` (their vectors, Float32), ~14,500 chunks | `prototype/src/rag` |
 | Models | Procol's Slingring gateway (primary), Groq and Google Gemini (fallbacks) — outbound HTTPS only | `prototype/src/ai/llm.ts` |
 
 The three packages are three `npm install`s in one repo (`prototype/`, `procol-ui-tests/`,

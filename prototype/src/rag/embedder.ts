@@ -300,7 +300,7 @@ export async function embedMany(texts: string[]): Promise<number[][]> {
 }
 
 /** Cosine similarity for normalized vectors = dot product. */
-export function similarity(a: number[], b: number[]): number {
+export function similarity(a: ArrayLike<number>, b: ArrayLike<number>): number {
   if (a.length !== b.length) return 0; // different embedders — no opinion
   let dot = 0;
   for (let i = 0; i < a.length; i++) dot += a[i] * b[i];

@@ -4,13 +4,14 @@
  * build():   read the knowledge docs + the flow catalog, chop them into chunks,
  *            embed each chunk, and save everything — to spine.ai's Postgres
  *            (memory_chunks, pgvector) when SPINE_DB_URL is reachable, else to
- *            one local file (data/vector-store.json), as before.
+ *            local files: data/vector-store.json (chunk text) + data/vector-store.vectors.bin
+ *            (the vectors, Float32) — see saveFileStore().
  * retrieve(): given a question, return the most relevant chunks by MEANING.
  *
  * This is real RAG (Retrieval-Augmented Generation): the agents look things up
  * in Procol's actual code/config/PRD instead of guessing.
  */
-import { readFileSync, writeFileSync, existsSync, readdirSync } from "node:fs";
+import { readFileSync, existsSync, readdirSync, openSync, writeSync, readSync, closeSync, renameSync, rmSync } from "node:fs";
 import { dirname, join, basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import { embedFor, embedMany, similarity, embedderId, ensureEmbedderReady } from "./embedder.js";
@@ -22,6 +23,14 @@ const here = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(here, "..", "..");
 const KNOWLEDGE_DIR = join(ROOT, "knowledge");
 const CATALOG_PATH = join(ROOT, "data", "catalog.json");
+/**
+ * The file store is two files: this one holds the chunks (text, kind, labels)
+ * and data/vector-store.vectors.bin their vectors, n × dims little-endian
+ * Float32 in chunk order (vectorsPathFor). The vectors were kept out of the
+ * JSON because one JSON string of 16,649 gateway vectors (1,536 numbers each)
+ * is longer than Node allows — the build died with "Invalid string length"
+ * after every embedding had been paid for (11 Dec 2026).
+ */
 const STORE_PATH = join(ROOT, "data", "vector-store.json");
 /**
  * The UI framework's Oracle writes findings here. Reading them back is what
@@ -87,7 +96,8 @@ export interface Chunk {
   /** Free-form handles for filtering: severity, area, tags, case id. */
   labels?: string[];
   text: string;
-  embedding?: number[];
+  /** number[] when just embedded (or from an old single-file store); a Float32Array view of the .bin when loaded. */
+  embedding?: number[] | Float32Array;
 }
 export interface Retrieved {
   source: string;
@@ -455,14 +465,141 @@ export async function build(
     return { chunks: r.chunks, dims: r.dims, embedded: r.embedded, removed: r.removed, store: "postgres", byKind, notes: extra.notes };
   }
   const embeddings = await embedMany(chunks.map((c) => c.text));
-  chunks.forEach((c, i) => (c.embedding = embeddings[i]));
-  writeFileSync(
-    STORE_PATH,
-    JSON.stringify({ builtAt: new Date().toISOString(), embedder: embedderId(), chunks }, null, 0),
-  );
+  saveFileStore(chunks, embeddings, embedderId());
   cache = undefined;
   storeEmbedder = embedderId();
   return { chunks: chunks.length, dims: embeddings[0]?.length ?? 0, store: "file", byKind, notes: extra.notes };
+}
+
+/** The vectors file that goes with a chunks file: x.json → x.vectors.bin, in the same folder. */
+export function vectorsPathFor(storePath: string): string {
+  return storePath.replace(/\.json$/, "") + ".vectors.bin";
+}
+
+/**
+ * Write the file store without ever building one big string: the chunks (no
+ * vectors) go to `storePath` as JSON, written a slice at a time, and the vectors
+ * to vectorsPathFor(storePath) as raw Float32, a block at a time. Both are
+ * written under temporary names and renamed into place only once both are
+ * complete, so a failed or interrupted write leaves the previous store as it
+ * was; readFileStore() also refuses a pair whose sizes disagree.
+ */
+export function saveFileStore(chunks: Chunk[], embeddings: number[][], embedder: string, storePath = STORE_PATH): void {
+  const n = chunks.length;
+  if (embeddings.length !== n) throw new Error(`rag:build got ${embeddings.length} vectors for ${n} chunks`);
+  const dims = embeddings[0]?.length ?? 0;
+  const odd = embeddings.findIndex((v) => v.length !== dims);
+  if (odd >= 0) throw new Error(`rag:build: vector ${odd} has ${embeddings[odd].length} numbers, the first has ${dims}`);
+  const vectorsPath = vectorsPathFor(storePath);
+
+  const tmp = (path: string) => `${path}.tmp-${process.pid}`;
+  const writeAll = (path: string, write: (fd: number) => void) => {
+    const fd = openSync(tmp(path), "w");
+    try {
+      write(fd);
+    } catch (e) {
+      closeSync(fd);
+      rmSync(tmp(path), { force: true });
+      throw e;
+    }
+    closeSync(fd);
+  };
+
+  // Vectors: 1,024 rows per write (6 MB at 1,536 dims).
+  writeAll(vectorsPath, (fd) => {
+    const ROWS = 1024;
+    const block = new Float32Array(ROWS * dims);
+    for (let start = 0; start < n; start += ROWS) {
+      const rows = Math.min(ROWS, n - start);
+      for (let r = 0; r < rows; r++) block.set(embeddings[start + r], r * dims);
+      writeFully(fd, Buffer.from(block.buffer, 0, rows * dims * 4));
+    }
+  });
+
+  // Chunks: a header that says where the vectors are, then 500 chunks per write.
+  // "format":2 is the first key on purpose — isSplitStore() reads only the first bytes.
+  try {
+    writeAll(storePath, writeChunks);
+  } catch (e) {
+    rmSync(tmp(vectorsPath), { force: true });
+    throw e;
+  }
+  renameSync(tmp(vectorsPath), vectorsPath);
+  renameSync(tmp(storePath), storePath);
+
+  function writeChunks(fd: number): void {
+    const header = { format: 2, builtAt: new Date().toISOString(), embedder, n, dims, vectors: basename(vectorsPath) };
+    writeFully(fd, JSON.stringify(header).slice(0, -1) + ',"chunks":[');
+    for (let start = 0; start < n; start += 500) {
+      const part = chunks
+        .slice(start, start + 500)
+        .map(({ embedding: _drop, ...meta }) => JSON.stringify(meta))
+        .join(",");
+      writeFully(fd, (start ? "," : "") + part);
+    }
+    writeFully(fd, "]}");
+  }
+}
+
+/** writeSync until every byte is down (a write may take fewer than asked). */
+function writeFully(fd: number, data: string | Buffer): void {
+  const bytes = typeof data === "string" ? Buffer.from(data, "utf8") : data;
+  for (let off = 0; off < bytes.length; ) off += writeSync(fd, bytes, off, bytes.length - off);
+}
+
+/** True when `storePath` is the split layout (chunks JSON + vectors .bin), from its first bytes only. */
+function isSplitStore(storePath: string): boolean {
+  const fd = openSync(storePath, "r");
+  try {
+    const head = Buffer.alloc(64);
+    const got = readSync(fd, head, 0, head.length, 0);
+    return /^\s*\{\s*"format"\s*:\s*2\b/.test(head.subarray(0, got).toString("utf8"));
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/** A usable file store: the single-file layout, or the split one with its vectors beside it. */
+export function fileStoreExists(storePath = STORE_PATH): boolean {
+  if (!existsSync(storePath)) return false;
+  try {
+    return !isSplitStore(storePath) || existsSync(vectorsPathFor(storePath));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Read a file store, either layout: the split one (format 2: chunks JSON + a
+ * Float32 .bin, each chunk's `embedding` a view into it) or the single file
+ * written before 11 Dec 2026, which carries each vector inside its chunk.
+ */
+export function readFileStore(storePath = STORE_PATH): { chunks: Chunk[]; embedder: string; builtAt?: string } {
+  if (!existsSync(storePath)) {
+    throw new Error("Vector store not built yet — run `npm run rag:build` first.");
+  }
+  const parsed = JSON.parse(readFileSync(storePath, "utf8"));
+  const chunks = parsed.chunks as Chunk[];
+  if (parsed.format === 2) {
+    // Only a file name is taken from the JSON: the vectors are always beside it.
+    const vectorsPath = join(dirname(storePath), basename(String(parsed.vectors ?? basename(vectorsPathFor(storePath)))));
+    if (!existsSync(vectorsPath)) throw new Error(`Vector store is missing ${basename(vectorsPath)} — run \`npm run rag:build\` again.`);
+    const n = Number(parsed.n);
+    const dims = Number(parsed.dims);
+    const buf = readFileSync(vectorsPath);
+    if (!Array.isArray(chunks) || chunks.length !== n || buf.byteLength !== n * dims * 4) {
+      throw new Error(
+        `Vector store files disagree (${chunks?.length} chunks, ${n}×${dims} expected, ${buf.byteLength} bytes of vectors) — run \`npm run rag:build\` again.`,
+      );
+    }
+    // A Float32Array needs a 4-byte-aligned offset; a file this size gets its own buffer, but copy if not.
+    const all =
+      buf.byteOffset % 4 === 0
+        ? new Float32Array(buf.buffer, buf.byteOffset, n * dims)
+        : new Float32Array(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength));
+    chunks.forEach((c, i) => (c.embedding = all.subarray(i * dims, (i + 1) * dims)));
+  }
+  return { chunks, embedder: parsed.embedder ?? "local:Xenova/all-MiniLM-L6-v2", builtAt: parsed.builtAt };
 }
 
 // ── 3. Load & retrieve ────────────────────────────────────────────────────
@@ -475,8 +612,8 @@ let warnedMismatch = false;
  * The catalog cases' own vectors from the store (chunk id "catalog:<case id>"), by case id, with the store's
  * embedder — so a search over the catalog need not embed 7,000 cases again. Empty when the store is absent.
  */
-export function catalogCaseVectors(): { embedder: string; vectors: Map<string, number[]> } {
-  const vectors = new Map<string, number[]>();
+export function catalogCaseVectors(): { embedder: string; vectors: Map<string, ArrayLike<number>> } {
+  const vectors = new Map<string, ArrayLike<number>>();
   let embedder = "";
   try {
     const all = load();
@@ -490,12 +627,9 @@ export function catalogCaseVectors(): { embedder: string; vectors: Map<string, n
 
 function load(): Chunk[] {
   if (cache) return cache;
-  if (!existsSync(STORE_PATH)) {
-    throw new Error("Vector store not built yet — run `npm run rag:build` first.");
-  }
-  const parsed = JSON.parse(readFileSync(STORE_PATH, "utf8"));
-  cache = parsed.chunks as Chunk[];
-  storeEmbedder = parsed.embedder ?? "local:Xenova/all-MiniLM-L6-v2";
+  const store = readFileStore(STORE_PATH);
+  cache = store.chunks;
+  storeEmbedder = store.embedder;
   return cache;
 }
 
@@ -672,5 +806,5 @@ export async function stats(): Promise<{
 
 export async function isBuilt(): Promise<boolean> {
   if (await dbMemoryEmbedder()) return true;
-  return existsSync(STORE_PATH);
+  return fileStoreExists();
 }
