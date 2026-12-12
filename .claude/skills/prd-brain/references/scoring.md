@@ -13,24 +13,26 @@ The tester's cases are the answer key. Each case is labelled once.
 ## Labels on the tester's cases
 | Label | When |
 |---|---|
-| `found` | One Spine case is `matched` to it. |
-| `partial` | One Spine case is `partial` to it. |
+| `found` | Some Spine case fully checks it — its paired case, or a dense case that lists it in `alsoCovers`. |
+| `partial` | The best Spine case only partly checks it. |
 | `missed` | No Spine case covers it. |
 
-## Pairing rules
-- **One to one.** A tester case pairs with at most one Spine case, and the other way round. Pick the closest.
-- One Spine case that covers **two** tester cases (Spine merged them, e.g. all surfaces in one case): `matched` to the
-  closer one; the other tester case is `partial` if the merged case fully checks it too — record it in `alsoCovers` so
-  the tester can see it. (Merging is the method; it should not be punished as a miss.)
-- Two Spine cases that together cover one tester case: the better one is `matched` or `partial`; the other is `extra` if it
-  adds a real check, else `wrong` (duplicate).
+## Pairing rules (changed 12 Dec, before any platform score was seen)
+- Coverage is counted **from the tester's side**, precision **from Spine's side**. A dense Spine case that fully checks
+  three tester cases earns all three as `found` (list the extra ones in `alsoCovers`): writing fewer, denser cases is the
+  method and must not cost coverage.
+- A Spine case is `matched` if it fully checks at least one tester case, `partial` if it only partly checks one.
+- Two Spine cases that fully check the same tester case: the second is `extra` if it adds a real check, else `wrong`
+  (duplicate).
+- The record or field the tester's case names is part of its check: the same check done on a different record (vendor
+  instead of cost center) is `partial`, not `found` (12 Dec, PRD 3).
 - When unsure between two labels, take the lower one and say why.
 - The tester approves the labels. Their correction wins and becomes a lesson if it shows a pattern.
 
 ## The numbers
 - Tester cases = all tester cases. Spine cases = matched + partial + extra + wrong.
-- Missed = tester cases − matched − partial.
-- **Coverage** (recall) = (matched + ½ partial) ÷ tester cases — how much of the tester's work Spine also did.
+- Missed = tester cases − found − partly (tester side).
+- **Coverage** (recall) = (found + ½ partly) ÷ tester cases — how much of the tester's work Spine also did.
 - **Precision** = (matched + ½ partial + extra) ÷ Spine cases — how much of what Spine wrote is worth keeping.
 - **F1** = 2 × coverage × precision ÷ (coverage + precision).
 - The page adds all PRDs' counts together before dividing (so a big PRD weighs more than a small one).
@@ -45,5 +47,5 @@ The tester's cases are the answer key. Each case is labelled once.
   "notes": "missed both permission cases; wrote 2 duplicates on the PDF"
 }
 ```
-`tools/score.py` checks the pairing (every `found` has a `matched` partner, every `partial` a `partial` one) and prints the
-page row.
+`tools/score.py` checks that every `found` / `partial` tester case names a Spine case that really claims it (paired or
+in `alsoCovers`) and prints the page row.

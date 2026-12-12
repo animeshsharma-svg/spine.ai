@@ -24,6 +24,13 @@ unless it names a module. Say in one line how many lessons you are applying ("Ap
 - **Never look at the tester's cases for this PRD before the cases are frozen** — not in the chat, not in a file. If the
   tester's cases arrive in the same message as the PRD, write first, freeze, then open them. The score only means
   something if Spine wrote blind.
+- **QA guides carry their own cases.** Many of our "PRDs" are testing guides with a test-case section (e.g. "6. Test
+  cases", DM_001…). Find that section by its headings only (`grep -n` the numbered headings, don't read the cases),
+  cut it and every case id out into `<run>/prd-requirements.md`, and write from that. Where a removed id leaves a
+  hole ("Super Admin login — for …", "Use for: …"), replace it with what the case needs in plain words, not a blank
+  (12 Dec, PRD 3: a blanked login purpose sent the writer to the wrong record). If you (the main session) have
+  already read the cases, you are not blind: hand the writing to a fresh agent that reads only `brain/lessons.md`,
+  `references/method.md` and `prd-requirements.md`, and is told not to open anything else (12 Dec, PRD 1).
 - Save `spine-cases.json` (shape in `references/method.md`) and build the Excel:
   `python3 .claude/skills/prd-brain/tools/sheet.py <run>/spine-cases.json <run>/spine-cases.xlsx`
 - Give the tester the Excel path and a 3-line summary (cases, scenarios, open questions).
@@ -44,8 +51,13 @@ on the page always scores the first, blind attempt.
 `python3 .claude/skills/prd-brain/tools/score.py <run>/compare.json` prints the counts, coverage / precision / F1,
 any one-to-one mismatch, and the row to save. Add it with `ArtifactData` (load it with ToolSearch if needed):
 `action: "set"`, `url`: the page above, `collection: "data/team/prd_runs"`, `doc_id`: `<date>-<prd-slug>-<aanya|animesh>`,
-`data`: the printed row. Read the row back once. Only people who can edit the page can write; a refusal means ask the
+`data`: the printed row (its `writer` is "Brain", or "Platform" when `source` in compare.json names the platform). Read the row back once. Only people who can edit the page can write; a refusal means ask the
 owner (Aanya) for edit access, not a retry.
+
+**Brain vs platform.** Score the platform on the same PRD too: POST the same `prd-requirements.md` text to the demo
+server's PRD screen (`POST localhost:4320/api/prd {name, text, companyId, company}`, ~10 min), convert its `cases` to
+`platform-cases.json`, freeze it with Spine's, label it into `compare-platform.json` (`source: "platform 4320"`) and save
+its row with doc_id suffix `-platform`.
 
 ## 6. Learn
 For every **missed** tester case, every **partly**, and every **wrong** Spine case, ask why Spine got it wrong and write
