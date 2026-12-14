@@ -100,11 +100,11 @@
     const L = G.live; if (!L) return;
     let repaint = true;
     if (e.type === "phase") { L.phase = e.phase; L.text = e.text || L.text; L.doing = ""; if (e.flows) { L.flowsFor = e.flows; L.rules = e.rules || 0; } if (e.phase === "write") L.frame = null; G.show = null; }
-    else if (e.type === "doing") { L.doing = e.text; const n = $("#gd-doing"); if (n) { n.textContent = e.text; repaint = false; } }
+    else if (e.type === "doing") { L.doing = e.text; sideCaption(); const n = $("#gd-doing"); if (n) { n.textContent = e.text; repaint = false; } }
     else if (e.type === "note") L.notes.push(e.text);
-    else if (e.type === "flow-start") { L.current = e.id; L.flows[e.id] = { state: "running", since: e.at || Date.now() }; L.doing = ""; L.frame = null; }
+    else if (e.type === "flow-start") { L.current = e.id; L.flows[e.id] = { state: "running", since: e.at || Date.now() }; L.doing = ""; L.frame = null; sideClear(); }
     else if (e.type === "flow-done") { L.flows[e.id] = { state: e.result, why: e.why }; L.current = null; G.questions = G.questions.filter((q) => q.source !== "runner"); }
-    else if (e.type === "frame") { L.frame = e.frame; window.spineWatch?.frame(e.frame); const img = $("#gd-frame"); if (img) { img.src = `data:image/jpeg;base64,${e.frame}`; img.hidden = false; img.alt = "The browser, live"; repaint = false; } }
+    else if (e.type === "frame") { L.frame = e.frame; sideFrame(e.frame); window.spineWatch?.frame(e.frame); const img = $("#gd-frame"); if (img) { img.src = `data:image/jpeg;base64,${e.frame}`; img.hidden = false; img.alt = "The browser, live"; repaint = false; } }
     // Watch live: the case's browser steps, how each ended, and the control each action lands on
     else if (e.type === "plan") { if (L.watch && L.watch.id === e.id) { L.watch.steps = e.steps || []; L.watch.outcome = {}; L.watch.run = e.run; L.watch.read = ""; L.watch.spot = null; window.spineWatch?.update(L.watch); } repaint = false; }
     else if (e.type === "step") { if (L.watch && L.watch.id === e.id) { L.watch.outcome[e.n] = e.outcome; if (e.read) L.watch.read = e.read; window.spineWatch?.update(L.watch); } repaint = false; }
@@ -112,7 +112,7 @@
     else if (e.type === "section-start") L.sections.push({ kind: e.kind, label: e.label, how: e.how, planned: e.planned, count: 0, live: true });
     else if (e.type === "case") { L.cases.push({ ...e.case, module: e.module }); const sec = L.sections.at(-1); if (sec) sec.count++; }
     else if (e.type === "section-done") { const sec = L.sections.findLast((x) => x.kind === e.kind && x.live); if (sec) { sec.live = false; sec.count = e.count; } }
-    else if (e.type === "case-start") { L.cur = { ...e, since: e.at || Date.now() }; L.total = e.total || L.total; L.doing = ""; L.frame = null; L.watch = { id: e.id, title: e.title, steps: [], outcome: {}, spot: null, read: "" }; if (window.spineWatch?.liveCase()) window.spineWatch.open(L.watch); }
+    else if (e.type === "case-start") { L.cur = { ...e, since: e.at || Date.now() }; L.total = e.total || L.total; L.doing = ""; L.frame = null; L.watch = { id: e.id, title: e.title, steps: [], outcome: {}, spot: null, read: "" }; if (!sideOn() && window.spineWatch?.liveCase()) window.spineWatch.open(L.watch); }
     else if (e.type === "case-done") { L.results.push(e); L.cur = null; if (L.watch && L.watch.id === e.id) { L.watch.done = e.status; window.spineWatch?.update(L.watch); } G.questions = G.questions.filter((q) => q.source !== "runner"); }
     else if (e.type === "ask" && e.question) { if (e.question.source !== "flows" && e.question.source !== "cases" && !G.questions.some((q) => q.qid === e.question.qid)) G.questions.push(e.question); }
     else if (e.type === "answered" && e.question) G.questions = G.questions.filter((q) => q.qid !== e.question.qid);
@@ -187,11 +187,91 @@
   const shown = () => G.show || cur();
   const qFor = (step) => { const map = { where: ["environment"], plan: ["requirement"], check: ["sanity"], cases: ["cases", "sanity"], run: ["run"] }[step] || []; return G.questions.filter((q) => map.includes(q.step)); };
 
+  // ── the run's browser beside the guide ──────────────────────────────────
+  // Aanya, 13 Dec: "side by side, on the right side, the whole Chrome screen with a cursor to navigate". While a
+  // flow runs (the quick check, or the run), the browser's live picture fills the right of the page. Its ids are
+  // the ones Take control (liveControl.js) looks for, so the cursor, tabs, address bar and Hand back come with it.
+  // Always there once the session has a plan (not only while a flow runs: "I still don't see the browser on the right").
+  const wantSide = () => !!G.id && ["plan", "check", "cases", "run"].includes(cur());
+  const sideOn = () => document.documentElement.classList.contains("gd-has-side");
+  function side(on) {
+    let s = document.getElementById("gd-side");
+    if (!on) { if (s) { s.hidden = true; const img = s.querySelector("#gd-watch-frame"); if (img) { img.hidden = true; img.removeAttribute("src"); } const w = s.querySelector(".gd-side-wait"); if (w) w.hidden = false; } document.documentElement.classList.remove("gd-has-side"); return; }
+    if (!s) {
+      s = document.createElement("aside");
+      s.id = "gd-side"; s.className = "gd-side"; s.setAttribute("aria-label", "The run's browser, live");
+      s.innerHTML =
+        `<div class="gd-side-grip" role="separator" aria-orientation="vertical" aria-label="Drag to resize the browser" tabindex="0" title="Drag to resize · double-click for half and half"></div>` +
+        `<div class="gd-side-h"><b>Browser</b><span class="gd-side-tag">Live</span><span id="gd-side-cap" class="gd-side-cap"></span></div>` +
+        `<div id="gd-watch-panel" class="gd-side-panel"><img id="gd-watch-frame" class="gd-side-frame" alt="" hidden><p class="gd-side-wait">The browser shows here as soon as a flow opens it — press Start testing.</p></div>`;
+      document.body.appendChild(s);
+      sideGrip(s.querySelector(".gd-side-grip"));
+    }
+    s.hidden = false;
+    document.documentElement.classList.add("gd-has-side");
+    const tag = s.querySelector(".gd-side-tag"); if (tag) tag.hidden = !G.live;
+    if (G.live?.frame) sideFrame(G.live.frame);
+    sideCaption();
+  }
+  // The split is the tester's: drag the browser's left edge (or arrow keys on it); double-click goes back to half
+  // and half. The width is kept in this browser only (Aanya, 13 Dec: "make the browser adjustable … or equal").
+  const SIDE_KEY = "spine.guide.sideWidth";
+  const sideMin = () => Math.max(360, innerWidth * 0.25);
+  // the steps column always keeps 560px right of the sidebar (13 Dec: innerWidth - 420 let the browser squeeze the
+  // steps to one word a line, the sidebar included in those 420)
+  const sideMax = () => { const left = document.querySelector("main.views")?.getBoundingClientRect().left || 0; return Math.max(sideMin(), innerWidth - left - 560); };
+  /** Half and half: the space right of the sidebar, split equally between the steps and the browser. */
+  const sideEqual = () => { const left = document.querySelector("main.views")?.getBoundingClientRect().left || 0; return (innerWidth - left) / 2; };
+  let sideSaved = false;
+  function setSideWidth(px, save) {
+    const root = document.documentElement;
+    if (px == null) { sideSaved = false; if (save) { try { localStorage.removeItem(SIDE_KEY); } catch {} } px = sideEqual(); save = false; }
+    else if (save) sideSaved = true;
+    const w = Math.round(Math.min(sideMax(), Math.max(sideMin(), px)));
+    root.style.setProperty("--gd-side-w", `${w}px`);
+    if (save) { try { localStorage.setItem(SIDE_KEY, String(w / innerWidth)); } catch {} }
+  }
+  function sideGrip(grip) {
+    if (!grip) return;
+    let f = 0; try { f = Number(localStorage.getItem(SIDE_KEY)); } catch {}
+    if (f > 0 && f < 1) { sideSaved = true; setSideWidth(f * innerWidth, false); } else setSideWidth(null, false);
+    addEventListener("resize", () => { if (!sideSaved) setSideWidth(null, false); else { try { const g = Number(localStorage.getItem(SIDE_KEY)); if (g > 0 && g < 1) setSideWidth(g * innerWidth, false); } catch {} } });
+    grip.addEventListener("pointerdown", (e) => {
+      e.preventDefault(); grip.setPointerCapture(e.pointerId); document.documentElement.classList.add("gd-resizing");
+      const move = (ev) => setSideWidth(innerWidth - ev.clientX, false);
+      const up = (ev) => { grip.releasePointerCapture(e.pointerId); grip.removeEventListener("pointermove", move); grip.removeEventListener("pointerup", up); document.documentElement.classList.remove("gd-resizing"); setSideWidth(innerWidth - ev.clientX, true); };
+      grip.addEventListener("pointermove", move); grip.addEventListener("pointerup", up);
+    });
+    grip.addEventListener("dblclick", () => setSideWidth(null, true));
+    grip.addEventListener("keydown", (e) => {
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      e.preventDefault();
+      const now = document.getElementById("gd-side")?.getBoundingClientRect().width || innerWidth / 2;
+      setSideWidth(now + (e.key === "ArrowLeft" ? 40 : -40), true);
+    });
+  }
+  function sideFrame(b64) {
+    const img = document.getElementById("gd-watch-frame"); if (!img || !b64 || !document.getElementById("gd-side")) return;
+    img.src = `data:image/jpeg;base64,${b64}`; img.hidden = false; img.alt = "The browser, live";
+    const w = document.querySelector("#gd-side .gd-side-wait"); if (w) w.hidden = true;
+  }
+  /** A new flow: the last flow's picture goes, the panel says the browser is coming. */
+  function sideClear() {
+    const img = document.getElementById("gd-watch-frame"); if (img) { img.hidden = true; img.removeAttribute("src"); }
+    const w = document.querySelector("#gd-side .gd-side-wait"); if (w) { w.hidden = false; w.textContent = "Opening the browser for this flow…"; }
+  }
+  function sideCaption() {
+    const c = document.getElementById("gd-side-cap"); const L = G.live; if (!c || !L) return;
+    const name = L.current ? (G.view?.plan?.modules || []).flatMap((m) => m.flows).find((f) => f.id === L.current)?.name : L.cur?.title;
+    c.textContent = [name, L.doing].filter(Boolean).join(" · ");
+  }
+
   // ── painting ─────────────────────────────────────────────────────────────
   let queued = false;
   function paintSoon() { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; paint(); }); }
   function paint() {
     const el = root(); if (!el) return;
+    side(wantSide());
     // keep what is being typed
     const a = document.activeElement; const keep = a && el.contains(a) && a.id ? { id: a.id, s: a.selectionStart, e: a.selectionEnd } : null;
     const now = cur(); const at = ORDER.indexOf(now); const open = shown();

@@ -583,6 +583,10 @@ const REACHED: Record<number, { state: UiState; pre: string; expected: string; w
   5: { state: "awarded", pre: "An awarded event with its PO generated, as the part before left it.", expected: "The purchase order exists with the awarded lines.", what: "Purchase order" },
 };
 export function splitFlow(c: SuiteCase): SuiteCase[] {
+  // A flow the tester built (Build your own flow, FLOW-…) is ONE journey in one browser: cut into stages, each later
+  // stage started from an API-built event instead of the one the first stage made, and the first stage's plan
+  // wandered off to the events list without saving (13 Dec, FLOW-M3WWET·1: net::ERR_ABORTED at /orders).
+  if (/^FLOW-/i.test(c.id)) return [c];
   if (c.layer !== "ui" || c.steps.length < 4 || !c.steps.some((st) => CREATES.test(st))) return [c];
   // a case ABOUT a refused or greyed-out publish is one stage: the publish is the check, not a step on
   const aboutRefusal = /grey|disabled|refus|cannot publish|not (be )?published|blocked|tooltip/i.test(`${c.title} ${c.expected}`);
@@ -739,7 +743,10 @@ export function runRow(key: string): SheetCase | null {
   if (!sc) return null;
   const want = sc.id.toUpperCase();
   const P: Record<Priority, string> = { P0: "Critical", P1: "High", P2: "Medium", P3: "Low" };
-  if (sc.part) return { id: sc.id, sheet: "regression", module: sc.module, scenario: sc.from, title: sc.title, role: sc.role, portal: /vendor/i.test(sc.role) ? "Vendor portal" : "Buyer portal", preconditions: sc.preconditions, configs: sc.configs, testData: sc.testData, steps: sc.steps, expected: sc.expected, priority: P[sc.priority], testType: sc.kind, status: "Not Run", layer: sc.layer };
+  // a Build-your-own-flow case cut into stages: each stage carries the flow's ticked real vendors (13 Dec)
+  const flow = /^FLOW-/i.test(sc.id) && sc.from === "your-own-flows" ? sheetCases().find((c) => c.sheet === sc.from && c.id.toUpperCase() === want.replace(/·.*$/, "")) : undefined;
+  const fv = flow?.realVendors?.length ? { realVendors: flow.realVendors, flowPr: flow.flowPr } : {};
+  if (sc.part) return { ...fv, id: sc.id, sheet: "regression", module: sc.module, scenario: sc.from, title: sc.title, role: sc.role, portal: /vendor/i.test(sc.role) ? "Vendor portal" : "Buyer portal", preconditions: sc.preconditions, configs: sc.configs, testData: sc.testData, steps: sc.steps, expected: sc.expected, priority: P[sc.priority], testType: sc.kind, status: "Not Run", layer: sc.layer };
   if (sc.source === "sheet") return sheetCases().find((c) => c.id.toUpperCase() === want && c.sheet === sc.from) ?? sheetCases().find((c) => c.id.toUpperCase() === want) ?? null;
   if (sc.source === "api") {
     const rec = apiLibrary().find((c) => c.id.toUpperCase() === want);

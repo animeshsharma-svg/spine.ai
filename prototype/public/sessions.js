@@ -96,6 +96,8 @@
   /** API / BROWSER / PO / RFP / SCENARIO, from the run's own kind and request. */
   function typeOf(r) {
     if (r.kind === "po") return "PO";
+    // a test-sheet run is browser and API cases together; "API" alone was wrong for a browser flow (13 Dec)
+    if (r.kind === "sheet") return "SHEET";
     if (r.kind === "journey" || r.kind === "plan") return "BROWSER";
     const q = String(r.request ?? "");
     if (/^\s*rfp\b|rfp (suite|event publish)/i.test(q)) return "RFP";

@@ -267,7 +267,10 @@
   function opened() {
     const d = S.cur;
     const cases = d.cases;
-    const cov = d.coverage || [];
+    let cov = d.coverage || [];
+    // process rules (how to test: deploys, logins, test data, Remarks) are not requirements to cover (2 Dec)
+    const covAll = cov;
+    cov = cov.filter((x) => x.state !== "Precondition / N/A");
     const covered = cov.filter((x) => x.cases.length).length;
     const pct = cov.length ? Math.round((covered / cov.length) * 100) : 0;
     const kinds = Object.keys(KIND).map((k) => [k, cases.filter((c) => c.type === k).length]).filter(([, n]) => n);
@@ -321,9 +324,13 @@
               (f) =>
                 `<h4>${h(f.title)}</h4><ul>${f.rules
                   .map((r) => {
-                    const c = cov.find((x) => x.rule.id === r.id);
+                    const c = covAll.find((x) => x.rule.id === r.id);
                     const k = c?.cases.length || 0;
-                    return `<li class="${k ? (c.negative ? "ok" : "part") : "gap"}"><code>${h(r.id)}</code>${h(r.text)}<span title="${k ? h(c.cases.join(", ")) : ""}">${k ? `${h(c.cases.slice(0, 4).join(", "))}${c.cases.length > 4 ? ` +${c.cases.length - 4}` : ""}${c.negative ? "" : " · no negative"}` : "no case"}</span></li>`;
+                    const old = { Covered: "Covered (has a negative/boundary)", "Partly covered": "Covered (positive only)" };
+                    const state = old[c?.state] || c?.state || (k ? (c.negative ? "Covered (has a negative/boundary)" : "Covered (positive only)") : "NOT COVERED");
+                    const cls = state === "Covered (has a negative/boundary)" ? "ok" : state === "Covered (positive only)" ? "part" : state === "Precondition / N/A" ? "na" : "gap";
+                    const what = state === "Precondition / N/A" ? "precondition · n/a" : k ? `${h(c.cases.slice(0, 4).join(", "))}${c.cases.length > 4 ? ` +${c.cases.length - 4}` : ""} · ${h((c.types || []).join(" + "))}${state === "Covered (positive only)" ? " · positive only" : ""}` : "no case";
+                    return `<li class="${cls}"><code>${h(r.id)}</code>${h(r.text)}<span title="${h(c?.label || "")}">${what}</span></li>`;
                   })
                   .join("")}</ul>`,
             )
@@ -364,7 +371,7 @@
       `<button type="button" class="prd-title" data-more="${i}" aria-expanded="${opened}"><span>${rich(c.scenario)}</span><small><code>${h(c.id)}</code> ${rich(c.expected)}</small></button>` +
       `<span class="tag-v t-${tone}">${h(label)}</span>` +
       `<span class="prd-st s-${st}" title="${h(st === "todo" ? "Not run yet" : c.status)}"><i></i>${h(st === "todo" ? "Not run" : c.status.replace(/ at step.*/i, ""))}</span></div>` +
-      (c.qaComment && /^\[(BUG-CONFIRM|KNOWN BEHAVIOUR)\]/i.test(c.qaComment) && !opened ? `<p class="prd-qa-tag">${h(c.qaComment.slice(0, 140))}${c.qaComment.length > 140 ? "…" : ""}</p>` : "") +
+      (c.qaComment && /^(?:Needs:[^.]*\.\s*)?\[(BUG-CONFIRM|KNOWN[ -]BEHAVIOU?R)\]/i.test(c.qaComment) && !opened ? `<p class="prd-qa-tag">${h(c.qaComment.slice(0, 140))}${c.qaComment.length > 140 ? "…" : ""}</p>` : "") +
       (opened
         ? `<div class="prd-body">` +
           (c.preconditions ? `<p><b>Before</b> ${h(c.preconditions)}</p>` : "") +
@@ -532,31 +539,10 @@
     el.querySelectorAll("[data-x]").forEach((b) =>
       b.addEventListener("click", () => {
         const rc = window.spineRunCases;
-        const rows = cases.filter((c) => c.keep !== false);
-        const name = `spine-test-cases-prd-${S.cur.prd.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40)}-${new Date().toISOString().slice(0, 10)}`;
-        // The tester's sheet, columns in exactly this order (Aanya, 12 Nov): TC ID | Module | Test Scenario | Test Case |
-        // Preconditions | Test Steps | Test Data | Expected Result | Priority | Type | Actual Result | QA Comment — then a
-        // Coverage map tab (PRD section / rule → case ids) and an Open questions tab.
-        const COLS = [
-          ["TC ID", (c) => c.id, 11, { center: true, bold: true }],
-          ["Module", (c) => c.module || S.cur.prd.module, 16, { center: true }],
-          ["Test Scenario", (c) => [c.scenarioId, c.scenarioTitle].filter(Boolean).join(" · "), 30, {}],
-          ["Test Case", (c) => c.scenario, 44, { tint: true }],
-          ["Preconditions", (c) => c.preconditions, 30, {}],
-          ["Test Steps", (c) => (c.steps || []).map((s, i) => `${i + 1}. ${s}`).join("\n"), 52, {}],
-          ["Test Data", (c) => c.testData, 26, {}],
-          ["Expected Result", (c) => c.expected, 44, {}],
-          ["Priority", (c) => c.priority, 9, { chips: { P0: "red", P1: "pink", P2: "yellow" }, list: ["P0", "P1", "P2"] }],
-          ["Type", (c) => c.type, 13, { chips: { Positive: "mint", Negative: "pink", Boundary: "yellow", Edge: "yellow", Integration: "blue", Security: "pink", Performance: "yellow", Regression: "blue", "Bug-confirm": "pink", Observation: "grey" }, list: Object.keys(KIND) }],
-          ["Actual Result", (c) => (/^(pass|fail|stopped|not tested)/i.test(c.status || "") ? `${c.status}${c.why ? ` — ${c.why}` : ""}` : ""), 30, {}],
-          ["QA Comment", (c) => c.qaComment || "", 32, {}],
-        ];
-        const cov = S.cur.coverage || [];
-        const mapRows = cov.map((x) => ({ section: x.rule.feature, rule: `${x.rule.id} · ${x.rule.text}`, kind: x.rule.kind, cases: x.cases.join(", "), state: x.cases.length ? (x.negative ? "Covered (with a negative/boundary)" : "Covered (positive only)") : "NOT COVERED" }));
-        const MAP = [["PRD section", (r) => r.section, 28, {}], ["Requirement", (r) => r.rule, 70, {}], ["Kind", (r) => r.kind, 10, { center: true }], ["Case IDs", (r) => r.cases, 28, {}], ["Coverage", (r) => r.state, 26, { chips: { "NOT COVERED": "red", "Covered (positive only)": "yellow", "Covered (with a negative/boundary)": "mint" }, list: [] }]];
-        const oqRows = [...(S.cur.prd.openQuestions || []).map((q) => ({ kind: "Open question / untestable", text: q })), ...(S.cur.prd.known || []).map((q) => ({ kind: "Known behaviour", text: q }))];
-        const OQ = [["Kind", (r) => r.kind, 24, { center: true }], ["Item", (r) => r.text, 110, {}]];
-        if (b.dataset.x === "xlsx" && window.spineBugExport?.xlsx) window.spineBugExport.xlsx(rows, { name, sheet: "Test cases", columns: COLS, summary: rc?.summary, title: `Test cases · PRD ${S.cur.prd.name}`, extra: [{ name: "Coverage map", rows: mapRows, columns: MAP }, { name: "Open questions", rows: oqRows, columns: OQ }] });
+        // The sheet itself lives in prdSheet.js (shared with scripts/prd-export.ts): whole cells, steps numbered
+        // once, PRD Ref, coverage labels from the cases' types (2 Dec).
+        const { name, title, rows, columns: COLS, extra } = window.spinePrdSheet.build({ ...S.cur, cases });
+        if (b.dataset.x === "xlsx" && window.spineBugExport?.xlsx) window.spineBugExport.xlsx(rows, { name, sheet: "Test cases", columns: COLS, summary: rc?.summary, title, extra });
         else {
           const cell = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
           const text = [COLS.map(([k]) => cell(k)).join(","), ...rows.map((r) => COLS.map(([, get]) => cell(get(r))).join(","))].join("\r\n");

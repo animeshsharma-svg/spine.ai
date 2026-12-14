@@ -1,4 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
+import { PLAYWRIGHT_VIEW } from "./viewSwitch.js";
 
 /**
  * THE SCREEN, AS THE EXPLORER READS IT.
@@ -62,6 +63,8 @@ export interface ScreenView {
   focused?: Control;
   /** changes when the screen does; same fingerprint twice means an action had no effect */
   fingerprint: string;
+  /** Playwright's accessibility tree, as the model reads it — only with UI_EXPLORE_VIEW=playwright (ariaView.ts) */
+  tree?: string;
 }
 
 const MAX_CONTROLS = 220;
@@ -526,6 +529,17 @@ export async function findByRecipe(page: Page, r: Recipe, timeoutMs = 8_000): Pr
       )
       .catch(() => false);
     if (marked) tries.push(page.locator(`[data-spine-cell="${token}"]`));
+  }
+  // UI_EXPLORE_VIEW=playwright: a control saved with its row ("Edit", row PR-102) is looked for in that
+  // row first, the way Playwright's generator scopes a locator — not the first "Edit" on the page.
+  const rowOfRecipe = r.where?.startsWith("row:") ? r.where.replace(/^row:\s*/, "").slice(0, 40).trim() : "";
+  if (PLAYWRIGHT_VIEW && rowOfRecipe && r.name && ARIA_ROLES.has(r.role) && r.role !== "row") {
+    // A row's cells run together in its text ("PR-102OpenEdit"): its first few whole words, any spacing between.
+    const words = rowOfRecipe.split(/\s+/).slice(0, rowOfRecipe.length >= 40 ? -1 : undefined).slice(0, 4);
+    if (words.length) {
+      const rowText = new RegExp(words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("\\s*"), "i");
+      tries.push(page.locator("tr, [role='row']", { hasText: rowText }).getByRole(r.role as Parameters<Page["getByRole"]>[0], { name: exact(r.name) }));
+    }
   }
   if (r.name && ARIA_ROLES.has(r.role)) tries.push(page.getByRole(r.role as Parameters<Page["getByRole"]>[0], { name: exact(r.name) }));
   if (r.placeholder) tries.push(page.getByPlaceholder(exact(r.placeholder)));

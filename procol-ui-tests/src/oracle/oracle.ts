@@ -232,6 +232,27 @@ export function judge(evidence: Evidence, failure?: Error | null, opts: { expect
     };
   }
 
+  // 4d. An on-screen check the app failed (do_on_screen → "the app does not meet the check: …"): the run
+  //     reached the screen, made the check and read the result off it — the screen IS the evidence, even
+  //     with no toast and no failing call (10 Dec, Jindal R_112: picking a vendor left its address empty,
+  //     filed as "failed without evidence from the app").
+  const checkFailed = message.match(/the app does not meet the check:\s*([^\n]+)/i);
+  if (checkFailed) {
+    const seen = checkFailed[1].trim().slice(0, 220);
+    return {
+      kind: "product_defect",
+      severity: "medium",
+      // the finding in the app's words — not prefixed with the run's internal flow key ("plan.Open_Purchase_Orders,_…:")
+      title: seen.charAt(0).toUpperCase() + seen.slice(1),
+      rationale:
+        `The run reached the screen, made the check the case asks for, and the screen did not meet it: ${seen}. ` +
+        `No error was shown and no request failed — the step's screenshot is the evidence. A fresh-state re-run confirms it repeats.`,
+      smokingGun: { toast: seen },
+      reproduction: steps,
+      actionable: true,
+    };
+  }
+
   // 5. Nothing came from the app at all — the harness could not drive it.
   if (AUTOMATION_SIGNATURE.test(message)) {
     return {

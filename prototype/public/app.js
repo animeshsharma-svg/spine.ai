@@ -5476,7 +5476,8 @@ function planStepInWords(step) {
   // No step for this part: the run asks the tester in the chat (runPlan ask_tester).
   if (step.step === "ask_tester") return `Ask you: ${String(step.args?.need ?? "this part has no ready-made step").replace(/\.$/, "")}`;
   // No step either, but the run works it out on screen itself (runPlan do_on_screen).
-  if (step.step === "do_on_screen") return `Work out on screen: ${String(step.args?.goal ?? "this part").replace(/\.$/, "")}`;
+  // The goal without the hints the server adds for the explorer ("On X's screens a record's actions… sit under the ⋮ menu…"): those are for the robot, not the reader.
+  if (step.step === "do_on_screen") return `Work out on screen: ${String(step.args?.goal ?? "this part").replace(/\s*On [^.]*'s screens a record's actions[\s\S]*$/, "").replace(/\.$/, "")}`;
   // The PR start, step by step (session 6c, 27 Oct).
   const pa = step.args || {};
   const stageWords = (xs) => xs.map((x) => ({ rfp: "Technical", rfi: "Technical", rfq: "RFQ", auction: "Auction" })[String(x).toLowerCase()] || x).join(" + ");
@@ -5582,7 +5583,13 @@ function renderUiInstructResult(state, d = {}) {
     cls = "bad";
     badge = "✗ Failed (UI)";
     const at = steps.findIndex((s) => s.status === "failed");
-    lines = at >= 0
+    // The run did its job and the APP failed the check: a bug found, not a run that "stopped" (Aanya, 10 Dec:
+    // "this doesnt means it failed, this is just a bug to be reported").
+    const bug = at >= 0 ? String(steps[at].detail || "").match(/^(?:the app does not meet the check|the app does not meet the goal):\s*([\s\S]+)/i) : null;
+    if (bug) {
+      badge = "🐞 Bug found (UI)";
+      lines = [`Bug found: ${bug[1].replace(/\.$/, "")}.`, `Checked on screen — ${planStepInWords(steps[at]).replace(/^Work out on screen:\s*/, "")}.`, "Logged on the Bugs page with the screenshot and the video."];
+    } else lines = at >= 0
       ? [`It stopped at step ${at + 1} of ${n} — ${planStepInWords(steps[at])}.`, steps[at].detail ? `What happened: ${steps[at].detail}.` : ""]
       : [d.reason || `${okCount} of ${n} steps passed.`];
   }

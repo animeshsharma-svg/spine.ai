@@ -372,6 +372,22 @@ export function allDefects(): DefectGroup[] {
       seen.add(g.defectFingerprint);
       return true;
     })
+    // One row per row of the team's bug sheet: a defect tagged "[R_112] …" found by a sheet run, the API suite and
+    // three browser runs (each worded its own way by the model) is ONE bug with five sightings (10 Dec, Jindal demo).
+    .reduce((acc: DefectGroup[], g) => {
+      const id = g.title.match(/^\[(R_\d+)\]/)?.[1];
+      const same = id ? acc.find((x) => x.title.startsWith(`[${id}]`)) : undefined;
+      if (!same) return acc.push(id ? { ...g, runs: [...g.runs], flows: [...g.flows], evidence: [...(g.evidence ?? [])] } : g), acc;
+      same.occurrences += g.occurrences;
+      for (const r of g.runs) if (!same.runs.includes(r)) same.runs.push(r);
+      for (const f of g.flows) if (!same.flows.includes(f)) same.flows.push(f);
+      for (const e of g.evidence ?? []) if ((same.evidence?.length ?? 0) < 10 && !same.evidence.includes(e)) same.evidence.push(e);
+      if (g.firstSeen < same.firstSeen) same.firstSeen = g.firstSeen;
+      if (g.lastSeen > same.lastSeen) same.lastSeen = g.lastSeen;
+      const order = ["critical", "high", "medium", "low"];
+      if (order.indexOf(g.severity) < order.indexOf(same.severity)) same.severity = g.severity;
+      return acc;
+    }, [])
     .sort(
       (a, b) =>
         order.indexOf(a.severity) - order.indexOf(b.severity) ||

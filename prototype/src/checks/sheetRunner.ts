@@ -11,7 +11,7 @@
  * The run is kept in data/sheet-runs/<id>.json; sheetReport.ts turns it into the report and the sheet.
  */
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sheetCaseProse, sheetPrep, type SheetCase, compilePrepared } from "./sheetCases.js";
@@ -97,6 +97,8 @@ export interface SheetRun {
   cases: SheetRunCase[];
   /** why cases did not run, one line per cause (runBlocks.ts) — written when the run ends */
   blocks?: BlockGroup[];
+  /** the server process running it: a record still "running" whose process is gone was cut off (closeOrphanRuns) */
+  pid?: number;
 }
 export type SheetEvent =
   | { type: "case-start"; id: string; title: string; index: number; total: number }
@@ -134,6 +136,15 @@ export function answerRunAsk(runId: string | null, askId: string, value: string)
 export function activeSheetRun(): string | null {
   return active?.id ?? null;
 }
+/** Delete a finished sheet run's record (Sessions' bin, 13 Dec — sheet runs could not be deleted). A run still going is kept. */
+export function deleteSheetRun(id: string): boolean {
+  if (!/^sheet-[a-z0-9-]+$/i.test(id) || active?.id === id) return false;
+  const f = join(RUNS, `${id}.json`);
+  if (!existsSync(f)) return false;
+  rmSync(f, { force: true });
+  return true;
+}
+
 export function stopSheetRun(id: string): boolean {
   if (!active || active.id !== id) return false;
   active.stop();
@@ -144,6 +155,65 @@ function save(run: SheetRun): void {
   if (run.id.startsWith("sheet-test-")) return; // a unit test's run (doubles) leaves no file
   mkdirSync(RUNS, { recursive: true });
   writeFileSync(join(RUNS, `${run.id}.json`), JSON.stringify(run, null, 1));
+}
+
+/**
+ * A RUN CUT OFF BY ITS SERVER (ARG-7LVCC, 13 Dec). A run closes its record in `finally` — unless the process itself
+ * dies (a server restarted by a save, by hand, or by another session). Then the record says "running" for ever and
+ * Argus reports it "stuck" for hours. At server start every record still "running" whose process is gone is closed
+ * as stopped, with the reason. Records from before `pid` was kept count as gone when untouched for 30 minutes.
+ */
+export function pidAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+export function closeOrphanRuns(dir = RUNS, isAlive: (pid: number) => boolean = pidAlive, now = Date.now()): string[] {
+  if (!existsSync(dir)) return [];
+  const closed: string[] = [];
+  for (const name of readdirSync(dir).filter((n) => n.endsWith(".json"))) {
+    const file = join(dir, name);
+    try {
+      const r = JSON.parse(readFileSync(file, "utf8")) as SheetRun;
+      if (r.status !== "running" || r.endedAt) continue;
+      const touched = statSync(file).mtimeMs;
+      const gone = typeof r.pid === "number" ? r.pid !== process.pid && !isAlive(r.pid) : now - touched > 30 * 60_000;
+      if (!gone) continue;
+      const left = Math.max(0, (Number(r.total) || 0) - (r.cases?.length ?? 0));
+      const at = new Date(touched);
+      r.status = "stopped";
+      r.endedAt = at.toISOString();
+      r.blocks = [
+        ...groupBlocks(r.cases ?? []),
+        ...(left ? [{ cause: "stopped", title: `The server stopped while this run was going (last written ${at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}), so the cases after it did not run`, fix: "Run them again.", count: left, ids: [] } as unknown as BlockGroup] : []),
+      ];
+      writeFileSync(file, JSON.stringify(r, null, 1));
+      closed.push(r.id);
+    } catch {
+      /* a half-written record: left as it is */
+    }
+  }
+  return closed;
+}
+
+/**
+ * WHY A BROWSER RUN LEFT NO RESULT, from what it said (ARG-7LVCC). It used to be one guess for everything — "it may
+ * have been stopped, or the login failed" — while the child's own last lines said which. Codes and phone numbers
+ * never reach the words.
+ */
+export function noResultWhy(tail: string[], exitCode: number | null | undefined, stoppedByRun: boolean, net?: string | null): { status: SheetVerdict; why: string } {
+  if (net) return { status: "Couldn't tell", why: `The environment did not answer the browser (${net}): a network problem on the way to the environment, not the product. Run the case again.` };
+  if (stoppedByRun) return { status: "Not run", why: "The run was stopped before this case finished." };
+  const clean = (s: string) => mask(s).replace(/\b\d{4,}\b/g, "…").replace(/\s+/g, " ").trim();
+  const lines = tail.map((l) => String(l ?? "")).filter((l) => l.trim() && !l.startsWith("[spot]"));
+  const login = [...lines].reverse().find((l) => /(\/login\b|log ?in|sign ?in|\botp\b)/i.test(l) && /(fail|invalid|could ?n[o']t|did not|didn't|timed? ?out|not reach|error|refused|expired|blocked)/i.test(l));
+  if (login) return { status: "Not run", why: `The browser could not sign in, so the case's steps did not run: ${clean(login).slice(0, 200)}` };
+  if (exitCode === null || exitCode === 137 || exitCode === 143) return { status: "Not run", why: `The browser was closed from outside before the case wrote a result${exitCode ? ` (exit ${exitCode})` : ""}: another run took the browser, or its server stopped. Run the case again.` };
+  const last = lines.length ? clean(lines[lines.length - 1]).slice(0, 200) : "";
+  return { status: "Couldn't tell", why: `The browser ended${typeof exitCode === "number" ? ` (exit code ${exitCode})` : ""} without writing a result.${last ? ` Its last words: “${last}”` : " It said nothing."} Nothing can be concluded.` };
 }
 export function loadSheetRun(id: string): SheetRun | null {
   const f = join(RUNS, `${id.replace(/[^\w.-]/g, "")}.json`);
@@ -318,7 +388,7 @@ function savedApiPlan(c: SheetCase) {
 
 export async function runSheetCases(cases: SheetCase[], opts: { companyId: number; sheet: string; headed?: boolean; repair?: boolean | "light"; understand?: boolean; /** the tester said, for THIS run: switch the settings the cases need on this company and put them back */ switchSettings?: boolean; /** set: a stuck case is set aside with a question (checks/runAsks.ts) instead of being marked; answers come through answerRunAsk */ onAsk?: (a: RunAsk) => void; /** the company's name, for the questions */ companyName?: string; /** how long the run waits at its end for answers still open (minutes; default 0) */ askWaitMin?: number; /** stand-ins for the unit tests of the same-cause rule (scripts/session-unit-tests.ts) — never set by the app */ doubles?: { runCase: (c: SheetCase, modelDown: boolean) => Promise<{ status: SheetVerdict; why: string }>; model: () => Promise<{ ok: boolean; why: string }>; app: () => Promise<{ ok: boolean; why: string }>; minuteMs: number; noSave?: boolean }; emit: (e: SheetEvent) => void }): Promise<SheetRun> {
   if (active) throw new Error(`a sheet run is already going (${active.id}) — wait for it or stop it`);
-  const run: SheetRun = { id: `sheet-${opts.doubles ? "test-" : ""}${Date.now().toString(36)}`, sheet: opts.sheet, companyId: opts.companyId, startedAt: new Date().toISOString(), status: "running", total: cases.length, cases: [] };
+  const run: SheetRun = { id: `sheet-${opts.doubles ? "test-" : ""}${Date.now().toString(36)}`, sheet: opts.sheet, companyId: opts.companyId, startedAt: new Date().toISOString(), status: "running", total: cases.length, cases: [], pid: process.pid };
   let stopped = false;
   let stopChild: (() => void) | null = null;
   const answers = new Map<string, string>();
@@ -713,6 +783,8 @@ function planIsFor(stored: { meta: unknown }, c: SheetCase): boolean {
 function savePlanFor(c: SheetCase, sp: ReturnType<typeof sheetPrep>, compiled: Compiled): void {
   const plan = compiled.plan as { steps?: Array<{ step: string; args?: Record<string, unknown> }> };
   if (compiled.source === "fallback" || !plan?.steps?.length) return;
+  // a plan fixed by hand for this case (a built flow, 14 Dec) is never overwritten by a model compile
+  if ((storedTextPlan(c.id)?.meta as { pinned?: string } | undefined)?.pinned) return;
   try {
     saveTextPlan({
       meta: {
@@ -851,9 +923,15 @@ async function runUiCase(c: SheetCase, opts: { companyId: number; headed?: boole
   const toRun = prep.context ? { ...plan, context: prep.context } : plan;
   // Watch live: the steps beside the picture, numbered as the child numbers them ([plan] i/n …)
   emit({ type: "plan", id: c.id, run: planRunId, steps: plan.steps.map((s, i) => ({ n: i + 1, words: ASSERT.test(s.step) ? `Check: ${expectedWords({ step: s.step, args: s.args })}` : stepWords({ step: s.step, args: s.args }) })) });
+  // what the browser said last and how it ended — the reason when it leaves no result (noResultWhy)
+  const tail: string[] = [];
+  let exitCode: number | null | undefined;
+  let stoppedByRun = false;
   await new Promise<void>((resolve) => {
     // a sheet runs unattended: a question to the tester waits 2 minutes, not 15, then the case ends "Couldn't tell"
-    const h = runUiPlan({ plan: toRun, companyId: opts.companyId, runId: planRunId, headed: !!opts.headed, askMs: 120_000, settingsApplied: applied }, (e: any) => {
+    const h = runUiPlan({ plan: toRun, companyId: opts.companyId, runId: planRunId, headed: !!opts.headed, askMs: 120_000, settingsApplied: applied, allowVendors: /^FLOW-/i.test(c.id) ? c.realVendors ?? [] : [] }, (e: any) => {
+      if (e.type === "log" || e.type === "run-error") { tail.push(String(e.line ?? "")); if (tail.length > 25) tail.shift(); }
+      if (e.type === "done") exitCode = e.exitCode;
       if (e.type === "frame" && e.frame) emit({ type: "frame", frame: e.frame });
       if (e.type === "spot") emit({ type: "spot", spot: e.spot ?? e });
       if (e.type === "ask" && e.ask) emit({ type: "tester", id: c.id, ask: e.ask });
@@ -863,6 +941,7 @@ async function runUiCase(c: SheetCase, opts: { companyId: number; headed?: boole
       if (e.type === "done" || e.type === "run-error") resolve();
     });
     setStop(() => {
+      stoppedByRun = true;
       h.stop();
       resolve();
     });
@@ -875,10 +954,9 @@ async function runUiCase(c: SheetCase, opts: { companyId: number; headed?: boole
   if (!result?.steps?.length) {
     // Playwright leaves the last error beside its output; a network failure reaching the environment is said
     // as such (12 Nov: page.goto net::ERR_TIMED_OUT on cpanel.ag-ri.in read as "ended without a result")
-    const net = lastBrowserError();
-    r.why = net
-      ? `The environment did not answer the browser (${net}): a network problem on the way to the environment, not the product. Run the case again.`
-      : "The browser run ended without a result (it may have been stopped, or the login failed). Nothing can be concluded.";
+    const v = noResultWhy(tail, exitCode, stoppedByRun, lastBrowserError());
+    r.status = v.status;
+    r.why = v.why;
     return r;
   }
   const steps = result.steps;
@@ -1164,4 +1242,10 @@ function ruleWords(rule: unknown): string {
   const r = rule as { message?: string; source?: string; condition?: string };
   const where = [r.source, r.condition].filter(Boolean).join("; ");
   return where ? ` That message is the app's own rule (${where}).` : " That message is the app's own rule.";
+}
+
+// at server start (not in scripts or unit tests that load this module): close the runs a dead process left "running"
+if (/[\\/]server\.ts$/.test(process.argv[1] ?? "")) {
+  const closed = closeOrphanRuns();
+  if (closed.length) console.log(`[sheet-runs] closed ${closed.length} run(s) a stopped server left "running": ${closed.join(", ")}`);
 }

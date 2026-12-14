@@ -2,6 +2,7 @@ import { Page } from "@playwright/test";
 import { uatLoginCodes } from "./uatOtp.js";
 import { CONFIG, STORAGE_KEYS, NAV } from "../config.js";
 import { LoginPage } from "../pages/LoginPage.js";
+import { cacheProcolAssets } from "../support/assetCache.js";
 import { CompanyLogin, resolveCompanyLogin, userPhone } from "./multiClient.js";
 
 /**
@@ -37,6 +38,7 @@ export async function loginAsCompany(page: Page, companyId: number, preferUserId
     { token: login.accessToken, api: CONFIG.apiUrl, ver: login.appVersion, validity, keys: STORAGE_KEYS },
   );
 
+  await cacheProcolAssets(page.context()); // Procol's 4 MB bundle from disk after the first run (13 Dec)
   await page.goto(`${CONFIG.appUrl.replace(/\/$/, "")}/home`, NAV);
   await page.waitForLoadState("domcontentloaded").catch(() => {});
   // Confirm we didn't bounce to /login.
@@ -88,7 +90,7 @@ const firstLine = (err: unknown): string =>
  * login problem should be reported as a login problem, not as the whole
  * journey failing to start.
  */
-export async function loginOnScreen(page: Page, companyId: number | null): Promise<SignedIn> {
+export async function loginOnScreen(page: Page, companyId: number | null, buyerUserId?: number): Promise<SignedIn> {
   let phone = CONFIG.buyerPhone;
   let otp = process.env.OTP?.trim() || CONFIG.otp;
   let who = "the configured buyer";
@@ -97,7 +99,7 @@ export async function loginOnScreen(page: Page, companyId: number | null): Promi
   /** the client's name, when its sign-in is an operator's account */
   let operated: string | undefined;
   if (companyId) {
-    const login = await resolveCompanyLogin(companyId).catch(() => null);
+    const login = await resolveCompanyLogin(companyId, buyerUserId).catch(() => null);
     const number = phoneNumberOf(login?.phone);
     if (number) {
       phone = number;
@@ -147,7 +149,7 @@ export async function loginOnScreen(page: Page, companyId: number | null): Promi
     const because = noCodeWhy;
     if (!companyId) throw new Error(`Cannot sign in on screen: ${because} (set OTP or ${CONFIG.name.toUpperCase()}_OTP).`);
     console.log(`[login] skipped the login screen — ${because}, so it would stop at the code box. Falling back to the saved session`);
-    await loginAsCompany(page, companyId);
+    await loginAsCompany(page, companyId, buyerUserId);
     console.log(`[login] signed in with the saved session — the app opened ${new URL(page.url()).pathname}`);
     return { how: "saved-session", fellBackBecause: because };
   }
@@ -181,7 +183,7 @@ export async function loginOnScreen(page: Page, companyId: number | null): Promi
         for (const [k, v] of Object.entries(all)) if (localStorage.getItem(k) === null) localStorage.setItem(k, v);
       }, keptStorage)
       .catch(() => {});
-    await loginAsCompany(page, companyId);
+    await loginAsCompany(page, companyId, buyerUserId);
     // The app's own redirect to /login comes a few seconds after /home has
     // loaded, later than loginAsCompany looks. Saying "signed in" and then
     // failing at the first screen of the journey blames the wrong step.

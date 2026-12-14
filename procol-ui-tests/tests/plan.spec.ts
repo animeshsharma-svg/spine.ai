@@ -69,8 +69,12 @@ async function signIn(page: import("@playwright/test").Page, buyerUserId?: numbe
     const who = await loginOnScreen(page, companyId);
     console.log(`[plan] signed in — ${who.how === "on-screen" ? "on screen" : `saved session (${who.fellBackBecause ?? "screen unavailable"})`}`);
   } else if (companyId) {
-    const who = await loginAsCompany(page, companyId, buyerUserId || undefined);
-    console.log(`[plan] signed in as company ${companyId}${buyerUserId ? ` (user ${who.userId}, the API setup's buyer)` : ""}`);
+    // Sign in ON SCREEN with a fresh code, as the API setup's buyer when there is one. A saved session dropped
+    // into the browser is refused by Procol: /home still opens on it and the next screen lands on /login (13 Dec:
+    // every PROCOL DEMO flow stopped at step 1 "at /login", even with a session made minutes before).
+    // loginOnScreen falls back to the saved session by itself when the account has no UAT code.
+    const who = await loginOnScreen(page, companyId, buyerUserId || undefined);
+    console.log(`[plan] signed in${buyerUserId ? " as the API setup's buyer" : ""} — ${who.how === "on-screen" ? `on screen (phone ending ${who.phoneEnding})` : `saved session (${who.fellBackBecause ?? "screen unavailable"})`}`);
   }
 }
 

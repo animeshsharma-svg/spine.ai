@@ -1,0 +1,10 @@
+import assert from "node:assert/strict";
+import { sameVendorName } from "../src/db/qaVendors.js";
+assert.ok(sameVendorName("QA_Platform Vendor 1", "QA_Platform Vendor 1 1790820862139"));
+assert.ok(sameVendorName("QA_Platform Vendor 2 1790821112465", "qa_platform  vendor 2"));
+assert.ok(sameVendorName("QA_Platform Vendor 1", "QA_Platform Vendor 1"));
+assert.ok(!sameVendorName("QA_Platform Vendor 1", "QA_Platform Vendor 10 1790820862139"));
+assert.ok(!sameVendorName("QA_Platform Vendor 1", "QA_Platform Vendor 2 1790821112465"));
+assert.ok(!sameVendorName("", "QA_Platform Vendor 1"));
+assert.ok(!sameVendorName("Vendor A", "Vendor A Traders"));
+console.log("same-vendor: 7/7 ok");

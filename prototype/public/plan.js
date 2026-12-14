@@ -459,7 +459,14 @@
     const q = query.trim().toLowerCase();
     const parts = [];
     for (const g of ss) {
-      const shown = q ? g.children.filter((f) => f.label.toLowerCase().includes(q)) : g.children;
+      // Features the client has not bought are not listed (Aanya, 18 Nov 2026):
+      // the gate reads companies.allowed_modules (p2p_invoice, p2p_bill, …), so
+      // an "off" row is a fact about the client, not a choice. A stage that is
+      // entirely off is dropped; a stage keeps a quiet count of what it hid.
+      const here = g.children.filter((f) => !isOff(f));
+      const hidden = g.children.length - here.length;
+      if (!here.length) continue;
+      const shown = q ? here.filter((f) => f.label.toLowerCase().includes(q)) : here;
       if (q && !shown.length) continue;
       const choosable = g.children.filter((f) => runnable(f) && !isPre(f));
       const on = choosable.filter((f) => s?.has(f.id)).length;
@@ -492,7 +499,8 @@
               })
               .join("")
           : shown.map(row).join("");
-      const rows = open ? `<div class="pl-frows">${body}</div>` : "";
+      const offNote = hidden && !q ? `<p class="pl-offnote" title="These modules are not in this client's allowed modules, so their cases are set aside.">${hidden} ${hidden === 1 ? "feature is" : "features are"} off for this client and not listed</p>` : "";
+      const rows = open ? `<div class="pl-frows">${body}${offNote}</div>` : "";
       parts.push(
         `<div class="pl-group${open ? " open" : ""}" data-group="${h(g.key)}">` +
           `<div class="pl-ghead" data-toggle="${h(g.key)}">` +

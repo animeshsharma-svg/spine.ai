@@ -52,6 +52,23 @@ export function allowRealVendors(): boolean {
   }
 }
 
+/**
+ * REAL VENDORS THE TESTER NAMED FOR THIS ONE RUN (Aanya + Animesh, 13 Dec 2026): a "Build your own flow" case may
+ * invite a few vendors mapped to its PR's product, ticked by name in the builder. The server hands their exact names
+ * in SPINE_ALLOWED_VENDORS (one per line). They may be invited and may be on the published event; nobody ever signs
+ * in as them (allowRealVendors() stays false on a QA-only company, so the bids stay on QA vendors).
+ */
+export function allowedRealVendors(): string[] {
+  return (process.env.SPINE_ALLOWED_VENDORS ?? "").split("\n").map((s) => s.trim()).filter(Boolean);
+}
+
+/** The exact name (case and spaces aside) — never a part of it: "ABC" must not let "ABC Traders" through. */
+export function isAllowedRealVendor(name: string, allowed: string[] = allowedRealVendors()): boolean {
+  const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
+  const n = norm(name);
+  return !!n && allowed.some((a) => norm(a) === n);
+}
+
 const vendorLoginCache = new Map<number, Array<{ name: string; email: string }>>();
 
 /**
@@ -159,6 +176,18 @@ export function namedTestVendors(cid: number): string[] {
   } catch {
     return [];
   }
+}
+
+/** The same vendor, as the case names it and as Procol shows it: Procol adds the vendor's number after the name
+ *  ("QA_Platform Vendor 1" is shown as "QA_Platform Vendor 1 1790820862139"). The tail must be that number alone, so
+ *  "Vendor 1" never matches "Vendor 10" (14 Dec, FLOW-M3WWET: both vendors on the event, the run said "could not be added"). */
+export function sameVendorName(a: string, b: string): boolean {
+  const x = a.trim().replace(/\s+/g, " ").toLowerCase();
+  const y = b.trim().replace(/\s+/g, " ").toLowerCase();
+  if (!x || !y) return false;
+  if (x === y) return true;
+  const [short, long] = x.length < y.length ? [x, y] : [y, x];
+  return long.startsWith(short + " ") && /^\d{6,}$/.test(long.slice(short.length + 1));
 }
 
 /** True when this participant name is one of the client's QA vendors. */
