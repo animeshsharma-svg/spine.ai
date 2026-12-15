@@ -90,7 +90,7 @@ match: onboarding|onboard|prospect|vendor form|buyer form|revalidation|re-valida
 - yn | Can the vendor save the form and finish later? | => Yes
 - yn | Can the buyer fill the form for the vendor?
 - yn | Does a filled form go for approval before the vendor is active? | => Yes
-- yn | Can an approver send the form back to the vendor for changes?
+- yn | Can an approver send the form back to the vendor for changes? | => No — the buyer's onboarding page has only Send For Approval and Reject (Amity sandbox, 11 Dec 2026)
 - yn | After rejection, can the same vendor be onboarded again?
 - yn | Can a vendor be invited to an event before onboarding is finished?
 - yn | Can a vendor get a PO before onboarding is finished?
@@ -101,6 +101,20 @@ match: onboarding|onboard|prospect|vendor form|buyer form|revalidation|re-valida
 - one | Who starts a re-validation? | It starts by itself on a date; A buyer starts it; Both
 - yn | Can a vendor bid while their re-validation is pending?
 - yn | Does an approved vendor form update the vendor's details in the vendor list? | => Yes
+
+Format rules — answered by the Amity sandbox run of 10–11 Dec 2026 (RGX, #18769 / #1431 / #6460). See product/vendor-onboarding-format-rules.md.
+- one | How do I make PAN's format depend on Country in onboarding? | => Template Studio → onboarding form → Logic → Add rule "Country is India" → Add effect "Set format (regex)" on PAN Details, pattern + message
+- yn | Can a format rule be put on the buyer form in Template Studio? | => No — the buyer form has no Logic tab; only the API can add one
+- yn | Can an event (RFI / RFQ) template carry a format rule? | => No — Logic is only on Vendor Onboarding Form templates
+- yn | Can a super admin switch "Enable Conditional Regex In Vendor Onboarding" on the settings screen? | => No — it is hidden; the Procol team switches it
+- yn | Does a rule added to the template reach a vendor already in onboarding? | => No — rules are copied into the vendor's form at Start Onboarding
+- yn | Does the server check a field's own format (one with no condition)? | => No — only the vendor screen shows a hint
+- yn | Does the vendor screen stop a new vendor's Submit when a format is wrong? | => No — only the server does (bug RGX-B01)
+- yn | Are spaces before or after a value trimmed before the format check? | => On the screen yes, on the server no (bug RGX-B02)
+- yn | Is a hidden field checked against its format rule? | => No
+- yn | Is an empty field under an active format rule refused on Submit? | => Yes — "Please fill '<field>'" from the server
+- yn | Is each box of a repeatable field checked on its own? | => Yes — empty extra boxes are skipped
+- yn | Are buyer-form answers (Vendor Code) shown on the vendor's page after approval? | => No — kept on the server only (open question)
 
 ## INT · Intake requests
 match: intake|request form|requester|indent
@@ -163,12 +177,12 @@ match: create event|start new project|new project|event type|rfq|rfp|erfx|projec
 - yn | Do clients use the automatic title in reports or POs, so a wrong one is a real bug?
 
 ## TPL · Templates
-match: template|column|field|formula|custom field|mandatory field|template studio|buy template
+match: template|column|field|formula|custom field|mandatory field|template studio|buy template|audit trail|precision|key attribute|quote sheet|global sheet|ranking criteria
 - one | Who makes and changes templates? | Only Procol's team; The client's admin; Both
 - yn | Does each company have its own templates? | => Yes
 - yn | Does the template decide which columns the vendor must fill? | => Yes
-- yn | Can a template have a column only the buyer sees?
-- yn | Can a column be made required for the vendor?
+- yn | Can a template have a column only the buyer sees? | => Yes
+- yn | Can a column be made required for the vendor? | => Yes
 - yn | Can a column have a formula (for example price × quantity)? | => Yes
 - yn | Does a template change also change events already published?
 - yn | Does a template change also change drafts?
@@ -176,10 +190,38 @@ match: template|column|field|formula|custom field|mandatory field|template studi
 - yn | Can a template limit which auction types are allowed? | => Yes
 - yn | Can a template stop the buyer from bidding for a vendor? | => Yes
 - yn | Can a template in use be deleted?
-- yn | Can a text column have a maximum length?
-- yn | Can a date column refuse past dates?
+- yn | Can a text column have a maximum length? | => Yes
+- yn | Can a date column refuse past dates? | => Yes
 - yn | Is the PO form made from its own template (PO template)? | => Yes
 - yn | Is one PO template tied to one RFQ template?
+- yn | Is a Share saved before Update is clicked? | => Yes
+- one | Which access level can a template be shared with? | Viewer only; Viewer or Editor; Viewer, Editor or Commenter | => Viewer only
+- yn | Are Terms & Conditions saved before Update is clicked? | => No
+- yn | Is a change kept if you leave the template page without Update? | => No
+- multi | Which column types are in Add Column? | Text; Creator Attachments; Participant Attachment; Date; Price; Amount; Number; Percentage; Dropdown; Formula; Image | => Text; Creator Attachments; Participant Attachment; Date; Price; Amount; Number; Percentage; Dropdown; Formula
+- yn | Can a default column get a Key Attribute? | => No
+- yn | Does renaming a saved column also change its Key Attribute? | => Yes
+- yn | Can the default "Quantity Available" column be deleted and saved? | => No
+- yn | Does the default Price column have Prefix and Suffix? | => No
+- yn | Does a Price column added with Add Column have Prefix and Suffix? | => Yes
+- yn | Can Creator Attachments be added twice on one sheet? | => No
+- yn | Can "CBD Field" be On for two Global Sheet Amount columns? | => No
+- yn | Does an option list made in a Dropdown column become a company list? | => Yes
+- one | Where are template settings such as Allow tie bid changed? | On the template page; Configurations → Template configurations; Company settings | => Configurations → Template configurations
+- yn | Do template settings need Update to be saved? | => No
+- one | Where are vendor onboarding and PO forms made? | Templates page; Template Studio; Configurations | => Template Studio
+- yn | Can a company login copy a template? | => No
+- yn | Is a template with BOQ ticked offered when creating an RFQ? | => No
+- yn | Does an RFP template show History without clicking Edit? | => No
+- yn | Does History show changes made before the feature was released? | => No
+- one | Who can restore a template? | Anyone who can edit it; Super admin or Procol staff only; Only the owner | => Super admin or Procol staff only
+- yn | Are template settings restored with a template? | => No
+- yn | Does a restore bring back Terms & Conditions? | => Yes
+- one | Is Precision shown as 1.00 or as 2? | As 1.00 / 1.000; As 2 / 3 | => As 1.00 / 1.000
+- yn | Can a History entry take more than a minute to appear after Update? | => Yes
+- yn | Does History show the text of Terms & Conditions? | => No
+- yn | Does every History entry say if the change came from the Dashboard or the API?
+- yn | Can a deleted template's history be read?
 
 ## LIN · Line items and the price sheet
 match: line item|items|sheet|boq|quantity|upload sheet|lot|price cap|minimum quantity|specification
@@ -610,3 +652,18 @@ match: test|priority|severity|bug|regression|uat|test data
 - one | When the document and the screen disagree, which one is right? | The document; The screen; Ask the product person each time
 - yn | Should spine test on a phone-size screen too?
 - multi | Which browsers must be tested? | Chrome; Edge; Safari; Firefox
+
+## PRM · Roles and permissions
+Answered by the Jindal UAT run of 10 Dec 2026 (sourcing roles, PR #18808). See product/sourcing-roles.md.
+- one | Admin role has Bid Create/Update but no Event Read — can an Admin user place a surrogate bid? | => Through the API yes; on the screen no (the event does not open); bid Excel and unlock refused
+- one | Who decides sourcing on a roles-on company: roles or Member/Manager/Admin? | => Roles only; the user type makes no difference
+- one | Does a role change need a new sign-in? | => No — the next call follows the new switches
+- one | Who can discard a draft award? | => Only the user who made it, and only with Proposal Delete (super admins / Procol staff skip checks)
+- one | Can a user with Proposal Create act on someone else's draft award? | => No — the draft is not found for them; sheet upload refused
+- one | Does submitting an award need PO Create to make the PO? | => No — with no approval flow the submit selects the award and generates the PO at once
+- one | Who can change an event's owner? | => The owner (or super admin) with Ownership transfer Create; the new owner must be in the owner's team
+- one | Who can open an event page on Jindal? | => The owner, approvers, chat-assigned or shared users, super admins — whatever the role (owner-only setting)
+- one | Can a user with PR Update but no PR Read assign a PR? | => Yes by API; the PR page is hidden
+- one | Who can write PR assignment rules? | => Super admin / Procol only; reading the rules needs only PR Read
+- one | Does Approval flows Delete cover removing a step? | => It should (guide); on this build Update alone removes a step (bug PRM-B05)
+- one | Is the P2P "Purchase Order" page covered by roles? | => No — it follows team rules (open question 9)

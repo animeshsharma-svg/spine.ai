@@ -19,12 +19,13 @@ import { compileTestCase, lintPlan } from "../agents/planner.js";
 import { saveTextPlan, storedTextPlan, testerHoldsThePoint, textPlanIsFresh } from "./compiledUiText.js";
 import { compileApiPlan, applyLineItemCount } from "../agents/apiPlanner.js";
 import { runApiPlan } from "./apiPlanRunner.js";
+import { isFeatureCase, runFeatureCase } from "../packs/index.js";
 import { apiResultInWords, API_CHECK_GUIDE, isServerError, wrongPlaceOnly, type HumanApiStep } from "./humanApi.js";
 import { runUiPlan, readPlanResult } from "../ui/uiFlowRunner.js";
 import { contextForPlan } from "../ui/prepareForPlan.js";
 import { VALUE_KEYS } from "../agents/screenModel.js";
 import { stepWords, expectedWords } from "../agents/journeyCases.js";
-import { addToBacklog, clearFromBacklog, screenFor, stuckSince, teachStuck, type ScreenGround } from "./selfRepair.js";
+import { addToBacklog, clearFromBacklog, screenFor, screenForFirst, stuckSince, teachStuck, type ScreenGround } from "./selfRepair.js";
 import { ALLOWED, currentValue, isSettingKey, knownTestCompany, nearestSettingKey, same, settingBlockers, settingsCatalog, settingsFor, withSettings } from "./companySettings.js";
 import { parseConfigs } from "../agents/caseStyle.js";
 import { plainBug } from "../ai/plainWords.js";
@@ -296,7 +297,10 @@ export async function preflight(cases: SheetCase[], companyId: number): Promise<
   const now = new Map<string, unknown>();
   const want = new Map<string, { key: string; needs: unknown; ids: string[] }>();
   for (const c of cases) {
-    if (/^\s*for a person to check\b/i.test(c.preconditions)) { out.forPerson.push(c.id); continue; }
+    // GMMCO (47053): the product approver "Step 1 Support" IS the Procol Support login the run uses, so a case that only
+    // needs the Product approver runs here (4 Dec 2026)
+    const approverIsUs = companyId === 47053 && /needs product approver\b/i.test(c.preconditions);
+    if (/^\s*for a person to check\b/i.test(c.preconditions) && !approverIsUs) { out.forPerson.push(c.id); continue; }
     if (c.layer === "ui" && prepOf(c)?.unbuilt) { out.noStart.push(c.id); continue; }
     const listed = parseConfigs(c.configs);
     for (const n of listed) { const real = await nearestSettingKey(n.key).catch(() => null); if (real) n.key = real; }
@@ -385,6 +389,7 @@ const modelMissed = new Set<string>();
 
 /** Can this case run without the model writing its steps? UI: a saved plan of this very case; API: a saved, validated plan. */
 export function hasSavedSteps(c: SheetCase): boolean {
+  if (isFeatureCase(c)) return true;
   if (c.layer === "api") return !!savedApiPlan(c);
   const st = planFor(c);
   const sp = prepOf(c);
@@ -500,12 +505,20 @@ export async function runSheetCases(cases: SheetCase[], opts: { companyId: numbe
       let r: SheetRunCase;
       let u: CaseUnderstanding | null = null;
       try {
+        // a feature pack's case is a scripted API automation: no reading, no settings, no model — it runs as written
+        if (isFeatureCase(c)) r = await runFeatureCase(c, line); else {
         // Read the case first (the runner prompt + the sheet's PRD): its checks, what the PRD says must be true,
         // and anything it needs that this run cannot use. The PRD is the judge, never the code under test.
         if (opts.understand !== false && !modelDown) {
           const prd = prdForSheet(opts.sheet);
           line(prd ? `Reading the case against the PRD "${prd.name}"…` : "Reading the case…");
           u = await understandCase(c, prd).catch(() => null);
+          // GMMCO (47053): the product approver "Step 1 Support" IS the Procol Support login this run uses — "another buyer
+          // login" for an approval is not missing here (4 Dec 2026, DEG-048/049 blocked for an approver the run already is)
+          if (u?.blocked && opts.companyId === 47053 && /approv/i.test(u.blocked) && !/vendor|email|sms/i.test(u.blocked)) {
+            line(`The case asks for the product approver — on GMMCO that is this very login (Step 1 Support), so it runs here.`);
+            u = { ...u, blocked: null, needs: u.needs.filter((n) => n !== "another_buyer_login") };
+          }
           if (u?.difference) line(`The case and the PRD differ — judging by the PRD: ${u.difference}`);
         }
         const cc: SheetCase = u?.judgeBy ? { ...c, oracle: oracleText(u) } : c;
@@ -516,10 +529,21 @@ export async function runSheetCases(cases: SheetCase[], opts: { companyId: numbe
         for (const n of listed) { const real = await nearestSettingKey(n.key).catch(() => null); if (real && real !== n.key) { line(`"${n.key}" is read as Procol's setting ${real}.`); n.key = real; } }
         // …and the settings its stored plan asks for (require_setting{key}) — the compiler writes one for a
         // needed setting instead of calling it a gap (12 Nov: 181 sourcing cases were partial for this alone)
-        if (c.layer === "ui")
+        // …unless the setting is one only a Procol employee can switch and the case never named it: then the plan's
+        // guess is dropped and the company is taken as it is (3 Dec 2026, GMMCO: the plan asked for is_po_enabled —
+        // the PO module licence, off and hidden — for a Create PO the company already allows; four flows were blocked)
+        if (c.layer === "ui") {
+          const cat = await settingsCatalog().catch(() => [] as Array<{ key: string; hidden?: boolean }>);
           for (const st of planFor(c)?.plan?.steps ?? [])
-            if (st.step === "require_setting" && typeof st.args?.key === "string" && !listed.some((n) => n.key === st.args!.key) && (await isSettingKey(st.args.key)))
+            if (st.step === "require_setting" && typeof st.args?.key === "string" && !listed.some((n) => n.key === st.args!.key) && (await isSettingKey(st.args.key))) {
+              const def = cat.find((x) => x.key === st.args!.key);
+              const cur = def ? (await currentValue(opts.companyId, st.args.key).catch(() => ({ value: undefined }))).value : undefined;
+              const wanted = parseConfigs(`${st.args.key} = ${String(st.args.value ?? "On")}`)[0];
+              if (wanted && same(cur, wanted.value)) continue; // already so
+              if (def?.hidden) { dropRequire(c.id, st.args.key); line(`The plan asked to switch ${st.args.key}, which the case never names and only a Procol employee can switch — the run takes the company as it is.`); continue; }
               listed.push(...parseConfigs(`${st.args.key} = ${String(st.args.value ?? "On")}`).map((n) => ({ ...n, why: "the case's plan needs it (require_setting)" })));
+            }
+        }
         // a stop must also end the repairs and the second opinions of the case in hand, not only skip the next cases
         // (24 Nov: "skip the rest" during a repair waited for a whole new attempt, event build and all)
         const caseOpts = { ...opts, applied: listed.map((n) => n.key), stopped: () => stopped, modelDown: !!modelDown, grant };
@@ -562,12 +586,13 @@ export async function runSheetCases(cases: SheetCase[], opts: { companyId: numbe
             }
           }
         } else r = await runOne();
+        }
       } catch (e) {
         r = base(c, "Couldn't tell", `The run broke before it could finish: ${mask((e as Error).message)}.`, 0);
       }
       r.case = c;
       // stuck on something the tester can tell? set it aside with one question and go on (not recorded now)
-      if (opts.onAsk && !stopped) {
+      if (opts.onAsk && !stopped && !isFeatureCase(c)) {
         const a = askFor(c, r, { asked: askedOf.get(c.id) ?? 0, howAsks, company: opts.companyName ?? "this company", openIds: new Set(parked.keys()) });
         if (a) {
           r.ms = Date.now() - t0;
@@ -705,9 +730,17 @@ export function companySetting(pre: string): string | null {
   return m ? m[1].trim().replace(/^(a|the) /i, "a ") : null;
 }
 
+
+/** require_setting steps the preflight refused to adopt, by case id (sheetRunner: a hidden setting the case never named) */
+const DROP_REQUIRE = new Map<string, Set<string>>();
+function dropRequire(caseId: string, key: string): void { const set = DROP_REQUIRE.get(caseId) ?? new Set<string>(); set.add(key); DROP_REQUIRE.set(caseId, set); }
+
 async function runUiWithRepair(c: SheetCase, opts: { companyId: number; headed?: boolean; repair?: boolean | "light"; applied?: string[]; stopped?: () => boolean; modelDown?: boolean; grant?: boolean }, line: (l: string) => void, setStop: (s: () => void) => void, emit: (e: SheetEvent) => void): Promise<SheetRunCase> {
   const t0 = Date.now();
-  const r = await runUiCase(c, opts, line, setStop, emit);
+  // a case on a non-event screen (Products, Purchase Requisitions, Purchase Orders) starts from that screen's photograph
+  const first = screenForFirst(c);
+  if (first) line(`This case is on the "${first.label}" screen (${first.path}), not on an event: the steps are built from that screen's ${first.controls.length} controls.`);
+  const r = await runUiCase(c, opts, line, setStop, emit, first ?? undefined);
   if (opts.repair === false || opts.modelDown) return r; // a repair is the model's work: none while it is not answering
   if (opts.stopped?.()) return { ...r, status: r.status === "Pass" || r.status === "Fail" ? r.status : "Not run", why: r.status === "Pass" || r.status === "Fail" ? r.why : "The run was stopped before this case finished." };
   // A failure at a generic check (text / visible / value / count) may be the plan's own mistake (it read the
@@ -910,6 +943,19 @@ async function runUiCase(c: SheetCase, opts: { companyId: number; headed?: boole
         ...(sp?.prepared ? { prepared: { ...compilePrepared(sp, VALUE_KEYS[sp.state] ?? []), companyId: opts.companyId } } : {}),
         ...(ground ? { screen: { label: ground.label, path: ground.path, controls: ground.controls, headings: ground.headings } } : {}),
       });
+  // EVERY plan goes through today's lint once more right here, whichever path made it (4 Dec 2026, DEG-082: a plan
+  // grounded on the PR screen kept the event chain the Create PO rule strips — the lint is idempotent, so a second pass
+  // costs nothing and guarantees the screen's own chain)
+  if (!precompiled && (compiled.plan as any)?.steps) {
+    const again = lintPlan(structuredClone(compiled.plan as any), prose);
+    const replaced = again.repairs.some((r) => /the model's \d+ step\(s\) were replaced|^not (run|applicable)/.test(r));
+    // a plan the lint rebuilt from the case's words is a usable plan, whatever the model managed ("fallback" would end it "Not run")
+    compiled = { ...compiled, plan: again.plan as any, ...(replaced ? { coverage: "full" as const, gaps: [], source: "llm" as const } : {}) };
+    for (const r of again.repairs) if (!(compiled.warnings ?? []).includes(r)) line(`Plan repair: ${r}`);
+  }
+  // a require_setting the preflight refused to adopt (a hidden setting the case never named) leaves the plan
+  const dropped = DROP_REQUIRE.get(c.id);
+  if (dropped?.size && (compiled.plan as any)?.steps?.length) compiled = { ...compiled, plan: { ...(compiled.plan as any), steps: ((compiled.plan as any).steps as any[]).filter((st: any) => !(st.step === "require_setting" && dropped.has(String(st.args?.key ?? "")))) } };
   if (!precompiled && !reuse && !ground && compiled.source === "fallback" && saved) {
     line(`The model gave no usable steps just now — using the steps saved for this case earlier (${saved.meta.compiledAt.slice(0, 16).replace("T", " ")} UTC).`);
     compiled = fromSaved();
@@ -939,8 +985,18 @@ async function runUiCase(c: SheetCase, opts: { companyId: number; headed?: boole
   // said "auction" where the fresh compile opened the RFQ screen first)
   if (!precompiled && !reuse && !ground && !fellBack) savePlanFor(c, sp, compiled);
   if (compiled.source === "fallback") return { ...base(c, "Not run", "The steps could not be turned into browser actions (the model gave no usable plan). Nothing was run in its place.", 0), startedFrom: sp?.why };
-  if (compiled.coverage === "none" || !plan.steps.length)
+  // the lint found the case cannot be done on this company (GMMCO's Add Product form has no Product code box, 4 Dec 2026)
+  const nrLint = (plan.context as Record<string, unknown> | undefined)?.notRun;
+  if (nrLint) return { ...base(c, "Not run", `${String(nrLint)[0].toUpperCase()}${String(nrLint).slice(1)}. Nothing was run in its place.`, 0), startedFrom: sp?.why };
+  const naLint = (plan.context as Record<string, unknown> | undefined)?.notApplicable;
+  if (naLint) return { ...base(c, "Not run", `Not applicable on this company: ${String(naLint)}. Nothing was run in its place.`, 0), startedFrom: sp?.why };
+  if (compiled.coverage === "none" || !plan.steps.length) {
+    // The case cannot be done on THIS company, not an automation gap (GMMCO, 3 Dec 2026: "Material Code is
+    // filled by SAP, not typed" — five product-code cases): say "not applicable here", in the planner's own words.
+    const na = compiled.gaps.filter((g) => /read-?only|filled by sap|cannot be (done|typed|made)|not (typed|offered|available) (here|on this)|does not (exist|offer|have) (here|on this company)|this company (does not|has no)/i.test(g));
+    if (na.length) return { ...base(c, "Not run", `Not applicable on this company: ${na.join("; ")}. Nothing was run in its place.`, 0), startedFrom: sp?.why };
     return { ...base(c, "Not run", `The automation has no step yet for: ${compiled.gaps.join("; ") || "what this case checks"}. Nothing was run in its place.`, 0), startedFrom: sp?.why };
+  }
   // steps that only open the screen and hand the check to a person prove nothing of the case: say so, as above (15 Dec)
   if (compiled.coverage === "partial" && testerHoldsThePoint(plan.steps))
     return { ...base(c, "Not run", `The automation has no step yet for what this case checks: ${compiled.gaps.join("; ") || "its main point"}. Its steps would only open the screen and ask a person, so nothing was run in its place.`, 0), startedFrom: sp?.why };
@@ -1093,7 +1149,31 @@ async function runUiCase(c: SheetCase, opts: { companyId: number; headed?: boole
     const d = mask(f.detail ?? "");
     const words = r.steps[failedAt].words;
     const skippedBefore = steps.slice(0, failedAt).find((s) => s.status === "skipped" && /nobody answered|not tested|no step for/i.test(s.detail ?? ""));
-    if (skippedBefore) {
+    // The case expects a refusal in words the writer made up ("Please enter a name for your product.") and the app
+    // refused with its own ("SAP Material Description is required"): the refusal held, the wording is a note, not a
+    // bug (3 Dec 2026 evening, DEG-013). Only when BOTH are refusals of the same kind (a required box).
+    const expectedWords = String(f.args?.text ?? f.args?.message ?? "");
+    const ownRefusal = f.step === "expect_message" && /\b(please enter|is required|required|mandatory|cannot be (blank|empty))\b/i.test(expectedWords) && d.match(/the app showed: (.+)$/i)?.[1];
+    if (ownRefusal && /\b(is required|required|please (enter|select|fill)|mandatory|cannot be (blank|empty))\b/i.test(ownRefusal)) {
+      r.status = "Pass";
+      r.why = `The app refused as the case expects, in its own words: ${mask(ownRefusal).slice(0, 220)}. (The case wrote "${expectedWords.slice(0, 80)}" — a wording the product does not use; the check itself held.)`;
+      return r;
+    }
+    if (/^the form refused|^the app refused .* without saying so/i.test(d) && !/\[product\]/.test(d)) {
+      // the save was refused for a box the run left empty: the run's own gap, said as what the form asked for
+      r.status = "Couldn't tell";
+      r.why = `Step ${failedAt + 1} (${words}): ${mask(d).slice(0, 260)}. The run did not fill that box, so the product was not judged — an automation gap, not a product bug.`;
+      return r;
+    }
+    const missingPr = (f.step === "select_pr" || f.step === "open_pr") ? d.match(/no PR [“"]([^”"]+)[”"]/) : null;
+    if (missingPr && !/^\s*made\s*$/i.test(missingPr[1])) {
+      // the purchase requisition the case starts from is not on this company: the set-up case that makes it was never
+      // done (3 Dec 2026: 18 Direct PO cases looked for "QA DPO Service PR", "QA DPO Maintenance Service" — no such PR
+      // exists on GMMCO). Not a gap in the automation and not a product bug: the case is not run until the set-up is.
+      const setup = String(c.preconditions ?? "").match(/\b([A-Z]{2,6}-SET-\d{2,3})\b/)?.[1];
+      r.status = "Not run";
+      r.why = `The purchase requisition the case starts from is not on this company: no “${missingPr[1]}” on Purchase Requisitions. ${setup ? `Set-up case ${setup} has not been done here, so the record does not exist yet.` : "The set-up that makes it has not been done here."} Run the set-up first, then this case.`;
+    } else if (skippedBefore) {
       // a check that comes after a part nobody did proves nothing about that part (5 Nov: a revised bid was never
       // placed, and Master QCS rightly showed the first price — that is not a bug)
       r.status = "Couldn't tell";

@@ -50,7 +50,7 @@ const SCAN = `(args) => {
     return null;
   };
   const isEmpty = (el, kind) => {
-    if (kind === "select") return !el.querySelector(".ant-select-selection-selected-value, .ant-select-selection-item, .ant-select-selection__choice, .ant-select-selection-item-content");
+    if (kind === "select") { const v = Array.from(el.querySelectorAll(".ant-select-selection-selected-value, .ant-select-selection-item, .ant-select-selection__choice, .ant-select-selection-item-content")).find((x) => visible(x) && text(x)); return !v; }
     if (kind === "date") { const i = el.querySelector("input"); return !i || !(i.value || "").trim(); }
     if (kind === "radio") return !el.querySelector(".ant-radio-wrapper-checked, [aria-checked=true], input:checked");
     if (kind === "checkbox") return !el.querySelector(".ant-checkbox-checked, input:checked") && !el.classList.contains("ant-checkbox-wrapper-checked");
@@ -111,6 +111,9 @@ function textFor(label: string, numeric: boolean): string {
   if (/pin ?code|zip|postal/.test(l)) return "110001";
   if (/\bpan\b/.test(l)) return "AAAPA1234A";
   if (/gst/.test(l)) return "07AAAPA1234A1Z5";
+  // GMMCO's Add Product (3 Dec 2026): HSN/SAC Code takes 8 digits; a description box any words
+  if (/\b(hsn|sac)\b/.test(l)) return "84821010";
+  if (/description|remarks?|comments?|notes?|reason|justification/.test(l)) return "QA automation test record";
   return "QA automation";
 }
 
@@ -118,12 +121,26 @@ const OPEN_MENU =
   ".ant-select-dropdown:not(.ant-select-dropdown-hidden) [role='option']:not(.ant-select-item-option-disabled):not(.ant-select-dropdown-menu-item-disabled), " +
   ".ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-dropdown-menu-item:not(.ant-select-dropdown-menu-item-disabled)";
 
-async function fillOne(page: Page, el: Locator, kind: string, label: string): Promise<string | null> {
+/** the value the plan names for a box, by its label (case-free, the label may carry a star or a colon) */
+function named(values: Record<string, string> | undefined, label: string): string | undefined {
+  if (!values) return undefined;
+  const l = label.toLowerCase().replace(/[*:]/g, "").trim();
+  const k = Object.keys(values).find((x) => { const y = x.toLowerCase().replace(/[*:]/g, "").trim(); return y === l || l.includes(y) || y.includes(l); });
+  return k ? String(values[k]) : undefined;
+}
+
+async function fillOne(page: Page, el: Locator, kind: string, label: string, values?: Record<string, string>): Promise<string | null> {
   await el.scrollIntoViewIfNeeded({ timeout: 3_000 }).catch(() => {});
   switch (kind) {
     case "text":
     case "number": {
-      const v = textFor(label, kind === "number");
+      // A box the plan already filled (the product's name typed a step earlier) keeps its value: fill_required adds
+      // what is missing, it never overwrites (3 Dec 2026 evening, DEG-022: "QA DPO Spare DEG-022" became "QA
+      // automation test record"). A value the plan names for this box (fill_required{values}) is what goes in.
+      const want = named(values, label);
+      const had = ((await el.inputValue().catch(() => "")) ?? "").trim();
+      if (had && !want) return had;
+      const v = want ?? textFor(label, kind === "number");
       await el.fill(v, { timeout: 5_000 }).catch(() => {});
       let got = ((await el.inputValue().catch(() => "")) ?? "").trim();
       if (!got && v !== "10") {
@@ -136,20 +153,93 @@ async function fillOne(page: Page, el: Locator, kind: string, label: string): Pr
     }
     case "select": {
       const options = page.locator(OPEN_MENU).filter({ hasText: /\S/ });
+      // a menu the previous box left closing must not be read as this box's list (3 Dec 2026: Material Tax
+      // Classification took "ADRIYALA" from the plant's menu): close any open menu first, then open this one
+      if (await options.count().catch(() => 0)) { await page.keyboard.press("Escape").catch(() => {}); await page.waitForTimeout(350); }
       await el.locator(".ant-select-selection, .ant-select-selector").first().click({ timeout: 5_000 }).catch(() => el.click({ timeout: 5_000 }).catch(() => {}));
+      await page.waitForTimeout(350);
       await options.first().waitFor({ state: "visible", timeout: 4_000 }).catch(() => {});
       if (!(await options.count())) {
         // a search-select lists nothing until something is typed
         await page.keyboard.type("a", { delay: 40 }).catch(() => {});
         await options.first().waitFor({ state: "visible", timeout: 5_000 }).catch(() => {});
       }
-      const first = options.first();
-      if (!(await first.count())) return null;
+      // the first option that is a VALUE, not an action: "Create new category" at the top of GMMCO's Category(L1)
+      // list opened a category form (Name, Category Code) and left the product form behind a dialog (3 Dec 2026)
+      // the value the plan names for this box (fill_required{values}): that option, typed into the search when the
+      // list is long (GMMCO's Category(L1) = Consumables, 3 Dec 2026 — the first value "00 #" dead-ends at L6)
+      const wantOpt = named(values, label);
+      // an option that is an action, never a value: "Create new commodity", and antd's "Create <what you typed>" offer
+      const ACTION = /^\s*(\+|create|add|new)\b/i;
+      if (wantOpt) {
+        const esc = wantOpt.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const notAction = { hasNotText: ACTION };
+        let exact = options.filter({ hasText: new RegExp(`^\\s*${esc}\\s*$`, "i") }).filter(notAction).first();
+        let typed = false;
+        if (!(await exact.count().catch(() => 0))) {
+          await page.keyboard.type(wantOpt.slice(0, 20), { delay: 30 }).catch(() => {});
+          typed = true;
+          await page.waitForTimeout(800);
+          exact = options.filter({ hasText: new RegExp(`^\\s*${esc}\\s*$`, "i") }).filter(notAction).first();
+          if (!(await exact.count().catch(() => 0))) exact = options.filter({ hasText: new RegExp(esc, "i") }).filter(notAction).first();
+        }
+        if (await exact.count().catch(() => 0)) {
+          const v = ((await exact.textContent().catch(() => "")) ?? "").replace(/\s+/g, " ").trim();
+          await exact.click({ timeout: 5_000 }).catch(() => exact.dispatchEvent("click").catch(() => {}));
+          return v || wantOpt;
+        }
+        const offered = (await options.allInnerTexts().catch(() => [])).map((x) => x.replace(/\s+/g, " ").trim()).filter(Boolean).slice(0, 8);
+        console.log(`[required] "${label}": the named value "${wantOpt}" is not in the list (it offers: ${offered.join(" · ") || "nothing"}) — the first value is taken instead`);
+        if (typed) {
+          // the typed text filters the list (and antd offers "Create <text>"): clear it so the whole list is back
+          await page.keyboard.press(process.platform === "darwin" ? "Meta+A" : "Control+A").catch(() => {});
+          await page.keyboard.press("Backspace").catch(() => {});
+          await page.waitForTimeout(500);
+        }
+      }
+      const n = await options.count();
+      if (!n) return null;
+      let first: typeof options | null = null;
+      for (let i = 0; i < Math.min(n, 12); i++) {
+        const txt = ((await options.nth(i).textContent().catch(() => "")) ?? "").replace(/\s+/g, " ").trim();
+        if (!ACTION.test(txt) && !/\b(create|add) new\b/i.test(txt)) { first = options.nth(i); break; }
+      }
+      if (!first) {
+        // The list offers only an action ("Create new commodity" at the end of GMMCO's category branch, 3 Dec 2026:
+        // no branch has a form-visible L6 value, a tester creates one). Do what the tester does: press it, fill the
+        // small dialog it opens (Name, Category Code, a Type) with QA values, press OK, and take what the box shows.
+        const action = options.first();
+        const actionText = ((await action.textContent().catch(() => "")) ?? "").replace(/\s+/g, " ").trim();
+        await action.click({ timeout: 5_000 }).catch(() => {});
+        const modal = page.locator(".ant-modal:visible, .ant-modal-wrap:not([style*='display: none']) .ant-modal").last();
+        if (!(await modal.isVisible().catch(() => false))) {
+          console.log(`[required] "${label}" offers only "${actionText}" and nothing opened — left empty`);
+          return null;
+        }
+        const stamp = Date.now().toString(36).slice(-5).toUpperCase();
+        const qaName = named(values, label) ? `${named(values, label)} ${stamp}` : `QA DPO ${label.replace(/\(L\d\)/, "").replace(/[^A-Za-z ]/g, " ").trim().split(/\s+/).slice(0, 2).join(" ")} ${stamp}`;
+        // the page's own querySelectorAll knows no ":visible": plain selectors, the scan keeps what is drawn
+        const inner = await fillRequiredFields(page, { rootSel: ".ant-modal, .ant-drawer", all: true, values: { Name: qaName, "Category Code": `QADPO${stamp}`, Code: `QADPO${stamp}` } });
+        const ok = modal.getByRole("button", { name: /^(ok|save|create|add|submit)$/i }).last();
+        await ok.click({ timeout: 5_000 }).catch(() => {});
+        await page.waitForTimeout(1_500);
+        const shown = ((await el.locator(".ant-select-selection-selected-value, .ant-select-selection-item").first().innerText().catch(() => "")) ?? "").replace(/\s+/g, " ").trim();
+        console.log(`[required] "${label}": "${actionText}" pressed, its dialog filled (${inner.filled.map((f) => f.field).join(", ") || "nothing"}) and confirmed — the box now shows "${shown || "(nothing)"}"`);
+        if (!shown) {
+          const still = await modal.isVisible().catch(() => false);
+          if (still) { await modal.getByRole("button", { name: /^(cancel|close)$/i }).last().click({ timeout: 3_000 }).catch(() => {}); }
+          return null;
+        }
+        return shown;
+      }
       const v = ((await first.textContent().catch(() => "")) ?? "").replace(/\s+/g, " ").trim();
       await first.click({ timeout: 5_000 }).catch(() => first.dispatchEvent("click").catch(() => {}));
       // a multi-select stays open: close it by clicking its own box again, never Escape
       if (await el.evaluate((n) => n.className.includes("multiple")).catch(() => false)) await el.click({ timeout: 2_000 }).catch(() => {});
-      return v || "the first option";
+      // what the box shows now is the truth, not the option pressed
+      await page.waitForTimeout(250);
+      const shown = ((await el.locator(".ant-select-selection-selected-value, .ant-select-selection-item").first().innerText().catch(() => "")) ?? "").replace(/\s+/g, " ").trim();
+      return shown || v || "the first option";
     }
     case "date": {
       await el.locator("input").first().click({ timeout: 5_000 }).catch(() => el.click({ timeout: 5_000 }).catch(() => {}));
@@ -191,12 +281,40 @@ async function fillOne(page: Page, el: Locator, kind: string, label: string): Pr
  * when omitted). `all` fills every empty control there, required or not — for a drawer opened because the app
  * named it in a refusal. Answers what was filled (field and value) and what could not be.
  */
-export async function fillRequiredFields(page: Page, opts: { rootSel?: string; all?: boolean; skip?: RegExp } = {}): Promise<SweepResult> {
+export async function fillRequiredFields(page: Page, opts: { rootSel?: string; all?: boolean; skip?: RegExp; /** values the plan names, by the box's label */ values?: Record<string, string>; /** boxes to fill although the screen does not mark them required (the server does: GMMCO's Material Type is its "Category") */ also?: string[] } = {}): Promise<SweepResult> {
   const filled: FieldFill[] = [];
   const left: string[] = [];
   const done = new Set<string>();
-  // Filling one field can reveal another (a dependent select), so scan again until nothing new appears.
-  for (let pass = 0; pass < 3; pass++) {
+  // the boxes the plan names although the screen does not star them: marked like the required ones, filled below
+  for (const label of opts.also ?? []) {
+    const marked = await page.evaluate(`((want) => {
+      const norm = (s) => (s || "").replace(/\\s+/g, " ").replace(/[*:]/g, "").trim().toLowerCase();
+      const items = Array.from(document.querySelectorAll(".ant-form-item, .ant-legacy-form-item")).filter((it) => it.getClientRects().length);
+      const it = items.find((x) => { const l = x.querySelector(".ant-form-item-label, .ant-legacy-form-item-label, label"); return l && norm(l.innerText || l.textContent) === norm(want); });
+      if (!it) return false;
+      const c = it.querySelector(".ant-select:not(.ant-select-disabled), textarea:not([disabled]), input:not([type=hidden]):not([disabled])");
+      if (!c) return false;
+      const has = c.classList && c.classList.contains("ant-select") ? Array.from(c.querySelectorAll(".ant-select-selection-selected-value, .ant-select-selection-item")).some((v) => v.getClientRects().length && (v.innerText || "").trim()) : !!(c.value || "").trim();
+      if (has) return "has";
+      c.setAttribute("data-spine-req", "also-" + Date.now());
+      return c.classList && c.classList.contains("ant-select") ? "select" : c.tagName === "TEXTAREA" ? "text" : "text";
+    })(${JSON.stringify(label)})`).catch(() => false) as string | false;
+    if (!marked || marked === "has") continue;
+    const el = page.locator(`[data-spine-req^="also-"]`).last();
+    const v = await fillOne(page, el, String(marked), label, opts.values).catch(() => null);
+    done.add(`${label}|${marked}`);
+    if (v) filled.push({ field: label, value: v.slice(0, 60) }); else left.push(label);
+  }
+  // Filling one field can reveal another (a dependent select), so scan again until nothing new appears. A dependent
+  // select turns on only after the app has fetched its options (GMMCO Add Product, 3 Dec 2026: Material Tax
+  // Classification unlocks after Plant Location, a beat later — three back-to-back passes never saw it, and CREATE
+  // was refused "Material Tax Classification is required"): a pass that filled something waits before the next.
+  // …and a cascade (GMMCO's Category L1 → L2 → … → L6, one level unlocking the next) needs as many passes as levels
+  let lastFilled = 0;
+  for (let pass = 0; pass < 12; pass++) {
+    if (pass > 0 && filled.length === lastFilled && pass > 2) break; // two quiet passes in a row: nothing new appears
+    lastFilled = filled.length;
+    if (pass > 0 && filled.length) await page.waitForTimeout(1_500);
     const found = ((await page.evaluate(`(${SCAN})(${JSON.stringify({ rootSel: opts.rootSel ?? null, all: !!opts.all })})`).catch(() => [])) ?? []) as Array<{
       id: string;
       kind: string;
@@ -208,10 +326,16 @@ export async function fillRequiredFields(page: Page, opts: { rootSel?: string; a
       done.add(`${f.label}|${f.kind}`);
       const el = page.locator(`[data-spine-req="${f.id}"]`).first();
       if (!(await el.count())) continue;
-      const v = await fillOne(page, el, f.kind, f.label).catch(() => null);
+      const v = await fillOne(page, el, f.kind, f.label, opts.values).catch(() => null);
       if (v) filled.push({ field: f.label || f.kind, value: v.slice(0, 60) });
       else left.push(`${f.label || f.kind}${f.kind === "upload" ? " (needs a file)" : ""}`);
     }
+  }
+  // a dropdown the last choice left open would cover the next control the plan touches (3 Dec 2026, GMMCO)
+  const open = page.locator(".ant-select-dropdown:not(.ant-select-dropdown-hidden)").filter({ visible: true });
+  if ((await open.count().catch(() => 0)) && !(await page.locator(".ant-drawer-open, .ant-modal-wrap:not([style*='display: none'])").count().catch(() => 0))) {
+    await page.keyboard.press("Escape").catch(() => {});
+    await page.waitForTimeout(300);
   }
   if (filled.length) console.log(`[required] filled ${filled.length} mandatory field(s): ${filled.map((f) => `${f.field} = “${f.value}”`).join(", ")}`);
   if (left.length) console.log(`[required] could not fill: ${left.join(", ")}`);
@@ -272,4 +396,10 @@ export function sweepSaid(r: SweepResult): string {
 export async function findRequiredFields(page: Page, opts: { rootSel?: string; all?: boolean } = {}): Promise<Array<{ kind: string; label: string; owned: boolean }>> {
   const found = ((await page.evaluate(`(${SCAN})(${JSON.stringify({ rootSel: opts.rootSel ?? null, all: !!opts.all })})`).catch(() => [])) ?? []) as Array<{ kind: string; label: string }>;
   return found.map((f) => ({ kind: f.kind, label: f.label, owned: OWNED.test(f.label) }));
+}
+
+
+/** What the sweep would fill now (a probe's view): every required control still empty, by label and kind. */
+export async function scanRequired(page: Page, all = false): Promise<Array<{ id: string; kind: string; label: string }>> {
+  return ((await page.evaluate(`(${SCAN})(${JSON.stringify({ rootSel: null, all })})`).catch(() => [])) ?? []) as Array<{ id: string; kind: string; label: string }>;
 }

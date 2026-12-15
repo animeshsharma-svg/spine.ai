@@ -1,4 +1,4 @@
-import { readFileSync, existsSync, readdirSync } from "node:fs";
+import { statSync, readFileSync, existsSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chat, llmMode } from "../ai/llm.js";
@@ -123,6 +123,33 @@ function siteCatalog(full: Catalog): Catalog {
 }
 
 /** The known labels, compact, for the prompt. */
+/**
+ * The control names of every screen the browser has photographed (data/screens/*.json — fields, selects, buttons,
+ * tabs, links), as KNOWN LABELS by screen. GMMCO's Add Product (3 Dec 2026): "SAP Material Description", "Allowed for
+ * Direct PO" and "Create Product" were on the photograph yet every plan naming them was marked "unconfirmed label".
+ * Re-read when the folder changes; empty until a walk has run.
+ */
+let photographed: { stamp: string; labels: Record<string, string[]> } | null = null;
+function photographedLabels(): Record<string, string[]> {
+  const dir = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "data", "screens");
+  if (!existsSync(dir)) return {};
+  const files = readdirSync(dir).filter((x) => x.endsWith(".json") && x !== "index.json");
+  const stamp = files.map((f) => { try { return `${f}:${statSync(join(dir, f)).mtimeMs}`; } catch { return f; } }).join("|");
+  if (photographed?.stamp === stamp) return photographed.labels;
+  const labels: Record<string, string[]> = {};
+  for (const f of files) {
+    try {
+      const r = JSON.parse(readFileSync(join(dir, f), "utf8")) as { label?: string; controls?: Array<{ kind?: string; name?: string }>; headings?: string[] };
+      const names = [...new Set([...(r.controls ?? []).map((c) => String(c.name ?? "").trim()), ...(r.headings ?? []).map((h) => String(h).trim())].filter((n) => n.length >= 2 && n.length <= 60))];
+      if (names.length) labels[`photographed screen ${r.label ?? f.replace(/\.json$/, "")}`] = names.slice(0, 80);
+    } catch {
+      /* a half-written record */
+    }
+  }
+  photographed = { stamp, labels };
+  return labels;
+}
+
 function labelsForPrompt(labels: Record<string, string[]> | undefined): string {
   if (!labels || !Object.keys(labels).length) return "";
   return Object.entries(labels)
@@ -191,7 +218,13 @@ const MAKES_EVENT = /\b(create|make|start|raise|build|publish|convert)\b[^.;]*\b
  * The case starts its event from a PR: its words say so, or the plan both starts at Purchase Requisitions
  * and makes an event (a check of the PR list alone — "tick a PR, Purchase Items turns on" — is not one).
  */
+/** A PO straight from the PR (Create PO / direct PO / the PO form): no event is made, so the PR → event chain never applies. */
+const DIRECT_PO = /\b(create po|direct po|po form|flexi order|purchase items\W{1,5}create po)\b/i;
+/** For a Direct PO case only an EXPLICIT event made from the PR turns the chain back on ("create an RFQ from the PR"), never
+ *  a mention such as "no sourcing event is required" (3 Dec 2026: 30 Create PO cases ran the PR → event chain and asked which event). */
+const EXPLICIT_EVENT = /\b(create|make|start|raise|build|publish|convert)\b[^.;]{0,60}\b(rfq|auction|rfp|technical (stage|event)|sourcing event|project)\b(?![^.;]*\b(not|never|no|without)\b)/i;
 function startsFromPr(testCase: string, steps: PlanStep[] = []): boolean {
+  if (DIRECT_PO.test(testCase) && !EXPLICIT_EVENT.test(testCase)) return false;
   const prStart = steps.some((st) => ["open_purchase_requisitions", "select_pr", "purchase_items", "choose_stages"].includes(st.step));
   const makes = steps.some((st) => ["choose_stages", "publish", "save_draft", "set_schedule", "invite_vendor"].includes(st.step));
   return FROM_PR.test(testCase) || (PICKS_PR.test(testCase) && MAKES_EVENT.test(testCase)) || (prStart && makes);
@@ -212,6 +245,10 @@ First decide WHICH SCREEN the test is about:
 - Is it about an EXISTING event (open it, inspect its participants / bids / status, act on it)? Then start with open_event{title|id} and STOP adding create steps — no open_create, no set_title. open_event lands on the event's project page.
 - Is the SUBJECT of the test the events LIST itself — its rows, filters, tabs, sorting, search, or merely that the Create Event control is reachable? Then use open_events_list + expect_events_list and STOP. Do not add open_create, set_title or anything else: those act on a different screen, and a plan that opens the create screen to test the list passes while proving nothing.
   EXCEPT when the case also says an event the test itself publishes ("a just-published event", "a newly created event") must show up in the list: the list can only be checked for this plan's own event. Then build and publish that event first (the create steps below, through publish and expect_published), then open_events_list, filter_events as the case asks, and expect_event_in_list with NO title — it looks for this plan's own event.
+- Is the case about CREATE PO / DIRECT PO from a purchase requisition (no event, no contract: "Create PO", "direct PO", "Purchase Items → Create PO", "the PO form")? Then: open_purchase_requisitions → pr_tab{tab:"Open"} → open_pr{pr:<the PR number the case names>} (the PR's OWN page — Create PO is in its Purchase Items menu, never in the list's) → select_pr{pr:<the line item's product name>} once per line item to tick → click{role:"button", name:"Purchase Items"} → click{role:"menuitem", name:"Create PO"} (attempt{step:"click", …} when the case expects a refusal; expect_disabled{control:"Create PO"} + expect_message{kind:"tooltip", on:"Create PO"} when it checks the greyed-out item) → expect_message / expect_text / expect_table for what the case checks. NEVER purchase_items, choose_stages or expect_pr_items for such a case: those start an event from the PR. "No PO / no draft PO is created" and "the line items stay open" are checked on the PR's page, not by asking: remember{key:"open", role:"button", name:"Open"} (the page's count button, whose text reads "Open n / m" — name it "Open", never with the numbers) before Create PO, then expect_remembered{key:"open", same:true} after the refusal (the Open n / m count is unchanged); a PO that WAS made shows under go_to{screen:"path", path:"/purchase-orders"} → expect_table{row:<the PR number>}. Never ask_tester or do_on_screen for these.
+- Is the case about ADD PRODUCT / CREATE PRODUCT / a product field ("Allowed for Direct PO", "Material Code", "SAP Material Description", "Create Product", "a new product")? Then: go_to{screen:"path", path:"/products"} → click{role:"button", name:"Create Product"} (or go_to{screen:"path", path:"/products/add"}) → fill{label:"SAP Material Description", value:<the product name the case gives, else "QA DPO " + a few words of the title>} → fill_required (fills EVERY other mandatory box with a valid value: Long Description, HSN/SAC Code, UOM, Plant Location, Material Tax Classification and whatever else the form marks required — this IS "the fresh / isolated spare product values", "the required product fields", "[DPO-SET-003]": never ask_tester or do_on_screen for them) → select{label:"Allowed for Direct PO", option:"Yes"|"No"} when the case sets it (leave it out when the case leaves it blank) → click{role:"button", name:"create"} (the app then asks "Select Approval Flow" — the runner picks the flow and confirms by itself) → expect_message / expect_text for the words the case expects; for "appears in the list / is in review": go_to{screen:"path", path:"/approvals"} → click{role:"tab", name:"Initiated by me"} → expect_text{text:<name>} — a new product is NOT in the Products list while it is in review (GMMCO hides it by name, code and page), it is under Approval Requests. Material Code on this form is READ-ONLY (filled by SAP): a case that types into "Product code" / "Material Code" is expect_disabled{control:"Material Code"} and the typing step is cannotExpress ("Material Code is filled by SAP, not typed"). "Double-click create" / "submit twice" / "rapid repeated clicks" is click{role:"button", name:"create", times:2} (never do_on_screen), then the list check with expect_table{rows:1, row:<name>}. A case that leaves a mandatory box EMPTY on purpose names it: fill_required{skip:"<that box>"} → attempt{step:"click", role:"button", name:"create", expect:"refused"} → expect_message{text:<the words the case expects>}.
+- Is the case about PRODUCT BULK UPLOAD (the upload file, the template, "NEW UPLOAD", "Error Product Sheet", a row with Yes / No / YES / yes / blank / Maybe)? Then: go_to{screen:"path", path:"/product/bulk-upload"} → click{role:"button", name:"NEW UPLOAD"} (the "Upload Excel" pop-up: a file box, OR, "Download Template") → click{role:"button", name:"Download Template"} → expect_download{name:"MaterialCodification", contains:"Allowed for Direct PO"} (the template lands as a download and the pop-up closes) → make_upload_file{rows:[{"Allowed for Direct PO":"Maybe"}]} (the case's own values per row; the template's columns are the Add Product form's boxes — SAP Material Description (the product's name), Long Description, UOM, Plant Location, Activity, Storage Location, Profit Center, HSN/SAC Code, Material Type, HSN Code Suggestion, Material Tax Classification, Allowed for Direct PO — never "Item Name" or "Product Code" (the code is SAP's); the product name is made fresh unless the case names one; empty:true for the empty-file case) → click{role:"button", name:"NEW UPLOAD"} → upload{file:"made"} (no label: the pop-up has one file box; a wrong-type file is upload{file:"sample.pdf"}) → click{role:"button", name:"OK"} → expect_message{text:"Sheet Uploaded Successfully!"} → expect_table{row:<the newest job: the first row>, cells:{"Failed Entries":"1"}} for a refused row (the upload works in the background: Status goes in_progress → completed; allow the table check its wait) → click{role:"button", name:"Download Excel", within:"table"} → expect_download{contains:<the row's words>} for "Open Error Product Sheet". The list page's "Download Excel" is each job's ERROR sheet (greyed out while the job runs or when nothing failed) — it is not the template. A product the upload accepted is checked on go_to /products → fill{label:"Search", value:<name>} → expect_table{row:<name>} → click it → expect_value{label:"Allowed for Direct PO", value:"Yes"}. An EMPTY file: make_upload_file{empty:true} → click NEW UPLOAD → upload{file:"made"} → click OK → expect_message{text:"Sheet Uploaded Successfully!"} → expect_table{cells:{"Total Entries":"0"}} (or attempt{step:"click", name:"OK", expect:"refused"} + expect_message when the case expects a refusal). A WRONG-TYPE file: upload{file:"sample.pdf"} → attempt{step:"click", role:"button", name:"OK", expect:"refused"} → expect_message. Pressing OK / submitting the file is click{role:"button", name:"OK"} — never do_on_screen for it, and never ask_tester or do_on_screen for the file: make_upload_file makes it.
+- Does a CREATE PO / PR case need a purchase requisition with OPEN line items that no existing QADPO PR has (WHAT THE TEAM KNOWS lists which PRs still have which lines open; a product used up, e.g. Pooja Thali; "a fresh PR", "an isolated copy of the PR", "a PR with quantity N")? Then RAISE ONE first: go_to{screen:"path", path:"/purchase-requisitions/bulk-upload"} → click{role:"button", name:"NEW UPLOAD"} → select{label:"PR Type", option:"Material"} → click{role:"button", name:"Download Template"} → expect_download{contains:"Product Code"} → make_upload_file{rows:[{"PR Number":"QADPO-PR-<stamp>","PR Item Number":"10","Product Code":"CS1314005001001","Location Code":"TS02","Quantity":"10","UOM":"ea"}, …one row per line item, PR Item Number 10/20/30…, codes from the team's product table]} → click{role:"button", name:"NEW UPLOAD"} → select{label:"PR Type", option:"Material"} → upload{file:"made"} → click{role:"button", name:"OK"} → expect_message{text:"Sheet Uploaded Successfully!"} → open_purchase_requisitions → pr_tab{tab:"Open"} → open_pr{pr:"made"} (waits for the upload to land) → select_pr{pr:<product name>} … → the Create PO steps as above. Never ask_tester for a PR, a product code or a quantity.
 - Does the event START FROM A PURCHASE REQUEST (a PR, requisition or indent: "from a PR", "from the existing PR", "convert the PR")? Then it starts open_purchase_requisitions, pr_tab{tab:"Open"}, select_pr, purchase_items, choose_stages (stages ONLY if the case names the event: "technical event" → ["rfp"], "technical + RFQ" → ["rfp","rfq"]; with none the run asks the tester), expect_pr_items, then each named stage's steps (switch_stage when more than one, select_template, fill_questionnaires + assign_evaluator for Technical, fill_sheet for RFQ / Auction). "A PR with 2 line items" → select_pr{items:2}. Never open_create, compose_stages, add_line_items or expect_line_items for it: it is made from the PR and keeps its items (one PR line can become several items on the create screen). Carry on with set_title, set_schedule, invite_vendor, publish and what the case asks after.
 - Does the case EVALUATE (an evaluation, an evaluator, a technical score)? Evaluation happens on a TECHNICAL stage, after its window closes, on a vendor's technical answer. With no event named and none created by the plan: open_event{purpose:"evaluation"} (the run picks an event whose technical stage has closed with a vendor's answer waiting), then go_to{screen:"stage", stage:"rfp"}, then do_on_screen{goal:"${EVALUATE_GOAL}"} (this account is the client's evaluator). NEVER close_event an event the plan did not create. When the plan creates its own event for an evaluation, it must compose a technical stage (rfp) and assign_evaluator.
 - Otherwise use open_create and the ordering rules below. open_events_list is NOT a fallback for a test you cannot express: it is only for tests whose subject is the list. If the test is about something this vocabulary cannot do — a conversion popover, a query string, a new browser tab — build the closest plan you CAN out of the create-screen steps rather than substituting the list.
@@ -271,7 +308,7 @@ WHAT THE VOCABULARY CAN ALREADY SAY (10 Nov 2026 — these were listed as gaps f
 - THE EVENT MENUS — the project's ⋮ menu and a stage's Settings (gear) menu: expect_menu_item{item, present:true|false, enabled:true|false} reads one item's state (offered / absent / greyed out); event_menu{item} chooses one; withdraw_event, extend_submission_time, add_price_cap, reschedule_event, convert_to_auction, create_new_version are their own steps; open_event_settings + expect_options{options, only:true} reads the whole gear menu.
 - MESSAGES ("a readable refusal", "the message names the field", "a toast confirms it"): expect_message{kind:"error"|"success"|"any", text} / expect_toast / expect_field_error{field} — quote the words only when the case quotes them (an unquoted guess is a label guess).
 - ONE CELL OF THE PRICE / BOQ SHEET on the create screen ("letters in the price", "a negative quantity", "999999999.99", "blank the second row's quantity"): set_sheet_cell{row, column, value} then expect_sheet_cell{row, column, kept|refused|equals|empty} — fill_sheet fills the whole sheet and is not that.
-- DOWNLOADS ("download the report / the template", "the file name is …"): click the download control (a known label), then expect_download{name, contains, rows}. A workbook's cells beyond text / CSV, and a file over 10 MB, are gaps.
+- DOWNLOADS ("download the report / the template", "the file name is …"): click the download control (a known label), then expect_download{name, contains, rows}. An Excel workbook is read sheet by sheet as text (a column header, a cell's words, a row count); a file over 10 MB is a gap.
 - A SECOND VENDOR'S BID when only one QA vendor can sign in: place_surrogate_bid{vendor|price} — the buyer bids for another invited vendor; two bids = one place_bid (or vendor_bid) + one place_surrogate_bid, or two place_surrogate_bid. Then the two-column Master QCS steps (expect_qcs_vendors, expect_qcs_ranks, expect_qcs_cell{vendor:2}) and expect_responses read the comparison.
 - A VALUE THE CASE DOES NOT STATE BUT THE SCREEN DOES ("the title reads <product> - <location>", "the published title equals the typed title", "the total equals quantity × price for whatever was quoted", "the card shows the event's ref id"): read it first with remember{key, <where it stands>} (the product cell, the typed title, the ref id), then expect_remembered{key, <where it must appear>, contains:true} (or as:"number") — a dynamic value is never a gap when both places are on screen in this plan.
 - EVERY PLAN ENDS IN AN ASSERTION. ask_tester and do_on_screen are not assertions: a plan whose last step is one of them has coverage "none". The smallest honest check is expect_visible / expect_text on a KNOWN LABEL of the screen the case ends on (e.g. the sign-in screen's "Continue with email"), or expect_message for a message the case quotes.
@@ -418,6 +455,499 @@ const VENDOR_BIDS = /\b(place|places|placed|submit|submits|submitted|enter|enter
 export function lintPlan(plan: TestPlan, testCase = ""): { plan: TestPlan; repairs: string[] } {
   const steps = [...plan.steps];
   const repairs: string[] = [];
+  // set when the case cannot be done on this company at all (the runner ends it "Not run — not applicable")
+  let notApplicable = "";
+  // set when the case needs a state the run cannot make here (the runner ends it "Not run — needs set-up")
+  let notRun = "";
+
+  // A generic step with NOTHING to look for (`Type "" into ""`, `Check: the text "" is on screen` — the fallback
+  // model's output when the budget is out, 3 Dec 2026) can only fail at run time: drop it and say so.
+  for (let i = steps.length - 1; i >= 0; i--) {
+    const st = steps[i];
+    if (!/^(click|fill|select|toggle|hover|expect_text|expect_visible|expect_value|expect_message|upload|press)$/.test(st.step)) continue;
+    const a = st.args ?? {};
+    const words = ["name", "text", "label", "placeholder", "target", "role", "key", "file"].map((k) => String(a[k] ?? "").trim()).filter(Boolean);
+    const roleOnly = words.length === 1 && String(a.role ?? "").trim() === words[0];
+    if (words.length && !roleOnly) continue;
+    steps.splice(i, 1);
+    repairs.push(`dropped ${st.step} with nothing to look for (empty name / label / text) — the model left the target blank`);
+  }
+
+  // A CREATE PO / DIRECT PO case never makes an event from the PR — here too, because a plan stored before this rule
+  // (the 3 Dec morning run) comes back through lintPlan only and kept its chain (DEG-082 re-run, 3 Dec evening).
+  if (testCase && DIRECT_PO.test(testCase) && !EXPLICIT_EVENT.test(testCase)) {
+    const chain = ["purchase_items", "choose_stages", "expect_pr_items", "select_template", "fill_sheet", "fill_questionnaires", "assign_evaluator", "switch_stage", "set_title", "set_schedule", "invite_vendor", "publish", "save_draft"];
+    const before = steps.length;
+    for (let i = steps.length - 1; i >= 0; i--) if (chain.includes(steps[i].step)) steps.splice(i, 1);
+    if (steps.length < before) repairs.push(`a Create PO / direct PO case never makes an event from the PR: dropped ${before - steps.length} event step(s)`);
+    const firstSel = steps.findIndex((st) => st.step === "select_pr");
+    if (firstSel >= 0 && !steps.slice(0, firstSel).some((st) => st.step === "open_pr")) {
+      const prNo = testCase.match(/\bQADPO-PR-[A-Z0-9]+\b/i)?.[0];
+      steps.splice(firstSel, 0, { step: "open_pr", ...(prNo ? { args: { pr: prNo } } : {}) });
+      repairs.push(`Create PO lives on the PR's own page: open_pr${prNo ? `{pr:"${prNo}"}` : ""} added before the line item is ticked`);
+    }
+  }
+
+  // A case whose whole point is the Product code box of Add Product (its title names it, no Allowed for Direct PO value
+  // is set) cannot be done on GMMCO at all: the form has no such box (SAP gives the code after approval) — the runner
+  // says "not applicable" instead of making a product for nothing (DEG-020, 4 Dec 2026).
+  if (testCase && /\bGMMCO\b/i.test(testCase) && /add product|create product|new product/i.test(testCase)) {
+    const title0 = testCase.split("\n")[0];
+    if (/\b(product|material) ?code\b/i.test(title0) && !/allowed for direct po/i.test(title0) && !/allowed for direct po["”]?\s*(?:=|:|set to|as|is|to)\s*["“]?(yes|no)\b/i.test(testCase)) {
+      notApplicable = `the case is about typing a Product code, and GMMCO's Add Product form has no such box (SAP gives the code after approval)`;
+    }
+  }
+
+  // CREATE PO FROM A PURCHASE REQUISITION, from the case's own words (4 Dec 2026, the fallback model gives these cases
+  // blank or event-shaped plans): the PR's page → tick each line the case names → Purchase Items → Create PO, read as a
+  // refusal (attempt + the quoted message) or as the PO form opening. A case that needs a product in a state the run
+  // cannot make (Inactive, Draft, In review, Rejected, Deleted; a service with activities) ends "Not run — needs set-up".
+  // judged on the case's OWN steps (before "Expected" and the PRD lines the run appends — those mention events)
+  const createPoCase = !!testCase && DIRECT_PO.test(testCase) && !EXPLICIT_EVENT.test(testCase.split(/\n\s*(?:expected|judge by|prd says)\b/i)[0]) && /create po|purchase items/i.test(testCase)
+    && !/bulk[- ]?upload|add product|create product/i.test(testCase.split("\n")[0]);
+  if (createPoCase) {
+    const head = testCase.split(/\n\s*expected\b/i)[0];
+    const expected = testCase.slice(head.length);
+    const stateNeed0 = /\b(status|product|material|service)\b[^.\n]{0,60}\b(inactive|draft|in review|pending approval|rejected|deleted)\b|\b(inactive|draft|rejected|deleted)\b[^.\n]{0,30}\b(material|product)\b|\bservice\b[^.\n]{0,80}\bactivit|\bservice pr\b/i.exec(head);
+    // "no PO or draft PO has been created" is about the PO, not a product state (DEG-093, 4 Dec 2026)
+    const stateNeed = stateNeed0 && !/\b(no|or|a|any)\s+(po|draft po|draft)\b|\bdraft po\b|\bpo or draft\b/i.test(stateNeed0[0]) ? stateNeed0 : null;
+    const prNo = head.match(/\bQADPO-PR-[A-Z0-9]+\b/i)?.[0];
+    // "Tick the QA DPO Bearing line", "Tick the Pooja Thali line", "Tick the checkbox for the QA DPO X line."
+    const ticks = [...head.matchAll(/\b(?:tick|select|check)\b[^.\n]{0,40}?\b((?:QA DPO )?[A-Z][\w-]*(?: [A-Z][\w-]*){0,3}?)(?:\s*\([^)]*\))?(?:\s+line| line item|\s+row)\b/gi)]
+      .map((m) => m[1].replace(/^(?:the |checkbox for the )/i, "").trim()).filter((x) => !/^(the|checkbox|both|all|no|each|every|that|this)$/i.test(x))
+      .map((x) => (/^QA DPO/i.test(x) ? x : `QA DPO ${x}`));
+    const lines = [...new Set(ticks)];
+    if (stateNeed) {
+      notRun = `needs a product in the state "${stateNeed[0].trim()}" on this company (set-up case DPO-SET-005); the run never changes a shared product's status`;
+    } else if (lines.length) {
+      const refused = /\b(refus|not allowed|blocked|error|nothing is created|no po\b|no draft po|remains|stays|still|unchanged|not (?:created|made|opened))/i.test(expected) || /\brefus|\bblock|\bnot allowed|\bineligible/i.test(testCase.split("\n")[0]);
+      // the writer's aliases (QA-DPO-BR) are not what the app prints: the refusal names the SAP code (CS1314005001003)
+      const CODES: Record<string, string> = { PT: "CS1314005001001", AG: "CS1314005001002", BR: "CS1314005001003", BO: "CS1314005001004", BT: "CS1314005001004", NT: "CS1314005001005", GL: "CS1314005001006" };
+      // only the refusal's own words count as the quoted message, never a PRD rule quoted in passing ("R-32. Nothing changes on a block")
+      const quoted = (expected.match(/["“]([^"”]{8,120})["”]/g) ?? []).map((q) => q.slice(1, -1)).find((q) => /direct po|not allowed|not eligible|cannot/i.test(q) && !/^R-\d+/.test(q))?.replace(/\bQA-DPO-([A-Z]{2,4})\b/g, (m, k: string) => CODES[k] ?? m);
+      const chain: PlanStep[] = [
+        ...steps.filter((st) => st.step === "require_setting"),
+        { step: "open_purchase_requisitions" },
+        { step: "pr_tab", args: { tab: "Open" } },
+        { step: "open_pr", ...(prNo ? { args: { pr: prNo } } : {}) },
+        ...lines.map((l) => ({ step: "select_pr", args: { pr: l } })),
+        { step: "click", args: { role: "button", name: "Purchase Items" } },
+        ...(refused
+          ? [{ step: "attempt", args: { step: "click", args: { role: "menuitem", name: "Create PO" }, expect: "refused" } }, ...(quoted ? [{ step: "expect_message", args: { text: quoted.replace(/\s*\(.*?\)\s*/g, " ").trim() } }] : [])]
+          : [{ step: "click", args: { role: "menuitem", name: "Create PO" } }, { step: "expect_text", args: { text: "Purchase Order", timeoutMs: 30_000 } }]),
+      ];
+      const dropped = steps.length;
+      steps.splice(0, steps.length, ...chain);
+      repairs.push(`a Create PO case runs the PR's own way (${prNo ?? "the QA PR holding the line"} → tick ${lines.join(" + ")} → Purchase Items → Create PO, ${refused ? `expected refused${quoted ? ` with “${quoted}”` : ""}` : "expected to open the PO"}); the model's ${dropped} step(s) were replaced`);
+    }
+  }
+
+  // ADD PRODUCT with no form step at all (the fallback model, 4 Dec 2026): the skeleton the rule describes, so the
+  // Add Product block below can name the product, pick Allowed for Direct PO and send the check to Approval Requests.
+  if (testCase && /\b(add product|create product|new product|product submission|submit(?:ted|ting)? (?:a |the )?(?:new )?product)\b/i.test(testCase) && !/bulk|upload|\bedit|detail page|product page|\bchang|approv|reject|withdraw/i.test(testCase.split("\n")[0]) && !steps.some((st) => st.step === "fill_required") && !notApplicable && !createPoCase) {
+    const skeleton: PlanStep[] = [
+      ...steps.filter((st) => st.step === "require_setting"),
+      { step: "go_to", args: { screen: "path", path: "/products/add" } },
+      { step: "fill_required" },
+      { step: "click", args: { role: "button", name: "create" } },
+      { step: "go_to", args: { screen: "path", path: "/approvals" } },
+      { step: "click", args: { role: "tab", name: "Initiated by me" } },
+      { step: "expect_text", args: { text: "QA DPO" } },
+    ];
+    const dropped = steps.length;
+    steps.splice(0, steps.length, ...skeleton);
+    repairs.push(`an Add Product case gets the form's own chain (Add Product → the mandatory boxes → create → Approval Requests); the model's ${dropped} step(s) were replaced`);
+  }
+
+  // ADD PRODUCT, from the case's own words (3 Dec 2026 evening, DEG-022 on the fallback model: fill_required named the
+  // product "QA automation test record" and the "Allowed for Direct PO = No" choice was missing, so the list check
+  // looked for a product that was never made). The name the case expects in the list is typed into SAP Material
+  // Description before fill_required, and the Allowed for Direct PO value the case names is selected.
+  const fr = steps.findIndex((st) => st.step === "fill_required");
+  if (fr >= 0 && testCase && /\b(add product|create product|products?\/add|new product|sap material description)\b/i.test(testCase)) {
+    const names = (x: PlanStep) => String(x.args?.label ?? x.args?.name ?? x.args?.text ?? "");
+    const namesIt = steps.some((st) => (st.step === "fill" || st.step === "select") && /sap material description|product name|item name/i.test(names(st)));
+    // the name the plan itself looks for afterwards (the list row, a text on the detail page), else the case's words
+    const fromPlan = steps.map((st) => (st.step === "expect_table" ? String(st.args?.row ?? "") : st.step === "expect_text" ? String(st.args?.text ?? "") : "")).find((x) => /^QA DPO /i.test(x));
+    const fromProse = [...testCase.matchAll(/\b(QA DPO [A-Z][\w-]*(?: [A-Z][\w-]*){0,5})\b/g)].map((m) => m[1].replace(/\s+(?:is|has|with|and|line|product|material)$/i, ""))
+      .find((x) => !/\b(approval|workflow|pr|requisition|template|upload|sheet|file)\b/i.test(x) && !/^QA DPO (Material|Service) PR$/i.test(x));
+    const wanted = fromPlan || fromProse || `QA DPO Spare <stamp>`;
+    if (!namesIt && wanted) {
+      steps[fr] = { step: "fill_required", args: { ...(steps[fr].args ?? {}), values: { ...((steps[fr].args?.values as Record<string, string> | undefined) ?? {}), "SAP Material Description": wanted } } };
+      repairs.push(`the product's name the case expects ("${wanted}") goes into SAP Material Description by fill_required (the mandatory boxes, this one named)`);
+    }
+    // GMMCO's server refuses a product without Material Type ("Category can't be blank") though the screen does not star it
+    const at0 = steps.findIndex((st) => st.step === "fill_required");
+    const also0 = (steps[at0].args?.also as string[] | undefined) ?? [];
+    if (!also0.some((x) => /material type/i.test(x))) { steps[at0] = { step: "fill_required", args: { ...(steps[at0].args ?? {}), also: [...also0, "Material Type"] } }; repairs.push(`"Material Type" is filled too: the server refuses a product without it ("Category can't be blank") and the screen does not mark it`); }
+    // GMMCO's category cascade (L1 → L6) must follow a branch that exists: the QA products sit under Consumables →
+    // Other Consumables (read from the database, 3 Dec 2026); the sweep's arbitrary branch ("00 #" → Color…) dead-ended
+    // at L6 with only "Create new commodity" to pick
+    if (/\bGMMCO\b/i.test(testCase)) {
+      const vals0 = (steps[at0].args?.values as Record<string, string> | undefined) ?? {};
+      if (!Object.keys(vals0).some((k) => /category/i.test(k))) {
+        steps[at0] = { step: "fill_required", args: { ...(steps[at0].args ?? {}), values: { ...vals0, "Category(L1)": "Consumables", "Sub Category(L2)": "Other Consumables", "Type of Material(L3)": "Stationery", "Build/Application/Composition of Material(L4)": "QA DPO Pooja Items", "Shape/Structure/Class of Material(L5)": "QA DPO Test", "Specifications/Dimensions of Material-Make(L6)": "QA DPO Bolt" } } };
+        repairs.push(`the QA category branch on GMMCO is chosen level by level (Consumables → Other Consumables → Stationery → QA DPO Pooja Items → QA DPO Test → QA DPO Bolt): the form requires all six levels and most branches dead-end`);
+      }
+    }
+    // the "create" press must follow the form (the fallback model dropped it, 3 Dec evening): before the first step
+    // that leaves the form (go_to, open_products…) or at the end
+    const frNow = steps.findIndex((st) => st.step === "fill_required");
+    const pressed = steps.slice(frNow).some((st) => /^(click|attempt)$/.test(st.step) && /^(create|save|submit)$/i.test(String(st.args?.name ?? st.args?.text ?? (st.args?.args as Record<string, unknown> | undefined)?.name ?? "").trim()));
+    if (!pressed) {
+      let at = steps.findIndex((st, k) => k > frNow && /^(go_to|open_products|expect_table|expect_text)$/.test(st.step));
+      if (at < 0) at = steps.length;
+      steps.splice(at, 0, { step: "click", args: { role: "button", name: "create" } });
+      repairs.push(`the "create" press was added after the form is filled (the plan had none)`);
+    }
+    // WHERE A NEW PRODUCT SHOWS (GMMCO, probed 3 Dec 2026 night): not in the Products list until it is approved — the list
+    // hides a product that is in review, by name, by code and on page 1. It shows under Approval Requests (/approvals),
+    // tab "Initiated by me" (and "Pending on me" for its approver). A plan that looks for the new product in the
+    // Products list after create is sent there instead.
+    const createAt = steps.findIndex((st, k) => k > frNow && st.step === "click" && /^create$/i.test(String(st.args?.name ?? st.args?.text ?? "").trim()));
+    const nameNow = (steps.find((x) => x.step === "fill_required")?.args?.values as Record<string, string> | undefined)?.["SAP Material Description"]
+      ?? String(steps.find((x) => x.step === "fill" && /sap material description/i.test(String(x.args?.label ?? x.args?.name ?? "")))?.args?.value ?? "");
+    if (createAt >= 0 && nameNow) {
+      const tail = steps.slice(createAt + 1);
+      const looksInList = tail.some((st) => (st.step === "go_to" && /\/products\b/.test(String(st.args?.path ?? ""))) || st.step === "expect_table" || (st.step === "fill" && /^search$/i.test(String(st.args?.label ?? st.args?.name ?? ""))));
+      if (looksInList) {
+        steps.splice(createAt + 1, steps.length - createAt - 1,
+          { step: "go_to", args: { screen: "path", path: "/approvals" } },
+          { step: "click", args: { role: "tab", name: "Initiated by me" } },
+          { step: "expect_text", args: { text: nameNow } },
+        );
+        repairs.push(`a new product is in review under Approval Requests → "Initiated by me", not in the Products list: the check after create looks there for "${nameNow}"`);
+      }
+    }
+    // a list check with nothing to look for gets the product's name as its row
+    for (const st of steps) {
+      if (st.step !== "expect_table") continue;
+      const a2 = (st.args ?? {}) as Record<string, unknown>;
+      if (a2.row || a2.rows !== undefined || a2.min !== undefined || a2.max !== undefined || a2.cells || a2.eachRow) continue;
+      const nm = (steps.find((x) => x.step === "fill_required")?.args?.values as Record<string, string> | undefined)?.["SAP Material Description"];
+      if (nm) { st.args = { ...a2, row: nm }; repairs.push(`the list check looks for the product's own row ("${nm}")`); }
+    }
+    // GMMCO's Add Product form has NO Material Code / Product code box (SAP assigns the code after approval; probed
+    // 3 Dec 2026): typing into it, checking it disabled, or expecting the typed code in a list cell can only fail.
+    // Those parts are dropped and said; a case whose whole point is that box ends "not applicable" in the runner.
+    for (let i = steps.length - 1; i >= 0; i--) {
+      const st = steps[i];
+      const lab = String(st.args?.label ?? st.args?.name ?? st.args?.control ?? st.args?.text ?? "");
+      if (/^(fill|expect_disabled|expect_value|expect_visible)$/.test(st.step) && /\b(material|product|item) ?code\b/i.test(lab)) {
+        steps.splice(i, 1);
+        repairs.push(`"${lab}" is not a box on GMMCO's Add Product form (SAP gives the code after approval): the ${st.step} step was left out`);
+        continue;
+      }
+      if (st.step === "expect_table" && st.args?.cells && typeof st.args.cells === "object") {
+        const cells = { ...(st.args.cells as Record<string, unknown>) };
+        const gone = Object.keys(cells).filter((k) => /\b(material|product|item) ?code\b/i.test(k));
+        if (gone.length) { for (const k of gone) delete cells[k]; st.args = { ...st.args, cells }; repairs.push(`the list check no longer expects ${gone.map((g) => `"${g}"`).join(", ")} (the code is SAP's, not the case's)`); }
+      }
+    }
+    // the skeleton's placeholder check ("QA DPO") becomes the product's own name once it is known
+    const nmFinal = (steps.find((x) => x.step === "fill_required")?.args?.values as Record<string, string> | undefined)?.["SAP Material Description"];
+    if (nmFinal) for (const st of steps) if (st.step === "expect_text" && String(st.args?.text ?? "") === "QA DPO") st.args = { ...st.args, text: nmFinal };
+    // "DOUBLE-CLICK create / submit twice": the one product must show ONCE under Approval Requests → Initiated by me
+    if (/\b(double[- ]?click|twice|two times|rapid(ly)?|repeated(ly)?)\b/i.test(testCase)) {
+      const cr = steps.findIndex((st) => st.step === "click" && /^create$/i.test(String(st.args?.name ?? st.args?.text ?? "").trim()));
+      if (cr >= 0 && Number(steps[cr].args?.times) !== 2) { steps[cr] = { step: "click", args: { ...(steps[cr].args ?? {}), times: 2 } }; repairs.push(`"create" is pressed twice in quick succession, as the case says`); }
+      const nm2 = (steps.find((x) => x.step === "fill_required")?.args?.values as Record<string, string> | undefined)?.["SAP Material Description"];
+      const last = steps.length - 1;
+      if (nm2 && steps[last]?.step === "expect_text" && String(steps[last].args?.text ?? "") === nm2) {
+        steps[last] = { step: "expect_count", args: { text: nm2, count: 1 } };
+        repairs.push(`the check after two presses counts "${nm2}" under Initiated by me: exactly one`);
+      }
+    }
+    const allowed = testCase.match(/allowed for direct po["”]?\s*(?:=|:|set to|as|is|to)\s*["“]?(yes|no|blank|empty)\b/i)?.[1];
+    const picks = steps.some((st) => st.step === "select" && /allowed for direct po/i.test(names(st)));
+    if (allowed && !picks && !/blank|empty/i.test(allowed)) {
+      const at = steps.findIndex((st) => st.step === "fill_required");
+      steps.splice(at + 1, 0, { step: "select", args: { label: "Allowed for Direct PO", option: allowed[0].toUpperCase() + allowed.slice(1).toLowerCase() } });
+      repairs.push(`"Allowed for Direct PO" set to ${allowed} as the case says, after the mandatory boxes`);
+    }
+  }
+
+  // A PRODUCT'S OWN PAGE shows its Allowed for Direct PO ("Product detail page shows Allowed for Direct PO: No",
+  // DEG-042…044, 4 Dec 2026): the chain is the Products list → Search the name → the row → the page → the caption's
+  // value (empty for "blank"). Rebuilt from the words whenever the case opens a named QA product and reads that row.
+  const detailCase = !!testCase && /detail page|product page|product detail/i.test(testCase) && /allowed for direct po/i.test(testCase.split("\n")[0])
+    && !/bulk|upload|create product|add product|\bedit|change|create po|purchase requisition/i.test(testCase.split("\n")[0]);
+  const detailName = detailCase ? [...testCase.matchAll(/\b(QA DPO [A-Z][\w-]*(?: [A-Z][\w-]*){0,3})\b/g)].map((m) => m[1].replace(/\s+(?:is|has|with|and|product|material)$/i, "")).find((x) => !/\b(PR|Material PR|Service PR)$/i.test(x)) : "";
+  const detailVal = detailCase ? /allowed for direct po["”:]*\s*(?:value\s*)?(?:is |as |shows? |reads? |= ?|: ?)?["“]?(yes|no|blank|empty)\b/i.exec(testCase.split("\n")[0])?.[1] ?? /leaves? ["“]?allowed for direct po["”]? (blank|empty)/i.exec(testCase)?.[1] : undefined;
+  const detailM = detailName && detailVal ? [detailName, detailVal] : null;
+  if (detailM) {
+    const [name, v0] = detailM;
+    const v = v0.toLowerCase();
+    const want = v === "blank" || v === "empty" ? "" : v[0].toUpperCase() + v.slice(1);
+    const chain: PlanStep[] = [
+      ...steps.filter((st) => st.step === "require_setting"),
+      { step: "go_to", args: { screen: "path", path: "/products" } },
+      { step: "fill", args: { label: "Search", value: name } },
+      { step: "expect_table", args: { row: name, timeoutMs: 60_000 } },
+      { step: "click", args: { text: name } },
+      { step: "expect_value", args: { label: "Allowed for Direct PO", value: want } },
+    ];
+    const dropped = steps.length;
+    steps.splice(0, steps.length, ...chain);
+    repairs.push(`a product-page case runs the list's own way (Search "${name}" → its row → its page → the Allowed for Direct PO row reads ${want ? `“${want}”` : "nothing"}); the model's ${dropped} step(s) were replaced`);
+  }
+
+  // A PRODUCT CHANGE AND ITS APPROVAL, from the case's own words (DEG-048…050, 4 Dec 2026). The run never edits a shared
+  // product (the morning run turned QA DPO Bearing from No to Yes and poisoned every Create PO verdict after it): a fresh
+  // product is uploaded with the starting value, then edited on its own Edit screen → SAVE → the Select Approval Flow
+  // dialog (answered by the runner) → the change waits under Approval Requests. On GMMCO the approver "Step 1 Support" is
+  // this very login, so approve / reject run here too: Pending on me → tick the row → Add Response → remark → the verdict.
+  const changeCase = !!testCase && /allowed for direct po/i.test(testCase) && /\b(change|changing|changed|edit|edited|approv|reject|withdraw)\b/i.test(testCase.split("\n")[0])
+    && /\bproduct\b/i.test(testCase) && !/bulk|upload|approved-code|undo file|create po|purchase requisition|signed/i.test(testCase.split("\n")[0]);
+  if (changeCase) {
+    const head = testCase.split(/\n\s*expected\b/i)[0];
+    const expected = testCase.slice(head.length);
+    const fromTo = /from\s+(yes|no|blank)\s+to\s+(yes|no|blank)/i.exec(head);
+    const start = (fromTo?.[1] ?? /allowed for direct po\s*(?:=|:|is|of)\s*["“]?(yes|no|blank)\b/i.exec(head)?.[1] ?? "No").toLowerCase();
+    const target = (fromTo?.[2] ?? /\b(?:edit|set|change)\b[^.\n]{0,40}allowed for direct po["”]?\s*(?:to|=|:)\s*["“]?(yes|no)\b/i.exec(head)?.[1] ?? (start === "no" ? "Yes" : "No")).toLowerCase();
+    const cap = (v: string) => (v === "blank" ? "" : v[0].toUpperCase() + v.slice(1));
+    const name = "QA DPO Upload <stamp>";
+    const gmmcoRow = {
+      "SAP Material Description": name, "Long Description": "QA DPO upload test product, do not use", UOM: "ea", "Plant Location": "ADRIYALA", Activity: "Fast", "Storage Location": "S001 - Yard",
+      "Profit Center": "GODAVARIKHANI-EMP - GTS02EM", "HSN/SAC Code": "84821010", "Material Type": "NON OEM/OEM", "Material Tax Classification": "Taxable under GST",
+      "Category(L1)": "Consumables", "Sub Category(L2)": "Other Consumables", "Type of Material(L3) / Type of Service(L3)": "Stationery",
+      "Build/Application/Composition of Material(L4) / Description of service(L4)": "QA DPO Pooja Items", "Shape/Structure/Class of Material(L5) / Drawing Number": "QA DPO Test",
+      "Specifications/Dimensions of Material-Make(L6)": "QA DPO Up <stamp> 1", "Type of Supplier": "L:Procured from a local supplier", ...(start === "blank" ? {} : { "Allowed for Direct PO": cap(start) }),
+    };
+    const openProduct = (): PlanStep[] => [
+      { step: "go_to", args: { screen: "path", path: "/products" } },
+      { step: "fill", args: { label: "Search", value: name } },
+      { step: "expect_table", args: { row: name, timeoutMs: 60_000 } },
+      { step: "click", args: { text: name } },
+    ];
+    const chain: PlanStep[] = [
+      ...steps.filter((st) => st.step === "require_setting"),
+      { step: "go_to", args: { screen: "path", path: "/product/bulk-upload" } },
+      { step: "click", args: { role: "button", name: "NEW UPLOAD" } },
+      { step: "click", args: { role: "button", name: "Download Template" } },
+      { step: "expect_download", args: { contains: "Allowed for Direct PO" } },
+      { step: "press", args: { key: "Escape" } },
+      { step: "make_upload_file", args: { rows: [gmmcoRow] } },
+      { step: "click", args: { role: "button", name: "NEW UPLOAD" } },
+      { step: "upload", args: { file: "made" } },
+      { step: "click", args: { role: "button", name: "OK", within: "dialog" } },
+      { step: "expect_message", args: { text: "Sheet Uploaded Successfully" } },
+      { step: "expect_table", args: { cells: { Status: "completed", "Failed Entries": "0" }, timeoutMs: 120_000 } },
+      ...openProduct(),
+      { step: "click", args: { role: "button", name: "Edit" } },
+      { step: "select", args: { label: "Allowed for Direct PO", option: cap(target) } },
+      { step: "click", args: { role: "button", name: "SAVE" } },
+      { step: "go_to", args: { screen: "path", path: "/approvals" } },
+    ];
+    const verdictWord = /\breject/i.test(expected) || /\breject/i.test(testCase.split("\n")[0]) ? "Reject" : /\bapprov/i.test(expected) && !/awaiting|in review|pending/i.test(expected) ? "Approve" : "";
+    if (/\bwithdraw/i.test(testCase.split("\n")[0])) {
+      notRun = `needs the change WITHDRAWN by its initiator; the Approval Requests screen's withdraw control has not been read yet`;
+    } else if (verdictWord) {
+      chain.push(
+        { step: "click", args: { role: "tab", name: "Pending on me" } },
+        { step: "click", args: { role: "checkbox", within: name } },
+        { step: "click", args: { role: "button", name: "Add Response" } },
+        { step: "fill", args: { placeholder: "Add Response", value: `QA ${verdictWord === "Approve" ? "approved" : "rejected"} by the automation` } },
+        { step: "click", args: { role: "button", name: verdictWord } },
+        // the product's STATUS is a cell of the Products list (its own page does not spell it out), seen 4 Dec 2026
+        { step: "go_to", args: { screen: "path", path: "/products" } },
+        { step: "fill", args: { label: "Search", value: name } },
+        { step: "expect_table", args: { row: name, cells: { Status: verdictWord === "Approve" ? "Active" : "Rejected" }, timeoutMs: 60_000 } },
+        { step: "click", args: { text: name } },
+        { step: "expect_value", args: { label: "Allowed for Direct PO", value: cap(target) } },
+      );
+    } else {
+      chain.push(
+        { step: "click", args: { role: "tab", name: "Initiated by me" } },
+        { step: "expect_table", args: { row: name, cells: { Status: "Pending" }, timeoutMs: 60_000 } },
+      );
+    }
+    if (!notRun) {
+      const dropped = steps.length;
+      steps.splice(0, steps.length, ...chain);
+      repairs.push(`a product-change case runs on its OWN fresh product (uploaded with Allowed for Direct PO ${start === "blank" ? "blank" : cap(start)}, then Edit → ${cap(target)} → SAVE → the approval${verdictWord ? ` → ${verdictWord} as Step 1 Support (this login) → its page` : " waits under Initiated by me"}); the model's ${dropped} step(s) were replaced`);
+    }
+  }
+
+  // PRODUCT BULK UPLOAD, from the case's own words (3 Dec 2026 night, DEG-031 on the fallback model: the plan began with
+  // "NEW UPLOAD" on no page, had no template, no made file and no OK press). The chain the screen needs is guaranteed
+  // here: the page → NEW UPLOAD → Download Template → the template lands → a filled copy with the case's own rows (one
+  // per Allowed for Direct PO value the case names, each a fresh "QA DPO Upload <stamp>" name) → NEW UPLOAD → the made
+  // file → OK → "Sheet Uploaded Successfully" → the checks the case asks for (the job row for a refused / empty file,
+  // the product's own page for an accepted row).
+  const bulkProduct = !!testCase && /\bproducts?\b[^.\n]{0,25}\bbulk[- ]?upload|\/product\/bulk-upload|bulk[- ]?upload[^.\n]{0,40}\bproducts?\b|product upload file|error product sheet/i.test(testCase)
+    && !/purchase requisitions? bulk|\bPRs? bulk|\/purchase-requisitions\/bulk/i.test(testCase);
+  const wrongType = /wrong[- ]?type|\.pdf\b|\.txt\b|\.png\b|unsupported|not an excel|non-excel/i.test(testCase);
+  // always (a stored plan with a make_upload_file but no template download before it failed the same way, 4 Dec 00:40)
+  if (bulkProduct && !wrongType) {
+    const head = testCase.split(/\n\s*expected\b/i)[0];
+    const sentences = head.split(/(?<=[.;])\s+|\n/).filter((x) => /allowed for direct po|\brows?\b|\bfile\b/i.test(x));
+    const VAL = "YES|Yes|yes|NO|No|no|blank|empty|Maybe|maybe|MAYBE";
+    const vals: string[] = [];
+    const push = (v: string) => { const x = /^(blank|empty)$/i.test(v) ? "" : v; if (!vals.includes(x)) vals.push(x); };
+    for (const x of sentences) {
+      // the label any case, the VALUE as written (YES is not Yes)
+      for (const m of x.matchAll(new RegExp(`[Aa]llowed [Ff]or [Dd]irect [Pp][Oo]["”]?\\s*(?:[Vv]alue\\s*)?(?:=|:|is|set to|of|as|to|with|left)\\s*["“]?(${VAL})\\b`, "g"))) push(m[1]);
+      for (const m of x.matchAll(new RegExp(`\\b((?:${VAL})(?:\\s*,\\s*(?:${VAL}))*(?:\\s*(?:,|and|or)\\s*(?:${VAL}))?)\\s+rows?\\b`, "g"))) for (const v of m[1].split(/\s*(?:,|\band\b|\bor\b)\s*/)) if (v.trim()) push(v.trim());
+      for (const m of x.matchAll(new RegExp(`\\b(?:uppercase|upper-case|capital|lowercase|lower-case|mixed-case)\\s+(${VAL})\\b`, "g"))) push(m[1]);
+      for (const m of x.matchAll(new RegExp(`\\brow with\\s+["“]?(${VAL})["”]?\\b`, "g"))) push(m[1]);
+    }
+    for (const m of testCase.split("\n")[0].matchAll(new RegExp(`\\b(?:uppercase|lowercase|capital|A|An|a)\\s+(${VAL})\\s+value\\b`, "g"))) push(m[1]);
+    const emptyFile = /\bempty\b[^.\n]{0,30}\bfile\b|\bfile\b[^.\n]{0,20}\bempty\b|header row only|no data rows?/i.test(head);
+    const twice = /\btwice\b|same file (?:again|twice)|a second time|re-?upload/i.test(head);
+    const rows: Array<string | undefined> = vals.length ? vals : [undefined];
+    const many = rows.length > 1;
+    const nameOf = (v: string | undefined) => `QA DPO Upload <stamp>${many ? ` ${v === "" ? "blank" : v}` : ""}`;
+    // GMMCO's upload refuses the template's own sample row ("Plant Location is required"; probed 4 Dec 2026): every
+    // mandatory column gets a value the app accepts, and each row its OWN new L6 commodity — on GMMCO the material
+    // code ends in the commodity's code, one product per commodity ("Failed to generate material code" otherwise).
+    const gmmcoRow = (i: number): Record<string, string> => (/\bGMMCO\b/i.test(testCase) ? {
+      "Long Description": "QA DPO upload test product, do not use", UOM: "ea", "Plant Location": "ADRIYALA", Activity: "Fast", "Storage Location": "S001 - Yard",
+      "Profit Center": "GODAVARIKHANI-EMP - GTS02EM", "HSN/SAC Code": "84821010", "Material Type": "NON OEM/OEM", "Material Tax Classification": "Taxable under GST",
+      "Category(L1)": "Consumables", "Sub Category(L2)": "Other Consumables", "Type of Material(L3) / Type of Service(L3)": "Stationery",
+      "Build/Application/Composition of Material(L4) / Description of service(L4)": "QA DPO Pooja Items", "Shape/Structure/Class of Material(L5) / Drawing Number": "QA DPO Test",
+      "Specifications/Dimensions of Material-Make(L6)": `QA DPO Up <stamp> ${i + 1}`, "Type of Supplier": "L:Procured from a local supplier",
+    } : {});
+    const made = rows.map((v, i) => ({ ...gmmcoRow(i), "SAP Material Description": nameOf(v), ...(v === undefined ? {} : { "Allowed for Direct PO": v }) }));
+    const uploadOnce = (): PlanStep[] => [
+      { step: "click", args: { role: "button", name: "NEW UPLOAD" } },
+      { step: "upload", args: { file: "made" } },
+      { step: "click", args: { role: "button", name: "OK", within: "dialog" } },
+      { step: "expect_message", args: { text: "Sheet Uploaded Successfully" } },
+    ];
+    const chain: PlanStep[] = [
+      ...steps.filter((st) => st.step === "require_setting"),
+      { step: "go_to", args: { screen: "path", path: "/product/bulk-upload" } },
+      { step: "click", args: { role: "button", name: "NEW UPLOAD" } },
+      { step: "click", args: { role: "button", name: "Download Template" } },
+      { step: "expect_download", args: { contains: "Allowed for Direct PO" } },
+      { step: "press", args: { key: "Escape" } },
+      { step: "make_upload_file", args: emptyFile ? { empty: true } : { rows: made } },
+      ...uploadOnce(),
+      ...(twice ? uploadOnce() : []),
+    ];
+    // A TEMPLATE-ONLY case ("Click Download Excel / Download Template → check the column headers", DEG-034) never
+    // uploads a file: the chain stops at the download check, with the column the case expects (4 Dec 2026: the full
+    // chain made an extra QA product for a case that only reads the template)
+    const ownSteps = (testCase.split(/\n\s*steps:\s*\n/i)[1] ?? head).split(/\n\s*expected\b/i)[0];
+    const uploadsAFile = /\b(choose|select|attach|submit|pick)\b[^.\n]{0,50}\bfile\b|\bupload (?:the|a|an|this|that)\b[^.\n]{0,40}\b(file|sheet)\b|\bupload the file\b|\bwait for the upload/i.test(ownSteps);
+    if (!uploadsAFile && /\b(download|template|column|header)/i.test(ownSteps)) {
+      const col = (testCase.slice(head.length).match(/["“]([^"”]{3,60})["”]/)?.[1]) ?? "Allowed for Direct PO";
+      const tplChain: PlanStep[] = [
+        ...steps.filter((st) => st.step === "require_setting"),
+        { step: "go_to", args: { screen: "path", path: "/product/bulk-upload" } },
+        { step: "click", args: { role: "button", name: "NEW UPLOAD" } },
+        { step: "click", args: { role: "button", name: "Download Template" } },
+        { step: "expect_download", args: { contains: col } },
+      ];
+      const dropped0 = steps.length;
+      steps.splice(0, steps.length, ...tplChain);
+      repairs.push(`a template case only downloads the product bulk-upload template and reads its columns ("${col}"), no file is uploaded; the model's ${dropped0} step(s) were replaced`);
+      return { plan: { ...plan, steps }, repairs };
+    }
+    const invalid = rows.filter((v) => v !== undefined && /maybe/i.test(v));
+    const valid = rows.filter((v) => v === undefined || !/maybe/i.test(v));
+    if (emptyFile) {
+      // seen live 4 Dec 2026: the app says "Sheet Uploaded Successfully!" for a header-only file and lists NO job for it
+      // (the newest job stays the earlier one) — "completes with no product rows", which the case allows; the newest
+      // job must at least be finished, so nothing is stuck in progress
+      chain.push({ step: "expect_table", args: { cells: { Status: "completed" }, timeoutMs: 90_000 } });
+    } else {
+      // the newest job is the first row: it finishes in the background, then says how many rows it refused. The SAME
+      // file a second time: the app refuses every row again (seen 4 Dec 2026: Failed Entries 1) — no duplicate is made
+      chain.push({ step: "expect_table", args: { cells: { Status: "completed", "Failed Entries": String(twice ? rows.length : invalid.length) }, timeoutMs: 120_000 } });
+      if (twice) {
+        chain.push({ step: "click", args: { role: "button", name: "Download Excel" } });
+        chain.push({ step: "expect_download", args: { name: "bulk_upload_errors", contains: rows.map((v) => nameOf(v)) } });
+      }
+      if (invalid.length && !twice) {
+        chain.push({ step: "click", args: { role: "button", name: "Download Excel" } });
+        // the job's error sheet is named procol_product_bulk_upload_errors_…; without the name the newest download (the
+        // template pressed earlier in this plan) would be read instead (DEG-026, 4 Dec 2026)
+        chain.push({ step: "expect_download", args: { name: "bulk_upload_errors", contains: invalid.map((v) => nameOf(v)) } });
+      }
+      for (const v of valid) {
+        const want = v === undefined ? undefined : v === "" ? "" : /^yes$/i.test(v) ? "Yes" : /^no$/i.test(v) ? "No" : v;
+        chain.push({ step: "go_to", args: { screen: "path", path: "/products" } });
+        chain.push({ step: "fill", args: { label: "Search", value: nameOf(v) } });
+        chain.push({ step: "expect_table", args: { row: nameOf(v), ...(twice ? { rows: 1 } : {}), timeoutMs: 60_000 } });
+        if (want !== undefined) {
+          chain.push({ step: "click", args: { text: nameOf(v) } });
+          chain.push({ step: "expect_value", args: { label: "Allowed for Direct PO", value: want } });
+        }
+      }
+    }
+    const dropped = steps.length;
+    steps.splice(0, steps.length, ...chain);
+    repairs.push(`a product bulk-upload case runs the screen's own chain (NEW UPLOAD → Download Template → a filled copy with ${emptyFile ? "no data rows" : `${rows.length} row(s): Allowed for Direct PO = ${rows.map((v) => (v === undefined ? "as the sample" : v === "" ? "blank" : `“${v}”`)).join(", ")}`} → upload → OK), then checks ${emptyFile ? "the app took it (it says success and makes no job for a header-only file: no product rows)" : `${invalid.length ? `the job refused ${invalid.length} row(s) and names them in its error sheet` : ""}${invalid.length && valid.length ? "; " : ""}${valid.length ? `each accepted product's own page shows its Allowed for Direct PO` : ""}`}; the model's ${dropped} step(s) were replaced`);
+  }
+
+  // CREATE PO sits in the Purchase Items menu on the PR's page: a click / attempt on the "Create PO" menu item with no
+  // "Purchase Items" press just before it never finds the item (3 Dec 2026 evening, DEG-080: "menuitem Create PO is
+  // not on screen — absence is not a refusal"). The press is added.
+  for (let i = 0; i < steps.length; i++) {
+    const st = steps[i];
+    const a = (st.args ?? {}) as Record<string, unknown>;
+    const inner = st.step === "attempt" && a.args && typeof a.args === "object" ? (a.args as Record<string, unknown>) : {};
+    const name = String(a.name ?? a.text ?? inner.name ?? inner.text ?? "");
+    if (!/^(click|attempt)$/.test(st.step) || !/^create po$/i.test(name.trim())) continue;
+    const prev = steps[i - 1];
+    const prevName = prev ? String(prev.args?.name ?? prev.args?.text ?? "") : "";
+    if (prev && /^click$/.test(prev.step) && /purchase items/i.test(prevName)) continue;
+    steps.splice(i, 0, { step: "click", args: { role: "button", name: "Purchase Items" } });
+    repairs.push(`Create PO is in the Purchase Items menu: the "Purchase Items" press was added before it`);
+    i++;
+  }
+  // After Add Product's create press, the Products LIST is where the product is looked for: a search or a table check
+  // right after "create" with no screen change is given go_to /products (the fallback model drops it).
+  for (let i = 0; i < steps.length - 1; i++) {
+    const st = steps[i], n = steps[i + 1];
+    const nm = String(st.args?.name ?? st.args?.text ?? "");
+    if (st.step !== "click" || !/^create$/i.test(nm.trim())) continue;
+    const searches = (n.step === "fill" && /^search$/i.test(String(n.args?.label ?? n.args?.name ?? ""))) || n.step === "expect_table";
+    const onAdd = testCase ? /(add product|create product|new product|sap material description)/i.test(testCase) : false;
+    if (searches && onAdd && !(n.step === "go_to")) {
+      steps.splice(i + 1, 0, { step: "go_to", args: { screen: "path", path: "/products" } });
+      repairs.push(`after "create" the Products list is opened (go_to /products) before the product is searched for`);
+      i++;
+    }
+  }
+
+  // "Fill the (remaining) required fields…" worked out on screen by the explorer went round the Add Product form for
+  // 10 minutes (DEG-022, 3 Dec 2026): it IS the fill_required step. A step whose words only ask for the mandatory
+  // boxes to be filled becomes fill_required (and a 'select Yes in Allowed for Direct PO' part stays as its own select).
+  for (let i = 0; i < steps.length; i++) {
+    const st = steps[i];
+    if (st.step !== "do_on_screen" && st.step !== "ask_tester") continue;
+    const goal = String(st.args?.goal ?? st.args?.need ?? "");
+    if (!/\bfill\b[^.;]{0,40}\b(required|mandatory|remaining)\b[^.;]{0,40}\b(field|box|value)s?\b/i.test(goal)) continue;
+    steps[i] = { step: "fill_required", args: {} };
+    repairs.push(`"${goal.slice(0, 70)}…" is the fill_required step (the mandatory boxes, valid values), not a part worked out on screen`);
+  }
+
+  // The PRD says "Actions → Create PO"; on the PR's page Create PO lives in the PURCHASE ITEMS menu (3 Dec 2026, GMMCO:
+  // Actions holds Mark as complete / Add PO & Close / Issues / Delete). An Actions click followed by Create PO is repaired.
+  for (let i = 0; i < steps.length - 1; i++) {
+    const c = steps[i], n = steps[i + 1];
+    const inner = (x: PlanStep) => (x.step === "attempt" && x.args && typeof x.args.args === "object" && x.args.args ? (x.args.args as Record<string, unknown>) : {});
+    const nm = (x: PlanStep) => String(x.args?.name ?? x.args?.text ?? x.args?.label ?? inner(x).name ?? inner(x).text ?? inner(x).label ?? "").trim();
+    if (c.step === "click" && /^actions?$/i.test(nm(c)) && /^(click|attempt|expect_disabled|expect_enabled)$/.test(n.step) && /create po/i.test(nm(n) || String(n.args?.control ?? ""))) {
+      c.args = { ...(c.args ?? {}), role: "button", name: "Purchase Items" };
+      delete (c.args as Record<string, unknown>).text;
+      repairs.push('click "Actions" before Create PO → click "Purchase Items" (Create PO is in that menu on the PR\'s page, not under Actions)');
+    }
+  }
+
+  // Settings the runner must switch BEFORE the browser starts belong at the front of the plan, wherever the model put them.
+  {
+    const settings = steps.filter((st) => st.step === "require_setting");
+    const firstAt = steps.findIndex((st) => st.step === "require_setting");
+    if (settings.length && steps.slice(0, settings.length).some((st) => st.step !== "require_setting") && firstAt >= 0) {
+      const rest = steps.filter((st) => st.step !== "require_setting");
+      steps.splice(0, steps.length, ...settings, ...rest);
+      repairs.push("require_setting steps moved to the front of the plan (the runner switches settings before the browser starts)");
+    }
+  }
   const has = (name: string) => steps.some((s) => s.step === name);
   const indexOf = (name: string) => steps.findIndex((s) => s.step === name);
   const insertBefore = (name: string, step: PlanStep, why: string) => {
@@ -889,6 +1419,67 @@ export function lintPlan(plan: TestPlan, testCase = ""): { plan: TestPlan; repai
     }
   }
 
+  // "SUBMIT … USING OK" / "press OK" worked out on screen is a plain click of that button (DEG-028, 3 Dec 2026).
+  for (let i = steps.length - 1; i >= 0; i--) {
+    const st = steps[i];
+    if (st.step !== "do_on_screen") continue;
+    const goal = String(st.args?.goal ?? "");
+    const m = /^(?:submit|press|click|confirm|send)\b[^.]{0,120}?\b(?:using|with|press(?:ing)?|click(?:ing)?|via)\s+(?:the\s+)?["“]?(OK|Save|Submit|Upload|Confirm|Yes|Create)["”]?\b/i.exec(goal) ?? /^(?:press|click)\s+(?:the\s+)?["“]?(OK|Save|Submit|Upload|Confirm|Yes|Create)["”]?\s+button/i.exec(goal);
+    if (!m) continue;
+    steps.splice(i, 1, { step: "click", args: { role: "button", name: m[1] } });
+    repairs.push(`"${goal.slice(0, 70)}…" is click{name:"${m[1]}"} — the button is pressed, and the checks after it read the outcome`);
+  }
+
+  // "VERIFY <label> HAS NO SELECTED VALUE / IS LEFT EMPTY / IS BLANK" worked out on screen is expect_value{value:""} (DEG-015, 3 Dec 2026).
+  for (let i = steps.length - 1; i >= 0; i--) {
+    const st = steps[i];
+    if (st.step !== "do_on_screen" && st.step !== "ask_tester") continue;
+    const goal = String(st.args?.goal ?? st.args?.need ?? "");
+    const m = /^(?:verify|check|confirm)\s+(?:that\s+)?(?:the\s+)?["“]?([A-Z][\w/ -]{2,40}?)["”]?\s+(?:has no (?:selected )?value|is (?:left )?(?:empty|blank|unset)|shows? no value|remains? (?:empty|blank))/i.exec(goal);
+    if (!m) continue;
+    steps.splice(i, 1, { step: "expect_value", args: { label: m[1].trim(), value: "" } });
+    repairs.push(`"${goal.slice(0, 70)}…" is expect_value{label:"${m[1].trim()}", value:""} — read off the form, not worked out on screen`);
+  }
+
+  // "DOUBLE-CLICK / SUBMIT TWICE" is click{times:2}, never a part worked out on screen (DEG-019, 3 Dec 2026).
+  for (let i = steps.length - 1; i >= 0; i--) {
+    const st = steps[i];
+    if (st.step !== "do_on_screen" && st.step !== "ask_tester") continue;
+    const goal = String(st.args?.goal ?? st.args?.need ?? "");
+    if (!/\b(double[- ]?click|twice|two times|rapid(ly)? (?:repeated )?(?:click|press|submi)|repeated(ly)? (?:click|press|submi))/i.test(goal)) continue;
+    const named = goal.match(/["“]([^"”]{1,40})["”]\s*button|\bthe\s+([A-Za-z][\w ]{0,30}?)\s+button\b/i);
+    const name = (named?.[1] ?? named?.[2] ?? "").trim() || (/\b(create|save|submit|publish|add|update)\b/i.exec(goal)?.[1] ?? "");
+    if (!name) continue;
+    steps.splice(i, 1, { step: "click", args: { role: "button", name, times: 2 } });
+    repairs.push(`"${goal.slice(0, 70)}" is click{name:"${name}", times:2} — two quick presses, not a part worked out on screen`);
+  }
+
+  // A QUESTION ABOUT THE SIGN-IN OR THE TEST VALUES IS NEVER ASKED (GMMCO Direct PO, 3 Dec 2026: "Establish the
+  // Procol Support session in GMMCO LIMITED on UAT with the DPO-SET-003 approval workflow and isolated test data",
+  // "Provide the fresh isolated spare product values reserved by DPO-SET-003" — each waited 2 minutes unattended
+  // and the case ended "Couldn't tell"). The browser is already signed in as the company's QA buyer, and values a
+  // case calls fresh / isolated / new, or names by a set-up case id, are the run's to make up: on a form that is
+  // fill_required; elsewhere the question is simply dropped (the steps around it already say what to do).
+  {
+    const SESSION_OR_DATA = /\b(session|sign(?:ed)? ?in|log(?:ged)? ?in|login|tenant|company id|workspace)\b|\b(fresh|isolated|reserved|prepared|test (?:data|values?)|sample values?|spare product values?|product values?|required (?:product )?fields?|remaining (?:required )?fields?)\b|\b[A-Z]{2,5}-SET-\d{2,3}\b/i;
+    const onForm = steps.some((x) => (x.step === "go_to" && /\/add\b|\/new\b|\/create\b/i.test(String(x.args?.path ?? ""))) || (x.step === "click" && /^(create|add|new)\b/i.test(String(x.args?.name ?? x.args?.text ?? ""))));
+    for (let i = steps.length - 1; i >= 0; i--) {
+      const st = steps[i];
+      if (st.step !== "ask_tester" && st.step !== "do_on_screen") continue;
+      const need = String(st.args?.need ?? st.args?.goal ?? st.args?.question ?? st.args?.ask ?? "");
+      if (!SESSION_OR_DATA.test(need)) continue;
+      if (/\b(vendor|supplier|bidder|participant)\b/i.test(need) && /\b(session|portal|sign|log)/i.test(need)) continue; // a vendor's own session is handled below
+      const wantsFill = /\b(fill|values?|fields?|data|product)\b/i.test(need) && onForm && !steps.some((x) => x.step === "fill_required");
+      if (wantsFill) {
+        steps.splice(i, 1, { step: "fill_required" });
+        repairs.push(`"${need.slice(0, 80)}" — the mandatory boxes are filled by the run (fill_required), not asked of a person`);
+      } else {
+        steps.splice(i, 1);
+        repairs.push(`dropped the question "${need.slice(0, 80)}" — the browser is already signed in as the company's QA buyer and test values are the run's to make up`);
+      }
+    }
+  }
+
   // ANOTHER VENDOR'S OWN SESSION (17 Nov): "verify in the other participants' / every other invited vendor's /
   // the yellow- and red-zone vendors' own supplier sessions that …" is a real sign-in as a different vendor on the
   // event (switch_portal{vendor:"other"} — the runner picks one this run has not used), never ask_tester: an
@@ -1296,7 +1887,30 @@ export function lintPlan(plan: TestPlan, testCase = ""): { plan: TestPlan; repai
    * tested only when the screen proves it), first; the create screen it lands on already
    * holds the PR's line items, so the template / line-item steps would only replace them.
    */
-  const fromPr = startsFromPr(testCase, steps);
+  // a count button named with its numbers ("Open 2 / 3", "Purchase Items 1", "Live 8641") is matched by its word: the
+  // numbers change with the data (3 Dec 2026: remember{name:"Open 2 / 3"} found nothing on a PR with 2 / 2)
+  for (const st of steps) {
+    const nm = st.args && typeof st.args.name === "string" ? st.args.name : "";
+    const m = nm.match(/^(Open|In Progress|Completed|Purchase Items|Live|History|Drafts)\s+\d+(\s*\/\s*\d+)?$/i);
+    if (m) { st.args!.name = m[1]; repairs.push(`named the "${m[1]}" control by its word, not its changing count ("${nm}")`); }
+  }
+  // a Create PO case never starts an event from the PR, whatever its steps look like (DEG-082, 4 Dec 2026)
+  const fromPr = startsFromPr(testCase, steps) && !createPoCase;
+  // A Direct PO / Create PO case the model still planned as an event from the PR: the event chain is taken out, the
+  // PR's own page is opened instead (open_pr), and Purchase Items → Create PO follows (the rule above).
+  if (!fromPr && DIRECT_PO.test(testCase)) {
+    const chain = ["purchase_items", "choose_stages", "expect_pr_items", "select_template", "fill_sheet", "fill_questionnaires", "assign_evaluator", "switch_stage", "set_title", "set_schedule", "invite_vendor", "publish", "save_draft"];
+    const before = steps.length;
+    for (let i = steps.length - 1; i >= 0; i--) if (chain.includes(steps[i].step)) steps.splice(i, 1);
+    if (steps.length < before) repairs.push(`a Create PO / direct PO case never makes an event from the PR: dropped ${before - steps.length} event step(s) (Purchase Items → Start New Project, the stages, template, sheet…)`);
+    // select_pr without open_pr before it ticks on the LIST (where Create PO is not): open the PR's own page first
+    const firstSel = steps.findIndex((st) => st.step === "select_pr");
+    if (firstSel >= 0 && !steps.slice(0, firstSel).some((st) => st.step === "open_pr")) {
+      const prNo = testCase.match(/\bQADPO-PR-[A-Z0-9]+\b/i)?.[0] ?? testCase.match(/\b(?:PR|purchase requisition)\s+(?:no\.?|number|#)?\s*([A-Z]{2,}[-\w]*\d[-\w]*)/i)?.[1];
+      steps.splice(firstSel, 0, { step: "open_pr", ...(prNo ? { args: { pr: prNo } } : {}) });
+      repairs.push(`Create PO lives on the PR's own page: open_pr${prNo ? `{pr:"${prNo}"}` : ""} added before the line item is ticked`);
+    }
+  }
   if (fromPr) {
     // create_from_pr does the whole start: Purchase Requisitions → Open → tick a PR → Purchase Items →
     // Start New Project → the stages → create, then each stage's template, questionnaires/evaluator or
@@ -1945,6 +2559,8 @@ export function lintPlan(plan: TestPlan, testCase = ""): { plan: TestPlan; repai
           repairs.push("dropped expect_responses' participation figure — the invite takes every vendor Procol suggests, so participation is bidders / all invited, never bidders / bidders");
         }
   }
+  if (notRun) { repairs.push(`not run: ${notRun}`); return { plan: { ...plan, steps: [], context: { ...((plan as unknown as { context?: Record<string, unknown> }).context ?? {}), notRun } } as unknown as TestPlan, repairs }; }
+  if (notApplicable) { repairs.push(`not applicable here: ${notApplicable}`); return { plan: { ...plan, steps: [], context: { ...((plan as unknown as { context?: Record<string, unknown> }).context ?? {}), notApplicable } } as unknown as TestPlan, repairs }; }
   return { plan: { ...plan, steps }, repairs };
 }
 
@@ -2043,13 +2659,15 @@ function screenRules(sc: NonNullable<CompileOptions["screen"]>): string {
   const eventScreen = /^\/(orders|project)\b/.test(sc.path);
   return [
     `THE SCREEN THIS CASE IS ON: "${sc.label}" at ${sc.path}.`,
-    `- Start the plan with go_to {screen:"path", path:"${sc.path}"}${eventScreen ? " unless a domain step reaches it" : ""}.`,
+    /^\/purchase-requisitions\/[^/]+/.test(sc.path)
+      ? `- This is ONE purchase requisition's own page: reach it with open_purchase_requisitions → pr_tab{tab:"Open"} → open_pr{pr:<the PR number the case names>} — never go_to its path (the key changes).`
+      : `- Start the plan with go_to {screen:"path", path:"${sc.path}"}${eventScreen ? " unless a domain step reaches it" : ""}.`,
     `- Its controls, named EXACTLY as rendered (these are KNOWN LABELS — asserting or acting on one is covered, not a guess):\n  ${sc.controls.slice(0, 120).join(" · ")}`,
     sc.headings?.length ? `- Headings and column titles on it (known text for expect_text): ${sc.headings.slice(0, 40).join(" · ")}` : "",
     "- Every generic step that looks for something needs a name, label, placeholder or text from this list — never an empty expect_count / expect_visible.",
     eventScreen
       ? "- The event steps apply here."
-      : "- This is NOT an event screen: the event steps (open_events_list, expect_events_list, open_create, add_line_items, publish, place_bid…) do not apply. Use the GENERIC steps: click / fill / select / press / expect_text / expect_visible / expect_count / expect_value / expect_message / attempt. A click that opens a drawer, dialog, menu or page is checked with expect_visible or expect_text on what appears.",
+      : "- This is NOT an event screen: the event steps (open_events_list, expect_events_list, open_create, add_line_items, publish, place_bid…) do not apply. Use the GENERIC steps: click / fill / select / press / expect_text / expect_visible / expect_count / expect_value / expect_message / attempt. A click that opens a drawer, dialog, menu or page is checked with expect_visible or expect_text on what appears. On /purchase-requisitions the domain steps open_purchase_requisitions, pr_tab, open_pr{pr} and select_pr{pr} still apply; a Create PO / direct PO case goes open_pr{pr:<the PR number>} (the PR's own page) → select_pr{pr:<line item product>} → click{role:'button', name:'Purchase Items'} → click{role:'menuitem', name:'Create PO'} — never purchase_items / choose_stages, which start an event.",
     '- Coverage is "full" when every step acts on or checks a control listed here or text the screen shows; "partial" when one detail is unconfirmed; "none" only when the subject is not on this screen at all.',
   ].join("\n");
 }
@@ -2121,10 +2739,13 @@ export function labelGuesses(steps: PlanStep[], testCase: string, labels: Record
   const inSource = (w: string) => !!sourceLabels?.has(normLabel(w));
   // The plan's own data — the titles it gives or opens — is not a label guess:
   // finding "UI-BOQ-001 Draft Once" in the list is finding our own event.
-  const ownData = steps
-    .filter((st) => ["set_title", "open_event", "expect_event_in_list", "expect_event_status"].includes(st.step) && typeof st.args?.title === "string")
-    .map((st) => lc(String(st.args!.title)))
-    .filter((t) => t.length >= 3);
+  const ownData = [
+    ...steps
+      .filter((st) => ["set_title", "open_event", "expect_event_in_list", "expect_event_status"].includes(st.step) && typeof st.args?.title === "string")
+      .map((st) => lc(String(st.args!.title))),
+    // what the plan itself typed (a product name, a search) — opening or finding it later is finding our own record
+    ...steps.filter((st) => st.step === "fill" && typeof st.args?.value === "string").map((st) => lc(String(st.args!.value))),
+  ].filter((t) => t.length >= 3);
   const isOwn = (w: string) => lc(w).length >= 3 && ownData.some((t) => t.includes(lc(w)) || lc(w).includes(t));
   const inCase = (w: string) => lc(w).length >= 3 && caseText.includes(lc(w));
   const out: string[] = [];
@@ -2404,7 +3025,7 @@ export async function compileTestCase(testCase: string, moduleHint = "events", o
     };
   }
 
-  const knownLabels = labelsForPrompt(catalog.labels);
+  const knownLabels = labelsForPrompt({ ...(catalog.labels ?? {}), ...photographedLabels() });
   const knownScreens = opts.withholdGeneric ? "" : screensForPrompt();
   const prompt = opts.site
     ? [`STEP CATALOG:\n${renderSteps(catalog.steps)}`, SITE_RULES, `SITE: ${opts.site.name}`, `TEST CASE:\n${testCase}`].join("\n\n")
@@ -2555,6 +3176,10 @@ export async function compileTestCase(testCase: string, moduleHint = "events", o
   // steps: they are judged with the deterministic label check below.
   const modelGuesses = declaredGaps.filter((g) => /^unconfirmed label/i.test(g));
   let gaps = declaredGaps.filter((g) => !/^unconfirmed label/i.test(g));
+  // The lint REPLACED the model's whole plan with a screen's own chain (bulk upload, product page, Add Product, Create
+  // PO, product change): the model's declared gaps belong to the plan it threw away — "sign in as the product approver",
+  // "Material Code is typed by SAP" — and would wrongly leave the verdict "Partly checked" (DEG-050, 4 Dec 2026).
+  if (linted.repairs.some((r) => /the model's \d+ step\(s\) were replaced/.test(r))) gaps = [];
   const declaredGapCount = gaps.length;
   // Gaps the reschedule step already covers, which the model keeps listing (UI-EVDTME-002):
   // a past DAY is asked for with start "-1d" (the calendar disables it — counted as refused),
@@ -2609,8 +3234,8 @@ export async function compileTestCase(testCase: string, moduleHint = "events", o
   // the model says — checked against the labels known from the app.
   // A photographed screen's own controls and headings are labels the product renders.
   const labelsKnown = opts.screen
-    ? { ...(catalog.labels ?? {}), [`screen ${opts.screen.label}`]: [...opts.screen.controls.map((c) => c.replace(/^\w+\s+"(.*)"(\s+\(disabled\))?$/, "$1")), ...(opts.screen.headings ?? [])] }
-    : catalog.labels;
+    ? { ...(catalog.labels ?? {}), ...photographedLabels(), [`screen ${opts.screen.label}`]: [...opts.screen.controls.map((c) => c.replace(/^\w+\s+"(.*)"(\s+\(disabled\))?$/, "$1")), ...(opts.screen.headings ?? [])] }
+    : { ...(catalog.labels ?? {}), ...photographedLabels() };
   const guesses = opts.withholdGeneric || opts.site ? [] : labelGuesses(linted.plan.steps, testCase, labelsKnown, sourceLabelSet(catalog));
   if (guesses.length) {
     if (coverage === "full") coverage = "partial";

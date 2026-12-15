@@ -171,6 +171,8 @@ a.gd-link { text-decoration: none; }
 .gd-results.small .gd-r-name { font-size: 13.5px; }
 .gd-why { grid-column: 1 / -1; margin: 0; font-size: 13px; line-height: 1.5; color: var(--text-2); }
 .gd-frame { width: 100%; border-radius: 12px; border: 1px solid var(--border); background: var(--page); display: block; }
+.gd-frame.large { width: calc(100vw - 48px); max-width: 1400px; margin-left: calc(50% - (min(100vw - 48px, 1400px)) / 2); }
+.gd-results li.now { background: var(--soft, rgba(255, 200, 0, .08)); }
 .gd-now { margin: 0; font-size: 14.5px; line-height: 1.45; color: var(--text-strong); }
 .gd-bar { height: 8px; border-radius: 999px; background: var(--chip-bg); overflow: clip; }
 .gd-bar i { display: block; height: 100%; border-radius: 999px; background: var(--primary-fill); transition: width .4s ease; }
@@ -341,3 +343,22 @@ html.gd-has-side[data-view="home"] .gd-frame { display: none; }
 /* nothing is running: the picture is the last screen, said in grey without the pulsing dot */
 .gd-side-tag.last { background: var(--border); color: var(--text-2); }
 .gd-side-tag.last::before { animation: none; opacity: .6; }
+/* the run as a conversation: the browser picture and what spine.ai says, side by side (3 Dec 2026) */
+.gd-live-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(280px, 2fr); gap: 12px; align-items: start; }
+.gd-live-grid.large { grid-template-columns: minmax(0, 1fr); }
+.gd-live-grid .gd-frame { margin: 0; }
+.gd-chat { display: grid; gap: 8px; max-height: 520px; overflow-y: auto; padding: 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--page); scroll-behavior: smooth; }
+.gd-live-grid.large .gd-chat { max-height: 320px; }
+.gd-msg { display: grid; gap: 2px; max-width: 92%; padding: 8px 11px; border-radius: 12px; font-size: 13.5px; line-height: 1.45; background: var(--chip-bg); color: var(--text); }
+.gd-msg.is-spine { justify-self: start; border-bottom-left-radius: 4px; }
+.gd-msg.is-app { justify-self: start; margin-left: 18px; background: var(--card); border: 1px dashed var(--border); color: var(--text-2); border-bottom-left-radius: 4px; }
+.gd-msg.is-you { justify-self: end; background: var(--primary-tint); border-bottom-right-radius: 4px; }
+.gd-msg-who { font-size: 11px; letter-spacing: .02em; text-transform: uppercase; color: var(--text-2); }
+.gd-msg.k-case { background: var(--card); border: 1px solid var(--border); font-weight: 600; max-width: 100%; }
+.gd-msg.k-steps .gd-msg-text { color: var(--text-2); }
+.gd-msg.k-bad .gd-msg-text, .gd-msg.k-fail .gd-msg-text { color: var(--danger, #b42318); }
+.gd-msg.k-pass .gd-msg-text { color: var(--success, #067647); }
+.gd-msg.k-ask { border: 1px solid var(--primary-fill); }
+.gd-msg.k-typing .gd-msg-text { color: var(--text-2); font-style: italic; }
+.wl-extra .gd-chat { max-height: 260px; margin-top: 8px; }
+@media (max-width: 860px) { .gd-live-grid { grid-template-columns: minmax(0, 1fr); } .gd-chat { max-height: 300px; } }

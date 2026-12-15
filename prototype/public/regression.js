@@ -46,6 +46,8 @@
     run: null, drawer: null, err: null, loading: false, rebuilding: false,
     flow: null, flowNote: "",
     chat: null, chatDraft: "",
+    // the feature packs (API automations): the one picked runs on its own company
+    packs: [], pack: null,
   };
 
   const clientId = () => { const n = Number(q("#client")?.value); return n > 0 ? n : 198678; };
@@ -71,9 +73,13 @@
         S.byFeature.get(fk).push(c);
       }
       S.setup = new Map(j.setup.map((n) => [n.id, n]));
+      S.packs = j.packs || [];
+      if (S.pack) S.pack = S.packs.find((p) => p.id === S.pack.id) || null;
       S.suite = j;
       // keep yesterday's ticks on this computer
       try { const kept = JSON.parse(localStorage.getItem("rg.picked") || "[]"); for (const k of kept) if (S.byKey.has(k) || S.setup.has(k)) S.picked.add(k); } catch {}
+      // the pack picked yesterday stays picked (its run goes to its own company)
+      try { const pk = localStorage.getItem("rg.pack"); if (pk && !S.pack) S.pack = S.packs.find((p) => p.id === pk) || null; } catch {}
       sweep();
     } catch (e) { S.err = e.message; }
     S.loading = false;
@@ -181,6 +187,11 @@
     const s = S.suite;
     const searching = !!S.q;
     const parts = [];
+    // the feature packs: one click ticks everything the feature needs; it runs on the pack's own company
+    if (S.packs.length) parts.push(
+      `<div class="rg-packs"><p class="rg-packs-t">Feature packs <span class="rg-muted">— API automations of one feature, end to end; click one and press Run</span></p><div class="rg-packrow">${S.packs.map((p) => `<button type="button" class="rg-packbtn${S.pack && S.pack.id === p.id ? " is-on" : ""}" data-pack="${h(p.id)}" title="${h(p.what)}"><b>${h(p.label)}</b><span>${fmt(p.keys.length)} automations · ${h(p.companyName)}${p.also ? ` + ${h(p.also)}` : ""} · about ${fmt(p.minutes)} min</span></button>`).join("")}</div>${S.pack ? `<p class="rg-packwhat">${h(S.pack.what)}</p>` : ""}</div>`,
+    );
+    if (S.pack && S.run) parts.push(liveHtml());
     // the set-up chain, first: what the other cases start from
     const nodes = [...S.setup.values()].filter((n) => n.count > 0 || n.caseId);
     const onSet = nodes.filter((n) => S.picked.has(n.id)).length;
@@ -261,6 +272,36 @@
     const sp = flowSpan(c);
     return sp.length ? 6 + (sp.includes(2) ? 4 : 0) + (sp.includes(4) ? 20 : 0) + (sp.includes(5) ? 4 : 0) : MIN.ui;
   }
+  /** A pack run, live: every automation of the pack in the flow's order, its verdict, and its steps in words. */
+  function liveHtml() {
+    const R = S.run;
+    const by = R.byId || {};
+    const rows = S.pack.keys.map((k) => {
+      const c = S.byKey.get(k);
+      const r = by[k];
+      const running = !r && R.current && R.current.includes(k);
+      const st = r ? r.status : running ? "Running" : "Waiting";
+      const open = R.openSteps && R.openSteps.has(k);
+      const steps = r && r.steps && r.steps.length ? `<ol class="rg-lsteps">${r.steps.map((s) => `<li><b>${h(s.title)}</b><span class="rg-lsent">${h(s.sent)}</span><span class="rg-lback">Came back: ${h(s.cameBack)}${s.appSaid ? ` ${h(s.appSaid)}` : ""}</span>${s.checks && s.checks.length ? `<ul class="rg-lchecks">${s.checks.map((k2) => `<li class="${k2.ok === false ? "bad" : k2.ok ? "ok" : "na"}">${k2.ok === false ? "✗" : k2.ok ? "✓" : "?"} ${h(k2.text)}${k2.actual ? ` <i>— ${h(k2.actual)}</i>` : ""}</li>`).join("")}</ul>` : ""}</li>`).join("")}</ol>` : "";
+      return `<li class="rg-lrow st-${st.replace(/[^a-z]/gi, "").toLowerCase()}${open ? " open" : ""}"><span class="rg-pill t-${st.replace(/[^a-z]/gi, "").toLowerCase()}">${h(st)}</span><code class="rg-id">${h(k)}</code><button type="button" class="rg-ltitle" data-lsteps="${h(k)}"${r ? "" : " disabled"}>${h(c ? c.title : k)}</button>${r ? `<span class="rg-lwhy">${h(r.why)}</span>` : ""}${open ? steps : ""}</li>`;
+    }).join("");
+    const t = R.tally || {};
+    const pills = ["Pass", "Fail", "Partly checked", "Couldn't tell", "Not run"].filter((k) => t[k]).map((k) => `<span class="rg-pill t-${k.replace(/[^a-z]/gi, "").toLowerCase()}">${t[k]} ${h(k)}</span>`).join("");
+    return `<div class="rg-live rg-pack-live"><div class="rg-lhead"><b>${R.done ? "Last run" : "Running"} — ${h(S.pack.label)}</b> <span class="rg-muted">on ${h(S.pack.companyName)}${S.pack.also ? ` (control on ${h(S.pack.also)})` : ""}</span>${pills ? `<span class="rg-tally">${pills}</span>` : ""}${R.done && R.run ? `<a class="pl-link" href="${h(R.bugsLink)}">${icon("bug")} Bugs (${(R.bugs || []).length})</a><a class="pl-link" href="${h(R.report)}" target="_blank" rel="noopener">${icon("file-text")} Report</a>` : ""}</div>${R.current && !R.done ? `<p class="rg-cur">${icon("loader")} ${h(R.current)}</p>` : ""}${R.lines.length && !R.done ? `<ul class="rg-lines">${R.lines.slice(-3).map((l) => `<li>${h(l)}</li>`).join("")}</ul>` : ""}<ol class="rg-lrows">${rows}</ol>${R.plainBugs && R.plainBugs.length ? `<p class="pl-t rg-t2">Bugs, in plain words</p><ul class="rg-bugs">${R.plainBugs.map((b) => `<li><b>${h(b.title)}</b><span>${h(b.summary)}</span></li>`).join("")}</ul>` : ""}</div>`;
+  }
+
+  function pickPack(id) {
+    const p = S.packs.find((x) => x.id === id);
+    if (!p || (S.pack && S.pack.id === id)) { S.pack = null; S.picked.clear(); S.pinned.clear(); try { localStorage.removeItem("rg.pack"); } catch {} sweep(); return; }
+    S.pack = p; S.picked.clear(); S.pinned.clear();
+    try { localStorage.setItem("rg.pack", p.id); } catch {}
+    for (const k of p.keys) if (S.byKey.has(k)) S.picked.add(k);
+    S.open.add("packs"); S.openF.add(`packs|packs.${p.id}`);
+    const sel = q("#client");
+    if (sel && [...sel.options].some((o) => String(o.value) === String(p.companyId))) { sel.value = String(p.companyId); sel.dispatchEvent(new Event("change")); }
+    sweep();
+  }
+
   function panelHtml(picked) {
     const s = S.suite;
     const mods = new Set(picked.map((c) => c.module));
@@ -278,7 +319,7 @@
     return (
       `<aside class="pl-card pl-panel rg-panel" aria-labelledby="rg-run-title">` +
         `<section class="pl-sec pl-summary"><div class="pl-panel-head"><h2 class="pl-k" id="rg-run-title">Your run</h2><span class="pl-head-acts">${picked.length ? `<button type="button" class="pl-link" data-act="clear">Clear</button>` : ""}</span></div>` +
-          `<div class="pl-big"><span class="pl-big-n">${fmt(picked.length)}</span><span class="pl-big-c">cases from ${plural(mods.size, "module")}${setups.length ? ` · ${plural(setups.length, "set-up event")} pulled in` : ""}</span></div>` +
+          `<div class="pl-big"><span class="pl-big-n">${fmt(picked.length)}</span><span class="pl-big-c">${S.pack ? `automations of “${h(S.pack.label)}” — runs on ${h(S.pack.companyName)}${S.pack.also ? ` and ${h(S.pack.also)}` : ""}, whatever client is picked above` : `cases from ${plural(mods.size, "module")}${setups.length ? ` · ${plural(setups.length, "set-up event")} pulled in` : ""}`}</span></div>` +
           `<ol class="pl-track">${s.stages.map((st, i) => `<li class="${byStage[i] || span.has(i) ? "is-done" : ""}${i === far ? " is-far" : ""}"><span class="pl-dot"></span><span class="pl-stop">${h(st)}</span><span class="rg-stopn">${byStage[i] ? fmt(byStage[i]) : ""}</span></li>`).join("")}</ol>` +
           (noEvent ? `<p class="pl-aside rg-aside">${fmt(noEvent)} of them need no event (set-up and admin work).</p>` : "") +
           (span.size ? `<p class="pl-aside rg-aside">A built journey is one case: it goes ${[...span].sort().map((i) => s.stages[i]).join(" → ")} in one browser, on the same event.</p>` : "") +
@@ -291,7 +332,7 @@
         (R ? runHtml(R) : "") +
         // RUN API, BROWSER OR BOTH (Aanya, 14 Dec: "regression suite must be able to run api automation, ui automation, and both")
         `<div class="pl-foot rg-foot"><span class="pl-seg rg-mode" role="radiogroup" aria-label="What to run">${[["both", `Both (${fmt(picked.length)})`], ["api", `API only (${fmt(api)})`], ["ui", `Browser only (${fmt(ui)})`]].map(([v, l]) => `<label><input type="radio" name="rg-mode" value="${v}"${(S.mode || "both") === v ? " checked" : ""}${R && !R.done ? " disabled" : ""}><span>${l}</span></label>`).join("")}</span>` +
-          `<button type="button" class="pl-run" data-act="run"${!modePicked(picked).length || (R && !R.done) ? " disabled" : ""}>${R && !R.done ? "Running…" : `Run ${fmt(modePicked(picked).length)} ${S.mode === "api" ? "API " : S.mode === "ui" ? "browser " : ""}case${modePicked(picked).length === 1 ? "" : "s"}${setupCases && S.mode !== "api" ? ` + ${setupCases} set-up` : ""}`}</button></div>` +
+          `<button type="button" class="pl-run" data-act="run"${!modePicked(picked).length || (R && !R.done) ? " disabled" : ""}>${R && !R.done ? "Running…" : S.pack ? `Run “${h(S.pack.label)}” (${fmt(picked.length)})` : `Run ${fmt(modePicked(picked).length)} ${S.mode === "api" ? "API " : S.mode === "ui" ? "browser " : ""}case${modePicked(picked).length === 1 ? "" : "s"}${setupCases && S.mode !== "api" ? ` + ${setupCases} set-up` : ""}`}</button></div>` +
       `</aside>`
     );
   }
@@ -896,11 +937,11 @@
     // API only needs no set-up events (those are built for the browser cases that open them)
     const keys = [...modePicked(pickedCases()).map((c) => c.key), ...((S.mode || "both") === "api" ? [] : runSetup().map((n) => n.id))];
     if (!keys.length) return;
-    S.run = { lines: [], results: [], tally: {}, current: "", total: 0, doneCount: 0, done: false, error: null, bugs: [], plainBugs: [], block: "", blocks: [], asks: [], cases: [], since: Date.now() };
+    S.run = { lines: [], results: [], tally: {}, current: "", total: 0, doneCount: 0, done: false, error: null, bugs: [], plainBugs: [], block: "", blocks: [], asks: [], cases: [], since: Date.now(), byId: {}, openSteps: new Set() };
     S.runView = true;
     render();
     try {
-      const r = await fetch("/api/regression/run", { method: "POST", headers: { "content-type": "application/json", accept: "text/event-stream" }, body: JSON.stringify({ keys, companyId: clientId(), switchSettings: !!choice?.switchSettings, leaveOut: choice?.leaveOut || [] }) });
+      const r = await fetch("/api/regression/run", { method: "POST", headers: { "content-type": "application/json", accept: "text/event-stream" }, body: JSON.stringify({ keys, companyId: S.pack ? S.pack.companyId : clientId(), pack: S.pack ? S.pack.id : undefined, switchSettings: !!choice?.switchSettings, leaveOut: choice?.leaveOut || [] }) });
       if (!r.ok) throw new Error(`the run did not start (${r.status})`);
       const dec = new TextDecoder(); let buf = "";
       const reader = r.body.getReader();
@@ -960,7 +1001,7 @@
         const next = cur.steps.find((x) => x.n === n + 1); if (next && next.state === "wait") next.state = "run";
       }
     }
-    else if (type === "case-done") { const c = d.result || d; const rc = R.cases.find((x) => x.id === c.id); if (rc) { rc.status = c.status; rc.why = String(c.why || ""); for (const st of rc.steps) if (st.state === "run") st.state = "wait"; } R.results.push({ id: c.id, status: c.status, why: String(c.why || "").slice(0, 160) }); R.tally[c.status] = (R.tally[c.status] || 0) + 1; R.doneCount++; R.current = ""; }
+    else if (type === "case-done") { const c = d.result || d; const rc = R.cases.find((x) => x.id === c.id); if (rc) { rc.status = c.status; rc.why = String(c.why || ""); for (const st of rc.steps) if (st.state === "run") st.state = "wait"; } R.results.push({ id: c.id, status: c.status, why: String(c.why || "").slice(0, 160) }); R.byId[c.id] = { status: c.status, why: String(c.why || ""), steps: (c.api && c.api.steps) || [] }; R.tally[c.status] = (R.tally[c.status] || 0) + 1; R.doneCount++; R.current = ""; }
     else if (type === "block") { R.block = d.say || ""; }
     // a test case got stuck on something I can tell it: one question at a time, the run goes on meanwhile
     else if (type === "ask" && d.ask) { const i = R.asks.findIndex((x) => x.id === d.ask.id); if (i >= 0) R.asks[i] = d.ask; else R.asks.push(d.ask); }
@@ -1002,7 +1043,7 @@
     el.querySelectorAll('input[name="rg-mode"]').forEach((r) => r.addEventListener("change", () => { S.mode = r.value; try { localStorage.setItem("rg.mode", r.value); } catch {} render(); }));
     el.querySelectorAll("[data-toggle]").forEach((b) => b.addEventListener("click", (e) => { if (e.target.closest("input")) return; const id = b.dataset.toggle; if (S.open.has(id)) S.open.delete(id); else S.open.add(id); render(); }));
     el.querySelectorAll("[data-ftoggle]").forEach((b) => b.addEventListener("click", () => { const id = b.dataset.ftoggle; if (S.openF.has(id)) S.openF.delete(id); else S.openF.add(id); render(); }));
-    el.querySelectorAll("input[data-key]").forEach((cb) => cb.addEventListener("change", () => { if (cb.checked) tick(cb.dataset.key); else untick(cb.dataset.key); render(); }));
+    el.querySelectorAll("input[data-key]").forEach((cb) => cb.addEventListener("change", () => { if (cb.checked) tick(cb.dataset.key); else untick(cb.dataset.key); if (S.pack && !S.pack.keys.includes(cb.dataset.key)) { S.pack = null; try { localStorage.removeItem("rg.pack"); } catch {} } render(); }));
     el.querySelectorAll("input[data-setup]").forEach((cb) => cb.addEventListener("change", () => { if (cb.checked) tickSetup(cb.dataset.setup); else untickSetup(cb.dataset.setup); render(); }));
     el.querySelectorAll("[data-unsetup]").forEach((b) => b.addEventListener("click", () => { untickSetup(b.dataset.unsetup); render(); }));
     el.querySelectorAll("input[data-mod]").forEach((cb) => cb.addEventListener("change", (e) => { e.stopPropagation(); const rows = (S.byModule.get(cb.dataset.mod) || []).filter(matches).filter(depthOk); for (const c of rows) cb.checked ? tick(c.key) : untick(c.key); sweep(); render(); }));
@@ -1010,8 +1051,10 @@
     el.querySelectorAll("[data-open]").forEach((b) => b.addEventListener("click", () => openCase(b.dataset.open)));
     el.querySelector("[data-act=close]")?.addEventListener("click", () => { S.drawer = null; render(); });
     el.querySelectorAll("[data-tick]").forEach((b) => b.addEventListener("click", () => { const k = b.dataset.tick; if (S.picked.has(k)) untick(k); else tick(k); render(); }));
-    el.querySelector("[data-act=clear]")?.addEventListener("click", () => { S.picked.clear(); S.pinned.clear(); sweep(); render(); });
+    el.querySelector("[data-act=clear]")?.addEventListener("click", () => { S.picked.clear(); S.pinned.clear(); S.pack = null; try { localStorage.removeItem("rg.pack"); } catch {} sweep(); render(); });
     el.querySelector("[data-act=run]")?.addEventListener("click", () => startRun({}));
+    el.querySelectorAll("[data-pack]").forEach((b) => b.addEventListener("click", () => { pickPack(b.dataset.pack); render(); }));
+    el.querySelectorAll("[data-lsteps]").forEach((b) => b.addEventListener("click", () => { const k = b.dataset.lsteps; const R = S.run; if (!R) return; if (R.openSteps.has(k)) R.openSteps.delete(k); else R.openSteps.add(k); render(); }));
     el.querySelectorAll("[data-ask]").forEach((b) => b.addEventListener("click", () => answerAsk(b.dataset.ask, b.dataset.v)));
     el.querySelector("[data-askform]")?.addEventListener("submit", (e) => { e.preventDefault(); const v = e.target.querySelector("input").value.trim(); if (v) answerAsk(e.target.dataset.askform, v); });
     el.querySelector("[data-act=runview-open]")?.addEventListener("click", () => { S.runView = true; render(); });

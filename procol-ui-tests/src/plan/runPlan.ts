@@ -22,7 +22,7 @@ import { generateEventTitle } from "../helpers/data.js";
 import { buildProducts } from "../master/params.js";
 import { WidgetConfig } from "../helpers/inlineSheet.js";
 import { PlanStep, STEP_CATALOG, TestPlan } from "./steps.js";
-import { runGenericStep } from "./generic/run.js";
+import { runGenericStep, planStamp, withStamp } from "./generic/run.js";
 /** The product's invite-everyone controls: "Invite Vendor(s)", "Invite all", "Invite 12 more participants". */
 export const INVITE_ALL = /(?<![\w-])invite\s+(vendors?|all|\d+\s+more\s+participants?)\b/i;
 import { toastMark, appMessagesSince } from "./generic/messages.js";
@@ -399,6 +399,8 @@ interface PeopleState {
 }
 
 interface RunState {
+  /** the fresh QA purchase requisition this run raised (raiseQaPr), once */
+  raisedPr?: string;
   portal?: PortalState;
   people?: PeopleState;
   /** the tester did part of this run by hand: a later step's work may already be in Procol */
@@ -494,6 +496,7 @@ interface RunState {
   site?: boolean;
   /** Files the browser saved during this plan (expect_download). */
   downloads: Array<{ name: string; path: string; download: Download }>;
+  made: Array<{ name: string; path: string; values?: Record<string, string> }>;
   /** The answer armed for the next browser dialog, and the last one seen. */
   armedDialog?: { action: "accept" | "dismiss"; text?: string };
   lastDialog?: { type: string; message: string; action: string };
@@ -1284,7 +1287,9 @@ async function otherVendorOnEvent(s: RunState): Promise<{ email: string; name: s
  * other browsers stay open until the plan ends, so a plan can go back and forth. Never a real person: someone the
  * company has no QA identity for is "not checked", not a guess.
  */
-const BUYER_WORDS = /^(the )?(buyer|initiator|event owner|owner|project owner|procol support|requester|back)$/i;
+// the signed-in buyer also plays the product admin, the purchaser and the requester (3 Dec 2026, GMMCO: "Product admin
+// (GMMCO user who can add / edit products)" is the same login that raises PRs and creates POs)
+const BUYER_WORDS = /^(the )?(buyer|initiator|event owner|owner|project owner|procol support|requester|back|product admin|product (owner|editor|manager)|purchaser|purchase (buyer|user)|admin|(gmmco|the company'?s?) (buyer|admin|user))\b/i;
 async function actAs(s: RunState, who: unknown): Promise<string> {
   const words = String(who ?? "").trim();
   if (!words) throw new Error("act_as needs who: the person as the case names them");
@@ -1506,6 +1511,9 @@ async function vendorOpenEvent(s: RunState, a: Record<string, unknown>): Promise
 const VENDOR_GOAL = /\b(vendor|supplier)s?\b[^.]*\b(log ?in|sign ?in|login|portal|bid)\b|\b(log ?in|sign ?in|login)\b[^.]*\b(as|with)\b[^.]*\b(vendor|supplier)\b|\bvendor portal\b/i;
 
 async function runStep(s: RunState, step: PlanStep): Promise<string | undefined> {
+  // "<stamp>" in any step's words is this run's one stamp (a product named "QA DPO Spare <stamp>" by fill_required
+  // and searched for later by the same name, 4 Dec 2026)
+  if (step.args && JSON.stringify(step.args).toLowerCase().includes("<stamp>")) step = { ...step, args: withStamp(step.args, planStamp(s)) };
   // "{key}" in a string argument = a value the API set-up recorded for THIS run's event (18 Nov 2026: the approval
   // page of the In-Principle request just raised, go_to{screen:"path", path:"{ipaApprovalPath}"}). Unknown keys stay.
   const known: Record<string, unknown> = { ...(s.context?.values ?? {}), eventGroupUuid: s.context?.eventGroupUuid, stageUuid: s.context?.stageUuid };
@@ -2092,6 +2100,10 @@ async function runStep(s: RunState, step: PlanStep): Promise<string | undefined>
         s.page.getByRole("menuitem", { name: want }),
         s.page.getByRole("tab", { name: want }),
         s.page.locator("button, [role='button'], [role='menuitem'], .ant-dropdown-menu-item, .ant-btn").filter({ hasText: want }),
+        // a FIELD by its label (GMMCO Add Product's "Material Code" is a read-only box filled by SAP, 3 Dec 2026):
+        // the form item whose label reads the words → its input / select
+        s.page.locator(".ant-form-item, .ant-legacy-form-item").filter({ has: s.page.locator(".ant-form-item-label, .ant-legacy-form-item-label, label").filter({ hasText: want }) }).locator("input:not([type=hidden]), textarea, .ant-select, .ant-picker, .ant-input-number"),
+        s.page.getByLabel(want),
       ];
       let el = null as import("@playwright/test").Locator | null;
       for (const c of candidates) {
@@ -2104,7 +2116,9 @@ async function runStep(s: RunState, step: PlanStep): Promise<string | undefined>
       const disabled =
         (await el.isDisabled().catch(() => false)) ||
         (await el.getAttribute("aria-disabled")) === "true" ||
-        /\b(ant-btn-disabled|ant-dropdown-menu-item-disabled|ant-tabs-tab-disabled|disabled)\b/.test((await el.getAttribute("class")) ?? "");
+        (await el.getAttribute("readonly")) !== null ||
+        /\b(ant-btn-disabled|ant-dropdown-menu-item-disabled|ant-tabs-tab-disabled|ant-select-disabled|ant-input-disabled|ant-picker-disabled|disabled)\b/.test((await el.getAttribute("class")) ?? "") ||
+        (await el.locator("input[disabled], input[readonly], .ant-select-disabled").count().catch(() => 0)) > 0;
       if (step.step === "expect_disabled" && !disabled) throw new Error(`"${control}" is ENABLED — the case expects it disabled here`);
       if (step.step === "expect_enabled" && disabled) throw new Error(`"${control}" is DISABLED — the case expects it enabled here`);
       return `"${control}" is ${disabled ? "disabled" : "enabled"}, as expected`;
@@ -2788,7 +2802,9 @@ async function runStep(s: RunState, step: PlanStep): Promise<string | undefined>
         all.filled.push(...cells.filled);
         all.left.push(...cells.left);
       }
-      take(await fillRequiredFields(s.page));
+      const values = a.values && typeof a.values === "object" ? Object.fromEntries(Object.entries(a.values as Record<string, unknown>).map(([k, v]) => [k, String(v ?? "")])) : undefined;
+      const also = Array.isArray(a.also) ? (a.also as unknown[]).map(String).filter(Boolean) : undefined;
+      take(await fillRequiredFields(s.page, { ...(values ? { values } : {}), ...(also ? { also } : {}) }));
       const stages = (await isSingleStageScreen(s)) ? [] : await s.create.currentStages().catch(() => [] as StageKey[]);
       if (stages.length > 1) {
         for (const st of stages) {
@@ -4007,6 +4023,7 @@ async function runStep(s: RunState, step: PlanStep): Promise<string | undefined>
     }
     case "open_purchase_requisitions":
     case "pr_tab":
+    case "open_pr":
     case "select_pr":
     case "purchase_items":
     case "choose_stages":
@@ -4080,6 +4097,68 @@ function stagesFrom(text: string): string[] {
 
 const visibleNow = (l: Locator, ms = 8_000) => l.first().waitFor({ state: "visible", timeout: ms }).then(() => true).catch(() => false);
 
+/**
+ * GMMCO's QA products and their SAP codes (read from the database, 4 Dec 2026): what a fresh QA purchase requisition
+ * can hold. A Create PO case whose product has no open QA PR line left gets a new PR raised with these.
+ */
+const GMMCO_QA_PRODUCT_CODES: Record<string, string> = {
+  "qa dpo pooja thali": "CS1314005001001", "qa dpo agarbatti": "CS1314005001002", "qa dpo bearing": "CS1314005001003",
+  "qa dpo bolt": "CS1314005001004", "qa dpo nut": "CS1314005001005", "qa dpo gloves": "CS1314005001006",
+  "qa dpo spare 1": "CS1314005001011", "qa dpo spare 3": "CS1314005001013", "qa dpo spare 4": "CS1314005001014",
+  "qa dpo spare 5": "CS1314005001015", "qa dpo spare 7": "CS1314005001017", "qa dpo diya": "CS1314005001018",
+  "qa dpo camphor": "CS1314005001019", "qa dpo bulk yes": "CS1314005001020", "qa dpo bulk small yes": "CS1314005001023",
+  "qa dpo bulk maybe": "CS1314005001024", "qa dpo bulk capital yes": "CS1314005001025", "qa dpo bulk yes 2": "CS1314005001027",
+  "qa dpo form yes": "CS1314005001028",
+};
+
+/** The SAP code of a QA product the case names ("QA DPO Pooja Thali", "Pooja Thali (Yes)"), or "". */
+function qaProductCode(name: string): string {
+  const n = name.toLowerCase().replace(/\(.*?\)/g, "").replace(/\s+/g, " ").trim();
+  if (GMMCO_QA_PRODUCT_CODES[n]) return GMMCO_QA_PRODUCT_CODES[n];
+  const hit = Object.keys(GMMCO_QA_PRODUCT_CODES).find((k) => k === `qa dpo ${n}` || n.endsWith(k) || k.endsWith(n));
+  return hit ? GMMCO_QA_PRODUCT_CODES[hit] : "";
+}
+
+/**
+ * RAISE A FRESH QA PURCHASE REQUISITION on the screen, the way a buyer does (Purchase Requisitions → bulk upload →
+ * NEW UPLOAD → PR Type Material → Download Template → a filled copy, one line per product → upload → OK), when a
+ * Create PO case names products whose QA PR lines are all used up (every Create PO press, allowed or not, takes a
+ * line; 4 Dec 2026). Returns the PR number written into the file. The products must be QA ones with a known code.
+ */
+async function raiseQaPr(s: RunState, products: string[], qty = 10): Promise<string> {
+  const stamp = `${planStamp(s)}${Math.floor(Math.random() * 90 + 10)}`;
+  const prNo = `QADPO-PR-${stamp}`;
+  // the template's sample row fills every column the case does not name — its OPTIONAL columns (Assignee Email
+  // user@example.com, Fixed Vendor V-1001, GL account…) made the upload fail ("Assignee email … not found", 4 Dec
+  // 2026), so each optional column is written empty on purpose
+  const rows = products.map((p, i) => ({
+    "PR Number": prNo, "PR Item Number": String((i + 1) * 10), "Product Code": qaProductCode(p), "Product Description": "", "Location Code": "TS02", Quantity: String(qty), UOM: "ea",
+    "Delivery Date": "", "Release Date": "", "Purchase Group": "", "Purchase Org": "", "HSN Code": "", "GL Account Number": "", "Assignee Email": "", "Item Description": "", "Fixed Vendor": "",
+  }));
+  const steps: PlanStep[] = [
+    { step: "go_to", args: { screen: "path", path: "/purchase-requisitions/bulk-upload" } },
+    { step: "click", args: { role: "button", name: "NEW UPLOAD" } },
+    { step: "select", args: { label: "PR Type", option: "Material" } },
+    { step: "click", args: { role: "button", name: "Download Template" } },
+    { step: "expect_download", args: { contains: "Product Code" } },
+    { step: "press", args: { key: "Escape" } },
+    { step: "make_upload_file", args: { rows, name: `${prNo}.xlsx` } },
+    { step: "click", args: { role: "button", name: "NEW UPLOAD" } },
+    { step: "select", args: { label: "PR Type", option: "Material" } },
+    { step: "upload", args: { file: "made" } },
+    { step: "click", args: { role: "button", name: "OK", within: "dialog" } },
+    { step: "expect_message", args: { text: "Sheet Uploaded Successfully" } },
+  ];
+  for (const st of steps) {
+    try {
+      await runStep(s, st);
+    } catch (e) {
+      throw new Error(`raising a fresh QA purchase requisition (${prNo}) for ${products.join(" + ")} stopped at ${st.step}${st.args?.name ? ` "${st.args.name}"` : ""}: ${(e as Error).message.split("\n")[0]}`);
+    }
+  }
+  return prNo;
+}
+
 async function prStep(s: RunState, name: string, a: Record<string, unknown>): Promise<string> {
   const page = s.page;
   switch (name) {
@@ -4090,11 +4169,131 @@ async function prStep(s: RunState, name: string, a: Record<string, unknown>): Pr
       expect(ok, `the Purchase Requisitions screen did not open (at ${new URL(page.url()).pathname})`).toBe(true);
       return "opened Purchase Requisitions";
     }
+    case "open_pr": {
+      let viaProduct = "";
+      let raised = "";
+      // A PR's OWN PAGE (/purchase-requisitions/<key>): its line items, and the Purchase Items menu that holds
+      // "Create PO" there (3 Dec 2026: on the list the same menu offers only Start New Project and Purchase Contract).
+      let pr = String(a.pr ?? "").trim();
+      // the PR this run raised itself (make_upload_file's "PR Number" cell): open_pr{pr:"made"}
+      const fromMade = /^(made|the made pr|the uploaded pr)$/i.test(pr);
+      if (fromMade) {
+        const vals = [...s.made].reverse().find((m) => m.values && Object.keys(m.values).some((h) => /pr (number|no)\b/i.test(h)))?.values ?? {};
+        const h = Object.keys(vals).find((k) => /pr (number|no)\b/i.test(k));
+        pr = h ? String(vals[h] ?? "").trim() : "";
+        // nothing was made in this plan (a model's "made" with no make_upload_file): the PR is found by the product
+        // the next select_pr names, below — not an error here
+      }
+      // the row whose PR NO is exactly this number (QADPO-PR-B is not QADPO-PR-BIG): read by the row key
+      const hrefOf = async (): Promise<string | null> => {
+        const keys: string[] = await page.locator("tr[data-row-key]").evaluateAll((els, want) => els.filter((e) => ((e as HTMLElement).innerText ?? "").split(/\s+/).includes(want)).map((e) => e.getAttribute("data-row-key") ?? ""), pr).catch(() => []);
+        for (const k of keys.filter(Boolean)) {
+          const h = await page.locator(`tr[data-row-key="${k}"] a[href*='/purchase-requisitions/']`).first().getAttribute("href").catch(() => null);
+          if (h) return h;
+        }
+        return null;
+      };
+      let href = await hrefOf();
+      // a PR the run just uploaded lands in the list a few seconds later (the upload works in the background): look again
+      const until = Date.now() + (fromMade ? 90_000 : 0);
+      do {
+        if (!href) {
+          // not on this page of the list: the list's search (Shift+F) narrows it to the PR
+          const search = page.getByRole("button", { name: /^search/i }).first();
+          if (await visibleNow(search, 3_000)) {
+            await search.click().catch(() => {});
+            const box = page.getByRole("textbox").filter({ visible: true }).last();
+            await box.fill(pr).catch(() => {});
+            await page.keyboard.press("Enter").catch(() => {});
+            await page.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => {});
+            await page.waitForTimeout(1500);
+            href = await hrefOf();
+          }
+        }
+        if (!href && Date.now() < until) {
+          await page.waitForTimeout(5_000);
+          await page.reload(NAV).catch(() => {});
+          await s.events.dismissDistractions().catch(() => false);
+          href = await hrefOf();
+        }
+      } while (!href && Date.now() < until);
+      if (!href) {
+        // The case names the PR by an alias ("QA DPO Material PR") or not at all: the PR is the one whose open line
+        // holds the product the NEXT select_pr names (3 Dec 2026 evening: DEG-080 "open_pr needs pr", DEG-101 alias).
+        const next = (s.planSteps ?? []).slice((s.stepNo ?? 1), (s.stepNo ?? 1) + 2).find((x) => x.step === "select_pr");
+        const product = next?.args?.pr ? String(next.args.pr) : "";
+        if (product) {
+          const byProduct = async () => page.evaluate((want) => {
+            const w = want.toLowerCase();
+            for (const tr of Array.from(document.querySelectorAll("tr[data-row-key]"))) {
+              const text = ((tr as HTMLElement).innerText || "").replace(/\s+/g, " ").toLowerCase();
+              if (!text.includes(w) || !/\bqa\b|qadpo/.test(text)) continue;
+              const key = tr.getAttribute("data-row-key");
+              const twin = key ? Array.from(document.querySelectorAll(`tr[data-row-key="${key}"]`)) : [tr];
+              for (const t of twin) { const a = t.querySelector('a[href*="/purchase-requisitions/"]') as HTMLAnchorElement | null; if (a) return a.getAttribute("href"); }
+            }
+            return null;
+          }, product);
+          href = await byProduct();
+          if (!href) {
+            const search = page.getByPlaceholder(/search/i).first();
+            if (await visibleNow(search, 2_000)) { await search.fill(product); await search.press("Enter"); await page.waitForTimeout(2_500); href = await byProduct(); }
+          }
+          if (href) viaProduct = product;
+        }
+        // NO QA PR HOLDS AN OPEN LINE FOR THE PRODUCT(S) the case ticks next (every Create PO press takes a line, 4 Dec
+        // 2026: Pooja Thali's lines were all used up): a fresh QA PR is raised with one line per product, then opened.
+        if (!href && !fromMade && !/^QADPO-PR-/i.test(pr)) {
+          const nextSel = (s.planSteps ?? []).slice((s.stepNo ?? 1));
+          const products: string[] = [];
+          for (const x of nextSel) { if (x.step === "select_pr" && x.args?.pr) products.push(String(x.args.pr)); else if (x.step !== "select_pr" && products.length) break; }
+          if (products.length && products.every((p) => qaProductCode(p))) {
+            pr = await raiseQaPr(s, products);
+            raised = `no QA purchase requisition had an open line for ${products.join(" + ")}, so ${pr} was raised first (bulk upload, one line each)`;
+            await prStep(s, "open_purchase_requisitions", {});
+            const wait = Date.now() + 120_000;
+            do {
+              href = await hrefOf();
+              if (!href) {
+                const search = page.getByRole("button", { name: /^search/i }).first();
+                if (await visibleNow(search, 3_000)) {
+                  await search.click().catch(() => {});
+                  const box = page.getByRole("textbox").filter({ visible: true }).last();
+                  await box.fill(pr).catch(() => {});
+                  await page.keyboard.press("Enter").catch(() => {});
+                  await page.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => {});
+                  await page.waitForTimeout(1500);
+                  href = await hrefOf();
+                }
+              }
+              if (!href) { await page.waitForTimeout(6_000); await page.reload(NAV).catch(() => {}); await s.events.dismissDistractions().catch(() => false); }
+            } while (!href && Date.now() < wait);
+            if (!href) throw new Error(`${pr} was uploaded ("Sheet Uploaded Successfully!") but is not on Purchase Requisitions after 2 minutes — the upload may have refused its rows (check the bulk-upload page's job row)`);
+          }
+        }
+      }
+      if (!href) throw new Error(`no PR “${pr}” on Purchase Requisitions (this page of the tab, nor by search)`);
+      await page.goto(`${CONFIG.appUrl.replace(/\/$/, "")}${href}`, NAV);
+      await s.events.dismissDistractions().catch(() => false);
+      const ok = await visibleNow(page.getByRole("button", { name: /purchase items/i }), 30_000);
+      expect(ok, `PR ${pr}'s page did not open (at ${new URL(page.url()).pathname})`).toBe(true);
+      s.prNo = pr;
+      const tabs = (await page.getByRole("button", { name: /^(open|in progress|completed)\s+\d+\s*\/\s*\d+/i }).allInnerTexts().catch(() => [])).map((t) => t.replace(/\s+/g, " ").trim()).join(", ");
+      // only the OPEN line items are listed (the page's "Open n / m" filter): a line already in progress (a PO made
+      // from it) shows no Create PO in the Purchase Items menu (3 Dec 2026, QADPO-PR-DUP line 10)
+      const openBtn = page.getByRole("button", { name: /^open\s+\d+\s*\/\s*\d+/i }).first();
+      if (await visibleNow(openBtn, 3_000)) { await openBtn.click().catch(() => {}); await page.waitForTimeout(1200); }
+      return `opened PR ${pr || "(not named)"}'s page${viaProduct ? ` — "${pr || "the PR"}" is not a PR number, so the QA PR whose open line holds "${viaProduct}" was opened` : ""}${raised ? ` — ${raised}` : ""}${tabs ? ` (${tabs})` : ""}, showing its open line items`;
+    }
     case "pr_tab": {
       const tab = String(a.tab ?? "Open");
       const t = page.getByRole("tab", { name: new RegExp(`^\\s*${tab}\\b`, "i") }).or(page.getByText(new RegExp(`^\\s*${tab}\\s*$`, "i")));
-      // the list can take a minute to draw on a slow console (13 Dec: the run read the spinner and said "no Open tab")
-      expect(await visibleNow(t, 60_000), `no “${tab}” tab on Purchase Requisitions (waited a minute for the list)`).toBe(true);
+      // the list can take a minute to draw on a slow console (13 Dec: the run read the spinner and said "no Open tab");
+      // the Open tab is also the one the list opens on (tab=active) when the tabs draw late (3 Dec, GMMCO)
+      if (!(await visibleNow(t, 60_000))) {
+        if (/^open$/i.test(tab) && /[?&]tab=(active|open)\b/.test(page.url())) return "on the Open tab (the list opened on it)";
+        expect(false, `no “${tab}” tab on Purchase Requisitions (waited a minute for the list)`).toBe(true);
+      }
       await t.first().click();
       await page.waitForLoadState("networkidle", { timeout: 8_000 }).catch(() => {});
       const count = (await page.getByRole("tab", { name: new RegExp(`^\\s*${tab}\\b`, "i") }).first().innerText().catch(() => "")).replace(/\D+/g, " ").trim();
@@ -4157,6 +4356,7 @@ async function prStep(s: RunState, name: string, a: Record<string, unknown>): Pr
       if (want > 1) {
         const groups = new Map<string, typeof lines>();
         for (const l of lines) if (l.pr && OURS.test(l.pr)) groups.set(l.pr, [...(groups.get(l.pr) ?? []), l]);
+        if (!groups.size) throw new Error(`no QA_Platform purchase requisition with ${want} line items on this tab — other people's PRs are never ticked`);
         const service = (l: (typeof lines)[number]) => /\bservices?\b/i.test(l.text) || /(^|\s)S(\s|$)/.test(l.text.slice(0, 40));
         // PRs to pass over: named in the step (avoid:[…]) — e.g. one whose Start New Project crashes Procol (14 Dec, PR
         // 0150000342: "Oops! Something Broke Down…" four runs in a row while other PRs went through)
@@ -4197,6 +4397,43 @@ async function prStep(s: RunState, name: string, a: Record<string, unknown>): Pr
         expect(await pi.first().isEnabled().catch(() => false), "Purchase Items stayed greyed out after ticking the PR's lines").toBe(true);
         const kinds = ls.slice(0, want).some(service) ? " (service lines: Procol may list more items on the create screen)" : "";
         return `ticked ${want} line items of PR ${pr}${kinds} — and Purchase Items is on`;
+      }
+      // OTHER PEOPLE'S PURCHASE REQUISITIONS ARE NEVER TICKED (3 Dec GMMCO: SAP PRs → a real draft PO; 14 Dec: spine ticked
+      // someone else's SAP PR on DEMO): with no PR named, only a line of a "QA_Platform …" PR is ticked (OURS).
+      // A line item named by its product ("QA DPO Pooja Thali") or its PR number: the product sits in the row's
+      // second table (the frozen columns hold only the tick-box and the PR NO), so the name is matched on the
+      // joined line text and the box is ticked by the row's key (3 Dec 2026, a PR's own page).
+      if (a.pr) {
+        const want = String(a.pr).toLowerCase();
+        const hit = lines.find((l) => l.text.toLowerCase().includes(want));
+        if (hit) {
+          const box = page.locator(`tr[data-row-key="${hit.key}"] input[type='checkbox']`).filter({ visible: true }).first();
+          if (!(await visibleNow(box, 5_000))) {
+            // THE LINE IS USED UP (a Create PO press took it, allowed or not — QADPO-PR-B's Pooja Thali, 4 Dec 2026): a
+            // fresh QA PR with this line and the ones the plan ticks next is raised by bulk upload, opened, and ticked there.
+            const after = (s.planSteps ?? []).slice(s.stepNo ?? 1);
+            const products = [String(a.pr)];
+            for (const x of after) { if (x.step === "select_pr" && x.args?.pr) { if (!products.includes(String(x.args.pr))) products.push(String(x.args.pr)); } else break; }
+            if (!s.raisedPr && products.every((p) => qaProductCode(p))) {
+              const prNo = await raiseQaPr(s, products);
+              s.raisedPr = prNo;
+              await prStep(s, "open_purchase_requisitions", {});
+              await prStep(s, "open_pr", { pr: "made" });
+              const again = await prStep(s, "select_pr", a);
+              return `${again} — the line on the PR the case named was already used up, so a fresh QA PR ${prNo} was raised (bulk upload, lines: ${products.join(" + ")}) and ticked instead`;
+            }
+            throw new Error(`the line “${hit.text.replace(/\s+/g, " ").slice(0, 60)}” has no tick-box on this view — it is not an open line item (already in progress or completed), so it cannot be ticked`);
+          }
+          await box.check({ force: true }).catch(async () => {
+            await page.locator(`tr[data-row-key="${hit.key}"] .ant-checkbox-wrapper`).filter({ visible: true }).first().click();
+          });
+          expect(await box.isChecked(), `the line “${hit.text.slice(0, 50)}” did not tick`).toBe(true);
+          s.prNo = hit.pr || s.prNo;
+          s.prItems = (s.prItems ?? 0) + 1;
+          const pi0 = page.getByRole("button", { name: /purchase items/i });
+          expect(await pi0.first().isEnabled().catch(() => false), "Purchase Items stayed greyed out after ticking the line").toBe(true);
+          return `ticked the line “${hit.text.replace(/\s+/g, " ").slice(0, 70)}” — and Purchase Items is on`;
+        }
       }
       const row = a.pr ? rows.filter({ hasText: String(a.pr) }).first() : rows.filter({ hasText: OURS }).first();
       expect(await visibleNow(row), a.pr ? `no PR “${a.pr}” on this tab` : "no line of a QA team PR (\"QA_Platform …\") on this page of the tab — other people's PRs are never ticked").toBe(true);
@@ -4239,6 +4476,18 @@ async function prStep(s: RunState, name: string, a: Record<string, unknown>): Pr
     case "choose_stages": {
       let stages = (Array.isArray(a.stages) ? a.stages : []).map(String).filter((x) => x in STAGE_WORDS);
       let asked = "";
+      // The case names no event type: RFQ, the plainest single-stage event — never a question (3 Dec 2026, the
+      // tester: "dont ask this again and again just make any"; 12 Direct PO cases each waited 2 min on it).
+      if (!stages.length) {
+        stages = ["rfq"];
+        asked = " (the case named no event type — RFQ chosen)";
+        const plan = s.planSteps;
+        if (plan && !plan.some((x) => ["select_template", "fill_questionnaires", "fill_sheet"].includes(x.step))) {
+          const here = (s.stepNo ?? 1) - 1;
+          const after = plan.findIndex((x, k) => k > here && x.step === "expect_pr_items");
+          plan.splice((after >= 0 ? after : here) + 1, 0, ...stageSteps(stages));
+        }
+      }
       if (!stages.length) {
         const answer = await askTester({
           kind: "question",
@@ -4450,6 +4699,7 @@ export async function runPlan(page: Page, plan: TestPlan): Promise<PlanResult> {
     stepNo: 0,
     site: !!plan.context?.site,
     downloads: [],
+    made: [],
   };
   // Downloads and browser dialogs on every tab of this run, so a step can
   // assert a saved file or answer a confirm; an unarmed dialog is dismissed.

@@ -1,0 +1,14 @@
+import { chromium } from "playwright";
+import { signInUser } from "../src/db/dbLogin.js";
+const browser = await chromium.launch({ headless: true });
+const page = await browser.newContext({ viewport: { width: 1500, height: 950 } }).then((c) => c.newPage());
+console.log("signed in:", (await signInUser(page, 47053, 20030, "Procol Support")).how);
+await page.goto("https://cpanel.ag-ri.in/products", { waitUntil: "domcontentloaded", timeout: 120_000 });
+await page.waitForTimeout(9000);
+page.on("response", async (r) => { const u = r.url(); if (/\/api\//.test(u) && /product|search/i.test(u)) { const b = await r.text().catch(() => ""); console.log("RESP", r.status(), r.request().method(), decodeURIComponent(u).slice(0, 700), "|", b.replace(/\s+/g, " ").slice(0, 300)); } });
+const box = page.getByPlaceholder(/search/i).first();
+console.log("box:", await box.evaluate((e) => (e as HTMLElement).outerHTML.slice(0, 300)));
+await box.click(); await box.fill("QA DPO Bearing"); await box.press("Enter");
+await page.waitForTimeout(8000);
+console.log("rows:", await page.locator(".ant-table-row").count());
+await browser.close();

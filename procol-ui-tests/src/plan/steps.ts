@@ -369,6 +369,11 @@ export const STEP_CATALOG: StepSpec[] = [
     purpose: "FIRST STEP of an event made FROM A PURCHASE REQUEST (\"from a PR\", \"from the existing PR\"): open Purchase Requisitions. Then pr_tab{tab:\"Open\"}, select_pr, purchase_items, choose_stages, expect_pr_items, each stage's steps (switch_stage when more than one, select_template, fill_questionnaires + assign_evaluator for Technical, fill_sheet for RFQ / Auction), then set_title, set_schedule, invite_vendor, publish. Never open_create or add_line_items for such an event: it is made from the PR and keeps its items.",
   },
   {
+    name: "open_pr",
+    purpose: "Open ONE purchase requisition's own page from the Purchase Requisitions list (after open_purchase_requisitions and pr_tab): the page with its line items, the Open / In Progress / Completed counts, Delete Items, Actions and Purchase Items. \"Create PO\" (a PO straight from the PR, no event) lives in THIS page's Purchase Items menu — on the list the menu offers only Start New Project and Purchase Contract. Then select_pr{pr:<a line item's product name>} ticks a line item here, click{role:\"button\", name:\"Purchase Items\"} opens the menu, click{role:\"menuitem\", name:\"Create PO\"} (or attempt{…} for a refusal, expect_disabled{control:\"Create PO\"} for the greyed-out item).",
+    args: { pr: "the PR number as the list shows it, e.g. \"QADPO-PR-B\"; \"made\" = the PR this plan raised itself with make_upload_file (its PR Number cell) — the step waits up to 90 s for the background upload to land in the list" },
+  },
+  {
     name: "pr_tab",
     purpose: "On Purchase Requisitions, switch to a tab. Only an Open PR can become an event, so use \"Open\" before select_pr (never Completed, In Progress, Rejected or Deleted).",
     args: { tab: "\"Open\" (default) | \"In Progress\" | \"Completed\" | \"Rejected\" | \"Deleted\"" },
@@ -482,7 +487,7 @@ export const STEP_CATALOG: StepSpec[] = [
     name: "fill_required",
     purpose:
       "Fill every mandatory field still empty on the create screen (whatever this client makes mandatory — custom fields, Payment Terms, dates, dropdowns), on every stage tab. Publish already does this for a case that expects the publish to go through; use it alone only to say so explicitly.",
-    args: { said: "optional — the app's refusal naming what is missing (\"Payment Terms and Conditions are mandatory\"); the control with that name is opened, filled and saved" },
+    args: { said: "optional — the app's refusal naming what is missing (\"Payment Terms and Conditions are mandatory\"); the control with that name is opened, filled and saved", values: "optional — {\"<box label>\": \"<value>\"} for a mandatory box the case names a value for (the product's name in \"SAP Material Description\"); every other mandatory box gets a valid value of its kind; a box already holding a value is left alone", also: "optional — [\"<box label>\"] boxes the screen does not mark required but the server refuses without (GMMCO Add Product: \"Material Type\" — the server calls it Category)" },
   },
   {
     name: "fill_questionnaires",

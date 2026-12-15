@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-18T06:11:33.490Z",
+  "generatedAt": "2026-12-03T17:00:59.128Z",
   "steps": [
     {
       "name": "open_events_list",
@@ -303,6 +303,15 @@
       }
     },
     {
+      "name": "fill_counter_sheet",
+      "purpose": "In a Counter Offer window that is ALREADY open (e.g. event_menu \"Send Bulk Counter Offer\" → \"Bulk Counter Offer\"), type the counter price into every line's Price cell, add the remark and press \"Send Counter Offer\" (send:false only types). The bulk path then asks which vendors — choose them with the generic steps.",
+      "args": {
+        "price": "the counter price",
+        "remark": "optional remark",
+        "send": "false = type only"
+      }
+    },
+    {
       "name": "expect_counter_offer_sent",
       "purpose": "Assert the comparison grid now marks the vendor's bid with a counter offer (the 'Counter offer initiated' mark).",
       "args": {
@@ -387,6 +396,13 @@
     {
       "name": "open_purchase_requisitions",
       "purpose": "FIRST STEP of an event made FROM A PURCHASE REQUEST (\"from a PR\", \"from the existing PR\"): open Purchase Requisitions. Then pr_tab{tab:\"Open\"}, select_pr, purchase_items, choose_stages, expect_pr_items, each stage's steps (switch_stage when more than one, select_template, fill_questionnaires + assign_evaluator for Technical, fill_sheet for RFQ / Auction), then set_title, set_schedule, invite_vendor, publish. Never open_create or add_line_items for such an event: it is made from the PR and keeps its items."
+    },
+    {
+      "name": "open_pr",
+      "purpose": "Open ONE purchase requisition's own page from the Purchase Requisitions list (after open_purchase_requisitions and pr_tab): the page with its line items, the Open / In Progress / Completed counts, Delete Items, Actions and Purchase Items. \"Create PO\" (a PO straight from the PR, no event) lives in THIS page's Purchase Items menu — on the list the menu offers only Start New Project and Purchase Contract. Then select_pr{pr:<a line item's product name>} ticks a line item here, click{role:\"button\", name:\"Purchase Items\"} opens the menu, click{role:\"menuitem\", name:\"Create PO\"} (or attempt{…} for a refusal, expect_disabled{control:\"Create PO\"} for the greyed-out item).",
+      "args": {
+        "pr": "the PR number as the list shows it, e.g. \"QADPO-PR-B\"; \"made\" = the PR this plan raised itself with make_upload_file (its PR Number cell) — the step waits up to 90 s for the background upload to land in the list"
+      }
     },
     {
       "name": "pr_tab",
@@ -525,7 +541,9 @@
       "name": "fill_required",
       "purpose": "Fill every mandatory field still empty on the create screen (whatever this client makes mandatory — custom fields, Payment Terms, dates, dropdowns), on every stage tab. Publish already does this for a case that expects the publish to go through; use it alone only to say so explicitly.",
       "args": {
-        "said": "optional — the app's refusal naming what is missing (\"Payment Terms and Conditions are mandatory\"); the control with that name is opened, filled and saved"
+        "said": "optional — the app's refusal naming what is missing (\"Payment Terms and Conditions are mandatory\"); the control with that name is opened, filled and saved",
+        "values": "optional — {\"<box label>\": \"<value>\"} for a mandatory box the case names a value for (the product's name in \"SAP Material Description\"); every other mandatory box gets a valid value of its kind; a box already holding a value is left alone",
+        "also": "optional — [\"<box label>\"] boxes the screen does not mark required but the server refuses without (GMMCO Add Product: \"Material Type\" — the server calls it Category)"
       }
     },
     {
@@ -548,7 +566,8 @@
       "purpose": "Put vendors on the event. With no vendors named, the runner presses the product's own Invite Vendor and takes every vendor the products map to — the normal case. Name vendors ONLY when the test case itself names them (then each is searched for and added). count is EXACTLY the number the case says (“invite 2 vendors” = count:2) — never a spare: on a two-stage event the same vendors are on both stages, and one vendor may answer one stage by surrogate and another from the portal.",
       "args": {
         "vendors": "array of vendor names copied from the test case — omit unless the case names a vendor; never invent one",
-        "count": "minimum number of participants required (e.g. 2 when two vendors must bid); QA test vendors top it up when the suggestion is short"
+        "count": "minimum number of participants required (e.g. 2 when two vendors must bid); QA test vendors top it up when the suggestion is short",
+        "all": "true when the case says to press \"Invite Vendor\" / invite every vendor the product suggests — the button is pressed (also on a QA-only run), then any vendors named are added by search for the bidding. Omit when the case adds vendors by name only"
       }
     },
     {
@@ -772,7 +791,8 @@
       "purpose": "In the supplier portal (after switch_portal{to:\"vendor\"}), open THIS plan's event from the vendor's events list and land on its round: stage:\"pricing\" (default: the RFQ/auction bid sheet, with the Add Bid / bid form opened when the round offers it) or stage:\"technical\" (the RFP questionnaire), or overview:true to stay on the Event Overview. Fails as NOT INVITED when the event is not in the vendor's list — a finding, never covered by opening another event.",
       "args": {
         "stage": "\"pricing\" (default) | \"technical\"",
-        "overview": "true: stay on the event's overview instead of entering a round (optional)"
+        "overview": "true: stay on the event's overview instead of entering a round (optional)",
+        "ref": "the round's number as the portal lists it, e.g. \"RFQ-1700\" (optional: an event opened by id is found by its own round number)"
       }
     },
     {
@@ -798,7 +818,34 @@
     {
       "name": "click",
       "generic": true,
-      "purpose": "Click an element named by role+name, label or text (e.g. the toolbar \"Items\" button, a menu item, a radio, a day in a calendar). Several matches: the first that can take a click (a covered or inert one is skipped). Fails if the element is not found or is disabled — use attempt{step:\"click\"} when the case expects the click to be refused.",
+      "purpose": "Click an element named by role+name, label or text (e.g. the toolbar \"Items\" button, a menu item, a radio, a day in a calendar). Several matches: the first that can take a click (a covered or inert one is skipped). Fails if the element is not found or is disabled — use attempt{step:\"click\"} when the case expects the click to be refused. times:2 presses it twice in quick succession (a \"double-click / submit twice / rapid repeated clicks\" case — never do_on_screen for that). icon:\"more\" (with within) clicks an icon-only control such as a ⋮ menu beside some words.",
+      "args": {
+        "role": "ARIA role when it is a control: button | link | tab | menuitem | checkbox | switch | radio | textbox | combobox | row | heading | dialog (optional)",
+        "name": "the control's visible name, exactly as on screen, e.g. \"Items\", \"Add Bid\" (with role)",
+        "label": "a form field's label (instead of role+name)",
+        "text": "plain visible text (instead of role+name)",
+        "placeholder": "an input's placeholder (instead of label)",
+        "within": "optional region: \"dialog\" | \"menu\" | \"table\" | \"list\" | \"form\" | the text of the row/card it sits in (a name, an id — the words that tell that row from the others)",
+        "times": "number of quick presses in a row, default 1; 2 for a double-submit case (optional)",
+        "nth": "which of several identical controls, in screen order: 1 = the first (optional — e.g. the 3rd \"Counter Offer\" when each vendor card has one)",
+        "icon": "antd icon name of an icon-only control (\"more\", \"ellipsis\", \"setting\"; \"after\" = the unlabelled picture right after the words in within) (optional)"
+      }
+    },
+    {
+      "name": "scroll",
+      "generic": true,
+      "purpose": "Scroll like a person: the page, or the box named by within (a wide pricing table, a long drawer). to:\"bottom\"|\"top\"|\"left\"|\"right\" goes to that edge; direction:\"down\"|\"up\"|\"left\"|\"right\" with amount (pixels, default 600) nudges. Use it before a control that sits off-screen to the right (a column far along a wide table) or far down a long form; click / fill / expect_* scroll to their own target on their own, so scroll is for LOOKING or for a box that only loads as it scrolls.",
+      "args": {
+        "to": "bottom | top | left | right (optional)",
+        "direction": "down | up | left | right (optional, default down)",
+        "amount": "pixels, default 600 (optional)",
+        "within": "words on the box to scroll inside (optional; the page when absent)"
+      }
+    },
+    {
+      "name": "double_click",
+      "generic": true,
+      "purpose": "Double-click a control as one gesture (a cell that opens for editing on double-click, a row that opens its record, a sheet cell). NOT for a double-submit case — that is click{times:2}.",
       "args": {
         "role": "ARIA role when it is a control: button | link | tab | menuitem | checkbox | switch | radio | textbox | combobox | row | heading | dialog (optional)",
         "name": "the control's visible name, exactly as on screen, e.g. \"Items\", \"Add Bid\" (with role)",
@@ -854,10 +901,30 @@
     {
       "name": "upload",
       "generic": true,
-      "purpose": "Attach a file to an upload control found by its label/text (opens the file chooser or fills the file input), then confirm the screen shows it.",
+      "purpose": "Attach a file to an upload control found by its label/text (opens the file chooser or fills the file input), then confirm the screen shows it. With no label, the screen's only file input. file:\"made\" sends the workbook make_upload_file just wrote.",
       "args": {
-        "label": "the upload control's label or text",
-        "file": "a fixture (\"sample.pdf\" | \"sample.png\" | \"sample.csv\" | \"sample.txt\"), a path on the site under test (\"files/orders.csv\", fetched from it) or a URL"
+        "label": "the upload control's label or text (optional when the screen has one file input)",
+        "file": "\"made\" (the file make_upload_file wrote), a fixture (\"sample.pdf\" | \"sample.png\" | \"sample.csv\" | \"sample.txt\" — sample.pdf is the wrong-type file for an Excel-only upload), a path on the site under test (\"files/orders.csv\", fetched from it) or a URL"
+      }
+    },
+    {
+      "name": "make_upload_file",
+      "generic": true,
+      "purpose": "Write a filled copy of the workbook the app just let the browser download (its own bulk-upload template, caught by the download listener after \"Download Template\" / \"Download Excel\"): the template's sample row is the default for every row, the named columns are overwritten, and a name column the case does not set gets a fresh \"QA DPO Upload <stamp>\". Other sheets stay as they are. Follow with upload{file:\"made\"}. Fails with the template's real column names when a named column is not there.",
+      "args": {
+        "rows": "the rows to write, each {<column header as the template spells it>: <value>} — e.g. [{\"Allowed for Direct PO\": \"Maybe\"}] (one row), or several for a multi-row file; \"<stamp>\" inside a value becomes this run's unique stamp (a PR number such as \"QADPO-PR-<stamp>\" that open_pr{pr:\"made\"} opens later)",
+        "empty": "true to write the header row only (an empty-file case) — optional",
+        "from": "part of the downloaded template's file name when several were downloaded — optional",
+        "sheet": "the sheet to fill when it is not the first — optional",
+        "name": "the file name to write, default QA-DPO-upload-<stamp>.xlsx — optional"
+      }
+    },
+    {
+      "name": "wait",
+      "generic": true,
+      "purpose": "Leave the current page alone for a while (no click, no reload) — for cases that watch a screen update on its own (\"keep the buyer's page open while the vendor bids, then look\"). At most 180 seconds.",
+      "args": {
+        "seconds": "how long, 1–180 (default 30)"
       }
     },
     {
@@ -1084,7 +1151,7 @@
       "name": "expect_download",
       "generic": true,
       "assertion": true,
-      "purpose": "Assert that the browser saved a file during this plan and check its contents: the file name, text it must contain or must not, its data-row count (CSV/log: lines below the header), or a JSON path's value. Works for text, CSV, JSON, logs and simple PDFs.",
+      "purpose": "Assert that the browser saved a file during this plan and check its contents: the file name, text it must contain or must not, its data-row count (CSV/log: lines below the header), or a JSON path's value. Works for text, CSV, JSON, logs and simple PDFs. An Excel workbook (.xlsx) is read sheet by sheet as text too, so a column header such as \"Allowed for Direct PO\" is checked with contains.",
       "args": {
         "name": "the file name expected, e.g. \"orders.csv\" (optional: the newest download)",
         "contains": "text or array of texts the file must contain (optional)",
@@ -1128,7 +1195,7 @@
       "name": "open_prepared",
       "purpose": "FIRST STEP of a case whose starting state was built through the API: open the named screen on that event (no create, no publish, no search). Waits for the API calls that feed the screen and fails as 'could not tell' if they never come.",
       "args": {
-        "screen": "one of: vendor | events_list | drafts_list | history_list | create | draft | proposal | summary | responses | overview | participants | analytics | technical | master_qcs"
+        "screen": "one of: vendor | events_list | drafts_list | history_list | create | draft | rfq2_draft | proposal | summary | responses | overview | participants | analytics | technical | master_qcs"
       }
     },
     {
@@ -1136,7 +1203,7 @@
       "assertion": true,
       "purpose": "Assert the browser is now on a named screen (after a click that should move it): the URL matches the screen's route and the screen is ready.",
       "args": {
-        "screen": "one of: vendor | events_list | drafts_list | history_list | create | draft | proposal | summary | responses | overview | participants | analytics | technical | master_qcs",
+        "screen": "one of: vendor | events_list | drafts_list | history_list | create | draft | rfq2_draft | proposal | summary | responses | overview | participants | analytics | technical | master_qcs",
         "path": "or: a substring the URL must contain"
       }
     },
@@ -1315,6 +1382,7 @@
     "expect_disabled",
     "expect_enabled",
     "place_counter_offer",
+    "fill_counter_sheet",
     "expect_counter_offer_sent",
     "close_event",
     "open_event",
@@ -1327,6 +1395,7 @@
     "ask_tester",
     "do_on_screen",
     "open_purchase_requisitions",
+    "open_pr",
     "pr_tab",
     "select_pr",
     "purchase_items",
@@ -1383,11 +1452,15 @@
     "vendor_bid",
     "go_to",
     "click",
+    "scroll",
+    "double_click",
     "hover",
     "fill",
     "select",
     "toggle",
     "upload",
+    "make_upload_file",
+    "wait",
     "press",
     "expect_text",
     "expect_visible",
@@ -1429,11 +1502,15 @@
   "generic": [
     "go_to",
     "click",
+    "scroll",
+    "double_click",
     "hover",
     "fill",
     "select",
     "toggle",
     "upload",
+    "make_upload_file",
+    "wait",
     "press",
     "expect_text",
     "expect_visible",
@@ -1579,7 +1656,8 @@
       "RFQ",
       "Technical Stage",
       "Rank on lot",
-      "Terms & Conditions"
+      "Terms & Conditions",
+      "Purchase Requisitions"
     ],
     "line_items_drawer": [
       "Manage Line Items",
@@ -1712,7 +1790,15 @@
       "Approval in Progress",
       "Technical Stage",
       "RFQ",
-      "Due to a quote revision, the Dynamic Time Extension has been triggered."
+      "Due to a quote revision, the Dynamic Time Extension has been triggered.",
+      "In-Principle Approval",
+      "Submit for In-Principle Approval",
+      "If any approver rejects, this in-principle approval will be rejected. Awarding is blocked until approval is complete.",
+      "1",
+      "Available after RFQ bidding ends",
+      "Awarding is blocked while in-principle approval is pending",
+      "Procol Support",
+      "Approve"
     ],
     "responses": [
       "button:View by",
@@ -2143,7 +2229,30 @@
       "Submitted"
     ],
     "purchase-requisitions": [
-      "Service"
+      "Service",
+      "Purchase Items",
+      "Actions",
+      "Create PO",
+      "QA DPO Bearing"
+    ],
+    "product": [
+      "NEW UPLOAD",
+      "Download Excel",
+      "QA DPO Spare",
+      "file",
+      "QA DPO Bearing",
+      "QA DPO Gloves",
+      "Allowed for Direct PO"
+    ],
+    "products": [
+      "Create Product",
+      "create",
+      "SAP Material Description",
+      "Search",
+      "Allowed for Direct PO",
+      "Yes",
+      "QA DPO Spare",
+      "Products"
     ]
   },
   "sourceLabels": [
@@ -16023,6 +16132,6 @@
   ],
   "labelCounts": {
     "fromSource": 569,
-    "seenLive": 81
+    "seenLive": 109
   }
 }

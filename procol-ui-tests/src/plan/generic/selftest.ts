@@ -194,7 +194,7 @@ async function run(page: Page, c: Case) {
   // re-declared const in a page script would silently not run).
   await page.goto("about:blank");
   await page.setContent(c.html);
-  const ctx: GenericCtx = { page, events: new EventsPage(page), title: "QA_Platform_selftest", memory: {}, prevMark: 0, downloads: [], site: c.site };
+  const ctx: GenericCtx = { page, events: new EventsPage(page), title: "QA_Platform_selftest", memory: {}, prevMark: 0, downloads: [], made: [], site: c.site };
   if (c.before) await runGenericStep(ctx, c.before, async () => undefined).catch(() => null);
   const started = Date.now();
   try {

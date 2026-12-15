@@ -84,6 +84,49 @@ const Q: Array<[string, RegExp[]]> = [
   ["position of two bidders with equal prices", [/\bties?\b|tied/i, /rank/i]],
   ["sign-off before the winner is final", [/approv/i, /award/i]],
   ["supplier takes the quotation back", [/revoke/i]],
+  // settings, what a company makes mandatory, and the budget check (knowledge/settings, knowledge/product/budget-check-on-intake.md — 30 Nov)
+  ["can the buyer stop vendors being added while creating an event", [/lock vendors? addition/i, /event creation|being created/i]],
+  ["does a vendor have to pay before it can bid", [/bid fee/i, /pay|paid/i]],
+  ["is a remark needed when the buyer bids for a vendor", [/surrogate|on (a vendor's )?behalf/i, /remark|reference|attachment/i]],
+  ["must every new product have an article code", [/article code/i, /mandatory|requires|required/i]],
+  ["is the vendor's ERP code required when adding a vendor", [/vendor.?code|ERP code/i, /mandatory|requires|required/i]],
+  ["how does Procol decide a request is over budget", [/over budget|under budget/i, /balance|allocat/i]],
+  ["which intake fields does the budget check read", [/department/i, /category/i, /total.?cost/i]],
+  ["is a note to the director needed before an award is approved", [/note to director|\bntd\b/i]],
+  ["can awarding only part of a line be switched off", [/partial/i, /award/i]],
+  ["are remarks mandatory when approving", [/remark/i, /approv/i, /mandatory|required|requires/i]],
+  // what a setting changes, read from the code (scripts/settings_effects.py — 30 Nov)
+  ["what message does a vendor get when bidding the same price as another vendor", [/tie bid/i, /already exists|different price/i]],
+  ["what stops a bid that is above the budget", [/budget tolerance/i, /exceeds/i]],
+  ["what happens when awarding more than the requested quantity", [/over awarding|requested quantity/i, /cannot select|refuses/i]],
+  ["can a PO be made for a vendor with no vendor code", [/vendor code/i, /unable to create order|without vendor code/i]],
+  ["what does the vendor see when a bid fee must be paid first", [/bid fee/i, /action required|registration fee/i]],
+  ["how far above the PR reference price can a bid go", [/tolerance/i, /reference price/i]],
+  ["where does Procol check the budget", [/budget/i, /intake/i, /WBS|tolerance/i]],
+  ["what happens when the award is more than the WBS budget", [/WBS/i, /exceeds available budget|budget validation/i]],
+  // what the code makes a person fill in (scripts/required_checks.py — 30 Nov)
+  ["what does event creation say when payment terms are left empty", [/payment terms/i, /mandatory|required/i]],
+  ["which fields must be filled to add a vendor", [/vendor/i, /POC name|Business Location|Tax ID/i, /required/i]],
+  ["is a remark needed to reject a participant", [/reject/i, /participant|vendor/i, /remark/i]],
+  ["what must be filled on an intake request", [/intake/i, /title/i, /required/i]],
+  // what the server does where a setting's own check decides (BLOCK_ACTS — 30 Nov)
+  ["which setting hides the variant column from vendors", [/variant/i, /hides it|hidden/i]],
+  ["can a vendor quote more than the asked quantity", [/over.?quantity|more than the allowed quantity|greater than the mentioned quantity/i]],
+  ["can a bid of an unverified vendor be selected", [/unverified/i, /select bid|bid selection/i]],
+  // what a screen greys out and while what (scripts/greyed_out.py — 30 Nov)
+  ["why is Publish Event greyed out", [/Publish Event/i, /greyed out/i, /product added|template/i]],
+  ["when can the buyer use RFQ quotes as initial bids", [/RFQ quotes as initial bids/i, /greyed out|bid count/i]],
+  // how templates are changed and their History (knowledge/product/25-templates.md — 4 Dec)
+  ["is sharing saved before update", [/share/i, /update/i, /saved|saves|loses|lost/i]],
+  ["which column types can a template have", [/Creator Attachments/i, /Participant Attachment/i, /Percentage/i, /Formula/i]],
+  ["who can restore a template", [/restore/i, /super admin/i, /Procol staff/i]],
+  ["where are template settings changed", [/Template configurations/i, /Allow tie bid|Lock quote/i]],
+  ["what does precision show in history", [/precision/i, /1\.00/]],
+  ["how do I add a formula column", [/Formula/i, /\{Price\}|braces/i, /Update/i]],
+  ["can a default column get a key attribute", [/default/i, /Key Attribute/i, /no Key Attribute|limited/i]],
+  ["what is not brought back by a template restore", [/Not restored/i, /template settings/i]],
+  ["what error shows for a wrong regex in a text column", [/Invalid regex pattern/i, /Please enter correct details|Update/i]],
+  ["where are vendor onboarding forms built", [/Template Studio/i, /Vendor Onboarding/i]],
 ];
 
 const shelves: Shelf[] = ["house", "product", "chat", "answer"]; // the bug-hunt shelf is not counted: the metric runs without it

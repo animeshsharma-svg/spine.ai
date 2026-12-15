@@ -30,6 +30,28 @@ do around it, and how you make it do more.
    → `references/build-automation.md`. What is left, and how to build it: `references/gap-backlog.md`.
 8. **Remember** what was learnt (traps, ids, rules) in memory and in the platform's own files.
 
+## The gap lens (8 Dec 2026 — learnt from the developers' review of tie ranking #18139 and In-Principle #17764)
+
+Spine's 184 written tie cases would have caught 4 of the review's ~30 functional findings. Nearly every miss was one of two
+things, so BEFORE a sheet or a pack is called done, walk this list for every number / label / state / lock the feature changes:
+
+1. **The same thing in a second place** — plan one case per place, named by the place: the list the row sits in; the quote's
+   own page and its warning bar ("not your L1 vendor"); the sheet view; the approver's pending-task card; the project's
+   history tab; every report and PDF (downloaded, emailed, attached to the PO), and a copy made BEFORE the change must not be
+   served after it (cache); the email / push the other side gets (right words, right link); the supplier app's view (what
+   must NOT change when the feature is buyer-only); the same screen read twice around the change.
+2. **The shapes a writer never varies by default** — entries in a mixed order (not best first); a missing value (no score,
+   no quote); roles reversed (a buyer company invited as a vendor, a Procol staff login); a second stage of the same project
+   (RFQ then auction, an older stage's draft still open); lots; a sell (forward) event; the setting OFF on a control company
+   (reports included — nothing may change); ended early by a button while the clock runs, then reopened; two clicks at the
+   same instant; what an outsider is told (the plain message, the same whether the thing exists or not).
+
+In spine this is `GAP_LENS` + `lensPass()` in `prototype/src/session/moduleWriter.ts` (one pass after the outline and the
+top-up); in the feature packs it is the "second places" cases (`secondPlaces()` in `src/packs/tieRanking.ts`) and the lock /
+outsider cases in `src/packs/inPrinciple.ts`. A shape that cannot be reached by API is still written, marked `manual` with
+the reason, so it shows on the suite as "Not run — for a person: …" instead of silently missing. The things that only a
+code review can see (a cache that runs only in production, a transaction abort) are NOT QA gaps: say so, do not fake a case.
+
 ## Non-negotiables
 
 - **Read-only**: procol-backend and procol-client-dashboard (git show / grep only); the database (SELECT only).

@@ -388,7 +388,7 @@ Never push to `main`. Never force-push `demo`.
 - Run history: `prototype/data/runs`, `sessions`, `sheets`, `run-cases`, `hubspot`, `prd`
 - Browser logins: `.auth/`
 - Screenshots and findings
-- The memory index: `vector-store.json` (rebuilt by `rag:build`)
+- The memory index: `vector-store.json` + `vector-store.vectors.bin` (rebuilt by `rag:build`)
 
 A fresh setup starts with these empty, which is fine. If the tester needs Animesh's past runs or sheets, copy those
 folders by hand. Never commit them.

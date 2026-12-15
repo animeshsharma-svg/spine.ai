@@ -626,6 +626,7 @@ import "./hubspot-unit-tests.js"; // HubSpot stripper, leak check, classifier, c
 import "./db-unit-tests.js"; // product tables: run mapping, case versions, redaction, bug sheet (database part skips without SPINE_DB_URL)
 import "./integrity-unit-tests.js"; // bid-number calculator: exact decimals, template formulas, ranks, savings, invariants
 import "./matcher-unit-tests.js"; // case matcher frame + automation-exemplar reuse rules
+import "./rag-store-unit-tests.js"; // memory file store: chunks JSON + Float32 vectors, old single-file layout still loads
 
 // UI layer decision + case preparation (docs/ui-automation-design.md)
 import { decideAssertion, decideLayerSync, splitAssertions } from "../src/agents/layerDecider.js";

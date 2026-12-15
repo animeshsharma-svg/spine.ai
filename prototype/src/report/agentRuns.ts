@@ -260,7 +260,7 @@ export function teamTables() {
       bugs_fixed: s.bugs.fixed, waiting: s.waiting, sheet: s.sheet, summary: s.summary,
     });
     for (const b of d.bugs) bugs.push({ key: `${s.run}:${b.id}`, run: s.run, feature: s.feature, id: b.id, bug: b.bug, priority: b.priority, state: b.state, checked: b.checked, note: b.note });
-    d.waiting.forEach((w, i) => waiting.push({ key: `${s.run}:${i + 1}`, run: s.run, feature: s.feature, what: w.what, cases: w.cases, who: w.who }));
+    d.waiting.forEach((w: { what: string; cases: string; who: string }, i: number) => waiting.push({ key: `${s.run}:${i + 1}`, run: s.run, feature: s.feature, what: w.what, cases: w.cases, who: w.who }));
   }
   for (const h of historyRuns()) {
     runs.push({

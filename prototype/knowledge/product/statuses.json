@@ -1,0 +1,1836 @@
+[
+{
+"record": "additional request",
+"model": "additional_request",
+"column": "status",
+"values": [
+"in_active",
+"active",
+"revoke",
+"draft"
+],
+"file": "app/models/additional_request.rb",
+"module": "Other",
+"setBy": {},
+"shown": {}
+},
+{
+"record": "approval request",
+"model": "approval_request",
+"column": "status",
+"values": [
+"in_active",
+"pending",
+"completed",
+"rejected",
+"expired",
+"withdrawn",
+"modified",
+"superseded"
+],
+"file": "app/models/approval_workflow/approval_request.rb",
+"module": "Approval Engine",
+"setBy": {
+"modified": [
+{
+"by": "has approval methods — create modified approval request",
+"when": ""
+}
+],
+"withdrawn": [
+{
+"by": "fx automation engine service — withdraw approval",
+"when": "approval request is given"
+},
+{
+"by": "has approval methods — withdraw approval request",
+"when": ""
+}
+],
+"superseded": [
+{
+"by": "has approval methods — supersede approval request",
+"when": ""
+}
+]
+},
+"shown": {}
+},
+{
+"record": "approval step",
+"model": "approval_step",
+"column": "status",
+"values": [
+"in_active",
+"scheduled",
+"pending",
+"completed",
+"rejected",
+"expired",
+"withdrawn",
+"modified",
+"superseded"
+],
+"file": "app/models/approval_workflow/approval_step.rb",
+"module": "Approval Engine",
+"setBy": {
+"withdrawn": [
+{
+"by": "has approval methods — withdraw approval request",
+"when": ""
+}
+],
+"superseded": [
+{
+"by": "has approval methods — supersede approval request",
+"when": ""
+}
+]
+},
+"shown": {}
+},
+{
+"record": "approver",
+"model": "approver",
+"column": "status",
+"values": [
+"in_active",
+"scheduled",
+"pending",
+"completed",
+"rejected",
+"expired",
+"delegatee_in_active",
+"withdrawn",
+"modified",
+"superseded"
+],
+"file": "app/models/approval_workflow/approver.rb",
+"module": "Approval Engine",
+"setBy": {
+"withdrawn": [
+{
+"by": "has approval methods — withdraw approval request",
+"when": "approver pending? or approver scheduled?"
+}
+]
+},
+"shown": {}
+},
+{
+"record": "approver trail",
+"model": "approver_trail",
+"column": "status",
+"values": [
+"in_active",
+"scheduled",
+"pending",
+"completed",
+"rejected",
+"modified"
+],
+"file": "app/models/approval_workflow/approver_trail.rb",
+"module": "Approval Engine",
+"setBy": {},
+"shown": {}
+},
+{
+"record": "bid",
+"model": "bid",
+"column": "status",
+"values": [
+"in_active",
+"active",
+"selected",
+"revised",
+"rejected",
+"revoke",
+"requested",
+"pending",
+"anomaly_detected",
+"draft",
+"approval_requested"
+],
+"file": "app/models/bid.rb",
+"module": "Sourcing Events (RFX)",
+"setBy": {
+"in_active": [
+{
+"by": "bids controller — delete draft bid",
+"when": "bid update columns"
+}
+],
+"anomaly_detected": [
+{
+"by": "additional requests helper — create addition request for anomaly bid",
+"when": ""
+}
+]
+},
+"shown": {}
+},
+{
+"record": "bid trade",
+"model": "bid_trade",
+"column": "status",
+"values": [
+"in_active",
+"active",
+"selected",
+"revised",
+"rejected",
+"revoke",
+"requested",
+"pending"
+],
+"file": "app/models/bid_trade.rb",
+"module": "Sourcing Events (RFX)",
+"setBy": {
+"revised": [
+{
+"by": "forms helper — remove commercial bid for regretted items",
+"when": ""
+}
+]
+},
+"shown": {}
+},
+{
+"record": "bid trade product",
+"model": "bid_trade_product",
+"column": "status",
+"values": [
+"in_active",
+"active",
+"selected",
+"revised",
+"rejected",
+"revoke",
+"requested",
+"pending",
+"anomaly_detected",
+"draft",
+"negotiated",
+"surrogate_btp_withdrawn"
+],
+"file": "app/models/bid_trade_product.rb",
+"module": "Sourcing Events (RFX)",
+"setBy": {
+"revised": [
+{
+"by": "bids controller helper — create or revise line items",
+"when": "revised product status == in active"
+}
+],
+"negotiated": [
+{
+"by": "bids controller helper — create or revise line items",
+"when": ""
+}
+],
+"revoke": [
+{
+"by": "bids controller helper — create or revise line items",
+"when": ""
+}
+]
+},
+"shown": {
+"in_active": [
+"Inactive"
+],
+"active": [
+"Active"
+]
+}
+},
+{
+"record": "bulk upload",
+"model": "bulk_upload",
+"column": "status",
+"values": [
+"in_progress",
+"success",
+"failed"
+],
+"file": "app/models/bulk_upload.rb",
+"module": "Other",
+"setBy": {},
+"shown": {
+"in_progress": [
+"In Progress"
+],
+"failed": [
+"Failed"
+]
+}
+},
+{
+"record": "buyer seller company mapping",
+"model": "buyer_seller_company_mapping",
+"column": "status",
+"values": [
+"in_active",
+"active",
+"invited",
+"onboarding_in_progress",
+"in_review",
+"rejected",
+"in_approval",
+"blacklisted"
+],
+"file": "app/models/buyer_seller_company_mapping.rb",
+"module": "Vendor Management",
+"setBy": {
+"active": [
+{
+"by": "users helper — update primary member details to company",
+"when": "buyer seller company mapping& status in?"
+},
+{
+"by": "accept service — accept invitation for vendor invite",
+"when": "not invitation inviter company vendor onboarding version"
+}
+]
+},
+"shown": {}
+},
+{
+"record": "communication template",
+"model": "communication_template",
+"column": "status",
+"values": [
+"in_active",
+"active",
+"draft"
+],
+"file": "app/models/communication_template.rb",
+"module": "Sourcing Events (RFX)",
+"setBy": {},
+"shown": {}
+},
+{
+"record": "company",
+"model": "company",
+"column": "status",
+"values": [
+"in_active",
+"active",
+"signup_pending"
+],
+"file": "app/models/company.rb",
+"module": "Admin & Configuration",
+"setBy": {
+"in_active": [
+{
+"by": "companies controller — remove vendor for broker",
+"when": ""
+},
+{
+"by": "create service — update user",
+"when": "user category != category user wants to create"
+},
+{
+"by": "companies helper — link phone with email",
+"when": ""
+}
+],
+"signup_pending": [
+{
+"by": "create service — execute",
+"when": ""
+}
+]
+},
+"shown": {}
+},
+{
+"record": "company lead",
+"model": "company_lead",
+"column": "status",
+"values": [
+"invited",
+"joined",
+"registered",
+"not_registered"
+],
+"file": "app/models/company_lead.rb",
+"module": "Admin & Configuration",
+"setBy": {},
+"shown": {}
+},
+{
+"record": "contract",
+"model": "contract",
+"column": "status",
+"values": [
+"in_active",
+"active",
+"completed",
+"cancelled",
+"draft"
+],
+"file": "app/models/contract.rb",
+"module": "Contract Module",
+"setBy": {},
+"shown": {}
+},
+{
+"record": "delegation",
+"model": "delegation",
+"column": "status",
+"values": [
+"in_active",
+"active",
+"expired",
+"cancelled",
+"scheduled"
+],
+"file": "app/models/delegation.rb",
+"module": "Approval Engine",
+"setBy": {},
+"shown": {}
+},
+{
+"record": "delivery schedule",
+"model": "delivery_schedule",
+"column": "status",
+"values": [
+"in_active",
+"active",
+"requested",
+"rejected",
+"dispatched",
+"void"
+],
+"file": "app/models/delivery_schedule.rb",
+"module": "Other",
+"setBy": {
+"void": [
+{
+"by": "trade controller helper — edit delivery schedules",
+"when": "delivery schedule is given"
+}
+],
+"dispatched": [
+{
+"by": "delivery tracking — update delivery schedule",
+"when": "self item type == Order"
+}
+]
+},
+"shown": {}
+},
+{
+"record": "delivery tracking",
+"model": "delivery_tracking",
+"column": "status",
+"values": [
+"in_active",
+"active",
+"dispatched"
+],
+"file": "app/models/delivery_tracking.rb",
+"module": "Other",
+"setBy": {},
+"shown": {}
+},
+{
+"record": "document",
+"model": "document",
+"column": "status",
+"values": [
+"in_active",
+"active",
+"draft",
+"deleted"
+],
+"file": "app/models/documentation/document.rb",
+"module": "Other",
+"setBy": {
+"in_active": [
+{
+"by": "documents controller — reference forms",
+"when": ""
+}
+]
+},
+"shown": {}
+},
+{
+"record": "document response",
+"model": "document_response",
+"column": "status",
+"values": [
+"in_active",
+"active",
+"draft",
+"deleted",
+"amended"
+],
+"file": "app/models/documentation/document_response.rb",
+"module": "Other",
+"setBy": {},
+"shown": {}
+},
+{
+"record": "download zip task",
+"model": "download_zip_task",
+"column": "status",
+"values": [
+"in_active",
+"in_progress",
+"success",
+"failed"
+],
+"file": "app/models/download_zip_task.rb",
+"module": "Other",
+"setBy": {},
+"shown": {}
+},
+{
+"record": "draft",
+"model": "draft",
+"column": "status",
+"values": [
+"in_active",
+"active",
+"closed"
+],
+"file": "app/models/draft.rb",
+"module": "Other",
+"setBy": {
+"in_active": [
+{
+"by": "trade controller helper — set product details after edit",
+"when": ""
+}
+],
+"active": [
+{
+"by": "document — make draft document response active",
+"when": ""
+}
+]
+},
+"shown": {}
+},
+{
+"record": "email verification",
+"model": "email_verification",
+"column": "status",
+"values": [
+"pending",
+"verified",
+"expired"
+],
+"file": "app/models/email_verification.rb",
+"module": "Other",
+"setBy": {},
+"shown": {}
+},
+{
+"record": "evaluation",
+"model": "evaluation",
+"column": "status",
+"values": [
+"in_active",
+"active",
+"draft",
+"requested",
+"revised",
+"peer_review",
+"reevaluated"
+],
+"file": "app/models/evaluation.rb",
+"module": "RFP / Technical",
+"setBy": {
+"in_active": [
+{
+"by": "evaluations helper — remove evaluators for eglitm",
+"when": "other scores is empty"
+},
+{
+"by": "reject participant worker — reject evaluations",
+"when": ""
+}
+],
+"draft": [
+{
+"by": "proposal helper — create new evaluation score",
+"when": "new evaluation new record?"
+}
+],
+"active": [
+{
+"by": "vendor onboarding prefill score worker — perform",
+"when": ""
+}
+]
+},
+"shown": {}
+},
+{
+"record": "evaluation score",
+"model": "evaluation_score",
+"column": "status",
+"values": [
+"in_active",
+"active",
+"draft",
+"requested",
+"revised",
+"peer_review",
+"rejected",
+"reevaluation_requested",
+"reevaluated"
+],
+"file": "app/models/evaluation_score.rb",
+"module": "RFP / Technical",
+"setBy": {
+"active": [
+{
+"by": "additional request resolution helper — resolve additional request for reevaluation",
+"when": ""
+},
+{
+"by": "additional requests helper — revoke pending requests for reevaluation",
+"when": ""
+},
+{
+"by": "additional requests helper — update pending reevaluation requested evaluation scores",
+"when": ""
+}
+]
+},
+"shown": {}
+},
+{
+"record": "event group",
+"model": "event_group",
+"column": "status",
+"values": [
+"in_active",
+"active",
+"draft",
+"withdrawn"
+],
+"file": "app/models/event_group.rb",
+"module": "Sourcing Events (RFX)",
+"setBy": {
+"in_active": [
+{
+"by": "resolve service — supersede parent event",
+"when": "event group trade requests where not"
+},
+{
+"by": "resolve service — discard update event",
+"when": "event group trade requests where not"
+},
+{
+"by": "create service — deactivate old trade",
+"when": "event group trade requests where not"
+}
+]
+},
+"shown": {
+"draft": [
+"draft"
+],
+"withdrawn": [
+"withdrawn"
+]
+}
+},
+{
+"record": "event group line item",
+"model": "event_group_line_item",
+"column": "status",
+"values": [
+"in_active",
+"active",
+"draft",
+"deleted"
+],
+"file": "app/models/event_group_line_item.rb",
+"module": "Sourcing Events (RFX)",
+"setBy": {},
+"shown": {}
+},
+{
+"record": "external request",
+"model": "external_request",
+"column": "status",
+"values": [
+"pending",
+"processing",
+"completed",
+"failed"
+],
+"file": "app/models/external_request.rb",
+"module": "Other",
+"setBy": {},
+"shown": {}
+},
+{
+"record": "form mapping",
+"model": "form_mapping",
+"column": "status",
+"values": [
+"in_active",
+"active",
+"revised"
+],
+"file": "app/models/form_mapping.rb",
+"module": "Other",
+"setBy": {},
+"shown": {}
+},
+{
+"record": "form page response",
+"model": "form_page_response",
+"column": "status",
+"values": [
+"in_active",
+"active",
+"draft",
+"rejected"
+],
+"file": "app/models/form_page_response.rb",
+"module": "Other",
+"setBy": {},
+"shown": {}
+},
+{
+"record": "form response",
+"model": "form_response",
+"column": "status",
+"values": [
+"in_active",
+"active",
+"draft",
+"rejected"
+],
+"file": "app/models/form_response.rb",
+"module": "Other",
+"setBy": {
+"rejected": [
+{
+"by": "reject participant worker — reject template responses",
+"when": ""
+}
+]
+},
+"shown": {}
+},
+{
+"record": "fx field response",
+"model": "fx_field_response",
+"column": "status",
+"values": [
+"in_active",
+"active",
+"rejected"
+],
+"file": "app/models/fx_field_response.rb",
+"module": "Integration Hub",
+"setBy": {},
+"shown": {}
+},
+{
+"record": "fx response",
+"model": "fx_response",
+"column": "status",
+"values": [
+"in_active",
+"active",
+"draft",
+"rejected",
+"requested"
+],
+"file": "app/models/fx_response.rb",
+"module": "Integration Hub",
+"setBy": {
+"requested": [
+{
+"by": "additional requests helper — mark fx response as requested",
+"when": ""
+}
+],
+"in_active": [
+{
+"by": "fx response service — delete record",
+"when": "not fx response update"
+}
+]
+},
+"shown": {}
+},
+{
+"record": "inbox attachment",
+"model": "inbox_attachment",
+"column": "status",
+"values": [
+"pending",
+"completed",
+"failed",
+"rejected",
+"duplicate"
+],
+"file": "app/models/inbox_attachment.rb",
+"module": "Other",
+"setBy": {},
+"shown": {}
+},
+{
+"record": "inbox email",
+"model": "inbox_email",
+"column": "status",
+"values": [
+"accepted",
+"rejected",
+"failed"
+],
+"file": "app/models/inbox_email.rb",
+"module": "Other",
+"setBy": {},
+"shown": {}
+},
+{
+"record": "intake product",
+"model": "intake_product",
+"column": "status",
+"values": [
+"in_active",
+"active",
+"draft"
+],
+"file": "app/models/intake_product.rb",
+"module": "Intake Management",
+"setBy": {},
+"shown": {
+"in_active": [
+"Inactive"
+],
+"active": [
+"Active"
+]
+}
+},
+{
+"record": "intake request",
+"model": "intake_request",
+"column": "status",
+"values": [
+"in_active",
+"active",
+"withdrawn",
+"rejected",
+"completed",
+"to_be_completed",
+"draft",
+"deleted",
+"in_approval"
+],
+"file": "app/models/intake_request.rb",
+"module": "Intake Management",
+"setBy": {
+"completed": [
+{
+"by": "intake requests controller — issue request",
+"when": ""
+},
+{
+"by": "workflow run — trigger child workflow run",
+"when": "intake request auto completion?"
+}
+],
+"rejected": [
+{
+"by": "workflow run — trigger child workflow run",
+"when": "pr& rejected? and intake resubmit allowed"
+},
+{
+"by": "workflow run step — reject intake request",
+"when": ""
+}
+],
+"deleted": [
+{
+"by": "workflow run — trigger child workflow run",
+"when": ""
+}
+],
+"to_be_completed": [
+{
+"by": "workflow run — trigger child workflow run",
+"when": ""
+}
+],
+"in_active": [
+{
+"by": "intake requests controller — destroy",
+"when": ""
+},
+{
+"by": "intake requests controller — run non flexi budget check",
+"when": ""
+}
+],
+"withdrawn": [
+{
+"by": "intake controller helper — withdraw intake request",
+"when": ""
+}
+]
+},
+"shown": {}
+},
+{
+"record": "integration instance",
+"model": "integration_instance",
+"column": "status",
+"values": [
+"draft",
+"active",
+"inactive",
+"error",
+"deleted"
+],
+"file": "app/models/integration_instance.rb",
+"module": "Integration Hub",
+"setBy": {},
+"shown": {}
+},
+{
+"record": "integration template",
+"model": "integration_template",
+"column": "status",
+"values": [
+"draft",
+"active",
+"inactive",
+"deleted"
+],
+"file": "app/models/integration_template.rb",
+"module": "Integration Hub",
+"setBy": {},
+"shown": {}
+},
+{
+"record": "invitations",
+"model": "invitations",
+"column": "status",
+"values": [
+"in_active",
+"active",
+"accepted",
+"rejected",
+"revoked",
+"in_progress",
+"blacklisted"
+],
+"file": "app/models/invitations.rb",
+"module": "Other",
+"setBy": {
+"accepted": [
+{
+"by": "companies helper — link phone with email",
+"when": "invitations is given"
+}
+],
+"revoked": [
+{
+"by": "user — revoke invitation for buyer",
+"when": ""
+}
+]
+},
+"shown": {}
+},
+{
+"record": "invitations context item mapping",
+"model": "invitations_context_item_mapping",
+"column": "status",
+"values": [
+"in_active",
+"active",
+"accepted",
+"rejected",
+"revoked"
+],
+"file": "app/models/invitations_context_item_mapping.rb",
+"module": "Master Data Management",
+"setBy": {},
+"shown": {}
+},
+{
+"record": "ldc certificate",
+"model": "ldc_certificate",
+"column": "status",
+"values": [
+"in_active",
+"active",
+"cancelled"
+],
+"file": "app/models/ldc_certificate.rb",
+"module": "Other",
+"setBy": {},
+"shown": {
+"in_active": [
+"Inactive"
+],
+"active": [
+"Active"
+],
+"cancelled": [
+"Cancelled"
+]
+}
+},
+{
+"record": "order",
+"model": "order",
+"column": "status",
+"values": [
+"active",
+"dispatched",
+"partially_received",
+"fully_received",
+"payment_complete",
+"in_active"
+],
+"file": "app/models/order.rb",
+"module": "Other",
+"setBy": {
+"active": [
+{
+"by": "order item — update order status",
+"when": "active , dispatched include? order status and quantity approved > 0"
+}
+]
+},
+"shown": {}
+},
+{
+"record": "p2p deferred vendor sync",
+"model": "p2p_deferred_vendor_sync",
+"column": "status",
+"values": [
+"pending",
+"synced",
+"failed"
+],
+"file": "app/models/p2p_deferred_vendor_sync.rb",
+"module": "Vendor Management",
+"setBy": {},
+"shown": {}
+},
+{
+"record": "pinboard chart filter mapping",
+"model": "pinboard_chart_filter_mapping",
+"column": "status",
+"values": [
+"in_active",
+"active",
+"abstract"
+],
+"file": "app/models/pinboard_chart_filter_mapping.rb",
+"module": "Other",
+"setBy": {},
+"shown": {}
+},
+{
+"record": "pr creation job",
+"model": "pr_creation_job",
+"column": "status",
+"values": [
+"pending",
+"processing",
+"successful",
+"failed"
+],
+"file": "app/models/pr_creation_job.rb",
+"module": "Purchase Requisition",
+"setBy": {},
+"shown": {
+"failed": [
+"Failed"
+]
+}
+},
+{
+"record": "product",
+"model": "product",
+"column": "status",
+"values": [
+"in_active",
+"active",
+"deleted",
+"draft",
+"in_review",
+"rejected"
+],
+"file": "app/models/product.rb",
+"module": "Master Data Management",
+"setBy": {
+"draft": [
+{
+"by": "products controller — create",
+"when": ""
+},
+{
+"by": "products controller",
+"when": ""
+}
+],
+"active": [
+{
+"by": "products controller",
+"when": "approval workflows is empty"
+}
+],
+"in_review": [
+{
+"by": "products controller — submit for approval",
+"when": "approval response is given"
+}
+],
+"deleted": [
+{
+"by": "products controller — destroy",
+"when": ""
+}
+]
+},
+"shown": {
+"in_active": [
+"Inactive"
+],
+"active": [
+"Active"
+]
+}
+},
+{
+"record": "product bulk upload job",
+"model": "product_bulk_upload_job",
+"column": "status",
+"values": [
+"in_progress",
+"success",
+"failed"
+],
+"file": "app/models/product_bulk_upload_job.rb",
+"module": "Master Data Management",
+"setBy": {},
+"shown": {
+"in_progress": [
+"In Progress"
+],
+"failed": [
+"Failed"
+]
+}
+},
+{
+"record": "product category",
+"model": "product_category",
+"column": "status",
+"values": [
+"in_active",
+"active",
+"deleted",
+"void"
+],
+"file": "app/models/product_category.rb",
+"module": "Master Data Management",
+"setBy": {},
+"shown": {}
+},
+{
+"record": "product sample",
+"model": "product_sample",
+"column": "status",
+"values": [
+"requested",
+"seller_denied",
+"seller_dispatched",
+"buyer_received",
+"buyer_not_received"
+],
+"file": "app/models/product_sample.rb",
+"module": "Master Data Management",
+"setBy": {},
+"shown": {}
+},
+{
+"record": "proposal",
+"model": "proposal",
+"column": "status",
+"values": [
+"in_active",
+"active",
+"selected",
+"draft",
+"requested",
+"rejected",
+"withdrawn",
+"reevaluated"
+],
+"file": "app/models/proposal.rb",
+"module": "Sourcing Events (RFX)",
+"setBy": {
+"in_active": [
+{
+"by": "proposal controller — discard draft proposal",
+"when": ""
+},
+{
+"by": "transfer ownership service — transfer proposals",
+"when": "draft proposal is given"
+},
+{
+"by": "pr item hold worker — mark proposals in active for hold",
+"when": ""
+}
+],
+"requested": [
+{
+"by": "purchase requests controller — start reorder approval",
+"when": ""
+}
+],
+"reevaluated": [
+{
+"by": "additional request resolution helper — handle reevaluation for evaluation score",
+"when": ""
+}
+],
+"withdrawn": [
+{
+"by": "update service — withdraw event group",
+"when": ""
+}
+],
+"draft": [
+{
+"by": "amendment service — restore proposals in actived by hold",
+"when": ""
+}
+]
+},
+"shown": {}
+},
+{
+"record": "purchase request",
+"model": "purchase_request",
+"column": "status",
+"values": [
+"in_active",
+"active",
+"completed",
+"in_progress",
+"deleted",
+"approval_in_progress",
+"rejected"
+],
+"file": "app/models/purchase_request.rb",
+"module": "Other",
+"setBy": {
+"completed": [
+{
+"by": "purchase requests controller — sync pr and line item statuses",
+"when": "purchase request all items closed?"
+}
+],
+"approval_in_progress": [
+{
+"by": "purchase requests controller — delete or reject items",
+"when": ""
+}
+],
+"active": [
+{
+"by": "purchase request item — restore",
+"when": "purchase request items is given"
+}
+]
+},
+"shown": {
+"in_active": [
+"Inactive"
+],
+"active": [
+"Active"
+],
+"in_progress": [
+"In Progress"
+]
+}
+},
+{
+"record": "purchase request item",
+"model": "purchase_request_item",
+"column": "status",
+"values": [
+"in_active",
+"active",
+"completed",
+"in_progress",
+"deleted",
+"hold",
+"approval_in_progress",
+"rejected"
+],
+"file": "app/models/purchase_request_item.rb",
+"module": "Master Data Management",
+"setBy": {
+"active": [
+{
+"by": "update service pr parent service — call",
+"when": "not purchase request item active?"
+}
+],
+"hold": [
+{
+"by": "bulk pr item status worker",
+"when": "api response message is given and api response message in?"
+}
+],
+"deleted": [
+{
+"by": "bulk pr item status worker",
+"when": ""
+}
+]
+},
+"shown": {}
+},
+{
+"record": "report",
+"model": "report",
+"column": "status",
+"values": [
+"in_active",
+"active",
+"draft"
+],
+"file": "app/models/report.rb",
+"module": "Analytics & Reporting",
+"setBy": {
+"active": [
+{
+"by": "awarding sheet report worker — perform",
+"when": "report"
+},
+{
+"by": "po report worker — generate and deliver",
+"when": ""
+}
+]
+},
+"shown": {}
+},
+{
+"record": "response mapping",
+"model": "response_mapping",
+"column": "status",
+"values": [
+"in_active",
+"active",
+"rejected"
+],
+"file": "app/models/response_mapping.rb",
+"module": "Other",
+"setBy": {},
+"shown": {}
+},
+{
+"record": "scheduled job",
+"model": "scheduled_job",
+"column": "status",
+"values": [
+"in_active",
+"active",
+"paused",
+"finished",
+"cancelled"
+],
+"file": "app/models/scheduled_job.rb",
+"module": "Other",
+"setBy": {
+"paused": [
+{
+"by": "scheduled jobs controller — handle pause",
+"when": ""
+}
+],
+"active": [
+{
+"by": "scheduled jobs controller — handle resume",
+"when": ""
+}
+],
+"cancelled": [
+{
+"by": "scheduled jobs controller — handle terminate",
+"when": ""
+}
+]
+},
+"shown": {}
+},
+{
+"record": "scheduled job execution",
+"model": "scheduled_job_execution",
+"column": "status",
+"values": [
+"in_progress",
+"completed",
+"failed"
+],
+"file": "app/models/scheduled_job_execution.rb",
+"module": "Other",
+"setBy": {},
+"shown": {}
+},
+{
+"record": "tariff code bulk upload job",
+"model": "tariff_code_bulk_upload_job",
+"column": "status",
+"values": [
+"in_progress",
+"success",
+"failed"
+],
+"file": "app/models/tariff_code_bulk_upload_job.rb",
+"module": "Master Data Management",
+"setBy": {},
+"shown": {
+"in_progress": [
+"In Progress"
+],
+"failed": [
+"Failed"
+]
+}
+},
+{
+"record": "task",
+"model": "task",
+"column": "status",
+"values": [
+"in_active",
+"pending",
+"completed",
+"missed"
+],
+"file": "app/models/task.rb",
+"module": "Other",
+"setBy": {},
+"shown": {}
+},
+{
+"record": "tds section bulk upload job",
+"model": "tds_section_bulk_upload_job",
+"column": "status",
+"values": [
+"in_progress",
+"success",
+"failed"
+],
+"file": "app/models/tds_section_bulk_upload_job.rb",
+"module": "Master Data Management",
+"setBy": {},
+"shown": {
+"in_progress": [
+"In Progress"
+],
+"failed": [
+"Failed"
+]
+}
+},
+{
+"record": "team delegations mapping",
+"model": "team_delegations_mapping",
+"column": "status",
+"values": [
+"in_active",
+"active",
+"expired",
+"cancelled",
+"scheduled"
+],
+"file": "app/models/team_delegations_mapping.rb",
+"module": "Approval Engine",
+"setBy": {},
+"shown": {}
+},
+{
+"record": "team invitation",
+"model": "team_invitation",
+"column": "status",
+"values": [
+"pending",
+"complete"
+],
+"file": "app/models/team_invitation.rb",
+"module": "Admin & Configuration",
+"setBy": {},
+"shown": {}
+},
+{
+"record": "team member",
+"model": "team_member",
+"column": "status",
+"values": [
+"in_active",
+"active",
+"blocked"
+],
+"file": "app/models/team_member.rb",
+"module": "Admin & Configuration",
+"setBy": {},
+"shown": {}
+},
+{
+"record": "template response",
+"model": "template_response",
+"column": "status",
+"values": [
+"in_active",
+"active",
+"revised",
+"draft",
+"accepted",
+"rejected",
+"requested",
+"edit_in_review"
+],
+"file": "app/models/template_response.rb",
+"module": "Sourcing Events (RFX)",
+"setBy": {
+"draft": [
+{
+"by": "forms helper — make template response draft from active",
+"when": ""
+},
+{
+"by": "trade controller — create custom buyer form",
+"when": "template response is given and is retry flow"
+}
+],
+"active": [
+{
+"by": "forms helper — create draft form response",
+"when": "skip draft response is given and skip draft response"
+}
+],
+"rejected": [
+{
+"by": "reject participant worker — reject template responses",
+"when": ""
+}
+]
+},
+"shown": {}
+},
+{
+"record": "third party communication client workspace",
+"model": "third_party_communication_client_workspace",
+"column": "status",
+"values": [
+"in_active",
+"active",
+"pending"
+],
+"file": "app/models/third_party_communication_client_workspace.rb",
+"module": "Other",
+"setBy": {},
+"shown": {}
+},
+{
+"record": "trade flexi mapping",
+"model": "trade_flexi_mapping",
+"column": "status",
+"values": [
+"in_active",
+"active",
+"rejected"
+],
+"file": "app/models/trade_flexi_mapping.rb",
+"module": "Sourcing Events (RFX)",
+"setBy": {},
+"shown": {}
+},
+{
+"record": "trade product",
+"model": "trade_product",
+"column": "status",
+"values": [
+"in_active",
+"active",
+"closed",
+"void",
+"cancelled"
+],
+"file": "app/models/trade_product.rb",
+"module": "Sourcing Events (RFX)",
+"setBy": {},
+"shown": {
+"in_active": [
+"Inactive"
+],
+"active": [
+"Active"
+]
+}
+},
+{
+"record": "trade request",
+"model": "trade_request",
+"column": "status",
+"values": [
+"in_active",
+"active",
+"closed",
+"scheduled",
+"void",
+"withdrawn",
+"requested",
+"draft",
+"cancelled"
+],
+"file": "app/models/trade_request.rb",
+"module": "Sourcing Events (RFX)",
+"setBy": {
+"void": [
+{
+"by": "trade controller helper — check duplicate stages in draft event group",
+"when": ""
+}
+],
+"withdrawn": [
+{
+"by": "resolve approval — resolve create trade approval",
+"when": ""
+}
+],
+"closed": [
+{
+"by": "resolve service — close trade",
+"when": ""
+}
+],
+"in_active": [
+{
+"by": "create service — deactivate old trade",
+"when": ""
+}
+]
+},
+"shown": {
+"closed": [
+"closed"
+],
+"withdrawn": [
+"withdrawn"
+],
+"requested": [
+"requested"
+],
+"draft": [
+"draft"
+]
+}
+},
+{
+"record": "trade round",
+"model": "trade_round",
+"column": "status",
+"values": [
+"scheduled",
+"active",
+"executed",
+"void"
+],
+"file": "app/models/trade_round.rb",
+"module": "Sourcing Events (RFX)",
+"setBy": {},
+"shown": {}
+},
+{
+"record": "trade schedule",
+"model": "trade_schedule",
+"column": "status",
+"values": [
+"in_active",
+"active",
+"closed",
+"withdrawn",
+"requested",
+"void"
+],
+"file": "app/models/trade_schedule.rb",
+"module": "Sourcing Events (RFX)",
+"setBy": {},
+"shown": {}
+},
+{
+"record": "user intent",
+"model": "user_intent",
+"column": "status",
+"values": [
+"in_active",
+"active",
+"converted"
+],
+"file": "app/models/user_intent.rb",
+"module": "Admin & Configuration",
+"setBy": {},
+"shown": {}
+},
+{
+"record": "vendor bulk upload job",
+"model": "vendor_bulk_upload_job",
+"column": "status",
+"values": [
+"in_progress",
+"success",
+"failed",
+"already_mapped"
+],
+"file": "app/models/vendor_bulk_upload_job.rb",
+"module": "Vendor Management",
+"setBy": {},
+"shown": {
+"in_progress": [
+"In Progress"
+],
+"failed": [
+"Failed"
+]
+}
+},
+{
+"record": "vendor detail update",
+"model": "vendor_detail_update",
+"column": "state",
+"values": [
+"initiated",
+"editing",
+"pending_approval",
+"approved",
+"rejected",
+"expired"
+],
+"file": "app/models/vendor_detail_update.rb",
+"module": "Vendor Management",
+"setBy": {},
+"shown": {}
+},
+{
+"record": "vendor friend request",
+"model": "vendor_friend_request",
+"column": "status",
+"values": [
+"pending",
+"accepted",
+"rejected"
+],
+"file": "app/models/vendor_friend_request.rb",
+"module": "Vendor Management",
+"setBy": {},
+"shown": {}
+},
+{
+"record": "vendor validation history",
+"model": "vendor_validation_history",
+"column": "status",
+"values": [
+"pending",
+"passed",
+"failed",
+"skipped",
+"system_error",
+"in_active"
+],
+"file": "app/models/vendor_validation_history.rb",
+"module": "Vendor Management",
+"setBy": {},
+"shown": {}
+},
+{
+"record": "workflow run",
+"model": "workflow_run",
+"column": "status",
+"values": [
+"in_active",
+"stopped",
+"succeeded",
+"quota_exceeded",
+"internal_error",
+"timeout",
+"failed",
+"paused",
+"running",
+"active",
+"error",
+"not_started",
+"withdrawn"
+],
+"file": "app/models/workflow_run.rb",
+"module": "Approval Engine",
+"setBy": {
+"withdrawn": [
+{
+"by": "intake controller helper — withdraw intake request",
+"when": ""
+}
+],
+"succeeded": [
+{
+"by": "workflow run step — handle approval completion afterflow",
+"when": ""
+},
+{
+"by": "approval service — create approval request",
+"when": ""
+}
+],
+"stopped": [
+{
+"by": "workflow run step — reject intake request",
+"when": ""
+}
+]
+},
+"shown": {}
+},
+{
+"record": "workflow run step",
+"model": "workflow_run_step",
+"column": "status",
+"values": [
+"in_active",
+"stopped",
+"succeeded",
+"quota_exceeded",
+"internal_error",
+"timeout",
+"failed",
+"paused",
+"running",
+"active",
+"error",
+"not_started",
+"withdrawn"
+],
+"file": "app/models/workflow_run_step.rb",
+"module": "Approval Engine",
+"setBy": {},
+"shown": {}
+}
+]

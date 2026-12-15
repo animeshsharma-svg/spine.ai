@@ -114,7 +114,7 @@ export class LoginPage extends BasePage {
     const ending = phone.slice(-4);
     // Newer builds (p2p-v4 preview, 10 Dec) open on an Email box: switch to the phone sign-in first.
     const toMobile = this.page.getByRole("button", { name: /continue with mobile number/i });
-    if (await toMobile.waitFor({ state: "visible", timeout: 4_000 }).then(() => true).catch(() => false)) {
+    if (await toMobile.waitFor({ state: "visible", timeout: 8_000 }).then(() => true).catch(() => false)) {
       await toMobile.click();
       console.log("[login] the page opened on email — chose Continue with Mobile Number");
     }

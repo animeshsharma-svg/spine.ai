@@ -1,0 +1,24 @@
+import { chromium } from "playwright";
+import { signInUser } from "../src/db/dbLogin.js";
+import { fillRequiredFields } from "../src/support/requiredFields.js";
+const browser = await chromium.launch({ headless: true });
+const page = await browser.newContext({ viewport: { width: 1500, height: 950 } }).then((c) => c.newPage());
+console.log("signed in:", (await signInUser(page, 47053, 20030, "Procol Support")).how);
+await page.goto("https://cpanel.ag-ri.in/products/add", { waitUntil: "domcontentloaded", timeout: 120_000 });
+await page.waitForTimeout(6000);
+const values = { "SAP Material Description": "QA DPO Probe11", "Category(L1)": "Consumables", "Sub Category(L2)": "Other Consumables", "Type of Material(L3)": "Stationery", "Build/Application/Composition of Material(L4)": "QA DPO Pooja Items", "Shape/Structure/Class of Material(L5)": "QA DPO Test", "Specifications/Dimensions of Material-Make(L6)": "QA DPO Bolt" };
+const sweep = await fillRequiredFields(page, { values, also: ["Material Type"] });
+console.log("filled:", sweep.filled.map((f) => `${f.field}=${f.value}`).join(" · "));
+console.log("left:", sweep.left.join(", ") || "(none)");
+const ITEM = `((want) => { const lab = Array.from(document.querySelectorAll("label")).find((l) => (l.innerText || "").includes(want)); const it = lab && lab.closest(".ant-form-item"); if (!it) return "(no item)"; const sel = it.querySelector(".ant-select"); return { cls: sel ? sel.className : "(no select)", value: (it.querySelector(".ant-select-selection-selected-value") || {}).innerText || "", disabled: sel ? sel.className.includes("disabled") : null }; })("Material-Make(L6)")`;
+console.log("L6 item:", JSON.stringify(await page.evaluate(ITEM).catch((e) => String(e.message))));
+// open L6 by hand and list what it offers
+const l6 = page.locator(".ant-form-item").filter({ hasText: /Material-Make\(L6\)/ }).locator(".ant-select-selection").first();
+await l6.click({ timeout: 5000 }).catch((e) => console.log("L6 click:", e.message.slice(0, 80)));
+await page.waitForTimeout(1200);
+const OPTS = `(() => Array.from(document.querySelectorAll(".ant-select-dropdown:not(.ant-select-dropdown-hidden) li, .ant-select-dropdown:not(.ant-select-dropdown-hidden) [role=option]")).filter((e) => e.getClientRects().length).map((e) => (e.innerText || "").trim()).slice(0, 20))()`;
+console.log("L6 offers:", JSON.stringify(await page.evaluate(OPTS)));
+await page.keyboard.type("Bolt", { delay: 40 });
+await page.waitForTimeout(900);
+console.log("L6 after typing Bolt:", JSON.stringify(await page.evaluate(OPTS)));
+await browser.close();

@@ -1,0 +1,10 @@
+import "dotenv/config";
+import { sheetCases, sheetCaseProse } from "../src/checks/sheetCases.js";
+import { lintPlan } from "../src/agents/planner.js";
+const c = sheetCases().find((x) => x.id === process.argv[2])!;
+const prose = sheetCaseProse(c, 47053);
+const one = lintPlan({ title: c.title, steps: [] }, prose);
+const two = lintPlan(structuredClone(one.plan), prose);
+console.log("pass 1:", one.plan.steps.map((s) => s.step).join(" → "));
+console.log("pass 2:", two.plan.steps.map((s) => s.step).join(" → "));
+for (const r of two.repairs) console.log("  repair2:", r.slice(0, 160));

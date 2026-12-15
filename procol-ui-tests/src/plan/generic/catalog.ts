@@ -53,8 +53,22 @@ export const GENERIC_STEPS: StepSpec[] = [
     name: "click",
     generic: true,
     purpose:
-      "Click an element named by role+name, label or text (e.g. the toolbar \"Items\" button, a menu item, a radio, a day in a calendar). Several matches: the first that can take a click (a covered or inert one is skipped). Fails if the element is not found or is disabled — use attempt{step:\"click\"} when the case expects the click to be refused.",
-    args: { ...TARGET_ARGS, nth: "which of several identical controls, in screen order: 1 = the first (optional — e.g. the 3rd \"Counter Offer\" when each vendor card has one)" },
+      "Click an element named by role+name, label or text (e.g. the toolbar \"Items\" button, a menu item, a radio, a day in a calendar). Several matches: the first that can take a click (a covered or inert one is skipped). Fails if the element is not found or is disabled — use attempt{step:\"click\"} when the case expects the click to be refused. times:2 presses it twice in quick succession (a \"double-click / submit twice / rapid repeated clicks\" case — never do_on_screen for that). icon:\"more\" (with within) clicks an icon-only control such as a ⋮ menu beside some words.",
+    args: { ...TARGET_ARGS, times: "number of quick presses in a row, default 1; 2 for a double-submit case (optional)", nth: "which of several identical controls, in screen order: 1 = the first (optional — e.g. the 3rd \"Counter Offer\" when each vendor card has one)", icon: "antd icon name of an icon-only control (\"more\", \"ellipsis\", \"setting\"; \"after\" = the unlabelled picture right after the words in within) (optional)" },
+  },
+  {
+    name: "scroll",
+    generic: true,
+    purpose:
+      "Scroll like a person: the page, or the box named by within (a wide pricing table, a long drawer). to:\"bottom\"|\"top\"|\"left\"|\"right\" goes to that edge; direction:\"down\"|\"up\"|\"left\"|\"right\" with amount (pixels, default 600) nudges. Use it before a control that sits off-screen to the right (a column far along a wide table) or far down a long form; click / fill / expect_* scroll to their own target on their own, so scroll is for LOOKING or for a box that only loads as it scrolls.",
+    args: { to: "bottom | top | left | right (optional)", direction: "down | up | left | right (optional, default down)", amount: "pixels, default 600 (optional)", within: "words on the box to scroll inside (optional; the page when absent)" },
+  },
+  {
+    name: "double_click",
+    generic: true,
+    purpose:
+      "Double-click a control as one gesture (a cell that opens for editing on double-click, a row that opens its record, a sheet cell). NOT for a double-submit case — that is click{times:2}.",
+    args: { ...TARGET_ARGS },
   },
   {
     name: "hover",
@@ -84,8 +98,21 @@ export const GENERIC_STEPS: StepSpec[] = [
   {
     name: "upload",
     generic: true,
-    purpose: "Attach a file to an upload control found by its label/text (opens the file chooser or fills the file input), then confirm the screen shows it.",
-    args: { label: "the upload control's label or text", file: 'a fixture ("sample.pdf" | "sample.png" | "sample.csv" | "sample.txt"), a path on the site under test ("files/orders.csv", fetched from it) or a URL' },
+    purpose: "Attach a file to an upload control found by its label/text (opens the file chooser or fills the file input), then confirm the screen shows it. With no label, the screen's only file input. file:\"made\" sends the workbook make_upload_file just wrote.",
+    args: { label: "the upload control's label or text (optional when the screen has one file input)", file: '"made" (the file make_upload_file wrote), a fixture ("sample.pdf" | "sample.png" | "sample.csv" | "sample.txt" — sample.pdf is the wrong-type file for an Excel-only upload), a path on the site under test ("files/orders.csv", fetched from it) or a URL' },
+  },
+  {
+    name: "make_upload_file",
+    generic: true,
+    purpose:
+      "Write a filled copy of the workbook the app just let the browser download (its own bulk-upload template, caught by the download listener after \"Download Template\" / \"Download Excel\"): the template's sample row is the default for every row, the named columns are overwritten, and a name column the case does not set gets a fresh \"QA DPO Upload <stamp>\". Other sheets stay as they are. Follow with upload{file:\"made\"}. Fails with the template's real column names when a named column is not there.",
+    args: {
+      rows: 'the rows to write, each {<column header as the template spells it>: <value>} — e.g. [{"Allowed for Direct PO": "Maybe"}] (one row), or several for a multi-row file; "<stamp>" inside a value becomes this run\'s unique stamp (a PR number such as "QADPO-PR-<stamp>" that open_pr{pr:"made"} opens later)',
+      empty: "true to write the header row only (an empty-file case) — optional",
+      from: "part of the downloaded template's file name when several were downloaded — optional",
+      sheet: "the sheet to fill when it is not the first — optional",
+      name: "the file name to write, default QA-DPO-upload-<stamp>.xlsx — optional",
+    },
   },
   {
     name: "wait",
@@ -245,7 +272,7 @@ export const GENERIC_STEPS: StepSpec[] = [
     generic: true,
     assertion: true,
     purpose:
-      "Assert that the browser saved a file during this plan and check its contents: the file name, text it must contain or must not, its data-row count (CSV/log: lines below the header), or a JSON path's value. Works for text, CSV, JSON, logs and simple PDFs.",
+      "Assert that the browser saved a file during this plan and check its contents: the file name, text it must contain or must not, its data-row count (CSV/log: lines below the header), or a JSON path's value. Works for text, CSV, JSON, logs and simple PDFs. An Excel workbook (.xlsx) is read sheet by sheet as text too, so a column header such as \"Allowed for Direct PO\" is checked with contains.",
     args: {
       name: "the file name expected, e.g. \"orders.csv\" (optional: the newest download)",
       contains: "text or array of texts the file must contain (optional)",

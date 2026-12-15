@@ -186,7 +186,8 @@ function mode(): "off" | "on" | "patterns" {
   return process.env.SPINE_METRIC_MODE === "1" ? "off" : "on";
 }
 function excluded(): Set<string> { return new Set((process.env.SPINE_LESSONS_EXCLUDE ?? "").split(",").map((x) => x.trim()).filter(Boolean)); }
-const isOut = (ex: Set<string>, key: string, id: string) => ex.has(key) || ex.has(id);
+// a bug key or id, or a WHOLE bug file ("Tie Ranking - Bugs.xlsx": every lesson learned from it, 7 Dec 2026)
+const isOut = (ex: Set<string>, key: string, id: string) => ex.has(key) || ex.has(id) || ex.has(key.split("#")[0]);
 
 function score(words: string, text: string, lead: string): number {
   const ws = words.split("|").map((w) => w.trim()).filter((w) => w.length > 2);

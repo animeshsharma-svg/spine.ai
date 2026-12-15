@@ -29,7 +29,13 @@ export interface EnvironmentSnapshot {
   /** who the platform acts as (role and a masked e-mail), when it signed in */
   actor?: { role?: string; email?: string };
   /** company settings read from the dashboard configuration (count), and from the settings catalogue (UAT only) */
-  settings: { flags: number; catalogue?: number; hidden?: number; key: Record<string, unknown> };
+  settings: { flags: number; catalogue?: number; hidden?: number; key: Record<string, unknown>;
+    /** the company's settings that make something mandatory and are switched on here (knowledge/settings/mandatory-settings.json) */
+    mandatory?: Array<{ key: string; name: string; description: string; value: unknown }>;
+    /** settings whose own check makes the server refuse something (knowledge/settings/refusing-settings.json), with this company's value */
+    refusing?: Array<{ key: string; name: string; module: string; feature: string; now: "on" | "off"; flag: boolean; known: boolean; refusesWhen: Partial<Record<"on" | "off", string[]>> }> };
+  /** the company's own forms (templates) by kind, with the fields most of them require (src/checks/companyForms.ts) */
+  forms?: Array<{ kind: string; forms: number; required: Array<{ name: string; on: number }>; budgetCheck: number }>;
   /** feature gates: how many features the company has on / off / unknown, and the off ones with the reason */
   gates?: { on: number; off: number; unknown: number; offList: Array<{ feature: string; why: string }> };
   /** the QA test vendors the platform may invite on this company */

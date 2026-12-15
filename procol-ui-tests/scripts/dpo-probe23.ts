@@ -1,0 +1,28 @@
+import { chromium } from "playwright";
+import { signInUser } from "../src/db/dbLogin.js";
+const browser = await chromium.launch({ headless: true });
+const page = await browser.newContext({ viewport: { width: 1500, height: 950 } }).then((c) => c.newPage());
+console.log("signed in:", (await signInUser(page, 47053, 20030, "Procol Support")).how);
+await page.goto("https://cpanel.ag-ri.in/products", { waitUntil: "domcontentloaded", timeout: 120_000 });
+await page.waitForTimeout(9000);
+const badge = page.locator("button").filter({ has: page.locator("svg") }).filter({ hasText: /^\s*\d+\s*$/ });
+console.log("digit buttons:", await badge.count(), JSON.stringify(await badge.evaluateAll((els) => els.map((e) => ({ t: (e as HTMLElement).innerText.trim(), cls: e.className.slice(0, 80), aria: e.getAttribute("aria-label") })))));
+await badge.first().click();
+await page.waitForTimeout(1200);
+const clear = page.getByRole("button", { name: /clear filter/i }).first();
+console.log("clear visible:", await clear.isVisible());
+await clear.click();
+await page.waitForTimeout(800);
+const apply = page.getByRole("button", { name: /^apply$/i }).first();
+console.log("apply visible:", await apply.isVisible().catch(() => false));
+if (await apply.isVisible().catch(() => false)) await apply.click();
+await page.waitForTimeout(3000);
+console.log("digit buttons after:", JSON.stringify(await badge.evaluateAll((els) => els.map((e) => (e as HTMLElement).innerText.trim()))));
+const box = page.getByPlaceholder(/search/i).first();
+await box.click(); await box.fill("QA DPO Upload 12032044"); await box.press("Enter");
+await page.waitForTimeout(6000);
+console.log("rows:", await page.locator(".ant-table-row").count(), "has:", await page.evaluate(`document.body.innerText.includes("QA DPO Upload 12032044")`));
+// is the filter sticky after reload?
+await page.reload({ waitUntil: "domcontentloaded" }); await page.waitForTimeout(9000);
+console.log("digit buttons after reload:", JSON.stringify(await badge.evaluateAll((els) => els.map((e) => (e as HTMLElement).innerText.trim()))));
+await browser.close();

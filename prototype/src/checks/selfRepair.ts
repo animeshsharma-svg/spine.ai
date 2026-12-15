@@ -72,6 +72,36 @@ export function screenFor(c: SheetCase, url?: string): ScreenGround | null {
   };
 }
 
+/**
+ * A CASE ON A SCREEN THAT IS NOT AN EVENT SCREEN (Products, Purchase Requisitions, Purchase Orders, a bulk upload):
+ * its FIRST attempt is grounded on the photographed screen, so the plan is built from that screen's own controls
+ * with the generic steps — the event steps (open_create, publish…) never fit it. 3 Dec 2026: every Direct PO flow
+ * on GMMCO was planned as an event. Null when the case's words name no such screen or none is photographed.
+ */
+const NOT_EVENT = /\b(products?|product (detail|page|list)|add product|edit product|bulk upload|purchase requisitions?|requisitions?|\bPRs?\b|purchase orders?|\bPOs?\b|create po|direct po|purchase items|approvals?)\b/i;
+export function screenForFirst(c: SheetCase): ScreenGround | null {
+  const t = `${c.title} ${c.module} ${c.steps.join(" ")} ${c.preconditions}`;
+  if (!NOT_EVENT.test(t)) return null;
+  if (/\b(rfq|auction|erfx|event|bid|quote|award|master qcs|counter offer)\b/i.test(`${c.title} ${c.steps.join(" ")}`) && !/create po|direct po|purchase order/i.test(t)) return null;
+  const g = screenFor(c);
+  if (g && !/^\/(orders|project)\b/.test(g.path)) return g;
+  // the words alone decide when no photograph scores (a Create PO case shares few words with the list's columns)
+  const pick = /create po|direct po|purchase items|convert(ing)? (the |a )?pr\b/i.test(t) ? (getScreen("pr-details-purchase-items") ? "pr-details-purchase-items" : "purchase-items-menu")
+    : /purchase order|\bPOs?\b|draft po/i.test(t) ? "purchase-orders"
+    : /purchase requisition|requisition|\bPRs?\b/i.test(t) ? "purchase-requisitions"
+    : /bulk upload/i.test(t) ? "product-bulk-upload"
+    : /(add|create|new) product|add product/i.test(t) ? "product-add"
+    : /\bproducts?\b/i.test(t) ? "products" : null;
+  if (!pick) return null;
+  const r = getScreen(pick) ?? getScreen(listScreens().find((x) => x.id.startsWith(pick))?.id ?? "");
+  if (!r) return null;
+  return {
+    id: r.id, label: r.label, path: r.path,
+    controls: r.controls.filter((x) => x.name && x.name.length >= 2).map((x) => `${x.kind} "${x.name}"${x.disabled ? " (disabled)" : ""}`),
+    headings: [...(r.headings ?? []), ...(r.messages ?? [])].filter((x) => x && x.length >= 2).slice(0, 60),
+  };
+}
+
 /** The stuck record the browser wrote while this case ran (procol-ui-tests/stuck/*.json), newest first. */
 export function stuckSince(t0: number): { id: string; label: string; url: string } | null {
   if (!existsSync(STUCK)) return null;

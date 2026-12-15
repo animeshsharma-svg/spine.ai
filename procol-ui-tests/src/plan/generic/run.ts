@@ -1,5 +1,5 @@
 import type { Download, Locator, Page } from "@playwright/test";
-import { shareObserver } from "../observe.js";
+import { shareObserver, responsesSince } from "../observe.js";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { spotlightMark } from "../spotlight.js";
@@ -54,12 +54,30 @@ export interface GenericCtx {
   site?: boolean;
   /** Files the browser saved during this plan, newest last (expect_download). */
   downloads: Array<{ name: string; path: string; download: Download }>;
+  /** Files this plan made itself (make_upload_file), newest last — upload{file:"made"} sends the latest; `values` = the first row's cells by column (a PR number the plan can open later with open_pr{pr:"made"}). */
+  made: Array<{ name: string; path: string; values?: Record<string, string> }>;
   /** What the next browser dialog (alert/confirm/prompt) should get, armed by the dialog step. */
   armedDialog?: { action: "accept" | "dismiss"; text?: string };
   /** The last browser dialog seen, for the report. */
   lastDialog?: { type: string; message: string; action: string };
   /** The last control a click step pressed — the opener to press again when a pop-up closed what it opened. */
   lastClick?: Target;
+  /** This run's stamp (MMDDHHmm), the same in every step: "<stamp>" in any step's words becomes it (a made file's row name that a later search looks for, 4 Dec 2026). */
+  stamp?: string;
+}
+
+/** The run's one stamp: made on first use, then the same for every step of the plan. */
+export function planStamp(ctx: GenericCtx): string {
+  ctx.stamp ??= new Date().toISOString().slice(5, 16).replace(/[-T:]/g, "");
+  return ctx.stamp;
+}
+
+/** "<stamp>" inside any string of a step's args (nested too) → this run's stamp. */
+export function withStamp<T>(v: T, stamp: string): T {
+  if (typeof v === "string") return (/<stamp>/i.test(v) ? v.replace(/<stamp>/gi, stamp) : v) as T;
+  if (Array.isArray(v)) return v.map((x) => withStamp(x, stamp)) as T;
+  if (v && typeof v === "object") return Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, x]) => [k, withStamp(x, stamp)])) as T;
+  return v;
 }
 
 export interface GenericOutcome {
@@ -336,6 +354,58 @@ async function fieldKind(f: Locator): Promise<string> {
 }
 
 /** What a field currently shows, however it is built. */
+/**
+ * The value a detail page draws beside a label ("Allowed for Direct PO" → "Yes"; "" when the row ends after the
+ * label): the label's own element, then the smallest block around it whose words go on after the label. null when
+ * no element reads as the label.
+ */
+export async function descriptionValue(page: Page, label: string): Promise<string | null> {
+  return page.evaluate((lab) => {
+    const nz = (x: string) => x.replace(/\s+/g, " ").trim();
+    const low = (x: string) => nz(x).toLowerCase().replace(/[:：]$/, "");
+    const els = Array.from(document.querySelectorAll<HTMLElement>("body *")).filter((e) => e.getClientRects().length && e.children.length <= 1 && low(e.textContent || "") === low(lab));
+    if (!els.length) return null;
+    for (const e of els) {
+      let box: HTMLElement | null = e;
+      for (let up = 0; up < 4 && box; up++, box = box.parentElement) {
+        const txt = nz(box.innerText || box.textContent || "");
+        if (txt.length > 300) break;
+        const at = txt.toLowerCase().indexOf(low(lab));
+        if (at < 0) continue;
+        const rest = nz(txt.slice(at + low(lab).length).replace(/^[\s:：]+/, ""));
+        if (rest) return rest.split(/\n/)[0].slice(0, 120);
+        // the block holds the label alone: a sibling after it (a value cell) or nothing
+        const next = box.nextElementSibling as HTMLElement | null;
+        if (next && next.getClientRects().length) { const v = nz(next.innerText || next.textContent || ""); if (v.length <= 120 && !/^[A-Z][\w/ ]{2,40}:?$/.test(v) ) return v; }
+        if (up >= 1) return "";
+      }
+    }
+    return "";
+  }, label).catch(() => null);
+}
+
+/**
+ * A list page's ACTIVE column filter (Procol's filter button beside the search box, badge = how many columns are
+ * filtered) cleared through its own "Clear Filter" — the saved view then shows every row. Returns what was cleared
+ * ("1 column") or "" when no filter was on.
+ */
+async function clearListFilter(page: Page): Promise<string> {
+  const btn = page.locator('button[class*="isFilterActive"], button[class*="filterButton"][class*="Active"]').first();
+  if (!(await btn.count().catch(() => 0)) || !(await btn.isVisible().catch(() => false))) return "";
+  const n = ((await btn.innerText().catch(() => "")) ?? "").trim();
+  await btn.click({ timeout: 5_000 }).catch(() => {});
+  await page.waitForTimeout(900);
+  const clear = page.getByRole("button", { name: /clear filters?/i }).first();
+  if (!(await clear.isVisible().catch(() => false))) { await page.keyboard.press("Escape").catch(() => {}); return ""; }
+  await clear.click({ timeout: 5_000 }).catch(() => {});
+  await page.waitForTimeout(700);
+  const apply = page.getByRole("button", { name: /^apply$/i }).first();
+  if (await apply.isVisible().catch(() => false)) await apply.click({ timeout: 5_000 }).catch(() => {});
+  await page.waitForLoadState("networkidle", { timeout: 8_000 }).catch(() => {});
+  await page.waitForTimeout(1200);
+  return `${n || "1"} column${n && n !== "1" ? "s" : ""}`;
+}
+
 async function fieldValue(f: Locator): Promise<string> {
   const tag = await f.evaluate((n) => (n as HTMLElement).tagName.toLowerCase(), undefined, Q).catch(() => "");
   const cls = (await f.getAttribute("class", Q).catch(() => "")) ?? "";
@@ -480,6 +550,38 @@ async function ignoresPointer(el: Locator): Promise<boolean> {
  * own "Accept all" is a thing a case clicks, and dismissing it first would
  * remove the very control the step names.
  */
+/**
+ * What a form says after a refused save: antd's red field errors ("Please enter Long Description") and
+ * the labels of the items flagged in error, read up to 2.5 s after the click. Empty when the form took it.
+ */
+export async function formRefusal(page: Page): Promise<string> {
+  const read = `() => {
+    const vis = (e) => e.getClientRects().length > 0;
+    const txt = (e) => ((e.innerText || e.textContent || "")).replace(/\\s+/g, " ").trim();
+    // antd v3 draws a box's HINT ("eg. 50mm-MRF" under GMMCO's L6) in .ant-form-explain too: only an explain inside an
+    // item flagged in error is a refusal, and a text that reads as an example never is (3 Dec 2026)
+    const errs = Array.from(document.querySelectorAll(".ant-form-item-explain-error, .ant-form-item-explain .ant-form-item-explain-error, .has-error .ant-form-explain, .has-error .ant-legacy-form-explain, .ant-form-item-has-error .ant-form-item-explain, [role=alert].ant-form-item-explain-error")).filter(vis).map(txt).filter((t) => t && !/^(e\.?g\.?|example|for example|such as)\b/i.test(t));
+    const items = Array.from(document.querySelectorAll(".ant-form-item-has-error, .has-error, .ant-legacy-form-item-with-help.has-error")).filter(vis);
+    const labels = items.map((it) => { const l = it.querySelector(".ant-form-item-label, .ant-legacy-form-item-label, label"); return l ? txt(l).replace(/[*:]/g, "").trim() : ""; }).filter(Boolean);
+    return { errs: Array.from(new Set(errs)).slice(0, 8), labels: Array.from(new Set(labels)).slice(0, 10) };
+  }`;
+  // up to 6 s: an antd v3 form (GMMCO's console) draws its "… is required" explain a moment after the press
+  const until = Date.now() + 6_000;
+  let last: { errs: string[]; labels: string[] } = { errs: [], labels: [] };
+  while (Date.now() < until) {
+    // the function text is wrapped and CALLED: a bare "() => {…}" string is evaluated as an expression and never
+    // invoked (3 Dec 2026: this reader had returned nothing since it was written — every refused create "clicked")
+    last = ((await page.evaluate(`(${read})()`).catch(() => null)) as typeof last | null) ?? last;
+    if (last.errs.length || last.labels.length) break;
+    await page.waitForTimeout(300);
+  }
+  if (!last.errs.length && !last.labels.length) return "";
+  const parts: string[] = [];
+  if (last.labels.length) parts.push(`${last.labels.length} field(s) flagged — ${last.labels.join(", ")}`);
+  if (last.errs.length) parts.push(`the form says “${last.errs.join("”, “")}”`);
+  return parts.join("; ");
+}
+
 /**
  * A control that is only an icon, with no words a person could name it by — the "⋮" menus on the In-Principle
  * approval page (19 Nov 2026: one beside "Go back to project", one beside the approval's name; the Withdraw a
@@ -698,14 +800,79 @@ async function clickTarget(ctx: GenericCtx, t: Target, timeoutMs: number, times 
     }
     try {
       const hyd = await interactive(page, el);
-      // times 2: a quick double press, the impatient person (IPA-SUB-002, 19 Nov 2026: Submit clicked twice must raise ONE approval)
-      await el.click({ timeout: matches.length > 1 ? 4_000 : Math.max(10_000, timeoutMs), clickCount: times, delay: times > 1 ? 30 : 0 });
+      const clickedAt = Date.now();
+      await el.click({ timeout: matches.length > 1 ? 4_000 : Math.max(10_000, timeoutMs) });
+      // times:2 — a double-submit case: press again at once, before the app can answer the first press.
+      // A press the app already refuses (the button disabled or gone) is reported, not retried.
+      let pressed = 1;
+      for (let k = 1; k < times; k++) {
+        const again = await el.click({ timeout: 1_500, noWaitAfter: true }).then(() => true).catch(() => false);
+        if (!again) break;
+        pressed++;
+      }
       lastErr = null;
       ctx.lastClick = t;
       noteSeen(targetWords(t)[0], page.url(), strategy);
       await page.waitForTimeout(400);
-      const which = matches.length > 1 ? ` (match ${i + 1} of ${matches.length}${skipped.length ? `; skipped ${skipped.join(", ")}` : ""})` : "";
-      return { detail: `clicked ${describe(t)}${times > 1 ? ` ${times} times quickly` : ""}${which}${hyd}`, strategy };
+      const which = (matches.length > 1 ? ` (match ${i + 1} of ${matches.length}${skipped.length ? `; skipped ${skipped.join(", ")}` : ""})` : "") + (times > 1 ? ` — pressed ${pressed} time(s) in quick succession${pressed < times ? ` (the ${pressed + 1}${pressed + 1 === 2 ? "nd" : "rd"} press was not taken: the button was gone or disabled by then)` : ""}` : "");
+      // A SAVE-LIKE BUTTON THE FORM REFUSED (GMMCO Add Product, 3 Dec 2026: "create" with Long Description, HSN/SAC
+      // Code, UOM… empty stayed on the form with red field errors, the step said "clicked create", and the case was
+      // then failed as "the product is not in the list" — a false bug). The form's own words are the outcome: the
+      // step fails with the fields it named, so the verdict says what was really missing (an attempt{} reads it
+      // as the refusal it expects).
+      if (!ctx.site && /^(create|save|submit|add|update|publish|confirm|next|proceed|send|apply|upload|import|done)\b/i.test(targetWords(t)[0] ?? "")) {
+        const said = await formRefusal(page);
+        if (said) throw new Error(`the form refused “${targetWords(t)[0]}”: ${said}`);
+        // "SELECT APPROVAL FLOW" (GMMCO Add Product, 3 Dec 2026): after create the app asks which approval flow the
+        // product goes through. A tester picks the flow and confirms; closing it leaves the product in review with no
+        // flow, invisible in the list. The flow named "QA" is chosen when there is one, else the first; then the
+        // dialog's own confirming button.
+        const flowDialog = page.locator(".ant-modal, [role='dialog']").filter({ hasText: /select approval flow|choose (an |the )?approval (flow|workflow)/i }).filter({ visible: true }).first();
+        if (await flowDialog.isVisible({ timeout: 2_500 }).catch(() => false)) {
+          let chosen = "";
+          const sel = flowDialog.locator(".ant-select-selection, .ant-select-selector").first();
+          if (await sel.isVisible().catch(() => false)) {
+            await sel.click({ timeout: 4_000 }).catch(() => {});
+            await page.waitForTimeout(600);
+            const opts = page.locator(".ant-select-dropdown:not(.ant-select-dropdown-hidden) [role='option'], .ant-select-dropdown:not(.ant-select-dropdown-hidden) li").filter({ visible: true });
+            const qa = opts.filter({ hasText: /\bQA\b/i }).first();
+            const pick = (await qa.count().catch(() => 0)) ? qa : opts.first();
+            chosen = ((await pick.innerText().catch(() => "")) ?? "").trim();
+            await pick.click({ timeout: 4_000 }).catch(() => {});
+          } else {
+            const rows = flowDialog.locator("[role='radio'], .ant-radio-wrapper, .ant-list-item, tr[data-row-key], .ant-card, label").filter({ visible: true });
+            const qa = rows.filter({ hasText: /\bQA\b/i }).first();
+            const pick = (await qa.count().catch(() => 0)) ? qa : rows.first();
+            if (await pick.count().catch(() => 0)) { chosen = ((await pick.innerText().catch(() => "")) ?? "").replace(/\s+/g, " ").trim().slice(0, 60); await pick.click({ timeout: 4_000 }).catch(() => {}); }
+          }
+          await page.waitForTimeout(400);
+          const go = flowDialog.getByRole("button", { name: /^(submit|ok|confirm|send|proceed|save|create|done)$/i }).last();
+          if (await go.isVisible().catch(() => false)) await go.click({ timeout: 5_000 }).catch(() => {});
+          await page.waitForTimeout(1_500);
+          const stillOpen = await flowDialog.isVisible().catch(() => false);
+          const refusal = stillOpen ? await formRefusal(page) : "";
+          if (stillOpen && refusal) throw new Error(`the Select Approval Flow dialog refused: ${refusal}`);
+          return { detail: `clicked ${describe(t)}; the app asked for the approval flow — chose "${chosen || "the first flow"}" and confirmed${which}${hyd}`, strategy };
+        }
+        // A SAVE THE SERVER REFUSED WITH NO WORDS ON SCREEN (GMMCO Add Product, 3 Dec 2026: POST /api/products answered 422
+        // "Category can't be blank", the form stayed as it was, nothing was shown — and the case then looked for a product
+        // never made). The server's own answer is the outcome; a screen that moved on, or a save that got through, is not.
+        const urlBefore = page.url();
+        const until = Date.now() + 6_000;
+        let refused: { status: number; answer?: string; url: string } | undefined;
+        while (Date.now() < until && !refused) {
+          await page.waitForTimeout(300);
+          const since = responsesSince(page, clickedAt).filter((r) => r.method !== "GET" && /\/api\//.test(r.url) && r.status >= 400 && r.status < 500);
+          refused = since[0];
+          if (!refused && responsesSince(page, clickedAt).some((r) => r.method !== "GET" && /\/api\//.test(r.url) && r.status < 300)) break;
+          if (page.url() !== urlBefore) break;
+        }
+        if (refused && page.url() === urlBefore) {
+          const path = (() => { try { return new URL(refused.url).pathname; } catch { return refused.url; } })();
+          throw new Error(`the app refused “${targetWords(t)[0]}” without saying so on screen: ${path} answered ${refused.status}${refused.answer ? ` — ${refused.answer.slice(0, 200)}` : ""} ([product] a refusal the screen does not show)`);
+        }
+      }
+      return { detail: `clicked ${describe(t)}${which}${hyd}`, strategy };
     } catch (e) {
       lastErr = e as Error;
       const msg = String((e as Error).message);
@@ -880,7 +1047,13 @@ async function switchTab(ctx: GenericCtx, a: Record<string, unknown>): Promise<G
 }
 
 /** A file the plan may upload: a fixture by name, or a file fetched from the app's own host / a URL. */
-async function uploadSource(file: string, pageUrl: string): Promise<{ path: string; name: string }> {
+async function uploadSource(file: string, pageUrl: string, ctx?: GenericCtx): Promise<{ path: string; name: string }> {
+  // a file this plan made itself (make_upload_file): "made" = the latest, or its name
+  if (ctx?.made.length) {
+    const made = /^(made|the made file|latest)$/i.test(file.trim()) ? ctx.made[ctx.made.length - 1] : [...ctx.made].reverse().find((m) => m.name === basename(file));
+    if (made) return made;
+  }
+  if (/^(made|the made file|latest)$/i.test(file.trim())) throw new Error('upload{file:"made"}: no file was made in this plan yet — make_upload_file (after the app\'s "Download Template") must come before this step');
   const fixture = join(FIXTURES, basename(file));
   if (!/[/:]/.test(file) && existsSync(fixture)) return { path: fixture, name: basename(file) };
   // a file the run prepared for this upload (24 Nov 2026: a QA PR sheet for DLF's "Upload PRs") — only from
@@ -1464,7 +1637,8 @@ export async function runGenericStep(
 ): Promise<GenericOutcome | null> {
   if (!isGenericStep(step.step)) return null;
   trackRequests(ctx.page);
-  const a = step.args ?? {};
+  const raw = step.args ?? {};
+  const a = JSON.stringify(raw).includes("<stamp>") || JSON.stringify(raw).includes("<STAMP>") ? withStamp(raw, planStamp(ctx)) : raw;
   const budget = step.step === "attempt" ? 300_000 : step.step === "go_to" ? 150_000 : 120_000;
   return withDeadline(execute(ctx, step.step, a, runInner), budget, step.step);
 }
@@ -1485,7 +1659,73 @@ async function execute(
 
     case "click":
       if (a.icon) return clickIcon(ctx, String(a.icon), a.within ? String(a.within) : "", timeoutMs, Math.max(0, Number(a.nth) || 0));
-      return clickTarget(ctx, targetOf(a), timeoutMs, Math.max(1, Math.min(3, Number(a.times) || 1)), Math.max(0, Number(a.nth) || 0));
+      // THE TICK-BOX OF A ROW named only by its words (click{role:"checkbox", within:"QA DPO Upload …"} on Pending on me,
+      // 4 Dec 2026): the row holding the words, then its first tick-box — a tester's "tick the row".
+      if (/^(checkbox|radio)$/i.test(String(a.role ?? "")) && a.within && !a.name && !a.text && !a.label) {
+        const words = String(a.within);
+        const row = page.locator("tr, [role='row'], .ant-table-row, li, .ant-list-item, .ant-card").filter({ hasText: words }).filter({ hasNot: page.locator("th") }).last();
+        if (!(await row.count().catch(() => 0))) throw new Error(`no row holding “${words}” is on screen to tick`);
+        const box = row.locator("input[type='checkbox'], input[type='radio'], .ant-checkbox, .ant-radio, [role='checkbox'], [role='radio']").first();
+        if (!(await box.count().catch(() => 0))) throw new Error(`the row holding “${words}” has no tick-box`);
+        await box.scrollIntoViewIfNeeded().catch(() => {});
+        await box.click({ force: true, timeout: 8_000 });
+        await page.waitForTimeout(500);
+        return { detail: `ticked the row holding “${words}”`, strategy: "row tick-box" };
+      }
+      return clickTarget(ctx, targetOf(a), timeoutMs, Math.max(1, Math.min(5, Number(a.times) || 1)), Math.max(0, Number(a.nth) || 0));
+
+    case "scroll": {
+      // A person scrolls: the page, or a box inside it (a wide pricing table, a long drawer). "to" names an edge;
+      // "direction" + "amount" (pixels, default 600) nudges. `within` is the words on the box to scroll in.
+      const to = String(a.to ?? "").toLowerCase();
+      const dir = String(a.direction ?? (to === "bottom" ? "down" : to === "top" ? "up" : to || "down")).toLowerCase();
+      const amount = Math.min(Math.max(Number(a.amount) || 600, 50), 20_000);
+      const within = a.within ? String(a.within) : "";
+      const moved = await page.evaluate(({ dir, amount, to, within }) => {
+        const vis = (e: Element) => e.getClientRects().length > 0;
+        const scrollable = (e: Element) => { const cs = getComputedStyle(e); return /(auto|scroll)/.test(cs.overflowY + cs.overflowX) && (e.scrollHeight > e.clientHeight + 4 || e.scrollWidth > e.clientWidth + 4); };
+        let box: Element | null = null;
+        if (within) {
+          const want = within.replace(/\s+/g, " ").trim().toLowerCase();
+          const holders = Array.from(document.querySelectorAll<HTMLElement>("body *")).filter((e) => vis(e) && (e.innerText || "").replace(/\s+/g, " ").toLowerCase().includes(want));
+          for (const h of holders.reverse()) { let up: Element | null = h; while (up && up !== document.body) { if (scrollable(up)) { box = up; break; } up = up.parentElement; } if (box) break; }
+        }
+        if (!box && /left|right/.test(dir)) {
+          // the widest scrollable thing on screen — a pricing sheet, a wide table
+          box = Array.from(document.querySelectorAll<HTMLElement>("body *")).filter((e) => vis(e) && scrollable(e) && e.scrollWidth > e.clientWidth + 4).sort((x, y) => y.clientWidth - x.clientWidth)[0] ?? null;
+        }
+        if (!box) box = Array.from(document.querySelectorAll<HTMLElement>("body *")).filter((e) => vis(e) && scrollable(e) && e.scrollHeight > e.clientHeight + 4 && e.clientHeight > innerHeight * 0.4).sort((x, y) => y.clientHeight - x.clientHeight)[0] ?? null;
+        const el = (box as HTMLElement | null) ?? document.scrollingElement ?? document.documentElement;
+        const before = { x: el.scrollLeft, y: el.scrollTop };
+        if (to === "bottom") el.scrollTop = el.scrollHeight; else if (to === "top") el.scrollTop = 0;
+        else if (to === "right") el.scrollLeft = el.scrollWidth; else if (to === "left") el.scrollLeft = 0;
+        else if (dir === "down") el.scrollTop += amount; else if (dir === "up") el.scrollTop -= amount;
+        else if (dir === "right") el.scrollLeft += amount; else if (dir === "left") el.scrollLeft -= amount;
+        return { dx: el.scrollLeft - before.x, dy: el.scrollTop - before.y, box: box ? (box as HTMLElement).className.toString().slice(0, 40) : "the page" };
+      }, { dir, amount, to, within }).catch(() => null);
+      if (!moved) throw new Error("scroll: the page did not answer");
+      await page.waitForTimeout(400);
+      if (!moved.dx && !moved.dy) return { detail: `scrolled ${to ? `to the ${to}` : dir}${within ? ` within “${within}”` : ""} — already there (nothing more to scroll)` };
+      return { detail: `scrolled ${to ? `to the ${to}` : `${dir} by ${Math.abs(moved.dx || moved.dy)}px`}${within ? ` within “${within}”` : ""}` };
+    }
+
+    case "double_click": {
+      // A real double-click (two clicks 60 ms apart as one gesture): a cell that opens for editing, a row that opens
+      // its record. Not click{times:2}, which is two separate presses for a double-submit case.
+      const t = targetOf(a);
+      requireWords(t, "double_click");
+      if (!ctx.site) await ctx.events.dismissDistractions().catch(() => false);
+      let found = await findVisible(page, t, Math.min(timeoutMs, 6_000));
+      if (!found) found = await scrollUntil(ctx, t, {}, Math.max(timeoutMs - 6_000, 5_000), false).then(() => findVisible(page, t, 2_000)).catch(() => null);
+      if (!found) throw new Error(`no ${describe(t)} to double-click on screen within ${Math.round(timeoutMs / 1000)}s`);
+      const el = (await visibleMatches(found))[0] ?? found.locator;
+      await el.scrollIntoViewIfNeeded({ timeout: 3_000 }).catch(() => {});
+      await el.dblclick({ timeout: Math.max(8_000, timeoutMs), delay: 60 });
+      ctx.lastClick = t;
+      noteSeen(targetWords(t)[0], page.url(), found.strategy);
+      await page.waitForTimeout(500);
+      return { detail: `double-clicked ${describe(t)}`, strategy: found.strategy };
+    }
 
     case "hover": {
       const t = targetOf(a);
@@ -1517,11 +1757,23 @@ async function execute(
       const value = a.value === undefined ? "" : String(a.value);
       const t = targetOf({ ...a, text: undefined, label: a.label ?? a.name ?? a.placeholder ?? a.target, placeholder: a.placeholder });
       requireWords(t, "fill");
+      // A LIST'S SAVED COLUMN FILTER hides rows the search would find (GMMCO Products, 4 Dec 2026: "Integration Status =
+      // Success" left on the saved view hid every new QA product — "No rows found" for a product that exists). Before a
+      // "Search" box is used, an active filter (the filter button's badge) is cleared through its own "Clear Filter".
+      let filterNote = "";
+      if (/^search\b/i.test(targetWords(t)[0] ?? "")) {
+        const cleared = await clearListFilter(page);
+        if (cleared) filterNote = ` — the list's saved filter (${cleared}) was cleared first, so the search sees every row`;
+      }
       // A rich-text box under a caption ("Closing Remarks:" above a Quill editor in the In-Principle Approval
       // pop-up, 18 Nov 2026): no <label> ties them, so no field "has" the words — type into the editor that
       // follows the caption within a few ancestors.
       const caption = String(a.label ?? a.name ?? a.target ?? "").trim();
-      if (caption) {
+      // A box the caption LABELS (a real <label>, aria-label or aria-labelledby) is the field: the ordinary lookup below
+      // takes it. The caption branch is for a caption with no labelled box at all (3 Dec 2026: GMMCO Add Product's
+      // "SAP Material Description" has one, yet the branch typed into Long Description's textarea under it).
+      const labelled = caption ? await page.getByLabel(caption, { exact: true }).filter({ visible: true }).count().catch(() => 0) : 0;
+      if (caption && !labelled) {
         const marked = await page
           .evaluate((words) => {
             const norm = (s: string) => s.replace(/\s+/g, " ").replace(/[:*]\s*$/, "").trim().toLowerCase();
@@ -1530,14 +1782,27 @@ async function execute(
             const caps = Array.from(document.querySelectorAll<HTMLElement>("label, span, div, p, h1, h2, h3, h4, h5, h6, strong, b"))
               .filter((e) => e.offsetParent !== null && e.children.length <= 2 && norm(e.innerText || "") === want);
             for (const cap of caps) {
+              // The caption's own form item (antd): a plain box in it is the field — the ordinary label lookup takes
+              // that; and an editor is only taken from INSIDE that item, never from the next item down (3 Dec 2026,
+              // GMMCO Add Product: "SAP Material Description" typed into Long Description's textarea below it).
+              const item = cap.closest<HTMLElement>(".ant-form-item, .ant-legacy-form-item, .form-group, .form-item");
+              if (item) {
+                if (item.querySelector("input:not([type='hidden']):not([type='checkbox']):not([type='radio']), select, .ant-select")) continue;
+                const ed = Array.from(item.querySelectorAll<HTMLElement>("[contenteditable='true'], .ql-editor, textarea")).find((x) => x.offsetParent !== null);
+                if (ed) { ed.setAttribute("data-qa-rich-target", "1"); return true; }
+                continue;
+              }
               let up: HTMLElement | null = cap;
               for (let i = 0; i < 4 && up; i++, up = up.parentElement) {
-                const ed = Array.from(up.querySelectorAll<HTMLElement>("[contenteditable='true'], .ql-editor, textarea"))
+                // the FIRST control after the caption, of any kind: a plain box there is the caption's own field and
+                // belongs to the label lookup (GMMCO Add Product, 3 Dec 2026: the walk skipped SAP Material
+                // Description's input and took Long Description's textarea, the next field down)
+                const first = Array.from(up.querySelectorAll<HTMLElement>("input:not([type='hidden']), select, [contenteditable='true'], .ql-editor, textarea"))
                   .find((x) => x.offsetParent !== null && (cap.compareDocumentPosition(x) & Node.DOCUMENT_POSITION_FOLLOWING));
-                if (ed) {
-                  ed.setAttribute("data-qa-rich-target", "1");
-                  return true;
-                }
+                if (!first) continue;
+                if (/^(input|select)$/i.test(first.tagName)) return false;
+                first.setAttribute("data-qa-rich-target", "1");
+                return true;
               }
             }
             return false;
@@ -1664,6 +1929,12 @@ async function execute(
         }
       }
       void stepperTried;
+      // THE WORDS NAME A DROP-DOWN, not a box to type into ("Type Yes into Allowed for Direct PO" — the fallback model's
+      // fill on a select, DEG-019 4 Dec 2026): a tester would simply pick the value, so the select step is run instead.
+      if (!field && sawOther && /select|combobox|dropdown/i.test(String(sawOther)) && value) {
+        const picked = await execute(ctx, "select", { ...a, label: targetWords(t)[0], option: value }, runInner);
+        return { ...picked, detail: `${picked.detail} (the words name a drop-down, so the value was chosen, not typed)` };
+      }
       if (!field) throw new Error(`no field ${describe(t)} on screen within ${Math.round(timeoutMs / 1000)}s${sawOther ? ` (the words match a ${sawOther}, not a field to type into)` : ""}`);
       if (await isDisabled(field)) throw new Error(`the field ${describe(t)} is disabled`);
       if (kind === "select") {
@@ -1778,9 +2049,9 @@ async function execute(
       if (value && searchy && a.submit !== false && !ctx.site) {
         await field.press("Enter", { timeout: 5_000 }).catch(() => page.keyboard.press("Enter").catch(() => {}));
         await page.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => {});
-        return { detail: `${describe(t)} now holds "${now}"${reformatted} — submitted with Enter`, strategy };
+        return { detail: `${describe(t)} now holds "${now}"${reformatted} — submitted with Enter${filterNote}`, strategy };
       }
-      return { detail: `${describe(t)} now holds "${now}"${reformatted}${hyd}`, strategy };
+      return { detail: `${describe(t)} now holds "${now}"${reformatted}${hyd}${filterNote}`, strategy };
     }
 
     case "select": {
@@ -1868,9 +2139,37 @@ async function execute(
         const optionsOpen = async () => (await page.locator(POPUP).filter({ visible: true }).locator(OPTIONS).filter({ visible: true }).count().catch(() => 0)) > 0;
         if (!(await optionsOpen())) {
           await interactive(page, trigger);
-          await trigger.click({ timeout: 8_000 });
+          // a dropdown another select left open (the required-field sweep's last cascade choice, 3 Dec 2026) covers
+          // the page: close it (Escape only when no drawer or dialog is open — Escape would close those too)
+          const stray = page.locator(".ant-select-dropdown:not(.ant-select-dropdown-hidden), .ant-dropdown:not(.ant-dropdown-hidden)").filter({ visible: true });
+          if ((await stray.count().catch(() => 0)) && !(await page.locator(".ant-drawer-open, .ant-modal-wrap:not([style*='display: none'])").count().catch(() => 0))) {
+            await page.keyboard.press("Escape").catch(() => {});
+            await page.waitForTimeout(300);
+          }
+          await trigger.scrollIntoViewIfNeeded({ timeout: 3_000 }).catch(() => {});
+          await trigger.click({ timeout: 8_000 }).catch(async () => { await trigger.click({ timeout: 4_000, force: true }); });
         }
-        trace("select: list opened");
+        // A dropdown that did not open on the click (3 Dec 2026, GMMCO Add Product "Allowed for Direct PO": the list
+        // "offered nothing visible"): an antd select opens on its selector, not on the label's box — press the
+        // .ant-select nearest the field, then its search box, then the keyboard (focus + ArrowDown), each tried only
+        // while the list is still shut. A click on the label itself does nothing and read as "opened".
+        let opened = await optionsOpen();
+        for (let tries = 0; !opened && tries < 3; tries++) {
+          await page.waitForTimeout(500);
+          opened = await optionsOpen();
+          if (opened) break;
+          if (tries === 0) {
+            const sel = field.locator("xpath=ancestor-or-self::*[contains(concat(' ', normalize-space(@class), ' '), ' ant-select ')][1]").first();
+            const near = (await sel.count().catch(() => 0)) ? sel : found.locator.locator("xpath=following::*[contains(concat(' ', normalize-space(@class), ' '), ' ant-select ')][1]").first();
+            if (await near.count().catch(() => 0)) await near.locator(".ant-select-selector, .ant-select-selection").first().click({ timeout: 4_000 }).catch(() => near.click({ timeout: 4_000 }).catch(() => {}));
+          } else if (tries === 1) {
+            const inp = field.locator("input").first();
+            if (await inp.count().catch(() => 0)) { await inp.focus({ timeout: 2_000 }).catch(() => {}); await page.keyboard.press("ArrowDown").catch(() => {}); }
+          } else {
+            await trigger.click({ timeout: 4_000, force: true }).catch(() => {});
+          }
+        }
+        trace(`select: list ${opened ? "opened" : "did not open"}`);
         const LISTS = "[role='listbox'], [role='menu'], [role='radiogroup'], [role='group'][aria-expanded], .ant-select-dropdown:not(.ant-select-dropdown-hidden), .ant-dropdown:not(.ant-dropdown-hidden)";
         const optFor = () =>
           page
@@ -1897,7 +2196,9 @@ async function execute(
           await page.keyboard.press("Escape").catch(() => {});
           const elsewhere = await optionElsewhere(ctx, t, option);
           if (elsewhere) return elsewhere;
-          throw new Error(`the select ${describe(t)} does not offer "${option}" — it offers: ${offered.slice(0, 12).join(", ") || "(nothing visible)"}`);
+          throw new Error(opened || offered.length
+            ? `the select ${describe(t)} does not offer "${option}" — it offers: ${offered.slice(0, 12).join(", ") || "(nothing visible)"}`
+            : `the select ${describe(t)} did not open its list (clicked its box, its selector and pressed ArrowDown) — the control may be greyed out, or it is not a dropdown on this screen`);
         }
         await clickControl(ctx, opt, option);
         trace("select: option clicked");
@@ -1985,8 +2286,85 @@ async function execute(
       return { detail: `${describe(t)} is ${after ? "on" : "off"}${before === want ? " (it already was)" : ""}${others}`, strategy: found.strategy };
     }
 
+    case "make_upload_file": {
+      /**
+       * A FILLED COPY OF A DOWNLOADED TEMPLATE (GMMCO product bulk upload, 3 Dec 2026): the app's own template
+       * (its "Download Template" button, caught as a download) is read, its first data row (the sample) is the
+       * default for every row the case gives, the named columns are overwritten, a name column left to the sample
+       * gets a fresh "QA DPO Upload <stamp>" so the record is ours, and the workbook (other sheets untouched) is
+       * written for upload{file:"made"}. empty:true writes the header row only.
+       */
+      const from = a.from ? String(a.from) : "";
+      const deadline = Date.now() + Math.min(timeoutMs, 20_000);
+      let hit: GenericCtx["downloads"][number] | undefined;
+      do {
+        hit = [...ctx.downloads].reverse().find((d) => /\.xlsx?$/i.test(d.name) && (!from || pattern(from, true).test(d.name) || d.name.toLowerCase().includes(from.toLowerCase())));
+        if (!hit) await page.waitForTimeout(300);
+      } while (!hit && Date.now() < deadline);
+      if (!hit) throw new Error(`no workbook${from ? ` named "${from}"` : ""} was downloaded in this plan yet — press the app's "Download Template" first${ctx.downloads.length ? ` (downloaded: ${ctx.downloads.map((d) => d.name).join(", ")})` : ""}`);
+      const XLSX = await import("xlsx");
+      const { readFileSync } = await import("node:fs");
+      const wb = XLSX.read(readFileSync(hit.path), { type: "buffer" });
+      const wantSheet = a.sheet ? String(a.sheet) : "";
+      const sheetName = (wantSheet && wb.SheetNames.find((n) => norm(n) === norm(wantSheet))) || wb.SheetNames[0];
+      let aoa = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { header: 1, defval: "" }) as unknown as Array<Array<string | number>>;
+      // The app's ERROR sheet (a job's "Download Excel": "Error" + the template's columns, one failed row each) is the
+      // template too — minus its Error column (GMMCO, 3 Dec 2026: the plan pressed a job's Download Excel, not Download Template)
+      let fromErrorSheet = false;
+      if (String(aoa[0]?.[0] ?? "").trim().toLowerCase() === "error") {
+        aoa = aoa.map((r) => r.slice(1));
+        fromErrorSheet = true;
+      }
+      const headers = (aoa[0] ?? []).map((h) => String(h).trim());
+      if (!headers.length) throw new Error(`the downloaded ${hit.name} has no header row on sheet "${sheetName}"`);
+      const sample = (aoa[1] ?? []).map((v) => String(v ?? ""));
+      const rowsIn: Array<Record<string, unknown>> = Array.isArray(a.rows) ? (a.rows as Array<Record<string, unknown>>) : a.rows && typeof a.rows === "object" ? [a.rows as Record<string, unknown>] : [];
+      const empty = a.empty === true;
+      if (!empty && !rowsIn.length) throw new Error(`make_upload_file needs rows:[{<column>: <value>}] (the template's columns: ${headers.join(" · ")}) or empty:true`);
+      const stamp = planStamp(ctx);
+      const unknown: string[] = [];
+      const outRows: string[][] = [];
+      const nameK = headers.findIndex((h) => /product name|material description|^name$|item name|product$/i.test(h));
+      const ignored: string[] = [];
+      rowsIn.forEach((r, i) => {
+        const row = headers.map((_, k) => sample[k] ?? "");
+        let named = false;
+        for (const [col, val] of Object.entries(r ?? {})) {
+          let k = headers.findIndex((h) => norm(h) === norm(col));
+          if (k < 0) k = headers.findIndex((h) => norm(h).includes(norm(col)) || norm(col).includes(norm(h)));
+          // a case's "Item Name" / "Product Name" / "Name" is the template's name column, whatever it is called here
+          if (k < 0 && /^(item name|product name|name|material name|material description|description)$/i.test(col.trim()) && nameK >= 0) k = nameK;
+          if (k < 0) {
+            // a product / material code is assigned by the app (SAP on GMMCO), never a template column: not an error
+            if (/^(product|material|item|article) ?code$/i.test(col.trim())) {
+              if (!ignored.includes(col)) ignored.push(col);
+              continue;
+            }
+            unknown.push(col);
+            continue;
+          }
+          // "<stamp>" in a value is this run's stamp: a unique PR number / name the case leaves open
+          row[k] = val === null || val === undefined ? "" : String(val).replace(/<stamp>/gi, stamp);
+          if (k === nameK) named = true;
+        }
+        if (nameK >= 0 && !named) row[nameK] = `QA DPO Upload ${stamp}${rowsIn.length > 1 ? ` ${i + 1}` : ""}`;
+        outRows.push(row);
+      });
+      if (unknown.length) throw new Error(`the template has no column named ${[...new Set(unknown)].map((u) => `"${u}"`).join(", ")} — its columns are: ${headers.join(" · ")}`);
+      wb.Sheets[sheetName] = XLSX.utils.aoa_to_sheet([headers, ...(empty ? [] : outRows)]);
+      const dir = mkdtempSync(join(tmpdir(), "spine-made-"));
+      const name = String(a.name ?? `QA-DPO-upload-${stamp}.xlsx`).replace(/[^\w.-]+/g, "_");
+      const path = join(dir, name);
+      XLSX.writeFile(wb, path);
+      const values: Record<string, string> = {};
+      if (outRows[0]) headers.forEach((h, k) => { values[h] = outRows[0][k]; });
+      ctx.made.push({ name, path, values });
+      const said = empty ? "the header row only, no data rows" : outRows.map((r, i) => `row ${i + 1}: ${headers.map((h, k) => (r[k] !== (sample[k] ?? "") || k === nameK ? `${h} = “${r[k]}”` : "")).filter(Boolean).join(", ")}`).join("; ");
+      return { detail: `made ${name} from ${hit.name}${fromErrorSheet ? " (an error sheet: its Error column dropped)" : ""} (sheet “${sheetName}”, ${headers.length} columns; the template's sample row fills what the case did not name)${ignored.length ? ` — ${ignored.join(", ")} is not a template column here (the app assigns the code), so it was left out` : ""} — ${said}` };
+    }
+
     case "upload": {
-      const src = await uploadSource(String(a.file ?? "sample.pdf"), page.url());
+      const src = await uploadSource(String(a.file ?? "sample.pdf"), page.url(), ctx);
       const file = src.name;
       const path = src.path;
       const t = targetOf({ ...a, label: a.label ?? a.name ?? a.target });
@@ -2102,7 +2480,9 @@ async function execute(
       const deadline = Date.now() + Math.min(timeoutMs, 20_000);
       let hit: GenericCtx["downloads"][number] | undefined;
       do {
-        hit = [...ctx.downloads].reverse().find((d) => !name || pattern(name, true).test(d.name));
+        // the name as words, or as plain letters inside the file name (procol_product_bulk_upload_errors_51_…xlsx: an
+        // underscore is a word character, so "errors" as a word never matched — 4 Dec 2026)
+        hit = [...ctx.downloads].reverse().find((d) => !name || pattern(name, true).test(d.name) || d.name.toLowerCase().includes(name.toLowerCase()));
         if (!hit) await page.waitForTimeout(300);
       } while (!hit && Date.now() < deadline);
       if (!hit) throw new Error(`no file ${name ? `named "${name}" ` : ""}was downloaded in this plan${ctx.downloads.length ? ` (downloaded: ${ctx.downloads.map((d) => d.name).join(", ")})` : ""}`);
@@ -2110,7 +2490,10 @@ async function execute(
       const buf = readFileSync(hit.path);
       const head = buf.subarray(0, 8).toString("latin1");
       const isPdf = head.startsWith("%PDF");
-      const text = isPdf ? await pdfText(buf) : buf.toString("utf8");
+      // an Excel workbook (a zip: "PK") is read sheet by sheet as CSV text, so a column header, a row count or a
+      // cell's words can be checked like a CSV's (3 Dec 2026: the product bulk-upload template's "Allowed for Direct PO")
+      const isXlsx = head.startsWith("PK") && /\.xlsx?$/i.test(hit.name);
+      const text = isPdf ? await pdfText(buf) : isXlsx ? await xlsxText(buf) : buf.toString("utf8");
       const vis = visibleText(text);
       for (const c of contains) if (!vis.includes(visibleText(c)) && !text.includes(c)) throw new Error(`the downloaded ${hit.name} does not contain "${c}" — it starts: ${vis.slice(0, 160)}`);
       for (const c of absent) if (vis.includes(visibleText(c)) || text.includes(c)) throw new Error(`the downloaded ${hit.name} contains "${c}", which the case says it must not`);
@@ -2134,7 +2517,7 @@ async function execute(
         const got = pathStr.split(/[.\[\]]+/).filter(Boolean).reduce<unknown>((o, k) => (o && typeof o === "object" ? (o as Record<string, unknown>)[k] : undefined), obj);
         if (a.equals !== undefined && String(got) !== String(a.equals)) throw new Error(`in ${hit.name}, ${pathStr} is ${JSON.stringify(got)} — the case expects ${JSON.stringify(a.equals)}`);
       }
-      return { detail: `downloaded ${hit.name} (${buf.length} bytes${isPdf ? ", PDF" : ""})${contains.length ? `, contains ${contains.map((c) => `"${c}"`).join(", ")}` : ""}`, strategy: "download" };
+      return { detail: `downloaded ${hit.name} (${buf.length} bytes${isPdf ? ", PDF" : isXlsx ? ", Excel read as text" : ""})${contains.length ? `, contains ${contains.map((c) => `"${c}"`).join(", ")}` : ""}`, strategy: "download" };
     }
 
     case "expect_text": {
@@ -2156,6 +2539,34 @@ async function execute(
           noteSeen(text, page.url(), "placeholder/label");
           await spotlightMark(hint, `"${text}" is on screen (as a field hint or label)`).catch(() => {});
           return { detail: `"${text}" is on screen as a field hint or label`, strategy: "placeholder/label" };
+        }
+        // "Allowed for Direct PO: No" — a LABEL and its VALUE drawn as two elements (a detail page's descriptions,
+        // GMMCO product page 3 Dec 2026): the label's element whose small surrounding block reads the value right after it.
+        const lv = /^(.{2,60}?)\s*[:：]\s*(.{1,80})$/.exec(text);
+        if (lv) {
+          const [, label, value] = lv;
+          const shown = (await page.evaluate(
+            ([lab, val]) => {
+              const nz = (x: string) => x.replace(/\s+/g, " ").trim().toLowerCase();
+              const els = Array.from(document.querySelectorAll("body *")).filter((e) => e.getClientRects().length && e.children.length === 0 && nz(e.textContent || "").replace(/[:：]$/, "") === nz(lab));
+              for (const e of els) {
+                let box: Element | null = e;
+                for (let up = 0; up < 4 && box; up++, box = box.parentElement) {
+                  const txt = nz((box as HTMLElement).innerText || box.textContent || "");
+                  if (txt.length > 300) break;
+                  const at = txt.indexOf(nz(lab));
+                  const rest = at >= 0 ? txt.slice(at + nz(lab).length).replace(/^[\s:：]+/, "") : "";
+                  if (rest.startsWith(nz(val)) && (rest.length === nz(val).length || /^[\s,;.]/.test(rest.slice(nz(val).length)) || rest.length <= nz(val).length + 2)) return (box as HTMLElement).innerText.replace(/\s+/g, " ").trim().slice(0, 120);
+                }
+              }
+              return "";
+            },
+            [label, value] as [string, string],
+          ).catch(() => "")) as string;
+          if (shown) {
+            noteSeen(label, page.url(), "label + value");
+            return { detail: `"${label}" shows "${value}" (drawn as a label and its value: “${shown}”)`, strategy: "label + value" };
+          }
         }
         const body = ((await page.locator("body").innerText().catch(() => "")) || "").replace(/\s+/g, " ");
         throw new Error(`the text "${text}" is not on screen within ${Math.round(timeoutMs / 1000)}s${t.within ? ` inside ${t.within}` : ""} — the screen reads: ${body.slice(0, 220)}…`);
@@ -2226,8 +2637,27 @@ async function execute(
       const t = targetOf({ ...a, label: a.label ?? a.name ?? a.target, text: undefined });
       requireWords(t, "expect_value");
       const found = await findVisible(page, t, timeoutMs);
+      // a detail page leaves out a row whose value is empty (GMMCO product page, 4 Dec 2026: a product uploaded with
+      // Allowed for Direct PO blank shows no such caption at all): nothing shown IS the empty value the case expects
+      if (!found && want === "" && !(await page.locator("form, .ant-form").filter({ visible: true }).count().catch(() => 0))) {
+        return { detail: `${describe(t)} is not drawn on this page at all — nothing is shown for it, which is the empty value the case expects`, strategy: "absent row = empty" };
+      }
       if (!found) throw new Error(`no field ${describe(t)} on screen within ${Math.round(timeoutMs / 1000)}s`);
+      // A DETAIL PAGE'S ROW, not a form box ("Allowed for Direct PO" on GMMCO's product page, 4 Dec 2026: a small
+      // caption span, the value in the block after it). Read BEFORE fieldFor, which would climb to a container that
+      // also holds the page's search box and then read nothing. "" as the wanted value means the row is empty.
+      const foundIsControl = await found.locator.evaluate((n) => /^(input|select|textarea|button|label)$/i.test(n.tagName) || (n as HTMLElement).isContentEditable || /combobox|textbox|switch|checkbox|radio|listbox/.test(n.getAttribute("role") ?? "") || /ant-select|ant-switch|ant-checkbox|ant-radio|ant-picker|ant-form-item-label/.test(String(n.className ?? "")) || !!n.closest(".ant-form-item, form"), undefined, Q).catch(() => true);
       const field = await fieldFor(found.locator);
+      if (!foundIsControl) {
+        const label = targetWords(t)[0] ?? "";
+        const read = await descriptionValue(page, label);
+        if (read !== null) {
+          const ok = want === "" ? read === "" : norm(read).includes(norm(want));
+          if (!ok) throw new Error(`the row “${label}” reads “${read || "(nothing)"}” — the case expects “${want || "(nothing)"}”`);
+          noteSeen(label, page.url(), "description row");
+          return { detail: `the row “${label}” reads “${read || "(nothing)"}”${want === "" ? " — empty, as the case expects" : ""}`, strategy: "description row" };
+        }
+      }
       const deadline = Date.now() + 8_000;
       let now = "";
       do {
@@ -2357,6 +2787,14 @@ async function execute(
 }
 
 /** The text strings of a simple PDF (uncompressed text operators), enough to check a total or a name. */
+
+/** Every sheet of a workbook as CSV lines (the first sheet first), for the download checks. */
+async function xlsxText(buf: Buffer): Promise<string> {
+  const XLSX = await import("xlsx");
+  const wb = XLSX.read(buf, { type: "buffer" });
+  return wb.SheetNames.map((n) => XLSX.utils.sheet_to_csv(wb.Sheets[n])).join("\n");
+}
+
 async function pdfText(buf: Buffer): Promise<string> {
   const raw = buf.toString("latin1");
   const parts: string[] = [];
@@ -2476,8 +2914,24 @@ async function attempt(
   }
 
   if (mode === "nothing_opens") {
-    await page.waitForTimeout(2_500);
-    const after = await openOverlays(page);
+    // A slow action is judged only once the app has answered (3 Dec 2026: Create PO on UAT opens the PO form 6–12 s
+    // after the click; judged after 2.5 s it read as "nothing opened" while a draft PO was being made): up to 12 s for
+    // a new overlay, a new page or a message.
+    const until = Date.now() + 12_000;
+    let after = overlaysBefore;
+    let moved = false;
+    let msg: Awaited<ReturnType<typeof waitForMessage>> | null = null;
+    while (Date.now() < until) {
+      await page.waitForTimeout(500);
+      after = await openOverlays(page);
+      if (after > overlaysBefore) break;
+      if (page.url() !== startUrl) { moved = true; break; }
+      const m = await waitForMessage(page, "error", { want: because, mark, timeoutMs: 300 });
+      if (m.matched || m.seen.length) { msg = m; break; }
+    }
+    if (moved) throw new Error(`the app allowed it: ${innerName} went through to ${new URL(page.url()).pathname} — no refusal`);
+    if (msg?.matched) return { detail: `blocked: ${msg.matched.text} (the action ran; the app refused it)`, strategy: controlStrategy ? `${controlStrategy} → message ${msg.matched.kind}` : `message ${msg.matched.kind}` };
+    if (msg?.seen.length && because) throw new Error(`the app refused with a different message: ${msg.seen.map((m) => `[${m.kind}] ${m.text}`).join(" | ")} — the case expects "${because}"`);
     if (after > overlaysBefore) {
       const title = ((await page.locator(".ant-drawer-open .ant-drawer-title, .ant-modal-title, [role='dialog'] h1, [role='dialog'] h2, [role='dialog'] h3").filter({ visible: true }).last().innerText().catch(() => "")) || "").replace(/\s+/g, " ").trim();
       throw new Error(`the app allowed it: ${title ? `"${title.slice(0, 80)}" opened` : `${after - overlaysBefore} drawer/dialog/menu opened`} after ${innerName}`);
@@ -2711,7 +3165,8 @@ async function expectTable(ctx: GenericCtx, a: Record<string, unknown>, timeoutM
   const present = bool(a.present, true);
   const cells = a.cells && typeof a.cells === "object" ? (a.cells as Record<string, unknown>) : null;
   const eachRow = a.eachRow && typeof a.eachRow === "object" ? (a.eachRow as Record<string, unknown>) : null;
-  if (exact === undefined && min === undefined && max === undefined && !rowWords && !eachRow) throw new Error("expect_table needs rows / min / max, a row, cells or eachRow");
+  // cells alone = the FIRST data row's cells (the newest upload job on a bulk-upload page, 4 Dec 2026)
+  if (exact === undefined && min === undefined && max === undefined && !rowWords && !eachRow && !cells) throw new Error("expect_table needs rows / min / max, a row, cells or eachRow");
   const ready = await screenReady(page, readyMs);
   if (!ready.ready) throw new Error(`could not tell: ${ready.notes.join("; ")} — a table on an unready screen proves nothing`);
   const cellMatches = (got: string, want: string) => {
@@ -2757,7 +3212,13 @@ async function expectTable(ctx: GenericCtx, a: Record<string, unknown>, timeoutM
   let prevCount = -1;
   let stable = false;
   do {
-    const t = await readTable(page, within);
+    let t = await readTable(page, within);
+    // "within: Products" on the Products list, whose table carries no such heading (3 Dec 2026 evening, DEG-022): the
+    // page's one main table is what the case means — read it and say so, instead of "no table under Products"
+    if (!t && within) {
+      const main = await readTable(page, "");
+      if (main) t = { ...main, note: `${main.note ?? ""} (no table is headed “${within}”; the page's main table was read)` };
+    }
     if (!t) {
       last = { problems: [within ? `no table under or mentioning “${within}” is on screen` : "no table or grid is on screen"], said: "" };
     } else {

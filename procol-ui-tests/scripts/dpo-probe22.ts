@@ -1,0 +1,17 @@
+import { chromium } from "playwright";
+import { signInUser } from "../src/db/dbLogin.js";
+const browser = await chromium.launch({ headless: true });
+const page = await browser.newContext({ viewport: { width: 1500, height: 950 } }).then((c) => c.newPage());
+console.log("signed in:", (await signInUser(page, 47053, 20030, "Procol Support")).how);
+await page.goto("https://cpanel.ag-ri.in/products", { waitUntil: "domcontentloaded", timeout: 120_000 });
+await page.waitForTimeout(9000);
+const btns = page.locator("button").filter({ has: page.locator(".ant-badge, [class*=badge]") });
+console.log("badge buttons:", await btns.count());
+for (let i = 0; i < await btns.count(); i++) console.log(" ", i, JSON.stringify(await btns.nth(i).evaluate((e) => ({ t: (e as HTMLElement).innerText.trim(), html: e.outerHTML.slice(0, 260) }))));
+await page.mouse.click(431, 96);
+await page.waitForTimeout(1500);
+const P = `(() => Array.from(document.querySelectorAll(".ant-popover:not(.ant-popover-hidden), .ant-dropdown:not(.ant-dropdown-hidden), .ant-modal-wrap:not([style*='display: none']), .ant-drawer-open")).map(d => (d.innerText||"").replace(/\\s+/g," ").trim().slice(0,600)))()`;
+console.log("popover:", JSON.stringify(await page.evaluate(P)));
+console.log("buttons in it:", JSON.stringify(await page.evaluate(`(() => Array.from(document.querySelectorAll(".ant-popover:not(.ant-popover-hidden) button, .ant-dropdown:not(.ant-dropdown-hidden) button, .ant-drawer-open button")).map(b => b.innerText.trim()).filter(Boolean))()`)));
+await page.screenshot({ path: "/Users/animesh/Desktop/procol/test-cases/dpo-compare/products-filter.png", clip: { x: 0, y: 0, width: 1500, height: 700 } });
+await browser.close();

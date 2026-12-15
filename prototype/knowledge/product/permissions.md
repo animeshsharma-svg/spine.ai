@@ -1,0 +1,507 @@
+# Who may do what in Procol
+
+Read from the server's permission policies (no model). Each line: a record, an action on it, and what the server looks at before allowing it (a role permission, Procol staff, a super admin, the owner, the record being in the person's own companies, a setting) — the code may need all of them or any one; a person who meets none is refused. A role permission ("module · operation") is given to a role in a team type under Admin → Roles; Procol staff and super admins pass every role check, and a company that is not a client skips it. A refused action answers with the server's message "You are not authorized to perform this action" (error 455). A case about a person from another company, or a role without the listed permission, expects that refusal.
+
+## Admin & Configuration
+- company — all vendors: looks at a role with the permission "company · read record"
+- company — all vendors under broker: looks at someone in the same company
+- company — bulk create vendor: looks at a role with the permission "company · create record" · checks: Current user category == seller
+- company — bulk create vendor error sheet: looks at a role with the permission "company · create record"; a role with the permission "company · read record"
+- company — bulk create vendor status: looks at a role with the permission "company · create record"
+- company — business partner detail: decided by the checks below
+- company — business partners: decided by the checks below
+- company — check vendor mapping: looks at someone in the same company
+- company — clone vendor: looks at a role with the permission "company · create record" · checks: Current user category == seller
+- company — create new client company: looks at Procol staff
+- company — create overview row: looks at someone in the same company · checks: not enabled
+- company — create subsidiary: looks at a role with the permission "company · create record" · checks: Current user category == seller
+- company — create team from category: looks at a role with the permission "company · update record"
+- company — create vendor member: looks at a role with the permission "company · create record"; someone in the same company
+- company — delete vendor mapping: looks at a role with the permission "company · update record"
+- company — delete vendor member: looks at a role with the permission "company · create record"; someone in the same company
+- company — destroy overview row: looks at someone in the same company · checks: not enabled
+- company — disable sso: decided by the checks below
+- company — enable sso: decided by the checks below
+- company — filter options: looks at a role with the permission "company · read record"
+- company — get subsidiaries: looks at a role with the permission "company · read record"
+- company — onboarding requests: looks at a role with the permission "company · read record"; Procol staff; someone in the same company · settings read: `procol_defined_configurations` · checks: Current user is procol employee?; not Current user is allowed to perform action?; Current user category == buyer and app configuration is given
+- company — overview: looks at someone in the same company · checks: not enabled
+- company — overview enabled: looks at someone in the same company · checks: not enabled
+- company — overview section: looks at someone in the same company · checks: not enabled
+- company — purchase groups: looks at a role with the permission "company · read record"
+- company — search my network: looks at a role with the permission "company · read record"
+- company — send invite: looks at a role with the permission "company · create record"; someone in the same company
+- company — show: looks at a role with the permission "company · read record"; Procol staff; someone in the same company · settings read: `procol_defined_configurations` · checks: Current user is procol employee?; not Current user is allowed to perform action?; Current user category == buyer and app configuration is given
+- company — sync vendors: looks at someone in the same company; a role with the permission "company · read record" · settings read: `vendor_sync_enabled`
+- company — update invite: looks at a role with the permission "company · update record"; someone in the same company
+- company — update overview row: looks at someone in the same company · checks: not enabled
+- company — update vendor member: looks at a role with the permission "company · update record"; someone in the same company
+- company — upload logo: looks at a super admin; Procol staff; someone in the same company
+- company — vendor blacklist update: looks at someone in the same company
+- company — vendor list: looks at a role with the permission "company · read record"
+- company — vendorlist filtered: looks at a role with the permission "company · read record"
+- custom configuration — fetch configs: looks at a role with the permission "app configuration · update record"
+- custom configuration — update or create: looks at a super admin; Procol staff
+- entity — create: looks at Procol staff
+- entity — update: looks at Procol staff
+- role — create: looks at a role with the permission "ActivityItemTypes · create record"
+- role — index: looks at a role with the permission "ActivityItemTypes · read record"
+- role — update: looks at a role with the permission "ActivityItemTypes · update record"
+- team — add a member from dashboard: looks at a role with the permission "team · update record"
+- team — create: looks at a role with the permission "team · create record"
+- team — delete a team: looks at a role with the permission "team · update record"; someone in the same company · checks: not Current allowed companies include? record company
+- team — edit team member: looks at a role with the permission "team · update record"; a super admin; Procol staff; someone in the same company · checks: Current user is super admin or Current user is procol employee?; ids & allowed companies of loggedin user) is given; team member is empty
+- team — filter options: looks at a role with the permission "team · read record"
+- team — get all: looks at a role with the permission "team · read record"
+- team — index: looks at a role with the permission "team · read record"
+- team — remove a member: looks at a role with the permission "team · update record"; a super admin; Procol staff; someone in the same company · checks: Current user is super admin or Current user is procol employee?; ids & allowed companies of loggedin user) is given; team member is given
+- team — remove team for company: looks at Procol staff
+- team — show: looks at a role with the permission "team · read record"
+- team — update: looks at a role with the permission "team · update record"
+- team permission — permissions for team: looks at a role with the permission "permission · read record"
+- team permission — update: looks at a super admin; Procol staff
+- user — approval workflows: looks at a role with the permission "user · create record"; a super admin; Procol staff
+- user — bulk user email verification: looks at a super admin; Procol staff; someone in the same company · checks: Current user is procol employee?; not Current user category == buyer; record == Current user
+- user — bulk user email verification template: looks at a super admin; Procol staff; someone in the same company · checks: Current user is procol employee?; not Current user category == buyer; record == Current user
+- user — create user: looks at a role with the permission "user · create record"; a super admin; Procol staff
+- user — create vendor dashboard: looks at a role with the permission "company · create record" · checks: not is flow allowed?
+- user — dropdown records: looks at a role with the permission "user · read record"
+- user — filter options: looks at a role with the permission "user · read record"
+- user — get all users: looks at a role with the permission "user · read record"
+- user — get otp for email: looks at Procol staff · checks: not Current user is procol employee?; allowed include?
+- user — get shareable audience for templates: looks at a role with the permission "user · read record"
+- user — index filter options: looks at a role with the permission "user · read record"
+- user — is flow allowed: decided by the checks below
+- user — search: looks at a role with the permission "user · read record"
+- user — show: looks at a role with the permission "user · read record"
+- user — submit for approval: looks at a role with the permission "user · create record"; a super admin; Procol staff
+- user — ucm extended field values: looks at a role with the permission "user · read record"
+- user — update user: looks at a super admin; Procol staff; someone in the same company · checks: Current user is procol employee?; not Current user category == buyer; record == Current user
+- user — user approval details: looks at a role with the permission "user · read record"; Procol staff
+- user — verify otp with generate token: decided by the checks below
+- user company mapping — recover user: looks at a super admin; Procol staff; someone in the same company · checks: not Current allowed companies include? record company; Current user is super admin or Current user is procol employee?
+- user company mapping — remove user: looks at a super admin; Procol staff; someone in the same company · checks: not Current allowed companies include? record company; Current user is super admin or Current user is procol employee?
+- open to anyone in the company (no role check): actions on company, entity, user
+
+## Analytics & Reporting
+- user audit report — send report: looks at Procol staff
+
+## Approval Engine
+- approval escalation — create: looks at a role with the permission "escalation matrix · create record"; someone in the same company
+- approval escalation — destroy: looks at a role with the permission "escalation matrix · update record"; someone in the same company
+- approval escalation — escalation matrix enabled: looks at someone in the same company
+- approval escalation — index: looks at a role with the permission "escalation matrix · read record"; someone in the same company
+- approval escalation — schema: looks at a role with the permission "escalation matrix · read record"; someone in the same company
+- approval escalation — update: looks at a role with the permission "escalation matrix · update record"; someone in the same company
+- approval flow — condition options: looks at a role with the permission "approval flows · read record"
+- approval flow — conditions: looks at a role with the permission "approval flows · read record"
+- approval flow — create approval flows: looks at a role with the permission "approval flows · create record"
+- approval flow — destroy approval flows: looks at a role with the permission "approval flows · update record"
+- approval flow — error sheet: looks at a role with the permission "approval flows · read record"
+- approval flow — index: looks at a role with the permission "approval flows · read record"
+- approval flow — options: looks at a role with the permission "approval flows · read record"
+- approval flow — populate data: looks at a role with the permission "approval flows · create record"
+- approval flow — show: looks at a role with the permission "approval flows · read record"
+- approval flow — template: looks at a role with the permission "approval flows · read record"
+- approval flow — trigger conditions: looks at a role with the permission "approval flows · read record"
+- approval flow — update approval flows: looks at a role with the permission "approval flows · update record"
+- approval flow condition — create: looks at a role with the permission "approval flows · create record"
+- approval flow condition — destroy: looks at a role with the permission "approval flows · update record"
+- approval flow condition — index: looks at a role with the permission "approval flows · read record"
+- approval flow condition — show: looks at a role with the permission "approval flows · read record"
+- approval flow condition — update: looks at a role with the permission "approval flows · update record"
+- approval flow step — create: looks at a role with the permission "approval flows · create record"
+- approval flow step — destroy: looks at a role with the permission "approval flows · update record"
+- approval flow step — index: looks at a role with the permission "approval flows · read record"
+- approval flow step — show: looks at a role with the permission "approval flows · read record"
+- approval flow step — update: looks at a role with the permission "approval flows · update record"
+- approval request — approval steps details: looks at someone in the same company
+- approval request — consult review: looks at someone in the same company
+- approval request — get approval items count: looks at someone in the same company
+- approval request — index: looks at someone in the same company
+- approval request — search approvers: looks at someone in the same company
+- approval request — update: looks at someone in the same company
+- approval request — withdraw approval: decided by the checks below
+- delegation — cancel delegation: looks at someone in the same company
+- delegation — create: looks at someone in the same company
+- delegation — show: looks at someone in the same company
+- workflow — create: looks at Procol staff
+- workflow — destroy: looks at Procol staff
+
+## Contract Module
+- contract — create: looks at a role with the permission "contract · create record"
+- contract — index: looks at a role with the permission "contract · read record"
+- contract — show: looks at a role with the permission "contract · read record"
+- contract — update: looks at a role with the permission "contract · update record"
+- contract — upload file: looks at a role with the permission "contract · create record"
+
+## Intake Management
+- intake request — applicable approval flows: looks at a role with the permission "intake · create record"
+- intake request — approvals: looks at a role with the permission "intake · read record"
+- intake request — configs: looks at a role with the permission "intake · create record"
+- intake request — create: looks at a role with the permission "intake · create record"
+- intake request — destroy: looks at a role with the permission "intake · create record"
+- intake request — download report: looks at a role with the permission "intake · read record"
+- intake request — draft: looks at a role with the permission "intake · create record"
+- intake request — generate ai questions: looks at someone in the same company; a role with the permission "intake · create record"
+- intake request — get workflow run: looks at a role with the permission "intake · read record"
+- intake request — index: looks at a role with the permission "intake · read record"
+- intake request — issue request: looks at a role with the permission "intake · update record"
+- intake request — publish: looks at a role with the permission "intake · create record"
+- intake request — purchase request: looks at a role with the permission "intake · update record"
+- intake request — run steps: looks at a role with the permission "intake · read record"
+- intake request — share: looks at a role with the permission "intake · read record"
+- intake request — show: looks at a role with the permission "intake · read record"
+- intake request — update: looks at a role with the permission "intake · update record"
+- intake request — withdraw request: looks at a role with the permission "intake · update record"
+- intake request condition — create item mapping: decided by the checks below
+- intake request condition — index: looks at a role with the permission "intake · read record"
+
+## Integration Hub
+- fx audit trail — show: decided by the checks below
+- fx datasource — create: looks at someone in the same company
+- fx datasource — destroy: looks at someone in the same company
+- fx datasource — index: looks at someone in the same company
+- fx datasource — records: looks at someone in the same company
+- fx datasource — show: looks at someone in the same company
+- fx datasource — update: looks at someone in the same company
+- fx response — assigned approver: looks at an approver of it
+- fx response — belongs to current workspace: looks at someone in the same company
+- fx response — delete record: looks at a super admin; someone in the same company · checks: vendor onboarding access?; not belongs to current workspace?; user is super admin
+- fx response — get approvals: looks at a super admin; someone in the same company; an approver of it · checks: vendor onboarding access?; not belongs to current workspace?; user is super admin
+- fx response — get shared with: looks at a super admin; someone in the same company; an approver of it · checks: vendor onboarding access?; not belongs to current workspace?; user is super admin
+- fx response — has access list access: decided by the checks below · checks: user is empty
+- fx response — has team access: decided by the checks below · checks: user is empty; team field is empty; value is empty
+- fx response — own record: decided by the checks below
+- fx response — query options: looks at a super admin; someone in the same company; an approver of it · checks: vendor onboarding access?; not belongs to current workspace?; user is super admin
+- fx response — recalculate formulas: looks at someone in the same company · checks: vendor onboarding access?; belongs to current workspace?; not vendor onboarding datasource?
+- fx response — scope allows show: looks at an approver of it · checks: user is viewer?; team field is empty; team value is empty
+- fx response — share: looks at a super admin; someone in the same company; an approver of it · checks: not show buyer?; vendor onboarding access?; user is super admin
+- fx response — show: looks at a super admin; someone in the same company; an approver of it · checks: vendor onboarding access?; not belongs to current workspace?; user is super admin
+- fx response — show buyer: looks at a super admin; someone in the same company; an approver of it · checks: vendor onboarding access?; not belongs to current workspace?; user is super admin
+- fx response — show seller: looks at a super admin; someone in the same company · checks: vendor onboarding access?; not vendor onboarding datasource?; mapping is empty
+- fx response — team scope match: decided by the checks below · checks: user is viewer?; team field is empty; team value is empty
+- fx response — update: looks at a super admin; someone in the same company; an approver of it · checks: not show buyer?; vendor onboarding access?; user is super admin
+- fx response — update buyer: looks at a super admin; someone in the same company; an approver of it · checks: not show buyer?; vendor onboarding access?; user is super admin
+- fx response — update seller: looks at someone in the same company · checks: vendor onboarding access?; belongs to current workspace?; not vendor onboarding datasource?
+- fx response — vendor onboarding access: looks at someone in the same company · checks: not vendor onboarding datasource?; mapping is empty; workspace is empty
+- fx response — vendor onboarding datasource: decided by the checks below · checks: datasource is empty
+- fx view — can interact with feed: decided by the checks below
+- fx view — create: decided by the checks below
+- fx view — index: decided by the checks below
+- fx view — records: decided by the checks below
+- fx view — show: looks at someone in the same company
+- fx view — update: decided by the checks below
+- fx workflow — run: decided by the checks below
+- open to anyone in the company (no role check): actions on fx response
+
+## Master Data Management
+- hsn master code — suggest: looks at a role with the permission "product · read record"
+- product — bulk create product error sheet: looks at a role with the permission "product · create record"
+- product — bulk create product status: looks at a role with the permission "product · create record"
+- product — conditional fields: looks at a role with the permission "product · read record"
+- product — create: looks at a role with the permission "product · create record"
+- product — destroy: looks at a super admin; a role with the permission "product · update record"
+- product — filter options: looks at a role with the permission "product · read record"
+- product — form fields: looks at a role with the permission "product · read record"
+- product — get all products: looks at a role with the permission "product · read record"
+- product — my products: looks at a role with the permission "product · read record"
+- product — product approval details: looks at a role with the permission "product · read record"
+- product — products populate: looks at a role with the permission "product · create record"
+- product — search products with config: looks at a role with the permission "product · read record"
+- product — show: looks at a role with the permission "product · read record"; Procol staff · checks: user is procol employee?
+- product — submit for approval: looks at a role with the permission "product · create record"
+- product — sync: looks at someone in the same company; a role with the permission "product · read record" · settings read: `product_sync_enabled`
+- product — update: looks at a role with the permission "product · update record"
+- product category — create: looks at a role with the permission "product category · create record"
+- product category — edit category: looks at a role with the permission "product category · update record"
+- product category — filter options: looks at a role with the permission "product category · read record"
+- product category — hierarchy childrens: looks at a role with the permission "product category · read record"
+- product category — index: looks at a role with the permission "product category · read record"
+- product category — show: looks at a role with the permission "product category · read record"
+- tax type — create: looks at Procol staff
+- tax type — destroy: looks at Procol staff
+- tax type — index: looks at Procol staff
+- tax type — show: looks at Procol staff
+- tax type — update: looks at Procol staff
+- tax type — validate: looks at Procol staff
+- unit — create: looks at a super admin
+- unit — deactivate: looks at a super admin
+- unit — populate data: looks at a super admin
+- unit — update: looks at a super admin
+- open to anyone in the company (no role check): actions on tariff codes, tds sections, unit
+
+## Other
+- ap inbox — index: looks at someone in the same company
+- ap inbox — show: looks at someone in the same company
+- ap inbox — stats: looks at someone in the same company
+- ask ai chat — attachment ocr: looks at someone in the same company · checks: Current workspace category == selling firm
+- ask ai chat — attachment ocr v2: looks at someone in the same company
+- ask ai chat — attachments ocr v3: looks at someone in the same company · checks: Current workspace category == selling firm or Current workspace category == brokerage
+- ask ai chat — audit deltas: looks at someone in the same company
+- ask ai chat — benchmark ai summary: looks at someone in the same company
+- ask ai chat — counter offer: looks at someone in the same company
+- ask ai chat — create invoice: looks at someone in the same company
+- ask ai chat — email ocr: looks at someone in the same company
+- ask ai chat — fx ocr ingest: looks at someone in the same company
+- ask ai chat — get response: looks at someone in the same company
+- ask ai chat — proposal ai summary: looks at someone in the same company
+- ask ai chat — rfp questions: looks at someone in the same company
+- ask ai chat — save chat: looks at someone in the same company
+- ask ai chat — trigger error notification: looks at someone in the same company
+- ask ai chat — vendor finder: looks at someone in the same company
+- buyer hub — all: looks at a role with the permission "buyer hub · read record"
+- buyer hub — create: looks at a role with the permission "buyer hub · create record"
+- buyer hub — edit buyer hub: looks at a role with the permission "buyer hub · update record"
+- buyer hub — error sheet: looks at a role with the permission "buyer hub · read record"
+- buyer hub — fetch buyer hubs: looks at a role with the permission "buyer hub · read record"
+- buyer hub — filter options: looks at a role with the permission "buyer hub · read record"
+- buyer hub — index: looks at a role with the permission "buyer hub · read record"
+- buyer hub — populate data: looks at a role with the permission "buyer hub · create record"
+- buyer hub — sync: looks at someone in the same company; a role with the permission "buyer hub · read record" · settings read: `buyer_hub_sync_enabled`
+- buyer hub — template: looks at a role with the permission "buyer hub · read record"
+- buyer hub — update: looks at a role with the permission "buyer hub · update record"
+- chart visualization — show: looks at someone in the same company
+- chart visualization — update: looks at someone in the same company
+- chat — show: looks at Procol staff · checks: user is procol employee? or record is valid participant?; purchase request is given
+- city — create: looks at Procol staff
+- city — destroy: looks at Procol staff
+- city — show: looks at Procol staff
+- city — update: looks at Procol staff
+- country — create: looks at Procol staff
+- country — destroy: looks at Procol staff
+- country — show: looks at Procol staff
+- country — update: looks at Procol staff
+- custom attribute — create: looks at Procol staff
+- custom attribute — list: looks at a role with the permission "trade · read record"
+- custom attribute — update: looks at a role with the permission "trade · update record"
+- customer — create: looks at a role with the permission "po · read record"
+- customer — get customer data: looks at a role with the permission "po · read record"
+- customer — get po payload: looks at a role with the permission "po · read record"
+- customer — sample payload data: looks at a role with the permission "po · read record"
+- customer — update: looks at a role with the permission "po · read record"
+- customer — update po payload: looks at a role with the permission "po · read record"
+- eg alternatives mapping — create: decided by the checks below · checks: record is empty or event group is empty
+- external request — show: decided by the checks below
+- insights — auction report: looks at a role with the permission "trade · read record"
+- insights — overview insights: looks at a role with the permission "insight · read record"
+- invitations — resend invite: looks at a role with the permission "company · create record"
+- invitations — send invite: looks at a role with the permission "company · create record"
+- ldc certificate — cancel: looks at a super admin
+- ldc certificate — create: looks at a role with the permission "MODULE NAME · create record"
+- ldc certificate — index: looks at a role with the permission "MODULE NAME · read record"
+- ldc certificate — show: looks at a role with the permission "MODULE NAME · read record"
+- order — create po: looks at a role with the permission "po · read record"
+- order — discard sourcing amendment: looks at a role with the permission "po · read record"
+- order — get po page stats: looks at a role with the permission "po · read record"
+- order — index: looks at a role with the permission "po · read record"
+- order — last po details: looks at a role with the permission "po · read record"
+- order — logs: looks at a role with the permission "po · read record"
+- order — po dms attachments: looks at a role with the permission "po · read record"
+- order — po stats details: looks at a role with the permission "po · read record"
+- order — po stats schema: looks at a role with the permission "po · read record"
+- order — push dms: looks at someone in the same company; a role with the permission "po · read record"
+- order — retry flexi purchase order: looks at a role with the permission "po · read record"
+- order — retry po media log: looks at a role with the permission "po · read record"
+- order — set purchase order status: looks at Procol staff
+- order — sourcing amendment: looks at a role with the permission "po · read record"
+- order — sync: looks at someone in the same company; a role with the permission "po · read record" · settings read: `po_sync_enabled`
+- order — update po: looks at Procol staff
+- order — update vendor code: looks at Procol staff
+- order — vendors po stats details: looks at a role with the permission "po · read record"
+- pinboard — can create chart: looks at someone in the same company
+- pinboard — show: looks at someone in the same company
+- pinboard — update: looks at someone in the same company
+- procol module — index: looks at Procol staff · checks: not user is procol employee?
+- procol module — update module access: looks at Procol staff · checks: not user is procol employee?
+- procurement tracker base — index: looks at a role with the permission "procurement tracker · read record"
+- procurement tracker base — show: looks at a role with the permission "procurement tracker · read record"
+- purchase request — applicable approval flows: looks at a role with the permission "pr · read record"; someone in the same company
+- purchase request — approvals: looks at a role with the permission "pr · read record"; someone in the same company
+- purchase request — assign pr to user: looks at a role with the permission "pr · update record"
+- purchase request — autocomplete search: looks at a role with the permission "pr · read record"
+- purchase request — bulk pr assignment: looks at Procol staff; a role with the permission "pr · read record"
+- purchase request — bulk pr assignment template: looks at Procol staff; a role with the permission "pr · read record"
+- purchase request — bulk update pr item status: looks at Procol staff; a role with the permission "pr · read record"
+- purchase request — bulk update pr item status template: looks at Procol staff; a role with the permission "pr · read record"
+- purchase request — change hold status for item: looks at someone in the same company · settings read: `is_pr_hold_enabled`
+- purchase request — close purchase request: looks at a role with the permission "pr · update record"
+- purchase request — create: looks at a role with the permission "pr · create record"
+- purchase request — create flexi order from pr: looks at a role with the permission "pr · read record"
+- purchase request — custom filter options: looks at a role with the permission "pr · read record"
+- purchase request — custom item filter options: looks at a role with the permission "pr · read record"
+- purchase request — delete or reject items: looks at a role with the permission "pr · update record"; someone in the same company
+- purchase request — delete purchase request items: looks at a role with the permission "pr · update record"
+- purchase request — error sheet: looks at a role with the permission "pr · read record"
+- purchase request — fetch attachments: looks at Procol staff; someone in the same company · checks: not Current user is procol employee?
+- purchase request — fetch item details: looks at someone in the same company; a role with the permission "pr · read record" · settings read: `pr_reordering_enabled`
+- purchase request — fetch order history: looks at someone in the same company; a role with the permission "pr · read record" · settings read: `pr_reordering_enabled`
+- purchase request — fetch order metadata: looks at someone in the same company; a role with the permission "pr · read record" · settings read: `pr_reordering_enabled`
+- purchase request — filter options: looks at a role with the permission "pr · read record"
+- purchase request — filters schema: looks at a role with the permission "pr · read record"
+- purchase request — get custom filter options: looks at a role with the permission "pr · read record"
+- purchase request — get custom item filter options: looks at a role with the permission "pr · read record"
+- purchase request — index: looks at a role with the permission "pr · read record"
+- purchase request — options: looks at a role with the permission "pr · read record"
+- purchase request — order history: looks at someone in the same company; a role with the permission "pr · read record" · settings read: `pr_reordering_enabled`
+- purchase request — partial close purchase request: looks at a role with the permission "pr · update record"
+- purchase request — populate data: looks at a role with the permission "pr · create record"
+- purchase request — pr no options: looks at a role with the permission "pr · read record"
+- purchase request — preview po creation: looks at a role with the permission "pr · create record"
+- purchase request — previous order details: looks at someone in the same company · settings read: `pr_reordering_enabled`
+- purchase request — purchase cart params: looks at a role with the permission "pr · read record"; someone in the same company
+- purchase request — recreate order for item: looks at someone in the same company; a role with the permission "pr · read record" · settings read: `pr_reordering_enabled`
+- purchase request — recreate order for items: looks at someone in the same company; a role with the permission "pr · read record" · settings read: `pr_reordering_enabled`
+- purchase request — recreate po reorder: looks at someone in the same company · settings read: `pr_reordering_enabled`
+- purchase request — reorder details with approval: looks at someone in the same company · settings read: `pr_reordering_enabled`
+- purchase request — request dormant unlock: looks at a role with the permission "pr · read record"; someone in the same company
+- purchase request — restore items: looks at a role with the permission "pr · update record"; someone in the same company · settings read: `pr_restore_enabled`
+- purchase request — searchable items: looks at a role with the permission "pr · read record"
+- purchase request — show: looks at a role with the permission "pr · read record"; someone in the same company
+- purchase request — start reorder approval: looks at someone in the same company; a role with the permission "pr · read record" · settings read: `pr_reordering_enabled`
+- purchase request — sync: looks at someone in the same company; a role with the permission "pr · read record" · settings read: `pr_sync_enabled`
+- purchase request — tabs status: looks at a role with the permission "pr · read record"
+- purchase request — template: looks at a role with the permission "pr · read record"
+- purchase request — unlock dormant: looks at a super admin; someone in the same company
+- purchase request — update: looks at a role with the permission "pr · update record"; someone in the same company
+- purchase request — upload attachments: looks at a role with the permission "pr · update record"
+- purchase request — user filter options: looks at a role with the permission "pr · read record"
+- state — create: looks at Procol staff
+- state — destroy: looks at Procol staff
+- state — index: looks at Procol staff
+- state — show: looks at Procol staff
+- state — update: looks at Procol staff
+- tag — apply: looks at a role with the permission "company · read record"; Procol staff · checks: user is procol employee?
+- tag — create: looks at a role with the permission "company · read record"; Procol staff · checks: user is procol employee?
+- tag — filter options: looks at a role with the permission "company · read record"; Procol staff · checks: user is procol employee?
+- tag — index: looks at a role with the permission "company · read record"; Procol staff · checks: user is procol employee?
+- tag — update: looks at a role with the permission "company · read record"; Procol staff · checks: user is procol employee?
+- widget data mapping — create: looks at Procol staff; a super admin; someone in the same company
+- widget data mapping — data sources: looks at someone in the same company
+- widget data mapping — update: looks at Procol staff; a super admin; someone in the same company
+- widget data mapping — validate: looks at someone in the same company
+- widget data mapping — widget data mapping module accessible: looks at a super admin; someone in the same company
+- zone — create: looks at Procol staff
+- zone — destroy: looks at Procol staff
+- zone — index: looks at Procol staff
+- zone — show: looks at Procol staff
+- zone — update: looks at Procol staff
+- open to anyone in the company (no role check): actions on city, country, order, payment, pinboard, released note, session, widget data mapping, zone
+
+## Sourcing Events (RFX)
+- bid — add feedback: looks at a super admin; the owner (who created it); someone in the same company · settings read: `is_allowed_to_close_bid` · checks: is my order
+- bid — approval workflows for surrogate bid create: looks at a role with the permission "approval flows · read record"
+- event group — all: looks at someone in the same company
+- event group — change ownership: looks at a super admin; Procol staff; the owner (who created it); a role with the permission "trade · read record"
+- event group — create: looks at a role with the permission "trade · create record"
+- event group — create clone: looks at a role with the permission "trade · create record"; someone in the same company · checks: Current allowed companies exclude?
+- event group — create proposal: looks at a role with the permission "trade · create record"; Procol staff; someone in the same company · checks: user is procol employee? and user is csm for company?
+- event group — create version: looks at a role with the permission "trade · create record"; Procol staff; someone in the same company · checks: user is procol employee? and user is csm for company?
+- event group — download report: looks at a role with the permission "trade · read record"
+- event group — download zip: looks at a role with the permission "trade · read record"
+- event group — get approvals: looks at someone in the same company
+- event group — get line items: looks at a role with the permission "trade · read record"
+- event group — history: looks at a role with the permission "trade · read record"
+- event group — index: looks at a role with the permission "trade · read record"
+- event group — move purchase request items to draft project: looks at someone in the same company; a role with the permission "trade · create record"
+- event group — participate: looks at a role with the permission "trade · read record"
+- event group — purchase cart params: looks at someone in the same company; a role with the permission "trade · create record"
+- event group — regenerate master qcs: looks at Procol staff · checks: not Current user is procol employee?; allowed include?
+- event group — scheduled: looks at a role with the permission "trade · read record"
+- event group — show: looks at a role with the permission "trade · read record"
+- event group — team buyers: looks at a super admin; Procol staff; the owner (who created it); a role with the permission "trade · read record"
+- event group — update: looks at a role with the permission "trade · create record"; Procol staff; someone in the same company · checks: user is procol employee? and user is csm for company?
+- event group — update eg cards: looks at a role with the permission "trade · read record"
+- proposal — add response: looks at Procol staff; someone in the same company · checks: user is procol employee?
+- proposal — approval workflows for proposal create: looks at Procol staff; someone in the same company · checks: user is procol employee?
+- proposal — create contract form: looks at someone in the same company; Procol staff · settings read: `is_contract_creation_enabled` · checks: user is procol employee?
+- proposal — discard draft proposal: looks at Procol staff; someone in the same company · checks: user is procol employee?
+- proposal — document: looks at Procol staff; someone in the same company · checks: user is procol employee?
+- proposal — download report: looks at a role with the permission "trade · read record"; Procol staff; someone in the same company · checks: user is procol employee?
+- proposal — general details: looks at a role with the permission "trade · read record"; Procol staff; someone in the same company · checks: user is procol employee?
+- proposal — general details options: looks at Procol staff; someone in the same company · checks: user is procol employee?
+- proposal — show: looks at a role with the permission "trade · read record"; Procol staff; someone in the same company · checks: user is procol employee?
+- proposal — submit: looks at Procol staff; someone in the same company · checks: user is procol employee?
+- proposal — update general details: looks at Procol staff; someone in the same company · checks: user is procol employee?
+- template — create: looks at a role with the permission "template · create record"
+- template — destroy: looks at a role with the permission "template · update record"; someone in the same company
+- template — dropdown by item type: looks at a role with the permission "trade · create record"; a role with the permission "template · read record"
+- template — duplicate: looks at a role with the permission "trade · create record"; a role with the permission "template · read record"
+- template — edit access lists: looks at Procol staff · checks: Current user is procol employee?
+- template — filter options: looks at a role with the permission "trade · read record"; a role with the permission "template · read record"
+- template — index: looks at a role with the permission "trade · read record"; a role with the permission "template · read record"
+- template — intake template setup: looks at Procol staff
+- template — show: looks at a role with the permission "trade · create record"; a role with the permission "template · read record"
+- template — update: looks at a role with the permission "template · update record"; someone in the same company
+- template response — applicable approval flows: looks at a super admin; someone in the same company · checks: not Current allowed companies include?; record item user == user or user is super admin; record item is vendor onboarding v2?
+- template response — reject vendor: looks at someone in the same company; a super admin · checks: record is a?; not Current allowed companies include?; record item user == user or user is super admin
+- template response — resolution: looks at a super admin; someone in the same company · checks: not Current allowed companies include?; record item user == user or user is super admin; record item is vendor onboarding v2?
+- template response — update: looks at someone in the same company
+- trade request — accept auction tnc: looks at a super admin; Procol staff; someone in the same company · checks: user is procol employee? or user is super admin
+- trade request — add audience live auction: looks at a role with the permission "trade · read record"
+- trade request — add new stage in live event: looks at the owner (who created it); a role with the permission "trade · create record"
+- trade request — aggregate savings: looks at someone in the same company; a role with the permission "trade · read record"
+- trade request — allowed to view event: looks at a role with the permission "trade · read record"
+- trade request — alternate bidding leader board: looks at someone in the same company; a role with the permission "trade · read record"
+- trade request — auction report data: looks at Procol staff; someone in the same company; a role with the permission "trade · read record" · checks: not show?; user is procol employee?
+- trade request — audience for product: looks at a role with the permission "trade · read record"
+- trade request — best line wise savings: looks at someone in the same company; a role with the permission "trade · read record"
+- trade request — bidder remarks: looks at a role with the permission "trade · read record"
+- trade request — bids controller show: looks at a role with the permission "trade · read record"
+- trade request — capa: looks at someone in the same company; a role with the permission "trade · read record" · checks: vendor company is given and allowed company include?
+- trade request — create: looks at a role with the permission "trade · create record"
+- trade request — create update vendor onboarding event: looks at a role with the permission "trade · create record" · checks: user category == buyer; user category in?
+- trade request — create vendor onboarding events: looks at a role with the permission "trade · create record"; someone in the same company · checks: not Current workspace vendor onboarding version v2?
+- trade request — create vendor onboarding events v3: looks at a role with the permission "trade · create record"
+- trade request — detailed report: looks at a role with the permission "trade · read record"
+- trade request — download event details: looks at a role with the permission "trade · read record"
+- trade request — download report: looks at a role with the permission "trade · read record"
+- trade request — download zip: looks at a role with the permission "trade · read record"
+- trade request — edit weight parameters: looks at a role with the permission "trade · create record"; Procol staff; someone in the same company · checks: user is procol employee?; not record company in?; not user is allowed to perform action?
+- trade request — event indicators: looks at a role with the permission "trade · read record"
+- trade request — event schema: looks at a role with the permission "trade · read record"
+- trade request — event summary: looks at Procol staff; someone in the same company · checks: user is procol employee?
+- trade request — get approvals: looks at someone in the same company; a role with the permission "trade · read record"
+- trade request — get channel identifiers: looks at a role with the permission "trade · read record"
+- trade request — get price trends: looks at a role with the permission "trade · read record"
+- trade request — get seller delivery stats: looks at a role with the permission "trade · read record"
+- trade request — get suspicious bids detail: looks at a role with the permission "trade · read record"
+- trade request — home page request: looks at a role with the permission "trade · read record"
+- trade request — l1 data for event: looks at a role with the permission "trade · read record"
+- trade request — move to auction: looks at a role with the permission "trade · create record"; a role with the permission "trade · read record"
+- trade request — reject: looks at a super admin; the owner (who created it)
+- trade request — rejected bids: looks at a role with the permission "trade · read record"
+- trade request — send notification to company for trade: looks at a role with the permission "trade · read record"
+- trade request — show: looks at a role with the permission "trade · read record"
+- trade request — trade config: looks at a role with the permission "trade · create record"
+- trade request — trade history: looks at Procol staff
+- trade request — update: looks at a role with the permission "trade · create record"; Procol staff; someone in the same company · checks: user is procol employee?; not record company in?; not user is allowed to perform action?
+- trade request — update currency exchange rates: looks at a role with the permission "trade · create record"; Procol staff; someone in the same company · checks: user is procol employee?; not record company in?; not user is allowed to perform action?
+- trade request — update egli: looks at a role with the permission "trade · create record"; Procol staff; someone in the same company · checks: user is procol employee?; not record company in?; not user is allowed to perform action?
+- trade request — update planner: looks at someone in the same company; a role with the permission "trade · read record"
+- trade request — update vendor validations for trade: looks at a role with the permission "trade · read record"
+- trade request — update widgets: looks at Procol staff
+- trade request — upload bid excel: looks at a role with the permission "trade · read record"
+- trade request — upload file: looks at a role with the permission "trade · read record"
+- trade request — vendor assessment resolution: looks at a role with the permission "trade · read record"
+- open to anyone in the company (no role check): actions on bid
+
+## Vendor Management
+- card — create: looks at Procol staff · checks: Current user is procol employee?
+- card — update card: looks at Procol staff · checks: Current user is procol employee?
+- preferred vendor item mapping — create: looks at a role with the permission "company · create record"
+- preferred vendor item mapping — destroy: looks at a role with the permission "company · update record"
+- preferred vendor item mapping — index: looks at a role with the permission "company · read record"
+- profile — create: looks at Procol staff · checks: Current user is procol employee?
+- profile — update: looks at Procol staff · checks: Current user is procol employee?
+- profile — upload image: looks at Procol staff · checks: Current user is procol employee?
+- section — create: looks at Procol staff · checks: Current user is procol employee?
+- section — update: looks at Procol staff · checks: Current user is procol employee?
+- vendor entity mapping — create: looks at someone in the same company · settings read: `is_vendor_entity_mapping_enabled`
+- vendor entity mapping — index: looks at someone in the same company · settings read: `is_vendor_entity_mapping_enabled`
+- vendor entity mapping — unmapped: looks at someone in the same company · settings read: `is_vendor_entity_mapping_enabled`
+- vendor entity mapping — upsert: looks at someone in the same company · settings read: `is_vendor_entity_mapping_enabled`
+- vendor validation history — can read vendors: looks at a role with the permission "company · read record"
+- vendor validation history — run status: looks at a role with the permission "company · read record"
+- vendor validation history — trigger: looks at a role with the permission "company · update record"
+- open to anyone in the company (no role check): actions on profile, section
