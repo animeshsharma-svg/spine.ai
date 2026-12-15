@@ -3,7 +3,13 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { CONFIG } from "../config.js";
 import { BasePage } from "../pages/BasePage.js";
-import { findByRecipe, listWords, readView, recipeOf, refLocator, viewText, waitForList, type Recipe, type ScreenView } from "./view.js";
+import { findByRecipe, listWords, readView as readOwnView, recipeOf, refLocator as ownRefLocator, viewText as ownViewText, waitForList, type Recipe, type ScreenView } from "./view.js";
+import { ARIA_SYSTEM, PW_VIEW, ariaLocator, ariaViewText, browserNotes, readAriaView, watchBrowser } from "./ariaView.js";
+
+// UI_EXPLORE_VIEW=playwright: read the screen as Playwright's test agents do (ariaView.ts). Off: as before.
+const readView = (page: Page): Promise<ScreenView> => (PW_VIEW ? readAriaView(page) : readOwnView(page));
+const viewText = (v: ScreenView): string => (PW_VIEW ? ariaViewText(v) : ownViewText(v));
+const refLocator = (page: Page, ref: number): Locator => (PW_VIEW ? ariaLocator(page, ref) : ownRefLocator(page, ref));
 import { SYSTEM, callModel, parseDecision, turnPrompt, type Decision } from "./brain.js";
 import { SAYS_STOP, askTester, mask, offered, type Answer, type Option, type Question } from "./ask.js";
 import { controlHeld, handedBackAt, holdStartedAt, released, takeHandSteps, takeTold, type HandStep } from "../support/liveControl.js";
@@ -81,6 +87,8 @@ export interface ExploreResult {
   byHand?: boolean;
   /** what the tester answered along the way */
   told: string[];
+  /** it stopped because the check the goal asks for was made and the app does NOT meet it — a result (a bug), not being stuck */
+  checkFailed?: boolean;
   route: { followed?: string; followedSteps?: number; savedTo?: string };
 }
 
@@ -569,6 +577,11 @@ export async function explore(page: Page, opts: ExploreOptions): Promise<Explore
   };
 
   console.log(`[explore] goal: ${mask(goal)}`);
+  if (PW_VIEW) {
+    console.log("[explore] reading the screen as Playwright's accessibility tree (Playwright view is on)");
+    watchBrowser(page);
+    browserNotes(page); // what the browser said before this goal is not about it
+  }
 
   // ── 1. a route that reached this goal before, followed first ──────────────
   const saved = loadRoute(companyId, goal);
@@ -778,7 +791,7 @@ export async function explore(page: Page, opts: ExploreOptions): Promise<Explore
     let raw = "";
     try {
       raw = await callModel([
-        { role: "system", content: SYSTEM },
+        { role: "system", content: PW_VIEW ? SYSTEM + ARIA_SYSTEM : SYSTEM },
         { role: "user", content: turnPrompt({ goal, done, told: toldRaw, lastResult, route: routeHint, screen: viewText(view) }) },
       ]);
       modelDown = 0;
@@ -847,7 +860,7 @@ export async function explore(page: Page, opts: ExploreOptions): Promise<Explore
       const proof = (d.proof ?? "").trim();
       steps.push({ step: words, status: "failed", detail: proof && provenOnScreen(proof, view) ? `On the screen: “${proof}”` : undefined, url: view.path, shot, ms: 0 });
       tell({ n, text: words, status: "failed", url: view.path, shot });
-      return finish(result(false, { reason: why }));
+      return finish(result(false, { reason: why, checkFailed: true }));
     }
     if (d.action === "done") {
       const proof = (d.proof ?? "").trim();
@@ -897,6 +910,36 @@ export async function explore(page: Page, opts: ExploreOptions): Promise<Explore
       }
       proofMisses = 0;
       lastResult = a!.option === "more" ? "The tester says the goal is NOT reached yet. Keep going." : `The tester says: "${a!.text}". Do that.`;
+      continue;
+    }
+
+    // ── a Playwright-style check (UI_EXPLORE_VIEW=playwright): looks, changes nothing ──
+    if (d.action === "verify_text" || d.action === "verify_value") {
+      const n = steps.length + 1;
+      const started = Date.now();
+      const want = d.value ?? "";
+      let words: string;
+      if (d.action === "verify_text") {
+        const seen = await page.getByText(want).filter({ visible: true }).first().isVisible().catch(() => false);
+        words = `Looked for “${want}” on the screen — ${seen ? "it is there" : "it is not there"}`;
+      } else {
+        const fc = view.controls.find((x) => x.ref === d.ref);
+        const field = `“${fc?.name || fc?.role || "the field"}”`;
+        let now = "";
+        try {
+          const loc = refLocator(page, d.ref!);
+          if (fc && (fc.role === "checkbox" || fc.role === "radio" || fc.role === "switch")) now = (await loc.isChecked({ timeout: 5_000 })) ? "checked" : "unchecked";
+          else now = await loc.inputValue({ timeout: 5_000 }).catch(async () => (await loc.innerText({ timeout: 5_000 })).replace(/\s+/g, " ").trim());
+        } catch {
+          now = fc?.value ?? "";
+        }
+        const holds = !!want && plain(now).includes(plain(want));
+        words = holds ? `Checked ${field} holds “${want}” — it does` : `Checked ${field} holds “${want}” — it shows “${now || "nothing"}”`;
+      }
+      steps.push({ step: words, status: "ok", detail: d.why || undefined, url: view.path, ms: Date.now() - started });
+      tell({ n, text: words, why: d.why, status: "ok", url: view.path });
+      done.push(`${words} (a check — nothing changed)`);
+      lastResult = `${words}. That was a check; nothing on the screen changed.`;
       continue;
     }
 
@@ -960,7 +1003,7 @@ export async function explore(page: Page, opts: ExploreOptions): Promise<Explore
         .slice(0, 200);
       errorsInRow++;
       tell({ n: 0, text: `${words} — didn't work (${msg})`, status: "retry" });
-      lastResult = `"${words}" FAILED: ${msg}. Try another way.`;
+      lastResult = `"${words}" FAILED: ${msg}. Try another way.${PW_VIEW ? browserNotes(page) : ""}`;
       if (errorsInRow >= 3) {
         const sit = await situation();
         const a = await ask({
@@ -994,6 +1037,8 @@ export async function explore(page: Page, opts: ExploreOptions): Promise<Explore
       path: pathNow(),
     });
     const msgs = after?.messages.length ? ` Messages now: ${after.messages.map((m) => `"${m}"`).join(", ")}.` : "";
+    // UI_EXPLORE_VIEW=playwright: what the browser said during this action (console errors, failed app calls).
+    const browserSaid = PW_VIEW ? browserNotes(page) : "";
     const saidNote = answered.length ? ` — the app said “${answered.join(" · ")}”` : "";
     done.push(`${words} → now at ${pathNow()}${saidNote}${changed || answered.length ? "" : " (nothing changed)"}`);
     const wentThrough = risky && (answered.length ? !refused(answered) : pathNow().split("?")[0] !== pathBefore);
@@ -1064,6 +1109,7 @@ export async function explore(page: Page, opts: ExploreOptions): Promise<Explore
         else lastResult = heard(a!, "Three actions in a row changed nothing.");
       }
     }
+    if (browserSaid) lastResult += browserSaid;
   }
 
 }

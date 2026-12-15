@@ -4,6 +4,7 @@ import { controlHeld, released } from "../support/liveControl.js";
 import { askTester, SAYS_STOP } from "../explore/ask.js";
 import { recordStuck } from "../oracle/stuck.js";
 import { CONFIG, TIMEOUTS, NAV } from "../config.js";
+import { cacheProcolAssets } from "../support/assetCache.js";
 import { uatLoginCodes, type UatCode } from "../db/uatOtp.js";
 
 /**
@@ -42,7 +43,10 @@ export class VendorPortalPage extends BasePage {
   private quickFilled = 0;
 
   async goto(): Promise<void> {
-    await this.page.goto(`${CONFIG.vendorUrl.replace(/\/$/, "")}/login`, NAV);
+    // the portal's build files from disk after the first run, and room for a slow UAT (14 Dec: the vendor browser
+    // timed out at 60 s loading the portal, the same slowness the buyer console had)
+    await cacheProcolAssets(this.page.context());
+    await this.page.goto(`${CONFIG.vendorUrl.replace(/\/$/, "")}/login`, { ...NAV, timeout: Math.max(NAV.timeout, 150_000) });
     await this.page.waitForLoadState("domcontentloaded").catch(() => {});
     await this.pause(1500);
     await this.dismissDistractions();
@@ -148,7 +152,8 @@ export class VendorPortalPage extends BasePage {
    * WRONG event (15 Oct). Without a title, the first live event is still used.
    */
   async openEvent(match: string): Promise<void> {
-    await this.page.goto(`${CONFIG.vendorUrl.replace(/\/$/, "")}/events`, NAV);
+    await cacheProcolAssets(this.page.context());
+    await this.page.goto(`${CONFIG.vendorUrl.replace(/\/$/, "")}/events`, { ...NAV, timeout: Math.max(NAV.timeout, 150_000) });
     await this.page.waitForLoadState("domcontentloaded").catch(() => {});
     await this.dismissDistractions();
     // Search if a search box exists.
@@ -237,6 +242,9 @@ export class VendorPortalPage extends BasePage {
     // vendor answers first.
     const tabs = this.page.getByRole("tab");
     await tabs.first().waitFor({ state: "visible", timeout: TIMEOUTS.MEDIUM }).catch(() => {});
+    // The stage tabs draw after "Event Overview" on a slow portal (14 Dec, FLOW-M3WWET: the names were read with only the
+    // overview on screen, the RFQ tab was never clicked, and the bid found "no Price cell"). Wait for a stage tab first.
+    await tabs.filter({ hasNotText: /^\s*(event overview|details|messages)\s*$/i }).first().waitFor({ state: "visible", timeout: 45_000 }).catch(() => {});
     const names = (await tabs.allInnerTexts().catch(() => [] as string[])).map((t) => t.replace(/\s+/g, " ").trim());
     const locked = async (i: number) => {
       const t = tabs.nth(i);
@@ -256,6 +264,11 @@ export class VendorPortalPage extends BasePage {
     if (at < 0) at = names.findIndex((n) => !!n && !/^(details|event overview|messages)$/i.test(n));
     if (at >= 0) {
       await tabs.nth(at).click({ timeout: TIMEOUTS.MEDIUM }).catch(() => {});
+      // the click must land: a slow portal can swallow it while it is still drawing — check, and click once more
+      if ((await tabs.nth(at).getAttribute("aria-selected").catch(() => null)) === "false") {
+        await this.pause(1500);
+        await tabs.nth(at).click({ timeout: TIMEOUTS.MEDIUM, force: true }).catch(() => {});
+      }
       console.log(
         `[vendor] answering the “${names[at]}” round` +
           (this.stage === "technical" && priceLocked ? " — its RFQ round is locked until the technical stage is answered" : ""),
@@ -298,7 +311,8 @@ export class VendorPortalPage extends BasePage {
     if (this.stage === "technical") return this.fillTechnical();
     await this.pause(1200);
     // The sheet arrives after the tab switch (right after a technical answer, the RFQ tab only just unlocked).
-    await this.page.locator("[role='columnheader']").filter({ hasText: /price/i }).first().waitFor({ state: "attached", timeout: 15_000 }).catch(() => {});
+    // the sheet itself can take most of a minute to draw on a slow portal (14 Dec): 15 s read an empty page as "no Price cell"
+    await this.page.locator("[role='columnheader']").filter({ hasText: /price/i }).first().waitFor({ state: "attached", timeout: 60_000 }).catch(() => {});
     // The submission sheet is an ARIA grid (role=columnheader / role=row /
     // role=cell), not an HTML table. Find the Price column index among the
     // column headers, then edit that cell in each data row.

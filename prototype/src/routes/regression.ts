@@ -15,6 +15,22 @@ import { activeSheetRun, answerRunAsk, listSheetRuns, preflight, preflightWords,
 import { sheetPrep } from "../checks/sheetCases.js";
 import { restorePendingSettings } from "../checks/companySettings.js";
 
+/**
+ * THE RUN ON SCREEN, AFTER A RELOAD (13 Dec): every event of the current suite run is kept here (the browser pictures
+ * as the latest one only), so a page opened or reloaded mid-run reads them back from GET /api/regression/live?since=n
+ * and shows the same side-by-side view. One run at a time, like the runner.
+ */
+const live: { runKeys: string[]; events: any[]; frame: string | null; side: { frame?: string; label?: string; state?: string }; done: boolean; startedAt: string } = { runKeys: [], events: [], frame: null, side: {}, done: true, startedAt: "" };
+function keep(e: any): void {
+  if (e?.type === "frame") {
+    if (e.pane === "side") { if (e.frame) live.side.frame = e.frame; if (e.label) live.side.label = e.label; if (e.state) live.side.state = e.state; }
+    else if (e.frame) live.frame = e.frame;
+    return;
+  }
+  live.events.push(e);
+  if (live.events.length > 2000) live.events.splice(0, live.events.length - 2000);
+}
+
 const COLUMNS = ["key", "id", "module", "feature", "stage", "layer", "priority", "kind", "title", "state", "needs", "runnable", "source", "prev", "part"] as const;
 
 export const handle: RouteHandler = async (ctx) => {
@@ -75,8 +91,9 @@ export const handle: RouteHandler = async (ctx) => {
     const out = ctx.sse();
     let closed = false;
     ctx.req.on("close", () => { closed = true; });
-    const emit = (e: any) => { if (!closed) out.send(e.type ?? "line", e); };
+    const emit = (e: any) => { keep(e); if (!closed) out.send(e.type ?? "line", e); };
     try {
+      if (!activeSheetRun() && keys.length) Object.assign(live, { runKeys: keys, events: [], frame: null, side: {}, done: false, startedAt: new Date().toISOString() });
       if (!keys.length) { emit({ type: "error", why: "Nothing is ticked — tick at least one case." }); return out.end(), true; }
       if (activeSheetRun()) { emit({ type: "error", why: `A run is already going (${activeSheetRun()}) — wait for it or stop it on Test sheets.` }); return out.end(), true; }
       const order = runOrder(keys);
@@ -98,9 +115,14 @@ export const handle: RouteHandler = async (ctx) => {
     } catch (e) {
       emit({ type: "error", why: String((e as Error).message).slice(0, 300) });
     } finally {
+      if (live.runKeys === keys) live.done = true;
       out.end();
     }
     return true;
+  }
+  if (ctx.path === "/api/regression/live" && m === "GET") {
+    const since = Math.max(0, Number(sp.get("since")) || 0);
+    return ctx.json({ active: activeSheetRun(), done: live.done, startedAt: live.startedAt, keys: live.runKeys, total: live.events.length, events: live.events.slice(since), frame: sp.get("frame") === "0" ? null : live.frame, side: sp.get("frame") === "0" ? {} : live.side }), true;
   }
   return ctx.json({ why: `Nothing at ${ctx.path} for ${m}.` }, 404), true;
 };

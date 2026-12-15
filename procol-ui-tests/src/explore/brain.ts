@@ -12,7 +12,9 @@
  * the screen before believing it.
  */
 
-export type ActionName = "click" | "dblclick" | "fill" | "select" | "press" | "goto" | "scroll" | "back" | "wait" | "ask" | "done" | "fail" | "stuck";
+import { PLAYWRIGHT_VIEW } from "./viewSwitch.js";
+
+export type ActionName ="click" | "dblclick" | "fill" | "select" | "press" | "goto" | "scroll" | "back" | "wait" | "ask" | "done" | "fail" | "stuck" | "verify_text" | "verify_value";
 
 export interface Decision {
   action: ActionName;
@@ -28,6 +30,11 @@ export interface Decision {
 }
 
 const ACTIONS = new Set<ActionName>(["click", "dblclick", "fill", "select", "press", "goto", "scroll", "back", "wait", "ask", "done", "fail", "stuck"]);
+/** Playwright-style checks, offered only with the Playwright view on (ariaView.ts, viewSwitch.ts). */
+if (PLAYWRIGHT_VIEW) {
+  ACTIONS.add("verify_text");
+  ACTIONS.add("verify_value");
+}
 
 export const SYSTEM = [
   `You are the explorer inside spine.ai, the QA platform that tests Procol, a B2B procurement web app.`,
@@ -152,12 +159,12 @@ export function parseDecision(raw: string, refs: Set<number>): { decision: Decis
     options,
     proof: j.proof ? String(j.proof).trim().slice(0, 200) : undefined,
   };
-  const needsRef = action === "click" || action === "dblclick" || action === "fill" || action === "select";
+  const needsRef = action === "click" || action === "dblclick" || action === "fill" || action === "select" || action === "verify_value";
   if (needsRef && d.ref === undefined) return { decision: null, problem: `"${action}" needs a ref from the controls list` };
   if (d.ref !== undefined && !refs.has(d.ref) && (needsRef || action === "press" || action === "scroll")) {
     return { decision: null, problem: `there is no control [${d.ref}] on this screen` };
   }
-  if ((action === "fill" || action === "select") && d.value === undefined) return { decision: null, problem: `"${action}" needs a value` };
+  if ((action === "fill" || action === "select" || action === "verify_value" || action === "verify_text") && d.value === undefined) return { decision: null, problem: `"${action}" needs a value` };
   if (action === "goto" && !d.value) return { decision: null, problem: `"goto" needs a path` };
   if (action === "ask" && !d.question) return { decision: null, problem: `"ask" needs a question` };
   if (action === "fail" && !d.why) return { decision: null, problem: `"fail" needs a why: what the check found` };

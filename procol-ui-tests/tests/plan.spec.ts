@@ -6,7 +6,7 @@ import { orchestrate } from "../src/support/orchestrator.js";
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { validatePlan } from "../src/plan/steps.js";
-import { runPlan } from "../src/plan/runPlan.js";
+import { runPlan, partialPlanResult } from "../src/plan/runPlan.js";
 import { EvidenceCollector } from "../src/oracle/evidence.js";
 import { FlowRecorder } from "../src/support/flowRecorder.js";
 import { judge } from "../src/oracle/oracle.js";
@@ -21,6 +21,33 @@ const companyId = COMPANY_ID ? Number(COMPANY_ID) : null;
 
 test.afterAll(async () => {
   await closeDb().catch(() => {});
+});
+
+/** Set once the run's result file is written; if it never is, afterEach writes what the run did get to. */
+let resultWritten = false;
+
+/**
+ * A run cut off before runPlan returned (the test's time limit, a crash, a thrown stop) used to save no result:
+ * Sessions and Argus then said "ended before any step, with no reason" for runs that had done steps (ARG-FT9LM).
+ * Playwright runs this hook after a timeout too, so the steps done, the step it was on and why it ended are kept.
+ */
+test.afterEach(async ({}, info) => {
+  if (resultWritten || !process.env.UI_PLAN_RESULT) return;
+  const why =
+    info.status === "timedOut"
+      ? `the run's time limit (${Math.round(info.timeout / 60_000)} min) ran out`
+      : info.error?.message
+        ? String(info.error.message).split("\n").filter(Boolean).pop()!.slice(0, 400)
+        : `it ended (${info.status}) before its last step`;
+  const partial = partialPlanResult(why);
+  if (!partial) return;
+  try {
+    mkdirSync(dirname(process.env.UI_PLAN_RESULT), { recursive: true });
+    writeFileSync(process.env.UI_PLAN_RESULT, JSON.stringify(partial, null, 2));
+    console.log(`[plan] ended early — ${why}; kept the ${partial.steps.length} step(s) it got to`);
+  } catch {
+    /* nowhere to write */
+  }
 });
 
 /**
@@ -69,8 +96,12 @@ async function signIn(page: import("@playwright/test").Page, buyerUserId?: numbe
     const who = await loginOnScreen(page, companyId);
     console.log(`[plan] signed in — ${who.how === "on-screen" ? "on screen" : `saved session (${who.fellBackBecause ?? "screen unavailable"})`}`);
   } else if (companyId) {
-    const who = await loginAsCompany(page, companyId, buyerUserId || undefined);
-    console.log(`[plan] signed in as company ${companyId}${buyerUserId ? ` (user ${who.userId}, the API setup's buyer)` : ""}`);
+    // Sign in ON SCREEN with a fresh code, as the API setup's buyer when there is one. A saved session dropped
+    // into the browser is refused by Procol: /home still opens on it and the next screen lands on /login (13 Dec:
+    // every PROCOL DEMO flow stopped at step 1 "at /login", even with a session made minutes before).
+    // loginOnScreen falls back to the saved session by itself when the account has no UAT code.
+    const who = await loginOnScreen(page, companyId, buyerUserId || undefined);
+    console.log(`[plan] signed in${buyerUserId ? " as the API setup's buyer" : ""} — ${who.how === "on-screen" ? `on screen (phone ending ${who.phoneEnding})` : `saved session (${who.fellBackBecause ?? "screen unavailable"})`}`);
   }
 }
 
@@ -302,6 +333,7 @@ test("planned test case", async ({ page }) => {
   if (result && process.env.UI_PLAN_RESULT) {
     mkdirSync(dirname(process.env.UI_PLAN_RESULT), { recursive: true });
     writeFileSync(process.env.UI_PLAN_RESULT, JSON.stringify({ ...result, verdict, ...(trace ? { trace } : {}) }, null, 2)  /* 14 Dec: request headers (the console app key) never stored */.replace(/(access-token|authorization|x-api-key|app-secret)([^A-Za-z0-9\[]{1,6})[A-Za-z0-9._\-+/=]{8,}/gi, "$1$2[removed]"));
+    resultWritten = true;
   }
   if (failure) {
     failure.message = `[${verdict.kind}] ${verdict.title}\n${verdict.rationale}\n\n${failure.message}`;

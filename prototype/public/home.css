@@ -253,6 +253,11 @@ body {
 }
 [data-theme="dark"] .sb-switch { background: var(--ds-color-primary-6, var(--primary)); }
 [data-theme="dark"] .sb-knob { transform: translateX(14px); }
+/* Playwright view (home.js initPwView): its own on/off, not the theme's. */
+.sb-pwview .sb-switch { background: var(--ds-color-neutral-3, var(--border-strong)); }
+.sb-pwview .sb-knob { transform: none; }
+.sb-pwview[aria-checked="true"] .sb-switch { background: var(--ds-color-primary-6, var(--primary)); }
+.sb-pwview[aria-checked="true"] .sb-knob { transform: translateX(14px); }
 
 /* The theme change is one circle growing from the click (home.js setTheme,
    View Transitions): no default crossfade, the new page simply on top. */
@@ -852,3 +857,14 @@ html[data-session-gone] #view-run .ss-session { display: none !important; }
   .hu-btn, .hu-x { min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) { .hu-steps .is-now .hu-dot { animation: none; } .hu-bar i { transition: none; } }
+/* Attach a test sheet as a pill like API / Browser; the native file input is hidden behind it (18 Nov). */
+.home-upload {
+  position: relative; overflow: hidden; display: inline-flex; align-items: center; gap: 8px; flex: none;
+  height: 36px; padding: 0 12px; border: 1px solid var(--border-subtle); border-radius: 999px;
+  background: transparent; color: var(--text-2); font: 500 13px/1 var(--font-sans); letter-spacing: .25px; cursor: pointer;
+  transition: background-color .25s ease, color .25s ease, border-color .25s ease;
+}
+.home-upload > .ico { width: 16px; height: 16px; flex: none; }
+.home-upload::after { content: "Attach sheet"; }
+.home-upload:hover { border-color: var(--border-strong); color: var(--text-strong); }
+.home-upload input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }

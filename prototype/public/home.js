@@ -640,6 +640,10 @@
     const failed = Number(r.failed) || 0;
     const inc = Number(r.inconclusive) || 0;
     const passed = Number(r.passed) || 0;
+    // a test-sheet run with no end time is still going — it read "Worked" at 0 of 4 (13 Dec)
+    if (r.kind === "sheet" && r.durationMs == null) return { word: "Running", cls: "live" };
+    // …and one that ended with cases left over (stopped, or cut off by a restart) never reads "Worked" (14 Dec)
+    if (r.kind === "sheet" && (Number(r.passed) || 0) + (Number(r.failed) || 0) + (Number(r.inconclusive) || 0) < (Number(r.checks) || 0)) return { word: "Stopped early", cls: "grey", why: "The run ended before every case had a result." };
     if (failed) return { word: `${num(failed)} broken`, cls: "bad" };
     // Steps the tester did in the browser (take control) were not tested by the run.
     const byHand = Number(r.byHand) || 0;
@@ -871,6 +875,34 @@
   const QUESTION = /^\s*(what|what's|whats|why|how|which|where|when|who|whose|explain|describe|define|tell me|meaning of|difference between|is there|are there|does|do|can i|can you|could you|should|is it|are)\b/i;
   const DOING = /\b(test|tests|testing|check|verify|validate|ensure|confirm|try|run|publish|create|place|submit|award|invite|bid on|open|add|delete|remove|upload|approve|reject|send|edit|update|login|log in|sign in)\b/i;
   const looksLikeQuestion = (text) => (QUESTION.test(text) || /\?\s*$/.test(text)) && !DOING.test(text);
+
+  /**
+   * "Playwright view": browser runs read the screen as Playwright's test agents do — the page's
+   * accessibility tree, clicks by its refs, text/value checks, console and failed-call notes
+   * (procol-ui-tests/src/explore/ariaView.ts). Machine-wide, for runs started after the click.
+   */
+  function initPwView() {
+    const btn = q$("#sb-pwview");
+    if (!btn) return;
+    const show = (s) => {
+      btn.setAttribute("aria-checked", String(!!s.on));
+      btn.title = s.on
+        ? "On: browser runs read the screen the way Playwright's agents do. Click for the classic way."
+        : "Off: click so browser runs read the screen the way Playwright's agents do.";
+    };
+    fetch("/api/explore-view").then((r) => (r.ok ? r.json() : null)).then((s) => s && show(s)).catch(() => {});
+    btn.addEventListener("click", async () => {
+      const on = btn.getAttribute("aria-checked") !== "true";
+      show({ on }); // at once; put back if the server says no
+      try {
+        const r = await fetch("/api/explore-view", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ on }) });
+        if (!r.ok) throw new Error(String(r.status));
+        show(await r.json());
+      } catch {
+        show({ on: !on });
+      }
+    });
+  }
 
   function initAsk() {
     const form = q$("#home-ask");
@@ -1156,10 +1188,34 @@
           /* an older server, or a run with no trail: the closing box alone, as before */
         }
       }
+      // A test-sheet run (a regression run too): say when it is still going — it read "Done · Worked" with 0 of 4
+      // cases done (Aanya, 13 Dec) — and show its cases with their steps and reasons (the sheet report) right here.
+      let sheetLive = null;
+      if (r.kind === "sheet") {
+        try {
+          const j = await getJson("/api/sheets/runs");
+          if (sessionInHash() !== id) return;
+          if (j.active === id) {
+            const me = (j.runs ?? []).find((x) => x.id === id);
+            // A REGRESSION RUN STILL GOING opens its live screen (Aanya, 14 Dec: "when i open any running from sessions
+            // page, this is all i get"): the Regression suite page rejoins it — steps left, the browser right.
+            if (/^regression-/.test(String(me?.sheet ?? ""))) { location.hash = "#/regression"; return; }
+            const done = me ? Object.values(me.counts ?? {}).reduce((a, b) => a + (Number(b) || 0), 0) : 0;
+            sheetLive = { done, total: me?.total ?? r.checks ?? 0 };
+          }
+        } catch { /* an older server: the closing box as before */ }
+      }
+      const sheetHtml = r.kind === "sheet"
+        ? `<iframe class="ss-sheet-report" title="Cases of this run" src="/api/sheets/report?run=${encodeURIComponent(id)}" style="width:100%;height:70vh;border:1px solid var(--border-subtle);border-radius:10px;margin-top:12px;background:#fff"></iframe>`
+        : "";
       ss.end({
-        tone: { ok: "ok", bad: "bad", grey: "stop" }[st.cls] || "skip",
-        title: st.why || (r.headline && r.headline !== "—" ? r.headline : st.word),
+        tone: sheetLive ? "skip" : { ok: "ok", bad: "bad", grey: "stop" }[st.cls] || "skip",
+        title: sheetLive
+          ? `Still running: ${sheetLive.done} of ${sheetLive.total} case${sheetLive.total === 1 ? "" : "s"} done`
+          : st.why || (r.headline && r.headline !== "—" ? r.headline : st.word),
+        html: sheetHtml,
         lines: [
+          sheetLive ? "Watch it live on the Regression suite page (the panel on the right). Reload this page after for the results." : "",
           r.kind === "journey" && r.steps ? `${plural(r.steps, "step", "steps")} in the browser.` : "",
           r.ts ? `Ran ${fullTime(r.ts)}.` : "",
         ],
@@ -1309,6 +1365,7 @@
     initProfile();
     initMenus();
     initAsk();
+    initPwView();
     initTypewriter();
     initClicks();
     pollBrowser();

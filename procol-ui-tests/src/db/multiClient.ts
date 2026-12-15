@@ -155,6 +155,13 @@ async function resolveCompanyLoginRaw(companyId: number, preferUserId?: number):
     viaOperator = !!row;
   }
   if (!row) return null;
+  // A user of ANOTHER company who works here (PROCOL DEMO's QA buyer belongs to the operator's company) is an
+  // operator too, whichever query found them: the login screen then needs this company's UAT code, not theirs
+  // (13 Dec: the run looked for the operator's own code, found none and fell back to a session Procol refused).
+  if (!viaOperator && row.id != null) {
+    const home = await db().query(`select company_id from users where id = $1`, [row.id]).catch(() => ({ rows: [] as any[] }));
+    if (home.rows[0] && Number(home.rows[0].company_id) !== companyId) viaOperator = true;
+  }
   const nameRow = await db().query(`select name from companies where id = $1`, [companyId]);
   return {
     companyId,

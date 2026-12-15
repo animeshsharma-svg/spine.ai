@@ -116,7 +116,7 @@ export interface TokenClient {
    * "no tests yet", and "Run" hands the ticked parts to the suite instead of
    * the case library.
    */
-  suite?: "aanya-rfp" | "p2p-collection";
+  suite?: "aanya-rfp" | "p2p-collection" | "jindal-po-grn";
   /**
    * The web console this account's users sign in at (its origin). The P2P collection sends it
    * as the Origin/Referer the API expects beside the phone + code login.
@@ -309,6 +309,45 @@ export const TOKEN_CLIENTS: TokenClient[] = [
     scopeNote: "",
     browserJourneys: false,
     browserNote: "This account runs its RFP flow through the API only — no browser journeys yet.",
+  },
+  {
+    /**
+     * JINDAL REDESIGN (10 Dec 2026, Aanya): the p2p-v4 redesign preview frontend talking to the
+     * Jindal redesign sandbox API. The sandbox returns company.id = null, so 900004 is the
+     * platform's own key, like 900001/900003. Buyer = "Jindal Buyer" (super admin), fixed OTP.
+     * Design reference for the PO and GRN screens: https://procol-design-2027.vercel.app
+     */
+    id: 900004,
+    name: "Jindal Redesign",
+    note: "p2p-v4 redesign preview · own sandbox · signs in per run · PO → GRN",
+    apiBaseUrl: "https://procol-sandbox-demo-jindal-redesign.ag-ri.in/api",
+    headerName: "access-token",
+    tokenFiles: [".env"],
+    tokenVar: "JINDAL_REDESIGN_ACCESS_TOKEN",
+    appVersion: "9.4.511",
+    appKey: "console_app_key",
+    appSecret: "",
+    appSecretVar: "JINDAL_REDESIGN_APP_SECRET",
+    otpFromEnv: { phoneVar: "JINDAL_REDESIGN_PHONE", codeVar: "JINDAL_REDESIGN_OTP" },
+    /** One purchase order row (flexi datasource Z1pYWmM=): proof the token is Jindal's. */
+    dataProbe: "/fx_views/records?datasource_uuid=Z1pYWmM%3D&page=1&per_page=1",
+    // API mode runs the redesign's PO → GRN suite (src/checks/jindalPoGrn.ts), not the event planner.
+    suite: "jindal-po-grn",
+    origin: "https://client-feat-p2p-v4.preview.procol.tech",
+    covers:
+      "The redesigned purchase order and goods receipt screens: raise a PO with every field, " +
+      "then receive it as a GRN (full, partial, over-quantity) and check what was saved.",
+    featureScope: ["po", "p2p.grn"],
+    scopeNote: "Redesign sandbox: purchase orders and goods receipts only.",
+    browserJourneys: false,
+    browserNote:
+      "The ready-made UAT journeys don't run here. Typed cases sign in on screen at the p2p-v4 preview with the saved phone and code.",
+    browserLogin: {
+      appUrl: "https://client-feat-p2p-v4.preview.procol.tech",
+      apiUrl: "https://procol-sandbox-demo-jindal-redesign.ag-ri.in/api",
+      phoneVar: "JINDAL_REDESIGN_PHONE",
+      codeVar: "JINDAL_REDESIGN_OTP",
+    },
   },
 ];
 

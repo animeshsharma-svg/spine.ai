@@ -18,6 +18,7 @@
  *   GET  /api/sheets/questions[?format=xlsx] the product questions the derivations could not settle
  */
 import type { RouteHandler } from "./index.js";
+import { checkFlowVendors, FLOW_SHEET } from "./flowVendors.js";
 import { addSheetCases, importSheetBuffer, listSheets, sheetCaseById, sheetCases, sheetPrep, sheetProfile, TYPED_SHEET } from "../checks/sheetCases.js";
 import { caseFromText, suggestEdgeCases, understandCase } from "../checks/singleCase.js";
 import { deriveCases, allQuestions } from "../agents/deriveCases.js";
@@ -277,8 +278,23 @@ export const handle: RouteHandler = async (ctx) => {
         role: String(r.role || "Buyer"), portal: String(r.portal || "Buyer portal"), preconditions: String(r.preconditions || "-"), configs: String(r.configs || "None"), testData: String(r.testData || "-"),
         steps: Array.isArray(r.steps) ? r.steps.map(String) : String(r.steps).split(/\n+/).filter(Boolean), expected: String(r.expected || "-"), priority: String(r.priority || "Medium"),
         testType: String(r.testType || "Positive"), status: "Not Run", reference: r.reference ? String(r.reference) : undefined,
+        _realVendors: Array.isArray(r.realVendors) ? r.realVendors.map(String) : [], _flowPr: Number(r.flowPr) || 0,
       }));
-    const added = addSheetCases(clean, String(b?.sheet || TYPED_SHEET));
+    // REAL VENDORS (Aanya + Animesh, 13 Dec 2026): only a Build-your-own-flow case may name any, at most a few, and
+    // each must be mapped to its PR's products right now — checked here, so nothing else can slip a vendor in.
+    const sheetId = String(b?.sheet || TYPED_SHEET);
+    for (const c of clean) {
+      const want: string[] = c._realVendors;
+      const pr: number = c._flowPr;
+      delete c._realVendors; delete c._flowPr;
+      if (pr && sheetId === FLOW_SHEET && /^FLOW-/i.test(c.id)) c.flowPr = pr;
+      if (!want.length) continue;
+      if (sheetId !== FLOW_SHEET || !/^FLOW-/i.test(c.id)) return ctx.json({ why: "Real vendors can only be added to a flow made with Build your own flow." }, 400), true;
+      const checked = await checkFlowVendors(Number(b?.companyId) || 198678, pr, want).catch((e) => ({ why: `Procol's database did not answer (${(e as Error).message.slice(0, 100)}). Is the VPN on?` }));
+      if ("why" in checked) return ctx.json({ why: checked.why }, 400), true;
+      c.realVendors = checked.ok;
+    }
+    const added = addSheetCases(clean, sheetId);
     return ctx.json({ added: added.map((c) => ({ id: c.id, sheet: c.sheet, title: c.title })), sheet: added[0]?.sheet ?? TYPED_SHEET }), true;
   }
   if (ctx.path === "/api/sheets/case") {

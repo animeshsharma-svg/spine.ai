@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "@playwright/test";
 
 /**
  * ASKING THE TESTER, MID-RUN.
@@ -65,6 +66,21 @@ export function mask(text: string): string {
   return out;
 }
 
+/**
+ * Move the Playwright test's time limit by `ms` (negative gives time back). Outside a test (a script run) there is
+ * no limit to move. The time a person takes to answer is theirs, not the run's: a plan has 12 minutes, and three
+ * runs on 14 Dec spent them waiting on questions, hit the limit mid-question and ended with nothing saved
+ * (Argus ARG-FT9LM, "browser runs end before any step").
+ */
+function shiftLimit(ms: number): void {
+  try {
+    const t = test.info();
+    if (t.timeout > 0) t.setTimeout(Math.max(1, t.timeout + ms));
+  } catch {
+    /* not inside a Playwright test */
+  }
+}
+
 /** Ask and wait. Null when there is nobody to ask (not started from the dashboard) or no answer came in time. */
 export async function askTester(q: Question, timeoutMs = Number(process.env.UI_EXPLORE_ASK_MS) || 15 * 60_000): Promise<Answer | null> {
   const dir = process.env.UI_EXPLORE_DIR;
@@ -75,25 +91,32 @@ export async function askTester(q: Question, timeoutMs = Number(process.env.UI_E
   rmSync(file, { force: true });
   console.log(`[ask] ${JSON.stringify({ runId, n, ...q })}`);
   const until = Date.now() + timeoutMs;
-  while (Date.now() < until) {
-    if (existsSync(file)) {
-      try {
-        const a = JSON.parse(readFileSync(file, "utf8"));
-        const text = String(a?.text ?? "").trim();
-        const option = a?.option ? String(a.option) : null;
-        if (text || option) {
-          noteSecrets(text);
-          console.log(`[ask-answered] ${JSON.stringify({ n, option, text: mask(text).slice(0, 300) })}`);
-          return { option, text: text || q.options.find((o) => o.id === option)?.label || "" };
+  // The whole wait is added before it starts (the limit must not fire mid-question); what the person did not use
+  // is given back once they answer, so the run gets exactly the time it waited.
+  shiftLimit(timeoutMs);
+  try {
+    while (Date.now() < until) {
+      if (existsSync(file)) {
+        try {
+          const a = JSON.parse(readFileSync(file, "utf8"));
+          const text = String(a?.text ?? "").trim();
+          const option = a?.option ? String(a.option) : null;
+          if (text || option) {
+            noteSecrets(text);
+            console.log(`[ask-answered] ${JSON.stringify({ n, option, text: mask(text).slice(0, 300) })}`);
+            return { option, text: text || q.options.find((o) => o.id === option)?.label || "" };
+          }
+        } catch {
+          /* half-written: read it again next tick */
         }
-      } catch {
-        /* half-written: read it again next tick */
       }
+      await new Promise((r) => setTimeout(r, 700));
     }
-    await new Promise((r) => setTimeout(r, 700));
+    console.log(`[ask-answered] ${JSON.stringify({ n, option: null, text: "", timedOut: true })}`);
+    return null;
+  } finally {
+    shiftLimit(-Math.max(0, until - Date.now()));
   }
-  console.log(`[ask-answered] ${JSON.stringify({ n, option: null, text: "", timedOut: true })}`);
-  return null;
 }
 
 /** Options the model offered, as ids the tester's pick comes back with. */

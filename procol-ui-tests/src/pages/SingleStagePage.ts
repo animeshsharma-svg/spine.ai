@@ -714,8 +714,14 @@ export class SingleStagePage extends BasePage {
       await cb.click({ timeout: 5_000, force: true }).catch(() => {});
       await this.page.keyboard.type(query, { delay: 30 });
     }
-    await this.pause(1500);
     const esc = query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    // UAT's vendor search can take 15 s+ to answer: wait for THIS vendor's row, not a fixed 1.5 s (14 Dec, FLOW-M3WWET:
+    // Vendor 1 came back in time, Vendor 2 did not, and the event was published with one vendor)
+    await this.page
+      .locator(".ant-select-dropdown:not(.ant-select-dropdown-hidden) [role='option'], .ant-select-dropdown:not(.ant-select-dropdown-hidden) [role='menuitem'], .ant-dropdown:not(.ant-dropdown-hidden) [role='menuitem']", { hasText: new RegExp(esc, "i") })
+      .first()
+      .waitFor({ state: "visible", timeout: 45_000 })
+      .catch(() => {});
     // Only the option that matches the name — never "the first option", which
     // invited whichever real supplier the search returned (unless explicitly allowed).
     const picked = await this.clickIfPresent(

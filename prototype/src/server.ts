@@ -415,6 +415,7 @@ const server = createServer(async (req, res) => {
         deletePoRun(id) ? "PO run" : null,
         deleteTrail(id) ? "journey trail" : null,
         deletePlanRun(id) ? "typed browser run" : null,
+        (await import("./checks/sheetRunner.js")).deleteSheetRun(id) ? "test sheet run" : null,
       ].filter(Boolean);
       // A discarded run is no longer a saved one.
       try {
@@ -728,7 +729,36 @@ const server = createServer(async (req, res) => {
         };
       });
 
-      const runs = [...api, ...journeys, ...poRuns, ...typed]
+      // Test-sheet runs (a guided session's Run step, or a sheet run from Test sheets): one row per run,
+      // so a session's verdicts are reachable here too (10 Dec — they were listed nowhere on this page).
+      const { listSheetRuns, loadSheetRun } = await import("./checks/sheetRunner.js");
+      const sheetRuns = listSheetRuns(20).map((s) => {
+        const full = loadSheetRun(s.id);
+        const c = s.counts;
+        const inc = (c["Partly checked"] ?? 0) + (c["Couldn't tell"] ?? 0) + (c["Not run"] ?? 0);
+        return {
+          id: s.id,
+          ts: s.startedAt,
+          request: `test sheet: ${s.sheet} (${s.total} cases)`,
+          companyName: full?.companyId != null ? String(full.companyId) : null,
+          headline: c.Fail ? `${c.Fail} of ${s.total} cases failed` : null,
+          passed: c.Pass ?? 0,
+          failed: c.Fail ?? 0,
+          inconclusive: inc,
+          checks: s.total,
+          findings: full?.cases.filter((x) => x.bug).length ?? 0,
+          mismatches: 0,
+          provider: "",
+          kind: "sheet" as const,
+          durationMs: s.endedAt ? Date.parse(s.endedAt) - Date.parse(s.startedAt) : undefined,
+          reports: [
+            { label: "📊 Sheet report", href: `/api/sheets/report?run=${q(s.id)}` },
+            { label: "📗 Workbook", href: `/api/sheets/export?run=${q(s.id)}` },
+          ],
+        };
+      });
+
+      const runs = [...api, ...journeys, ...poRuns, ...typed, ...sheetRuns]
         .sort((a, b) => String(b.ts ?? "").localeCompare(String(a.ts ?? "")))
         .slice(0, 40);
       return json(res, { runs });
@@ -895,6 +925,57 @@ const server = createServer(async (req, res) => {
          * for, one check per step of the suite's report.
          */
         const poAccount = isTokenClient(c) ? tokenClient(c) : undefined;
+        /**
+         * JINDAL REDESIGN (10 Dec): the redesign's PO → GRN suite (checks/jindalPoGrn.ts) — the API planner knows
+         * only event calls. One check per request, saved as an API run so its failures are filed on the Bugs page.
+         */
+        if (poAccount?.suite === "jindal-po-grn") {
+          const { runJindalPoGrn } = await import("./checks/jindalPoGrn.js");
+          send("line", { line: `Running the PO → GRN API suite on ${poAccount.name}: create a PO with every field, submit, release, receive it on a GRN, and the rules each step must keep.` });
+          send("plan", { cases: 20, runnable: 20, skipped: [] });
+          const rows: CheckResult[] = [];
+          await runJindalPoGrn(
+            poAccount,
+            (k) => {
+              const row = noMatchRow();
+              Object.assign(row, {
+                id: k.id, flowId: k.flowId, module: k.flowId === "po" ? "po" : "grn", scenario: k.title, priority: k.priority,
+                severity: k.priority === "P0" ? "high" : k.priority === "P1" ? "medium" : "low",
+                expected: k.expected, inconclusive: !!k.inconclusive, inputSummary: `${k.method} ${k.path}`,
+                request: { method: k.method, path: k.path, ...(k.body !== undefined ? { body: k.body } : {}) },
+                httpStatus: k.status, accepted: !!k.status && k.status < 300, message: `${k.message}${!k.pass && k.bug ? ` (${k.bug} on the Jindal bug sheet)` : ""}`,
+                durationMs: k.ms, pass: k.pass,
+                verdict: k.pass ? `${k.id} — passed` : `${k.id} — failed: expected the API to ${k.expected === "reject" ? "refuse it" : "accept it"}`,
+                // a failure the team already logged carries its row of the Jindal bug sheet: the Bugs page names it by that
+                ...(!k.pass && k.bug ? { knownBug: { id: k.bug, sheet: "Jindal Redesign P2P Bugs", title: `[${k.bug}] ${k.title}`, status: "OPEN", reported: "", priority: k.priority, blocker: false } } : {}),
+              });
+              rows.push(row);
+              send("check", { check: row });
+            },
+            (line) => send("line", { line }),
+          ).catch((e) => {
+            // the suite could not start (sign-in or the first call never answered): one not-tested row that says why,
+            // instead of "no API test could be written" (11 Dec: the sandbox stopped answering for minutes at a time)
+            const why = String((e as Error).message).slice(0, 200);
+            send("line", { line: `The suite stopped: ${why}` });
+            if (!rows.length) {
+              const row = noMatchRow();
+              Object.assign(row, { id: "JR-API-00", flowId: "po", module: "po", scenario: "Reach the Jindal sandbox", inconclusive: true, pass: false, message: `not tested — the sandbox did not answer (${why})`, verdict: "not tested — the sandbox did not answer" });
+              rows.push(row);
+              send("check", { check: row });
+            }
+          });
+          const savedRunId = newRunId();
+          saveRun({
+            id: savedRunId, ts: new Date(startedAt).toISOString(), request: `API: ${text}`, companyId: c, companyName: String(c),
+            provider: providerLabel(), durationMs: Date.now() - startedAt, report: undefined, events: [], flowResults: [], validationResults: [],
+            checkResults: rows,
+          });
+          const failed = rows.filter((r) => !r.pass && !r.inconclusive).length;
+          send("line", { line: `${rows.length - failed} passed, ${failed} failed — the failures are on the Bugs page. Test report: /api/test-report?run=${savedRunId}` });
+          send("done", { ok: true, total: rows.length, runId: savedRunId });
+          return res.end();
+        }
         /**
          * A TYPED CASE ON A P2P-COLLECTION ACCOUNT names folders of the collection: "invoice",
          * "GRN", "bill", "acknowledge", "intake", "purchase request", "event". Those run as the

@@ -355,7 +355,7 @@ function launch(
  * and a shell has opinions about quoting that a JSON blob does not survive.
  */
 export function runUiPlan(
-  opts: { plan: unknown; companyId: number; runId?: string; headed?: boolean; showLogin?: boolean; slowMo?: number; warm?: boolean; discover?: boolean; converse?: boolean; askMs?: number; settingsApplied?: string[] },
+  opts: { plan: unknown; companyId: number; runId?: string; headed?: boolean; showLogin?: boolean; slowMo?: number; warm?: boolean; discover?: boolean; converse?: boolean; askMs?: number; settingsApplied?: string[]; /** real vendors a Build-your-own-flow case may invite (13 Dec) */ allowVendors?: string[] },
   emit: (e: UiRunEvent) => void,
 ): { stop: () => void } {
   const dir = join(UI_TESTS_DIR, ".plans");
@@ -386,6 +386,9 @@ export function runUiPlan(
     ...(opts.askMs ? { UI_EXPLORE_ASK_MS: String(opts.askMs), UI_FAIL_HOLD_MS: String(opts.askMs) } : {}),
     // the company settings the runner switched before this plan (its require_setting steps check this)
     UI_SETTINGS_APPLIED: (opts.settingsApplied ?? []).join(","),
+    // the real vendors this one case may invite and find on its published event (runPlan auditPublishedAudience);
+    // always set, so a value left in the server's own environment never reaches another run
+    SPINE_ALLOWED_VENDORS: (opts.allowVendors ?? []).join("\n"),
     // A plan run can ask the tester too (no event fits the case: create one,
     // pick one, or stop) — the explorer's question channel, same folder.
     UI_EXPLORE_DIR: dir,

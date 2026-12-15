@@ -707,15 +707,36 @@ const jsonType = (v: unknown) => (v === null ? "null" : Array.isArray(v) ? "arra
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b) || (a !== null && b !== null && typeof a !== "object" && typeof b !== "object" && String(a) === String(b));
 
 const HTTP_CODES = new Set([200, 201, 202, 204, "200", "201", "202", "204"]);
-function judgeAssertion(a: Assertion, reply: Reply, value: unknown): { pass: boolean | null; actual: string } {
+
+/** Paths that are about the refusal itself, not about the record. */
+const REFUSAL_PATH = /^(\$\.?)?(error(\.(code|message|msg|status))?|errors?(\[\*\])?\.(code|message)|message|code|error_code|error_message)$/i;
+
+/**
+ * What a refused reply says, for an assertion about the refusal: the reply's own body when it carries that
+ * path, else Procol's code and message as `{ error: { code, message }, code, message }` (a numeric code stays a
+ * number). Undefined for any other path, or when nothing came back at all.
+ */
+export function refusalBody(reply: Pick<Reply, "status" | "data" | "code" | "message" | "notSent">, path: string): unknown {
+  if (reply.notSent || reply.status === 0 || !REFUSAL_PATH.test(path.trim())) return undefined;
+  if (reply.data && typeof reply.data === "object" && resolveAll(reply.data, path).some((v) => v !== MISSING)) return reply.data;
+  const code = reply.code === undefined ? undefined : /^-?\d+$/.test(reply.code) ? Number(reply.code) : reply.code;
+  const message = reply.message;
+  return { error: { code, message, msg: message, status: reply.status }, errors: [{ code, message }], code, message, error_code: code, error_message: message };
+}
+export function judgeAssertion(a: Assertion, reply: Reply, value: unknown): { pass: boolean | null; actual: string } {
   // "status is 200" on a field named status: the plan meant the HTTP status, not a data field that happens to
   // be called status (seen 5 Nov: the round's own status "active" was compared with 200 and failed a sound case)
   if ((a.op === "equals" || a.op === "one_of") && /(^|\.)status$/.test(a.path.replace(/^\$\.?/, "")) && (Array.isArray(value) ? value.every((v) => HTTP_CODES.has(v as never)) : HTTP_CODES.has(value as never)))
     return { pass: reply.status >= 200 && reply.status < 300, actual: `HTTP ${reply.status}` };
   if (a.op === "status") return { pass: value === "4xx" ? reply.status >= 400 && reply.status < 500 : reply.status === Number(value), actual: `HTTP ${reply.status}` };
   if (a.op === "status_2xx") return { pass: reply.status >= 200 && reply.status < 300, actual: `HTTP ${reply.status}` };
-  if (!reply.ok) return { pass: null, actual: `the read was refused (${said(reply)}), so the field could not be checked` };
-  const vals = resolveAll(reply.data, a.path);
+  // A refusal is checked against the refusal itself when the assertion is about it (error.code, error.message,
+  // message, code): API-XDPRE-011 expected HTTP 422 with error code 2, Procol answered exactly that, and the case
+  // was left "couldn't tell" because every field of a refused reply counted as unreadable (ARG-HZELV, 26 runs).
+  // Any other field of a refused read still can't be checked.
+  const body = reply.ok ? reply.data : refusalBody(reply, a.path);
+  if (body === undefined) return { pass: null, actual: `the read was refused (${said(reply)}), so the field could not be checked` };
+  const vals = resolveAll(body, a.path);
   const present = vals.filter((v) => v !== MISSING);
   // A field that is simply not in the reply proves nothing about its value:
   // the plan may name a field this reply does not carry. Only "exists" and

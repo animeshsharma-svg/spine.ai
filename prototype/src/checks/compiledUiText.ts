@@ -91,6 +91,18 @@ export function storedTextPlan(caseId: string): StoredTextPlan | undefined {
   return load().get(caseId);
 }
 
+/**
+ * True when a plan only opens screens, makes the general "the page looks fine" checks, and hands the rest to a
+ * person (ask_tester). Such a "partial" plan holds none of the case's point (15 Dec: PRD-PR-007 "PR Dashboard not
+ * available below Growth" = open Purchase Requisitions, ask the tester, page clean): it is a case that needs a
+ * step, not one that runs part-checked. A plan with any real action or a specific check is not caught.
+ */
+const HOLDS_NO_POINT = /^(open_[a-z_]+|go_to|pr_tab|switch_tab|switch_portal|vendor_open_event|require_setting|expect_screen_clean|expect_no_error|expect_navigated|expect_visible|expect_text|expect_events_list|ask_tester)$/;
+export function testerHoldsThePoint(steps: Array<string | { step?: string }>): boolean {
+  const names = steps.map((s) => (typeof s === "string" ? s : String(s?.step ?? "")));
+  return names.includes("ask_tester") && names.every((n) => HOLDS_NO_POINT.test(n));
+}
+
 export function allStoredTextPlans(): StoredTextPlan[] {
   return [...load().values()];
 }
