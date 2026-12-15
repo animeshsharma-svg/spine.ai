@@ -6,7 +6,8 @@
  *
  * No model: the words are read by rules, so the same sentence always gives the same journey, at once and free.
  * What the sentence does not say takes the builder's default and is listed under "I assumed", never hidden.
- * QA vendors only bid (Animesh, 3 Dec); at most two bid for now (the start-state builder makes one or two).
+ * The vendors are the company's real ones (Aanya, 15 Dec): "vendor 1 / 2" means the 1st / 2nd who can sign in, and the
+ * page also matches a vendor's own name. At most two bid for now (the start-state builder makes one or two).
  *
  * parseJourney(text) → { journey: boolean, f: {way, lines, qty, award, po, prNo, bids:[{i, price}], invite:[i]}, notes: [] }
  * `journey` is false when the words name none of PR / event / bid / award / PO — the page then searches the suite.
@@ -91,13 +92,13 @@
     }
     if (!seen.size && saysBid) {
       seen.set(0, { i: 0, price: "100", bid: true }); seen.set(1, { i: 1, price: "90", bid: true });
-      notes.push("QA_Platform Vendor 1 bids 100 and Vendor 2 bids 90 (the sentence names no vendor or price).");
+      notes.push("The first two vendors who can sign in bid 100 and 90 (the sentence names no vendor or price).");
     } else if (!seen.size) {
       seen.set(0, { i: 0, price: "", bid: false }); seen.set(1, { i: 1, price: "", bid: false });
-      notes.push("Invites QA_Platform Vendor 1 and Vendor 2; nobody bids (say who bids and at what price).");
+      notes.push("Invites the company's vendors; nobody bids (say who bids and at what price).");
     }
     const DEFAULT_PRICE = ["100", "90", "95", "105"];
-    for (const v of seen.values()) if (v.bid && !v.price) { v.price = DEFAULT_PRICE[v.i]; notes.push(`QA_Platform Vendor ${v.i + 1} bids ${v.price} (no price given).`); }
+    for (const v of seen.values()) if (v.bid && !v.price) { v.price = DEFAULT_PRICE[v.i]; notes.push(`Vendor ${v.i + 1} bids ${v.price} (no price given).`); }
     let bidders = [...seen.values()].filter((v) => v.bid).sort((a, b) => a.i - b.i);
     if (bidders.length > MAX_BIDDERS) {
       const drop = bidders.slice(MAX_BIDDERS);
@@ -107,8 +108,6 @@
     }
     f.invite = [...seen.keys()].sort((a, b) => a - b);
     f.bids = bidders.map((v) => ({ i: v.i, price: v.price }));
-    // a real supplier named as a bidder: only QA vendors take part
-    if (/\b(?:from|by)\s+(?!qa[_ ]?platform|vendor\b|the\b|this\b|a\b|an\b)[a-z][a-z&.\- ]{2,40}\s+(?:bids?|quotes?)\b/i.test(raw)) notes.push("Only QA_Platform vendors bid in a test flow, never a real supplier.");
 
     // after the bids
     const noAward = /\b(no award|don'?t award|do not award|without (an )?award|skip (the )?award)\b/.test(t);

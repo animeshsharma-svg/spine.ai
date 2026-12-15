@@ -76,7 +76,21 @@ import {
   settleRunnability,
   blockedOnReference,
   coverFromContent,
+  variantParity,
+  settleSorting,
+  concreteExpected,
 } from "../prd/caseText.js";
+
+/** tidyScenarios keeps at most PER_SCENARIO cases a scenario and TOTAL in all: whatever it would cut is logged (benchmark PRD, finding 9). */
+const PER_SCENARIO = 40;
+const TOTAL = 200;
+function logCuts(groups: Array<{ sc: any; cases: any[] }>, log: string[], where: string) {
+  groups.forEach((g, k) => {
+    if (g.cases.length > PER_SCENARIO) log.push(`CUT (${where}): scenario ${k + 1} "${clip(str(g.sc?.title), 60)}" had ${g.cases.length} cases; the last ${g.cases.length - PER_SCENARIO} were dropped`);
+  });
+  const all = groups.reduce((n, g) => n + Math.min(PER_SCENARIO, g.cases.length), 0);
+  if (all > TOTAL) log.push(`CUT (${where}): ${all} cases written; the last ${all - TOTAL} were dropped`);
+}
 
 const here = dirname(fileURLToPath(import.meta.url));
 const DATA = join(here, "..", "..", "data");
@@ -234,7 +248,7 @@ const CASE_RULES = [
   "- ONE CASE = ONE COMPONENT'S RELATED CHECKS. Combine the related checks of the SAME component (one dropdown, one field, one button, one screen section) into one case — at most 4, asserted together in one crisp expected result. Split only across components, across sides, or where one failing check would hide another (a later step cannot run). A flow over several components is several cases in run order, each continuing from the last (\"Same invoice.\").",
   "- ONE CASE PER CHECK, NOT PER VARIANT. When the same check applies to several variants (request types, tabs, dropdowns, fields, roles, statuses), write ONE case and make the first line of testData \"Repeat for each: <variant 1>, <variant 2>, …\" — name the variants in steps and expected generically (\"the dropdown\", \"each request type\"). Write a variant as its own case ONLY when the PRD gives it a different expected behaviour.",
   "- ONE SIDE PER CASE. Never test the vendor portal and the buyer side (or two different logins / two copies of a record) in one case: a flow that crosses sides is split, one case per side, in run order. side: the one login / portal the case runs on (e.g. \"Vendor portal\", \"Buyer\").",
-  "- THE PRD'S REAL DATA. Use the exact fixtures the PRD defines — its record numbers, line labels, item names, quantities, prices, codes and seeded records — e.g. \"PO 4500001234 (Released, v1, 13 lines)\", \"Line A 10 × ₹100, HSN 998311\". NEVER invent item names, numbers or values the PRD already gives, and never invent new ones it does not. Only where the PRD itself leaves a value open, use ONE short placeholder that names what to pick (<OTHER_VENDOR>: any other existing vendor) or describe it (\"any Released a client PO without an amendment\").",
+  "- THE PRD'S REAL DATA. Use the exact fixtures the PRD defines — its record numbers, line labels, item names, quantities, prices, codes and seeded records — e.g. \"PO 4500001234 (Released, v1, 13 lines)\", \"Line A 10 × ₹100, HSN 998311\". NEVER invent item names, numbers or values the PRD already gives, and never invent new ones it does not. Only where the PRD itself leaves a value open, use ONE short placeholder that names what to pick (<OTHER_VENDOR>: any other existing vendor) or describe it (\"any Released a client PO without an amendment\")" + (skip("concrete") ? "." : " — in steps and testData only; the expected result names it in words (\"the request title\")."),
   skip("runnability") ? "- RUNNABLE, OR FLAGGED. A step needing instrumentation a manual tester does not have — pausing a pipeline mid-run, holding or replaying a backend response, forcing a service outage, reading network traffic, the database or traces, changing configuration on UAT — is either (a) rewritten as a black-box check of what the screen shows (two quick saves instead of a held response), or (b) kept with harness: \"<what a developer must provide>\". Never present an un-runnable case as a plain case. A developer action BEFORE the case (switch a flag) is a PRECONDITION, not a harness. Where the PRD accepts either of two outcomes, write ONE case whose expected result names both as Pass." : "- RUNNABLE BY A MANUAL TESTER. Prove the behaviour with what the tester SEES — the list refreshes, the field shows the value, the message appears, the record's status — not with a database query, a trace or a held response. Set harness ONLY when no screen check can verify the result, and name exactly what a developer must provide (\"read-only access to the intake_requests table\", \"pausing the matching job\"). A database or log confirmation of something the screen already shows is NOT a harness: put it as the case's LAST expected line \"Dev check (optional): …\" — never a separate case. Never say in the notes that a case needs no harness while its harness is set, or the other way round. A developer action BEFORE the case (switch a flag) is a PRECONDITION, not a harness. Where the PRD accepts either of two outcomes, write ONE case whose expected result names both as Pass.",
   skip("firststate") ? "" : "- FIRST STATE FIRST. Behaviour ON OPEN — where the focus is, the default value, the empty state, the first list shown — is tested on the FIRST open of a freshly loaded page (open the screen, open the control once, check), not only after another interaction such as switching from another dropdown; the after-switching case may follow it.",
   skip("reference") ? "" : "- REFERENCE DATA THE PRD DOES NOT GIVE. When the PRD says something is \"unchanged\", \"as configured\" or \"the same as <another client>\" and gives no copy of it (the field list, the option values, the other client's screens), write ONE case for that comparison: its title starts \"BLOCKED: \", status \"Blocked\", qaComment \"Missing input: <exactly what is needed>\", and name the input in untestable. Every other case checks what the screen shows on its own (the fields appear, are searchable, keep their value) and never depends on that input — never spread the dependency over several cases.",
@@ -244,7 +258,10 @@ const CASE_RULES = [
   "- CONTRAST. When the behaviour is \"A stays / B changes\" and both are seen from the SAME login, both go in ONE case, asserted side by side; seen from two logins, it is two cases.",
   "- RESPECT THE PRODUCT'S CONSTRAINTS. If the PRD says X cannot happen, never write a case that assumes X: test that it is BLOCKED, with the refusal the PRD names. Never contradict another case or the PRD. Stay inside this change's scope.",
   "- TYPE, by what the case asserts: Positive = a valid flow succeeds; Negative = the action is blocked, an error shows, nothing is created; Boundary = limits and edges (volume, the last eligible status); a second click / retry / race that must be refused is Negative; Edge = races, stale results, deletion of linked records, rollback; Regression = an UNRELATED feature is unchanged; Bug-confirm ONLY when the case reproduces a tracked defect with a bug id (qaComment \"[BUG-CONFIRM] <id>\"). A case that confirms an item the PRD lists as KNOWN BEHAVIOUR / not a bug is NOT Bug-confirm: its type is what it asserts, knownRef names the item (\"K4\"), and qaComment starts with \"[known-behaviour]\" — the documented behaviour (the error text, the non-blocking) is the PASS. Otherwise knownRef is \"\". The K-number goes ONLY in knownRef — never in title, steps, data, expected or qaComment (a tester does not know it). Integration | Security | Performance | Observation when they fit.",
-  '- ASSUMPTIONS EXPLICIT. Where the PRD is silent and the case needs an answer, say it in qaComment: "Assumes X; confirm with dev", and end the expected result with "(to confirm)". A thing the PRD makes untestable is NOT a case: name it in "untestable".',
+  skip("concrete")
+    ? '- ASSUMPTIONS EXPLICIT. Where the PRD is silent and the case needs an answer, say it in qaComment: "Assumes X; confirm with dev", and end the expected result with "(to confirm)". A thing the PRD makes untestable is NOT a case: name it in "untestable".'
+    : '- CONCRETE EXPECTED RESULTS, ASSUMPTIONS EXPLICIT. The expected result never holds a placeholder (<…>), "(to confirm)" or TBD. Where the PRD does not give a value the case needs (e.g. the error text), write what the tester sees in plain words ("a validation error is shown against the field") and add to qaComment "Exact <what> not in the PRD: <where it shows>" — it becomes an open question. Other assumptions go in qaComment: "Assumes X; confirm with dev". A thing the PRD makes untestable is NOT a case: name it in "untestable".',
+  skip("sorting") ? "" : '- SORTING BY DATA TYPE. Ordinary sorting is ONE case per data type (text, number, date) — ascending and descending in the same case — with testData "Repeat for each: <the tabs or lists>" and the column used for each; its type is Positive, never Edge. Only blank values, ties, mixed values or sorting across pages are Edge.',
   "- rules: ONLY the PRD rule ids whose outcome THIS case's expected result asserts — not rules it merely sets up or passes through, and never a process rule.",
   "- prdRef, ON EVERY CASE: the PRD's own case id(s) this case realises and its section (\"DM_008 · §6.2\", \"AMD_003, AMD_004 · §5\"); a case with no PRD case id gives the section (\"§8\").",
   "- KEEP THE EDGES: boundary / exact-compare, blank values, races and stale results, deletion of linked records, rollback and build gates are never dropped — each is made runnable and singular (or flagged with harness).",
@@ -521,7 +538,8 @@ export async function writeCases(prd: PrdDoc): Promise<{ cases: RunCase[]; note?
   );
   // no per-scenario cut here (benchmark PRD, finding 9, 15 Dec): a cap before collapseVariants silently dropped the last variants; the
   // budget is asked of the writers and the review, and copies are merged next
-  let cases = tidyScenarios(written, undefined, 40, 200).map((c) => settle(prd, { ...c, scenario: plain(c.scenario) }, log));
+  logCuts(written, log, "first write");
+  let cases = tidyScenarios(written, undefined, PER_SCENARIO, TOTAL).map((c) => settle(prd, { ...c, scenario: plain(c.scenario) }, log));
   // one case per check, not per variant (15 Dec): copies the writers still made are merged before the gap pass looks
   const once = collapseVariants(cases);
   cases = once.cases;
@@ -586,7 +604,8 @@ export async function writeCases(prd: PrdDoc): Promise<{ cases: RunCase[]; note?
           const sc = { title, category: "Functional", covers: "", module: prd.module, feature, prdRef: cs[0]?.prdRef };
           return { sc: { ...sc, sourceStep: "" }, cases: cs.map((c: any) => withRules(c, [], feature, sc)) };
         });
-        const extra = tidyScenarios([...written.map((w) => ({ sc: w.sc, cases: [] })), ...more], undefined, 40, 200).map((c) => settle(prd, { ...c, scenario: plain(c.scenario) }, log));
+        logCuts(more, log, "gap pass");
+        const extra = tidyScenarios([...written.map((w) => ({ sc: w.sc, cases: [] })), ...more], undefined, PER_SCENARIO, TOTAL).map((c) => settle(prd, { ...c, scenario: plain(c.scenario) }, log));
         // the extra scenarios come after the planned ones (TS-ids past the planned count)
         cases = [...cases, ...extra];
         gapCount = extra.length;
@@ -766,6 +785,14 @@ export async function writeCases(prd: PrdDoc): Promise<{ cases: RunCase[]; note?
   const twice = collapseVariants(cases);
   cases = twice.cases;
   log.push(...twice.log);
+  // every "for each" variant gets the same checks (benchmark PRD, finding 9): a check most variants have joins the missing one
+  let parityGaps: string[] = [];
+  if (!skip("parity")) {
+    const par = variantParity(cases);
+    cases = par.cases;
+    log.push(...par.log);
+    parityGaps = par.gaps;
+  }
   const mapped = await mapRules(prd, cases, ruleLines).catch((e) => {
     console.log(`[prd] the rule map did not run (${clip((e as Error).message, 120)}) — rules kept by word overlap`);
     return undefined;
@@ -801,10 +828,23 @@ export async function writeCases(prd: PrdDoc): Promise<{ cases: RunCase[]; note?
     log.push(...ref.log);
     openQuestions.push(...ref.questions);
   }
+  // plain sorting is the feature working: Positive, not Edge (benchmark PRD, finding 11) — before priorities, which read the type
+  if (!skip("sorting")) {
+    const so = settleSorting(cases);
+    cases = so.cases;
+    log.push(...so.log);
+  }
   if (!skip("priority")) {
     const pri = settlePriorities(cases);
     cases = pri.cases;
     log.push(...pri.log);
+  }
+  // no placeholder in an expected result; what the PRD does not give goes to the open questions (benchmark PRD, finding 13)
+  if (!skip("concrete")) {
+    const con = concreteExpected(cases);
+    cases = con.cases;
+    log.push(...con.log);
+    openQuestions.push(...con.questions);
   }
   // a question that only restates a known-behaviour item is not open (2 Dec: "the Cancelled path cannot be exercised")
   const knownLines = new Set((prd.known ?? []).map(lineText));
@@ -815,6 +855,7 @@ export async function writeCases(prd: PrdDoc): Promise<{ cases: RunCase[]; note?
   const notes = [
     empty ? `${empty} of ${scenarios.length} scenarios came back without test cases — “Write again” tries them again.` : "",
     gapCount ? `${gapCount} case${gapCount === 1 ? "" : "s"} added for PRD cases or rules the first pass missed.` : "",
+    parityGaps.length ? `Same checks for every variant: ${parityGaps.length} added (${parityGaps.slice(0, 4).join("; ")}${parityGaps.length > 4 ? "; …" : ""}) — confirm they apply.` : "",
     reviewed ? `Self-review changed ${reviewed} case${reviewed === 1 ? "" : "s"}.` : "",
     left.missingCases.length ? `Not realised yet: ${left.missingCases.map((p) => p.id).join(", ")}.` : "",
     stillBad.length ? `${stillBad.length} case${stillBad.length === 1 ? "" : "s"} still outside the compact format: ${stillBad.map((c) => `${c.id} (${formatIssues(c).join("; ")})`).join(" · ")}.` : "",

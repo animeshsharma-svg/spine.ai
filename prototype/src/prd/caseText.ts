@@ -608,7 +608,8 @@ export function settlePriorities<T extends { id: string; scenario: string; expec
     c.priority = p;
   };
   const text = (c: T) => `${c.scenario} ${c.expected}`;
-  const edgeType = (c: T) => /^(Edge|Boundary|Negative|Performance)$/.test(c.type);
+  // a refusal of access is an edge of the scenario too (benchmark PRD, finding 14: "Block creation without access" P0 above its core case)
+  const edgeType = (c: T) => /^(Edge|Boundary|Negative|Performance|Security)$/.test(c.type);
   // 1. cosmetic / stability → P2; a harness case is never P0
   for (const c of out) {
     if (COSMETIC.test(c.scenario) && !ACCESS.test(text(c)) && !BLOCKING.test(text(c)) && c.priority !== "P2") set(c, "P2", "cosmetic, edge or stability");
@@ -866,3 +867,146 @@ export function unconfirmedKnown(known: string[], cases: Array<{ scenario: strin
     });
   });
 }
+
+// ── every variant gets the same checks (benchmark PRD, finding 9, 15 Dec) ───────────────────
+
+const REPEAT_LINE = /Repeat for each(?: [a-z ]+)?:\s*([^\n]+)/i;
+const VARIANT_STOP = new Set(["the", "a", "an", "and", "or", "of", "on", "in", "to", "for", "with", "each", "every", "all", "tab", "tabs", "type", "types", "page", "list", "view"]);
+const checkWords = (t: string) => toks(t).filter((w) => !VARIANT_STOP.has(w));
+const escRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const variantRe = (v: string, flags = "i") => new RegExp(`\\b${escRe(v).replace(/\s+/g, "\\s+")}\\b`, flags);
+/** "Repeat for each: Prospects, OIP, Vendors" → ["Prospects", "OIP", "Vendors"] */
+export const repeatList = (testData: string | undefined): string[] =>
+  (testData ?? "").match(REPEAT_LINE)?.[1].split(/,|\/|;|\band\b/).map((v) => v.trim().replace(/\.$/, "")).filter((v) => v.length > 1 && v.length < 40) ?? [];
+
+/**
+ * The "for each" lists of a suite (tabs, request types…) and the checks each variant gets. A check that most variants
+ * of a family have (at least half, at least two) and one lacks is a gap — the benchmark suite lost the Rejected tab's
+ * "all fields empty", "fix and re-apply", "AND-combine" and "zero-match" cases to a per-group cap. A gap is filled:
+ * the missing variant joins the check's "Repeat for each" list, or — when the variants were written as separate
+ * cases — the last sibling is copied for it, flagged for the tester. A variant with a case of its own on that check
+ * (its own behaviour) is left alone; families of fewer than 3 variants are not judged.
+ */
+export function variantParity<T extends { id: string; scenario: string; steps: string[]; expected: string; testData: string; qaComment?: string; scenarioId?: string }>(cases: T[]): { cases: T[]; log: string[]; gaps: string[] } {
+  const log: string[] = [];
+  const gaps: string[] = [];
+  const out = cases.map((c) => ({ ...c }));
+  // families: lists that share two or more members are one family
+  const families: string[][] = [];
+  for (const list of out.map((c) => repeatList(c.testData)).filter((l) => l.length >= 2)) {
+    const lower = list.map((v) => v.toLowerCase());
+    const fam = families.find((f) => f.filter((v) => lower.includes(v.toLowerCase())).length >= 2);
+    if (fam) for (const v of list) { if (!fam.some((x) => x.toLowerCase() === v.toLowerCase())) fam.push(v); }
+    else families.push([...list]);
+  }
+  for (const fam of families.filter((f) => f.length >= 3)) {
+    const strip = (t: string) => fam.reduce((s, v) => s.replace(variantRe(v, "gi"), " "), t);
+    type Hit = { c: T; v: string; words: string[]; repeat: boolean };
+    const hits: Hit[] = [];
+    for (const c of out) {
+      const title = c.scenario.replace(/^\s*\[needs dev harness\]\s*/i, "");
+      const words = checkWords(strip(title));
+      if (!words.length) continue;
+      const listed = repeatList(c.testData);
+      for (const v of fam) {
+        const inList = listed.some((x) => x.toLowerCase() === v.toLowerCase());
+        if (inList || variantRe(v).test(title)) hits.push({ c, v, words, repeat: inList });
+      }
+    }
+    // one check = titles alike once the variant's name is gone
+    const checks: Hit[][] = [];
+    for (const h of hits) {
+      const k = checks.find((g) => jaccard(g[0].words, h.words) >= 0.7);
+      if (k) k.push(h);
+      else checks.push([h]);
+    }
+    for (const g of checks) {
+      const has = new Set(g.map((h) => h.v.toLowerCase()));
+      if (has.size < 2 || has.size < Math.ceil(fam.length / 2) || has.size === fam.length) continue;
+      for (const v of fam.filter((x) => !has.has(x.toLowerCase()))) {
+        // its own behaviour: a case naming the variant on a near check (it may differ on purpose)
+        const own = hits.some((h) => h.v.toLowerCase() === v.toLowerCase() && jaccard(h.words, g[0].words) >= 0.5);
+        if (own) continue;
+        const label = strip(g[0].c.scenario).replace(/\s{2,}/g, " ").trim();
+        const listCase = g.find((h) => h.repeat)?.c;
+        if (listCase) {
+          listCase.testData = listCase.testData.replace(REPEAT_LINE, (m) => `${m.replace(/\s+$/, "")}, ${v}`);
+          log.push(`${listCase.id}: ${v} added to "Repeat for each" — the other ${has.size} variants have this check ("${label}")`);
+        } else {
+          const src = g[g.length - 1].c;
+          const from = g[g.length - 1].v;
+          const swap = (t: string) => t.replace(variantRe(from, "gi"), v);
+          const copy = { ...src, id: `${src.id}.${v.toLowerCase().replace(/[^a-z0-9]+/g, "")}`, scenario: swap(src.scenario), steps: src.steps.map(swap), expected: swap(src.expected), testData: swap(src.testData), qaComment: `[added for ${v}] The other ${has.size} variants have this check; confirm it applies to ${v}.${src.qaComment ? ` ${src.qaComment}` : ""}` };
+          out.splice(out.indexOf(src) + 1, 0, copy);
+          log.push(`${copy.id}: copied from ${src.id} for ${v} — the other ${has.size} variants have this check ("${label}")`);
+        }
+        gaps.push(`${v}: "${label}"`);
+      }
+    }
+  }
+  return { cases: out, log, gaps };
+}
+
+// ── plain sorting is Positive (benchmark PRD, finding 11, 15 Dec) ───────────────────────────
+
+const SORTING = /\bsort(?:s|ed|ing)?\b|\bascending\b|\bdescending\b|\border(?:ed)? by\b/i;
+/** Sorting that IS an edge: blanks, ties, mixed or odd values, paging, races. */
+const SORT_EDGE = /\b(?:blank|empty|null|missing|tie|ties|equal|same value|duplicate|mixed|special char|unicode|negative|zero|decimal|leading zero|pagination|next page|across pages|race|while loading|stale|time ?zone)\b/i;
+
+/** Ordinary number / date / text sorting is the feature working: Positive, not Edge (46 of 98 benchmark cases were Edge). */
+export function settleSorting<T extends { id: string; scenario: string; steps: string[]; expected: string; type: string }>(cases: T[]): { cases: T[]; log: string[] } {
+  const log: string[] = [];
+  const out = cases.map((c) => {
+    if (c.type !== "Edge" || !SORTING.test(`${c.scenario} ${c.steps.join(" ")}`) || SORT_EDGE.test(`${c.scenario} ${c.expected}`)) return c;
+    log.push(`${c.id}: Edge → Positive (plain sorting is the feature working)`);
+    return { ...c, type: "Positive" };
+  });
+  return { cases: out, log };
+}
+
+// ── concrete expected results (benchmark PRD, finding 13, 15 Dec) ───────────────────────────
+
+const ASK_LINE = /\bExact ([\w ]{2,40}?) not in the PRD:?\s*([^.;\n]+)/i;
+/**
+ * No placeholder in an expected result. A value the tester picks (`<REQUEST_TITLE>`, `<SEARCH>`) becomes plain words
+ * ("the request title"); a value the PRD does not give (`"<approved validation message>"`, "(to confirm)", TBD)
+ * becomes what the tester sees ("a validation error is shown") and the exact wording goes to the open questions —
+ * as does any "Exact … not in the PRD: …" the writer noted in qaComment.
+ */
+export function concreteExpected<T extends { id: string; scenario: string; expected: string; qaComment?: string }>(cases: T[]): { cases: T[]; log: string[]; questions: string[] } {
+  const log: string[] = [];
+  const questions: string[] = [];
+  const out = cases.map((c) => {
+    let e = c.expected;
+    const asks: string[] = [];
+    // a value the tester picks: ALL_CAPS, named in the steps or data
+    e = e.replace(/<([A-Z][A-Z0-9_ ]{1,40})>/g, (_m, k: string) => `the ${k.toLowerCase().replace(/_/g, " ").trim()}`);
+    // a value nobody gave: a message → what the tester sees
+    e = e.replace(/["“]?<([^<>\n]{2,80})>["”]?/g, (_m, k: string) => {
+      asks.push(k.trim());
+      if (/\b(?:error|validation|invalid)\b/i.test(k)) return "a validation error";
+      if (/\b(?:message|text|wording|toast|warning|label|title)\b/i.test(k)) return "a message";
+      return `the ${k.trim()}`;
+    });
+    if (/\(to confirm\)/i.test(e)) {
+      asks.push("the expected result above");
+      e = e.replace(/\s*\(to confirm\)/gi, "");
+    }
+    if (/\b(?:TBD|TODO)\b/.test(e)) {
+      asks.push("the value marked TBD");
+      e = e.replace(/\s*\b(?:TBD|TODO)\b\s*/g, " ");
+    }
+    e = e.replace(/[ \t]{2,}/g, " ").replace(/\b(a|the) (?:a|the) /gi, "$1 ").trim();
+    const noted = (c.qaComment ?? "").match(ASK_LINE);
+    if (noted) questions.push(`${c.id} (${clipWords(c.scenario)}): what is the exact ${noted[1].trim()}? ${noted[2].trim()}`);
+    for (const a of asks) questions.push(`${c.id} (${clipWords(c.scenario)}): the PRD does not give ${a === "the expected result above" ? "the exact expected result" : a === "the value marked TBD" ? "a value the case needs" : `the exact ${a}`} — what should the tester see? Now: "${clipWords(e, 24)}"`);
+    if (e === c.expected) return c;
+    log.push(`${c.id}: expected result made concrete (${asks.length ? `asked: ${asks.join(", ")}` : "a picked value in plain words"})`);
+    return { ...c, expected: e };
+  });
+  return { cases: out, log, questions };
+}
+const clipWords = (t: string, n = 10) => {
+  const w = t.split(/\s+/);
+  return w.length > n ? `${w.slice(0, n).join(" ")}…` : t;
+};
