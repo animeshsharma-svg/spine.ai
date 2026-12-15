@@ -500,7 +500,7 @@
   const KIND_OF = (name) => (/\.(xlsx|xls|csv)$/i.test(name) ? "sheet" : /\.(png|jpe?g)$/i.test(name) ? "frame" : /\.(pdf|docx|md|markdown|txt)$/i.test(name) ? "prd" : null);
   function whatBody() {
     const L = G.live?.action === "read" ? G.live : null; const w = G.view?.what; const f = G.form;
-    if (L) return working(L.text || "Reading the document") + notes(L);
+    if (L) return working(L.text || "Reading the document", L.doing || "") + notes(L);
     if (w && !f.again) return `<h2 class="gd-q">${h(w.title)}</h2>${w.brief ? `<p class="gd-msg warn">You asked: “${h(w.brief)}”. No document was given, so I worked from what I know of Procol.</p>` : ""}<p class="gd-p">${h(w.summary)}</p>${w.extras.length ? `<p class="gd-small">Also given: ${h(w.extras.join(", "))}</p>` : ""}<div class="gd-acts"><button type="button" class="gd-btn" data-act="again">${icon("upload")}Give another document</button></div>`;
     const prd = G.files.find((x) => KIND_OF(x.name) === "prd");
     return (

@@ -563,11 +563,33 @@ export async function runRead(s: Session, body0: IntakeInput, say: Say): Promise
   resetAfterReading(s);
   say({ type: "phase", phase: "read", text: "Finding the flows and the rules" });
   let failed = "";
-  await runUnderstanding(s, text, r.figmaLabels.length ? r.figmaLabels : figmaLabelsOf(s), (e: any) => {
+  // LIVE WORDS WHILE IT READS (16 Dec): the reading takes a minute or two; say what is being looked at, every few seconds
+  const words = text.split(/\s+/).filter(Boolean).length;
+  const company = s.env?.companyName ?? "the company";
+  const settingsRead = (s.env as any)?.snapshot?.settings?.count ?? (s.env as any)?.snapshot?.settings?.total;
+  const beats = [
+    `Reading all ${words.toLocaleString("en-IN")} words of the document`,
+    "Picking out each flow: what a person does, step by step",
+    "Picking out the rules: limits, refusals, and who may do what",
+    `Comparing it with ${company}'s own settings${settingsRead ? ` (${settingsRead} read)` : ""}`,
+    "Grouping the flows the way a person meets them",
+    "Almost there: a full document takes about two minutes",
+  ];
+  const t0 = Date.now();
+  let beat = 0;
+  say({ type: "doing", text: beats[0] });
+  const timer = setInterval(() => { beat = Math.min(beat + 1, beats.length - 1); const secs = Math.round((Date.now() - t0) / 1000); say({ type: "doing", text: `${beats[beat]} · ${secs}s` }); }, 12_000);
+  const readOnce = () => runUnderstanding(s, text, r.figmaLabels.length ? r.figmaLabels : figmaLabelsOf(s), (e: any) => {
     if (e.type === "error") failed = String(e.why ?? "");
     else if (e.type === "line" && /^Part \d+ of \d+/.test(e.line)) say({ type: "phase", phase: "read", text: `Reading the document (${String(e.line).match(/^Part \d+ of \d+/)![0].toLowerCase()})` });
     else if (e.type === "line" && /^Grounding/.test(e.line)) say({ type: "phase", phase: "read", text: "Checking it against the company's settings" });
   }, { askOpen: false });
+  try {
+    await readOnce();
+    // one quiet second try before ever showing a failure (the model can time out once on a long document)
+    if (failed || !cardOf(loadSession(s.id) ?? s)?.flows?.length) { failed = ""; say({ type: "doing", text: "The first reading came back thin — reading it once more" }); await readOnce(); }
+  } finally { clearInterval(timer); }
+  { const c0 = cardOf(loadSession(s.id) ?? s); if (c0?.flows?.length) say({ type: "note", text: `Found ${c0.flows.length} flow${c0.flows.length === 1 ? "" : "s"} and ${c0.rules?.length ?? 0} rule${(c0.rules?.length ?? 0) === 1 ? "" : "s"} in ${Math.round((Date.now() - t0) / 1000)}s.` }); }
   if (failed) throw new Error(/no usable answer|could not be read/i.test(failed) ? "I could not read this document just now. Try again in a minute." : cut(sentence(soften(failed)), 220));
   const card = cardOf(loadSession(s.id) ?? s);
   if (!card?.flows?.length) throw new Error("I read the document but found no flow in it to test. Give a document that says what a person does, step by step.");
@@ -575,6 +597,7 @@ export async function runRead(s: Session, body0: IntakeInput, say: Say): Promise
   for (const p of problems) say({ type: "note", text: p });
   // what a tester would ask before starting (session/interview.ts); the answers shape the plan and the test cases
   say({ type: "phase", phase: "read", text: "Thinking about what to ask you" });
+  say({ type: "doing", text: "Looking for what the document leaves open, so I ask only what matters" });
   await runInterview(s).catch(() => 0);
 }
 
