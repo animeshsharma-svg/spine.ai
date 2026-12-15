@@ -74,7 +74,7 @@ Your final answer is ONLY the JSON object of the schema.`;
   const flows = (card.flows ?? []).map((f: any, i: number) => `${i + 1}. ${f.name}: ${(f.steps ?? []).join(" → ")}`).join("\n");
   const rules = (card.rules ?? []).map((r: any) => `- ${r.id ?? ""} ${r.text ?? ""}`).join("\n");
   const prompt = `Write the test cases for "${card.title ?? "this requirement"}".\n\nFLOWS FOUND IN IT:\n${flows}\n\nRULES FOUND IN IT:\n${rules}\n\nTHE DOCUMENT:\n${prd.slice(0, 100_000)}`;
-  const args = ["-p", prompt, "--output-format", "stream-json", "--verbose", "--json-schema", JSON.stringify(SCHEMA), "--model", process.env.SPINE_AGENT_MODEL ?? "claude-opus-5-5", ...effortArgs(),
+  const args = ["-p", prompt, "--output-format", "stream-json", "--verbose", "--json-schema", JSON.stringify(SCHEMA), "--model", process.env.SPINE_AGENT_MODEL ?? "claude-opus-5-5", ...effortArgs("write"),
     "--max-turns", "20", "--permission-mode", "dontAsk", "--allowedTools", "Read", "Grep", "Glob", "--disallowedTools", "Bash", "Write", "Edit", "NotebookEdit", "WebFetch", "WebSearch",
     "--strict-mcp-config", "--append-system-prompt", system, "--add-dir", join(PROTO, "knowledge"), "--add-dir", BRAIN];
   const pe = claudeEnv(); // the Claude plan, the active account (claude/account.ts)

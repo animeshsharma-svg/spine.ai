@@ -68,8 +68,9 @@ export function switchToNextAccount(why: string): string | null {
   return null;
 }
 export const accountsFileExists = () => existsSync(LIST);
-/** extra thinking for every claude spine starts: SPINE_CLAUDE_EFFORT=low|medium|high|xhigh|max (unset = Claude's default) */
-export function effortArgs(): string[] {
-  const e = String(process.env.SPINE_CLAUDE_EFFORT ?? "").trim();
+/** extra thinking: SPINE_CLAUDE_EFFORT=low|medium|high|xhigh|max for EXECUTION (the case agent); writing and AI calls take
+ *  SPINE_CLAUDE_EFFORT_WRITE (unset = Claude's default — extra effort there made writing several times slower, 15 Dec) */
+export function effortArgs(scope: "run" | "write" = "run"): string[] {
+  const e = String((scope === "run" ? process.env.SPINE_CLAUDE_EFFORT : process.env.SPINE_CLAUDE_EFFORT_WRITE) ?? "").trim();
   return /^(low|medium|high|xhigh|max)$/.test(e) ? ["--effort", e] : [];
 }
