@@ -635,7 +635,7 @@ export class SingleStagePage extends BasePage {
    * product, variant, creator_quantity, buyer_hub (delivery), price,
    * participant_quantity. Order matters — product first (variant depends on it).
    */
-  async fillFirstLineItem(searchText = "a", quantity?: string): Promise<void> {
+  async fillFirstLineItem(searchText = "a", quantity?: string, location?: string): Promise<void> {
     // No price sheet on screen (e.g. the default Event Type is RFP and the template is a
     // questionnaire): say so at once instead of waiting ~30 s on each of six cells that
     // do not exist and then reporting the row as filled.
@@ -646,16 +646,38 @@ export class SingleStagePage extends BasePage {
     const sheet = new InlineSheet(this.page);
     await sheet.fillCell(0, "product", { key: "product", type: "product" }, searchText);
     await this.pause(500);
+    // 14 Dec (watcher R2, SRC-SCH-008): a case-named product is read back — the search for "CYLINDER WITH KEY & KNOB"
+    // took "70MM CYLINDER WITH KEY & KNOB". A wrong product is an automation error, never a quiet pass.
+    if (searchText.trim().length > 3 && /\s/.test(searchText.trim())) {
+      const got = (await sheet.cellValue(0, "product").catch(() => "")).replace(/\s+/g, " ").trim();
+      const norm = (x: string) => x.toUpperCase().replace(/\s+/g, " ").trim();
+      if (got && !norm(got).startsWith(norm(searchText))) {
+        throw new Error(`the product cell holds “${got}”, not the case's “${searchText}” — the search offered no option with exactly that name`);
+      }
+    }
     // variant often auto-fills from the product; try dropdown, ignore if absent.
     await sheet.fillCell(0, "variant", { key: "variant", type: "dropdown" }, "").catch(() => {});
     // A case's own quantity is typed exactly as given — 0, -5, letters — so the app's validation is what is tested.
     await sheet.fillCell(0, "creator_quantity", { key: "creator_quantity", type: "number" }, quantity ?? randomNumber());
+    // 14 Dec (bench R3 watcher: PAR-002 published 948, SCH-005 499): the case's own quantity is read back
+    if (quantity !== undefined && /^\d+(\.\d+)?$/.test(quantity)) {
+      // the cell shows the number with its unit ("10KG", "10 M3"): the number is compared
+      const gotRaw = String(await sheet.cellValue(0, "creator_quantity").catch(() => "") ?? "").replace(/[,\s]/g, "");
+      const gotQ = gotRaw.match(/^-?\d+(?:\.\d+)?/)?.[0] ?? gotRaw;
+      if (gotRaw && Number(gotQ) !== Number(quantity)) throw new Error(`the Quantity Requested cell holds “${gotRaw}”, not the case's ${quantity}`);
+    }
     // The delivery location is the company's own list, not the product's name: an empty search lists every location
     // and the first is taken (13 Nov, SRC-AUC-008: searching the product's name there found nothing, the dropdown
     // stayed open and swallowed the price and quantity typed next — Publish then said "Sheet partially filled").
-    await sheet.fillCell(0, "buyer_hub", { key: "buyer_hub", type: "delivery_location" }, "").catch(async () => {
+    // 14 Dec (bench R3 watcher): a case that names its location ("pick Plant Name (LOC-0001)") gets that location, read back
+    const locWord = location ? location.replace(/\s*\(.*$/, "").trim() : "";
+    await sheet.fillCell(0, "buyer_hub", { key: "buyer_hub", type: "delivery_location" }, locWord).catch(async () => {
       await this.page.keyboard.press("Escape").catch(() => {});
     });
+    if (locWord) {
+      const gotLoc = String(await sheet.cellValue(0, "buyer_hub").catch(() => "") ?? "").trim();
+      if (!gotLoc.toUpperCase().includes(locWord.toUpperCase())) throw new Error(`the Delivery location cell holds “${gotLoc}”, not the case's “${location}”`);
+    }
     await sheet.fillCell(0, "price", { key: "price", type: "price" }, randomNumber());
     await sheet.fillCell(0, "participant_quantity", { key: "participant_quantity", type: "number" }, randomNumber()).catch(() => {});
   }

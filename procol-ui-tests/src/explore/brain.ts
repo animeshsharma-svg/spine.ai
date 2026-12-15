@@ -49,7 +49,12 @@ export const SYSTEM = [
   `  is open") is search-as-you-type: "fill" 2-3 letters (or the name the case gives) and the options appear;`,
   `  then click one. Do not click the field again and do not decide it is empty before you have typed.`,
   `- Fill required fields with plausible test data yourself: quantity 1-10, price 100, a title like`,
-  `  "spine.ai test" + a short number, the first vendor/item offered. Never ask the tester for ordinary test data.`,
+  `  "spine.ai test" + a short number, the first item offered. Never ask the tester for ordinary test data.`,
+  // 14 Dec: the explorer used other people's records (SAP purchase requests on PROCOL DEMO); these are hard rules.
+  `- OTHER PEOPLE'S RECORDS ARE NEVER TOUCHED. A purchase request is used (ticked, opened to act on, put on an event)`,
+  `  ONLY if its PR NO starts "QA_Platform"; if no such row is on the screen, answer "stuck" — never tick another row.`,
+  `  Vendors: only those named "QA_Platform Vendor …" (or qa_…@example.com); never invite or pick any other vendor.`,
+  `  People (evaluator, approver, assignee): only "QA …" or "Procol Support"; otherwise answer "stuck".`,
   `- If your last action changed nothing, do not repeat it: try another way (another control, scroll, close a pop-up).`,
   `- In a spreadsheet-like grid a single click only selects a cell; a row usually opens with "dblclick", an`,
   `  action button or link in the row, or a ⋮ menu. A control named "link to /path" is an icon link to that page.`,

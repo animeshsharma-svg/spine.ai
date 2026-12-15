@@ -32,7 +32,8 @@ LISTS_BY_HEADER = {"Dev  Status": "FIXED,OPEN,TO BE TESTED,TO BE DEPLOYED,TO BE 
     "QA Status (V 2.0)": "PASS,FAIL", "FIX Done": "In Progress,Done,Hold"}
 from openpyxl.utils import get_column_letter as _L
 COL = {h: i + 1 for i, h in enumerate(HEADERS)}
-SHOT_W = 300  # px a screenshot takes in the ARTEFACTS column
+SHOT_W = 820  # px a screenshot is shown at in the ARTEFACTS column (the full-size picture is embedded, so zooming stays sharp)
+SHOT_MAX_H = 536  # px; Excel caps a row at 409 pt, so taller pictures are shown smaller
 
 def write_bug_sheet(wb, sheet_name, bugs, feature="", img_dir=None):
     if sheet_name in wb.sheetnames: del wb[sheet_name]
@@ -42,6 +43,9 @@ def write_bug_sheet(wb, sheet_name, bugs, feature="", img_dir=None):
     for i, h in enumerate(HEADERS, 1):
         c = ws.cell(1, i, h); c.fill = head_fill; c.font = head_font; c.alignment = Alignment(wrap_text=True, vertical="center")
     for h, w in WIDTH_BY_HEADER.items(): ws.column_dimensions[_L(COL[h])].width = w
+    most = max([len(b.get("shots") or []) for b in bugs] + [0])
+    if most:  # screenshots sit side by side, so the column fits the bug with the most of them
+        ws.column_dimensions[_L(COL["ARTEFACTS/ JAM"])].width = min(255, (most * (SHOT_W + 8) + 8) / 7)
     ws.freeze_panes = "B2"
     img_dir = img_dir or os.path.join(os.path.dirname(os.path.abspath(__file__)), ".bug-sheet-img")
     os.makedirs(img_dir, exist_ok=True)
@@ -56,15 +60,16 @@ def write_bug_sheet(wb, sheet_name, bugs, feature="", img_dir=None):
             c = ws.cell(r, i, v); c.font = body_font; c.alignment = body_al
             if i == COL["Issue Reported Date"] and v: c.number_format = "dd-mm-yyyy"
             if i == COL["Bug (one line)"]: c.font = Font(name="Arial", size=11, bold=True)
-        y = 4
+        x, tallest = 4, 0
         for k, path in enumerate(b.get("shots") or []):
-            im = Image.open(path); h = int(im.height * SHOT_W / im.width)
-            dst = os.path.join(img_dir, f"{sheet_name[:20]}-{b.get('id')}-{k}.png".replace(" ", "_")); im.resize((SHOT_W, h)).save(dst)
+            im = Image.open(path); w = SHOT_W; h = int(im.height * w / im.width)
+            if h > SHOT_MAX_H: w, h = int(im.width * SHOT_MAX_H / im.height), SHOT_MAX_H
+            dst = os.path.join(img_dir, f"{sheet_name[:20]}-{b.get('id')}-{k}.png".replace(" ", "_")); im.save(dst)
             pic = XLImage(dst)
-            pic.anchor = OneCellAnchor(_from=AnchorMarker(col=COL["ARTEFACTS/ JAM"] - 1, colOff=pixels_to_EMU(4), row=r - 1, rowOff=pixels_to_EMU(y)),
-                                       ext=XDRPositiveSize2D(pixels_to_EMU(SHOT_W), pixels_to_EMU(h)))
-            ws.add_image(pic); y += h + 6
-        ws.row_dimensions[r].height = max(90, y * 0.75 + 6)
+            pic.anchor = OneCellAnchor(_from=AnchorMarker(col=COL["ARTEFACTS/ JAM"] - 1, colOff=pixels_to_EMU(x), row=r - 1, rowOff=pixels_to_EMU(4)),
+                                       ext=XDRPositiveSize2D(pixels_to_EMU(w), pixels_to_EMU(h)))
+            ws.add_image(pic); x += w + 8; tallest = max(tallest, h)
+        ws.row_dimensions[r].height = min(409, max(90, (tallest + 8) * 0.75))
     last = max(len(bugs) + 1, 2) + 200
     for h, lst in LISTS_BY_HEADER.items():
         col = _L(COL[h]); dv = DataValidation(type="list", formula1=f'"{lst}"', allow_blank=True); dv.add(f"{col}2:{col}{last}"); ws.add_data_validation(dv)

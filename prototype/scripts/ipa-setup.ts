@@ -8,7 +8,9 @@
  *
  * Never prints a login code or a token.
  */
-import { openClientContext } from "../src/executor.js";
+import { pathToFileURL } from "node:url";
+import { join } from "node:path";
+import { openClientContext, PROCOL_TEST } from "../src/executor.js";
 import { ensureQaUsers, type PersonaSpec } from "../src/checks/qaIdentities.js";
 
 /** The people of the In-Principle Approval guide (§5.2) and the names the case sheet gives them. */
@@ -76,19 +78,32 @@ try {
     const hours = Number(arg("hours") ?? 24);
     const steps = (arg("steps") ?? "approver_a,approver_b").split(",").map((s, order) => ({
       name: `Step ${order + 1}`, order, expires_in: hours * 3600,
-      config: { conditions: { acceptance_condition: `accepted_approvers >= ${s.includes("+") && args.includes("--all") ? s.split("+").length : 1}` }, no_of_approvals_required: false },
+      // "everyone in the step approves" is stored as no_of_approvals_required "<n>" (19 Nov: the condition alone was saved as ≥ 1)
+      config: s.includes("+") && args.includes("--all")
+        ? { conditions: { acceptance_condition: `accepted_approvers >= ${s.split("+").length}` }, no_of_approvals_required: String(s.split("+").length) }
+        : { conditions: { acceptance_condition: "accepted_approvers >= 1" }, no_of_approvals_required: false },
       approvers: s.split("+").map(who),
     }));
     const key = arg("key") ?? "total_proposal_value";
     const conditions = arg("min") === "none" ? [] : [{ key, values: [Number(arg("min") ?? 1), Number(arg("max") ?? 1000000)] }];
     const extra = arg("hub") ? [{ key: "buyer_hub_id", values: [arg("hub")] }] : [];
-    const existing = await api.attempt("GET", `/approval_workflow/approval_flows?page=1&initiator_type=company`);
+    // --team <id> --role member: a TEAM workflow (IPA-WF-014: team flows are offered before company flows) — only our QA team
+    const team = arg("team") ? Number(arg("team")) : undefined;
+    if (team !== undefined) {
+      const { query } = await import(pathToFileURL(join(PROCOL_TEST, "src", "db/pool.ts")).href);
+      const [t] = await query(`select name from teams where id = $1 and company_id = $2`, [team, company]);
+      if (!/^QA_Platform /.test(String(t?.name ?? ""))) throw new Error(`only a "QA_Platform …" team may get a QA team workflow (team ${team} is "${t?.name ?? "?"}")`);
+    }
+    const initiators = team !== undefined
+      ? [{ type: "team", role: arg("role") ?? "member", uuid: uuidOf(team), name: arg("teamName") ?? "QA_Platform QA Team" }]
+      : [{ type: "company", role: "super_admin" }];
+    const existing = await api.attempt("GET", `/approval_workflow/approval_flows?page=1&initiator_type=${team !== undefined ? "team" : "company"}`);
     const rows: any[] = existing.data?.approval_flows ?? existing.data?.data ?? (Array.isArray(existing.data) ? existing.data : []);
     const same = rows.find((f) => f?.name === name && f?.status !== "in_active");
     if (same) {
       console.log(`already there: ${name} (${same.uuid})`);
     } else {
-      const body = { approval_flows: [{ name, approval_type: "in_principle_approval", config: {}, initiators: [{ type: "company", role: "super_admin" }], conditions: [...conditions, ...extra], steps }] };
+      const body = { approval_flows: [{ name, approval_type: "in_principle_approval", config: {}, initiators, conditions: [...conditions, ...extra], steps }] };
       const r = await api.attempt("POST", "/approval_workflow/approval_flows/create_approval_flows", { body });
       const made = Array.isArray(r.data) ? r.data[0] : r.data?.approval_flows?.[0] ?? r.data;
       console.log(r.ok ? `created ${name} (${made?.uuid})` : `refused: HTTP ${r.status} ${r.errorMessage ?? JSON.stringify(r.data).slice(0, 300)}`);
@@ -98,6 +113,35 @@ try {
         console.log(`read back: type ${d?.approval_type?.key}, ${d?.steps?.length} step(s): ${d?.steps?.map((s: any) => s.approvers.map((a: any) => a.name).join(" + ") + ` (${s.expires_in / 3600} h)`).join(" → ")}; conditions ${JSON.stringify(d?.conditions?.map((c: any) => [c.key, c.values]))}`);
       }
     }
+  } else if (cmd === "edit") {
+    // Change the approvers of an EXISTING QA workflow (IPA-WF-010: "as admin, change Step 2") — only a
+    // "QA_Platform IPA …" one; the dev's 7145/7146 are never edited.  --name "QA_Platform IPA editable" --steps approver_a,approver_c
+    const { loadIdentities } = await import("../src/checks/qaIdentities.js");
+    const name = arg("name") ?? "";
+    if (!/^QA_Platform IPA /.test(name)) throw new Error(`only a "QA_Platform IPA …" workflow may be edited`);
+    const ids = loadIdentities(company);
+    const who = (k: string) => {
+      const i = ids.find((x) => x.key === k);
+      if (!i) throw new Error(`no QA identity ${k} on ${company}`);
+      return { type: "user", uuid: uuidOf(i.userId) };
+    };
+    const existing = await api.attempt("GET", `/approval_workflow/approval_flows?page=1&initiator_type=company`);
+    const rows: any[] = existing.data?.approval_flows ?? existing.data?.data ?? (Array.isArray(existing.data) ? existing.data : []);
+    const same = rows.find((f) => f?.name === name && f?.status !== "in_active");
+    if (!same) throw new Error(`no active workflow named ${name}`);
+    const full = (await api.attempt("GET", `/approval_workflow/approval_flows/${same.uuid}`)).data;
+    const hours = Number(arg("hours") ?? 24);
+    const steps = (arg("steps") ?? "").split(",").map((s, order) => ({
+      ...(full?.steps?.[order]?.uuid ? { uuid: full.steps[order].uuid } : {}),
+      name: `Step ${order + 1}`, order, expires_in: hours * 3600,
+      config: { conditions: { acceptance_condition: "accepted_approvers >= 1" }, no_of_approvals_required: false },
+      approvers: s.split("+").map(who),
+    }));
+    const body = { approval_flows: [{ uuid: same.uuid, name, approval_type: "in_principle_approval", config: full?.config ?? {}, initiators: [{ type: "company", role: "super_admin" }], conditions: (full?.conditions ?? []).map((c: any) => ({ uuid: c.uuid, key: c.key, values: c.values })), steps }] };
+    const r = await api.attempt("PATCH", "/approval_workflow/approval_flows/update_approval_flows", { body });
+    console.log(r.ok ? `updated ${name}` : `refused: HTTP ${r.status} ${r.errorMessage ?? JSON.stringify(r.data).slice(0, 300)}`);
+    const back = (await api.attempt("GET", `/approval_workflow/approval_flows/${same.uuid}`)).data;
+    console.log(`read back: ${back?.steps?.map((s: any) => s.approvers.map((a: any) => a.name).join(" + ")).join(" → ")}; status ${back?.status}`);
   } else if (cmd === "users") {
     const r = await ensureQaUsers(company, IPA_PERSONAS, { buyerApi: api, onLine: (l) => console.log(l) });
     console.log(`QA users on ${company}: ${r.identities.length} recorded, ${r.created} created now.`);
@@ -122,7 +166,13 @@ try {
       try {
         // The email marks it a QA test user, the only kind whose Terms of Use the login accepts on its own (705).
         const login = await authenticate({ ...CONFIG.identities.buyer, phone, email: id.email, tenantCompanyId: company });
-        console.log(`✓ ${id.key} (${id.name}) signed in${login?.otpSource ? ` with ${login.otpSource}` : ""}`);
+        // A session only records its console version on its first signed-in call; without one, act_as's saved-session
+        // lookup (app_version 9.4…) skips it and falls back to the login screen (19 Nov 2026: Collaborator, Approver C).
+        const { ApiClient } = await import(pathToFileURL(join(PROCOL_TEST, "src", "api/client.ts")).href);
+        const me = await ApiClient.create(login, { baseURL: login.baseURL, appVersion: login.appVersion });
+        const ping = await me.attempt("GET", "/v1/dashboard_configuration").catch((e: Error) => ({ status: e.message.slice(0, 60) }));
+        await me.dispose?.().catch(() => {});
+        console.log(`✓ ${id.key} (${id.name}) signed in${login?.otpSource ? ` with ${login.otpSource}` : ""}; console call ${ping?.status ?? "?"}`);
       } catch (e) {
         console.log(`✗ ${id.key} (${id.name}) could not sign in — ${String((e as Error).message).split("\n")[0].replace(/\d{6}/g, "******")}`);
       }

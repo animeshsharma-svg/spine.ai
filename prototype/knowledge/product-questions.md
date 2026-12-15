@@ -443,6 +443,30 @@ match: approval|approver|approve|reject|workflow|in-principle|in principle|escal
 - yn | Can approvers at the same level approve in any order?
 - yn | Does every approver see the full details (prices, vendors, form)?
 
+## IPA · In-Principle Approval and price recovery (RFQ 2)
+match: in-principle|in principle|price recovery|rfq 2|second rfq|recovered|approved value
+- yn | Is In-Principle Approval switched on per company? | => Depends on the company
+- yn | Is the In-Principle Approval button shown only after RFQ 1 bidding has ended and before any award? | => Yes
+- yn | Is In-Principle Approval offered for projects with lots? | => No
+- yn | Does RFQ 1 stay locked while the In-Principle Approval is waiting? | => Yes
+- yn | Is the value to approve the lowest total, even when that vendor did not quote every line item?
+- yn | When the last approver approves, is an RFQ 2 draft made by itself? | => Yes
+- yn | Does a rejection close the whole project? | => No
+- yn | Can the buyer award RFQ 1 after the In-Principle Approval is rejected, withdrawn or expired?
+- yn | Can the buyer raise the In-Principle Approval again after a rejection? | => Yes
+- yn | Is "Withdraw Approval" under the ⋮ button beside "Go back to project" on the approval page?
+- yn | Can the buyer award while vendors are still quoting in RFQ 2?
+- yn | While RFQ 2 bidding is open, can a buyer who is not a super admin see the quotes on Master QCS?
+- yn | Does a counter offer ask the buyer for an Award Quantity?
+- yn | Should RFQ 2 keep RFQ 1's Terms & Conditions?
+- yn | Should RFQ 2 keep RFQ 1's savings setup?
+- yn | Should RFQ 2 keep RFQ 1's attachments?
+- yn | Does each vendor's RFQ 1 price come pre-filled in RFQ 2? | => Yes
+- yn | Can RFQ 2 be turned into an auction from its draft (Event Type)? | => No
+- yn | Can a live RFQ 2 be converted to an auction (Settings → Convert to Auction)? | => Yes
+- yn | Is the price recovered shown on Master QCS and in its downloaded report? | => Yes
+- yn | Can the project owner be changed (Change Owner) to someone in the owner's teams? | => Yes
+
 ## POR · Purchase orders
 match: purchase order|\bpo\b|po form|po number|po list|create po
 - one | How is a PO made after an award? | By itself; The buyer fills a PO form; From the ERP only
@@ -571,6 +595,9 @@ match: test|priority|severity|bug|regression|uat|test data
 - yn | May spine create events on any UAT company the team names?
 - yn | Must test events always carry "QA_Platform" in the title? | => Yes
 - yn | Must test events invite only test vendors, never real ones? | => Yes
+- yn | Should a new project version keep the Terms & Conditions, savings setup and attachments of the old one?
+- yn | May QA create or switch on approval workflows on a client company that has real users (Amity University)? | => No — on 20 Nov 2026 a QA In-Principle workflow caught real Amity projects; all QA workflows there were switched off and must stay off
+- yn | Should a test start from an approval that is waiting on a step whose time is already up ("Overdue")? | => No — an Overdue step changes what Approve and Reject do; use a step that is still in time
 - yn | May spine switch a company setting for a test if it puts it back? | => Only after a yes for that one change
 - one | A wrong message text (spelling, wording) is what priority? | Critical; High; Medium; Low
 - one | A wrong number in Master QCS or a PO is what priority? | Critical; High; Medium; Low

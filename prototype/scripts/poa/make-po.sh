@@ -9,13 +9,14 @@ TITLE="$1"
 SPINE=/Users/animesh/Desktop/procol-rca-wt/prototype
 UI=/Users/animesh/Desktop/procol/procol-ui-tests
 EV=$SPINE/data/evidence/poa-ti/factory
-SCR=/private/tmp/claude-501/-Users-animesh-Desktop-procol/f9cb15d1-0780-4694-8954-a5a5bc10390e/scratchpad/poa
+SCR=/Users/animesh/Desktop/procol-rca-wt/prototype/data/evidence/poa-ti/work/factory-steps
 mkdir -p "$EV"
 TAG=$(echo "$TITLE" | tr -c 'A-Za-z0-9-' '_')
 log() { echo "[$(date +%H:%M:%S)] $TAG: $*"; }
 sqlq() { local f; f=$(mktemp "$SCR/q.XXXXXX.sql"); printf "%s\n" "$1" > "$f"; (cd /Users/animesh/Desktop/procol-gap-wt/prototype && SPINE_DB_URL=postgres://localhost:5432/spine npx tsx scripts/_sql.ts "$f" --json 2>/dev/null | tail -1); rm -f "$f"; }
 dec() { (cd $SPINE && npx tsx $SCR/dec.ts "$1" 2>/dev/null | awk '{print $2}'); }
 
+if [ -z "${FINISH_OID:-}" ]; then
 cd $SPINE
 SHORT=1 SPINE_JOURNEY_FORCE="unit=nos" npx tsx scripts/poa/build-state.ts two_invited "$TITLE" '{"lines":3,"quantity":100,"template":"Project Purchase Template"}' > "$EV/$TAG-build.log" 2>&1
 ROW=$(sqlq "select eg.id, eg.ref_id, (select tr.id from trade_requests tr where tr.event_group_id=eg.id order by tr.id desc limit 1) tr from event_groups eg where eg.company_id=43569 and eg.title='$TITLE' order by eg.id desc limit 1;")
@@ -50,6 +51,10 @@ for i in $(seq 1 12); do
   [ -n "$OID" ] && break; sleep 10
 done
 [ -z "$OID" ] && { log "FAILED: no PO order after the award"; exit 1; }
+if [ "${NO_CONFIRM:-}" = "1" ]; then log "AWARDED order $OID (PO not confirmed, NO_CONFIRM=1) $RFX"; echo "AWARDED $OID $RFX" >> $EV/ready.txt; exit 0; fi
+else
+OID=$FINISH_OID; RFX=${FINISH_RFX:-?}
+fi
 cd $SPINE && npx tsx scripts/poa/po-confirm.ts 43569 "$OID" 2>&1 | tail -1
 # the PO page record's number (PO/2026/NNN): read from the Flexi list by the vendor + newest row is fragile; the order's flexi title is read through the API
 PONUM=$(cd $SPINE && npx tsx scripts/poa/_po-title.ts "$OID" 2>/dev/null | tail -1)

@@ -49,6 +49,10 @@ export interface SheetCase {
   status: string;
   /** "Reference": where the case comes from (a ticket id, a document) — shown, never compiled. */
   reference?: string;
+  /** "Continues From" (agent-ready format, 13 Dec 2026): the case whose end state this one starts from, or "Fresh" */
+  continuesFrom?: string;
+  /** "Run Hint" (agent-ready format): Screen / Requests / Both / "For a person to check" */
+  runHint?: string;
   /** generated cases: the basis sentence for this case ("Why this case") and the PRD line / rule / ticket it comes from */
   why?: string;
   source?: string;
@@ -80,6 +84,8 @@ const HEAD: Array<[RegExp, keyof SheetCase]> = [
   [/^(test ?type|type|case ?type)$/i, "testType"],
   [/^(status|result|actual ?status)$/i, "status"],
   [/^(reference|refs?|source|ticket|ticket ?id)$/i, "reference"],
+  [/^(continues ?from|continue ?from|starts ?from|chained ?from)$/i, "continuesFrom"],
+  [/^(run ?hint|how to run|run ?as)$/i, "runHint"],
   [/^(prd ?ref(erence)?|prd|requirement)$/i, "prdRef"],
 ];
 
@@ -181,6 +187,7 @@ export function parseSheet(name: string, buf: Buffer): { cases: Omit<SheetCase, 
         module: v.module || "-", scenario: v.scenario || "-", title: v.title, role: v.role || "Buyer", portal: v.portal || "Buyer portal",
         preconditions: v.preconditions || "-", configs: v.configs || "None", testData: v.testData || "-", steps, expected: v.expected || "-",
         priority: v.priority || "Medium", testType: v.testType || "Positive", status: v.status || "Not Run", reference: v.reference || undefined,
+        continuesFrom: v.continuesFrom || undefined, runHint: v.runHint || undefined,
         ...(v.prdRef ? { prdRef: v.prdRef } : {}),
       };
       cases.push({ ...base, layer: layerOf(base) });

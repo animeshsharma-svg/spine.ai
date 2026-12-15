@@ -25,10 +25,17 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils.units import pixels_to_EMU
 from openpyxl.worksheet.datavalidation import DataValidation
 from PIL import Image
+import sys as _sys
+# the in-cell picture writer (place_pictures_in_cells) lives in the main checkout's bug_sheet.py; use it when present
+_MAIN = "/Users/animesh/Desktop/procol/test-cases"
+if os.path.exists(os.path.join(_MAIN, "bug_sheet.py")):
+    _sys.path.insert(0, _MAIN)
+import bug_sheet
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CASES = os.path.join(HERE, "In_Principle_Approval_Test_Cases.xlsx")
 REVIEW = os.path.join(HERE, "ipa-review.json")
+EXTRA = os.path.join(HERE, "ipa-extra.json")
 RUNS = os.path.join(HERE, "..", "prototype", "data", "sheet-runs")
 OUT = os.path.join(HERE, "In-Principle Approval - Test Case Report.xlsx")
 IMG_DIR = os.path.join(HERE, ".ipa-report-img")
@@ -36,7 +43,9 @@ SHEET_ID = "in-principle-approval"
 
 CHOICES = ["Pass", "Fail", "Blocked", "Not Run", "Couldn't Tell", "Observation"]
 SPINE_STATUS = {"Pass": "Pass", "Fail": "Fail", "Partly checked": "Couldn't Tell", "Couldn't tell": "Couldn't Tell", "Not run": "Not Run"}
-SHOT_W = 300  # px per screenshot in the sheet
+SHOT_W = 820  # px a screenshot is shown at (the full-size picture is embedded)
+SHOT_MAX_H = 536  # px; Excel caps a row at 409 pt
+SHOTS_ROW_W = 1740  # px the screenshot column is wide; 3 pictures in a row share it
 MAX_SHOTS = 3
 
 COMMON_PRE = ("Logged in to the buyer portal of the test company (Amity University on UAT). An In-Principle Approval "
@@ -76,19 +85,39 @@ def product_q(expected):
 
 
 def embed(ws, row, col, paths, key):
+    """Screenshots side by side at full resolution (shown up to SHOT_W wide, so zooming stays sharp); returns the
+    tallest one's bottom in px. Side by side because Excel caps a row at 409 pt (19 Nov: 'not visible clearly')."""
+    # 27 Nov: the tester opens reports in Google Sheets, which drops floating pictures — so the screenshots become ONE
+    # picture placed IN the cell (bug_sheet._CELL_PICS + place_pictures_in_cells after save, as the serial report does),
+    # and the same picture floats over the cell for Excel / Numbers.
     os.makedirs(IMG_DIR, exist_ok=True)
-    y = 4
-    for k, p in enumerate([p for p in paths if p and os.path.exists(p)][:MAX_SHOTS]):
+    shots = [p for p in paths if p and os.path.exists(p)][:MAX_SHOTS]
+    if not shots:
+        return 0
+    each = (SHOTS_ROW_W - 8 * (len(shots) - 1)) // len(shots) if len(shots) > 1 else SHOT_W
+    ims = []
+    for p in shots:
         im = Image.open(p).convert("RGB")
-        h = int(im.height * SHOT_W / im.width)
-        dst = os.path.join(IMG_DIR, f"{key}-{k}.png")
-        im.resize((SHOT_W, h)).save(dst)
-        pic = XLImage(dst)
-        pic.anchor = OneCellAnchor(_from=AnchorMarker(col=col - 1, colOff=pixels_to_EMU(4), row=row - 1, rowOff=pixels_to_EMU(y)),
-                                   ext=XDRPositiveSize2D(pixels_to_EMU(SHOT_W), pixels_to_EMU(h)))
-        ws.add_image(pic)
-        y += h + 6
-    return y
+        im = im.resize((each, int(im.height * each / im.width)))
+        ims.append(im.crop((0, 0, each, min(im.height, SHOT_MAX_H * 2))))
+    tallest = max(im.height for im in ims)
+    out = Image.new("RGB", (sum(im.width for im in ims) + 8 * (len(ims) - 1), tallest), "white")
+    x = 0
+    for im in ims:
+        out.paste(im, (x, 0))
+        x += im.width + 8
+    dst = os.path.join(IMG_DIR, f"{key}-cell.jpg")
+    out.save(dst, quality=88)
+    from openpyxl.utils import get_column_letter
+    bug_sheet._CELL_PICS.setdefault(ws.title, {})[f"{get_column_letter(col)}{row}"] = dst
+    # floating copy, scaled to the row's 409 pt cap
+    scale = min(1.0, SHOT_MAX_H / out.height, SHOTS_ROW_W / out.width)
+    w, h = int(out.width * scale), int(out.height * scale)
+    pic = XLImage(dst)
+    pic.anchor = OneCellAnchor(_from=AnchorMarker(col=col - 1, colOff=pixels_to_EMU(4), row=row - 1, rowOff=pixels_to_EMU(4)),
+                               ext=XDRPositiveSize2D(pixels_to_EMU(w), pixels_to_EMU(h)))
+    ws.add_image(pic)
+    return h + 8
 
 
 def main():
@@ -103,7 +132,7 @@ def main():
     ws.title = "In-Principle Approval"
     cols = [("Test ID", 14), ("Module", 18), ("Scenario", 20), ("Test Case", 34), ("Preconditions", 30), ("Test Steps", 45),
             ("Test Data", 28), ("Expected Result", 42), ("Priority", 10), ("Actual Result", 50), ("Status", 13),
-            ("RFX No.", 12), ("Remarks", 36), ("Screenshots", 44)]
+            ("RFX No.", 12), ("Remarks", 36), ("Screenshots", 250)]
     head_font, body_font = Font(name="Arial", bold=True, size=10), Font(name="Arial", size=10)
     fill = PatternFill("solid", fgColor="4285F4")
     thin = Side(style="thin", color="BFBFBF")
@@ -120,7 +149,11 @@ def main():
         rv = review.get(cid, {})
         run = runs.get(cid)
         status = rv.get("status") or (SPINE_STATUS.get(run["status"], "Not Run") if run else "Not Run")
-        actual = rv.get("actual") or ("Not run in this round." if not run else "")
+        why = re.sub(r"\s+", " ", str(run.get("why", "")) if run else "").strip()
+        if not rv.get("status") and run and why.startswith("Blocked"):
+            status = "Blocked"
+        # not reviewed by hand: spine's own words for what happened (trimmed), never blank
+        actual = rv.get("actual") or (("Spine: " + why[:420]) if why else ("Not run in this round." if not run else ""))
         pre = str(d["Pre-conditions"] or "")
         pre = pre.replace(COMMON_PRE, "Logged in as Procol Support on Amity University (UAT). Workflow 'QA_Platform IPA 2-step' exists (Approver A, then Approver B, 1 day each).").strip()
         remarks = [x for x in [rv.get("remarks", ""), prd_note(d["Expected Result"]), product_q(d["Expected Result"])] if x]
@@ -134,7 +167,21 @@ def main():
         shot_cell.border = border
         shots = rv.get("shots") or ([s["file"] for s in run.get("shots", [])] if run else [])
         y = embed(ws, n, 14, shots, cid)
-        ws.row_dimensions[n].height = max(110, y * 0.75 + 6)
+        ws.row_dimensions[n].height = min(409, max(110, y * 0.75 + 6))
+
+    # Extra checks asked for after the case sheet (19 Nov round 2): same columns, appended after the 194 cases.
+    extra = json.load(open(EXTRA)) if os.path.exists(EXTRA) else []
+    for k, x in enumerate(extra, len(rows) + 2):
+        vals = [x["id"], x["module"], x["scenario"], x["title"], "Logged in as Procol Support on Amity University (UAT).",
+                x["steps"], "", x["expected"], "", x["actual"], x["status"], x.get("rfx", ""), x.get("remarks", "")]
+        for i, v in enumerate(vals, 1):
+            c = ws.cell(row=k, column=i, value=v)
+            c.font, c.border = body_font, border
+            c.alignment = Alignment(vertical="top", wrap_text=True, horizontal="center" if i in (9, 11, 12) else None)
+        ws.cell(row=k, column=14).border = border
+        y = embed(ws, k, 14, x.get("shots", []), x["id"])
+        ws.row_dimensions[k].height = min(409, max(110, y * 0.75 + 6))
+    rows = rows + extra
 
     last = len(rows) + 1
     dv = DataValidation(type="list", formula1='"' + ",".join(CHOICES) + '"', allow_blank=True, showDropDown=False)
@@ -147,6 +194,7 @@ def main():
     ws.freeze_panes = "A2"
     ws.auto_filter.ref = f"A1:N{last}"
     wb.save(OUT)
+    bug_sheet.place_pictures_in_cells(OUT)
     counts = {}
     for r in range(2, last + 1):
         counts[ws.cell(r, 11).value] = counts.get(ws.cell(r, 11).value, 0) + 1

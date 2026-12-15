@@ -255,8 +255,10 @@ async function openPrLine(api: any): Promise<{ prUuid: string; prNo?: string; li
   if (!r.ok) return { why: `the open purchase requests could not be read: ${r.error}` };
   const prs: any[] = r.data?.purchase_requests ?? (Array.isArray(r.data) ? r.data : []);
   const usable = (l: any) => l?.uuid && l?.product_uuid && l.status === "active" && l.line_item_type === "material" && Number(l.quantity_open) > 0 && !l.dormant_locked && l?.data?.uom;
-  const pick = prs.map((p) => ({ p, ls: (p?.line_items ?? []).filter(usable) })).find((x) => x.p?.uuid && x.ls.length >= 1);
-  if (!pick) return { why: "no open purchase request on the first page has a material line with quantity left to put on an event" };
+  // 13 Dec: only the QA team's own purchase requests ("QA_Platform …") — the builder once took another person's SAP PR on PROCOL DEMO and put its lines In Progress.
+  const ours = (p: any) => /^QA_Platform\b/i.test(String(p?.data?.prNo ?? p?.rfq_no ?? p?.pr_number ?? ""));
+  const pick = prs.filter(ours).map((p) => ({ p, ls: (p?.line_items ?? []).filter(usable) })).find((x) => x.p?.uuid && x.ls.length >= 1);
+  if (!pick) return { why: "no open purchase request of the QA team's own (PR number starting \"QA_Platform\") has a material line with quantity left to put on an event — other people's PRs are never used" };
   const l = pick.ls[0];
   const prod = await send(api, "GET", `/products/${encodeURIComponent(l.product_uuid)}`);
   const p = prod.data?.product ?? prod.data;

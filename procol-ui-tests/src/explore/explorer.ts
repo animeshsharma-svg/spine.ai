@@ -800,6 +800,17 @@ export async function explore(page: Page, opts: ExploreOptions): Promise<Explore
     }
     badAnswers = 0;
 
+    // 14 Dec: OTHER PEOPLE'S PURCHASE REQUESTS ARE NEVER TICKED (the model once took SAP PRs on PROCOL DEMO). On the
+    // requisitions list a row tick is allowed only when the row reads "QA_Platform"; "select all rows" never.
+    if (d.ref !== undefined && /purchase-requisitions/i.test(page.url())) {
+      const c = view.controls.find((x) => x.ref === d.ref);
+      if (c && c.role === "checkbox" && (c.name === "select all rows" || !/QA_Platform/i.test(`${c.where ?? ""} ${c.name}`))) {
+        console.log(`[explore] refused: tick on a purchase request that is not the QA team's own (${(c.where ?? c.name).slice(0, 80)})`);
+        lastResult = `REFUSED: that row is not a QA team purchase request. Only rows whose PR NO starts "QA_Platform" may be ticked (never "select all rows"). If none is on the screen, answer "stuck".`;
+        continue;
+      }
+    }
+
     // ── the tester's turn ──
     if (d.action === "ask") {
       const a = await ask({ kind: "question", question: d.question!, detail: d.why, options: [...offered(d.options), STOP] });

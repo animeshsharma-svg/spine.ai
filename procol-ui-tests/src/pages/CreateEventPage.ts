@@ -1402,28 +1402,23 @@ export class CreateEventPage extends BasePage {
         await this.pause(1_500);
         searched = true;
       }
-      const wanted = self ? new RegExp(self.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s*"), "i") : undefined;
+      // 14 Dec: ONLY a QA or Procol Support account is ever picked. On PROCOL DEMO the list offers a real M3M person
+      // (Satish Kumar Kaushik) first; picking "the first user offered" put a real person on our event (13 Dec, RFX-22820).
+      // No QA evaluator offered → nobody is picked; Publish then refuses for the missing evaluator, and the case says so.
+      const QA_PERSON = /^\s*(qa[\s_]|procol\s+support\b)/i;
+      const wanted = self ? new RegExp(self.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s*"), "i") : QA_PERSON;
       let picked = await this.pickFirstNamedOption("evaluator", undefined, wanted);
-      if (!picked && searched) {
-        console.log(`[create-event] “${self}” is not in the evaluator list — picking the first user offered, who then is the only one who can score`);
-        await search.fill("").catch(() => {});
-        await this.pause(1_200);
-        picked = await this.pickFirstNamedOption("evaluator");
-      }
       if (!picked) {
         // Once more from a freshly opened picker: a list that never finished loading is not an empty one.
         await p.keyboard.press("Escape").catch(() => {});
         await this.pause(600);
-        if (await this.openEvaluatorPicker(index)) picked = await this.pickFirstNamedOption("evaluator");
+        if (await this.openEvaluatorPicker(index)) picked = await this.pickFirstNamedOption("evaluator", undefined, wanted);
       }
       if (!picked) {
-        const healed = await heal(p, "click the first named user in the open Search users list to assign them as evaluator");
-        if (!healed) {
-          await p.keyboard.press("Escape").catch(() => {});
-          console.log(`[create-event] no selectable user in the evaluator picker for control ${index + 1}`);
-          index++;
-          continue;
-        }
+        await p.keyboard.press("Escape").catch(() => {});
+        console.log(`[create-event] no QA evaluator offered for control ${index + 1} (only real people) — none picked; a QA planner user is needed on this company`);
+        index++;
+        continue;
       }
       assigned++;
       await p.keyboard.press("Escape").catch(() => {});
@@ -1872,8 +1867,7 @@ export class CreateEventPage extends BasePage {
         throw new Error(`asked to invite ${notQa.join(", ")}, which ${notQa.length === 1 ? "is not a QA test vendor" : "are not QA test vendors"} — real suppliers are never invited`);
       }
       if (!asked.length) {
-        await this.inviteQaVendors();
-        return [];
+        return await this.inviteQaVendors(opts.count);
       }
     }
     const invited: string[] = [];
@@ -2033,16 +2027,36 @@ export class CreateEventPage extends BasePage {
    * the default again since 2026-10-08 (the vendors on the event, Aanya's
    * call); this QA-only invite runs only with SPINE_QA_VENDORS_ONLY=1.
    */
-  private async inviteQaVendors(): Promise<void> {
+  private async inviteQaVendors(caseCount?: number): Promise<string[]> {
     const qa = await qaVendorNames();
     if (!qa.length) throw new NoQaVendorError(Number(process.env.COMPANY_ID) || undefined);
     await this.dismissDistractions();
     await this.waitForParticipants(3_000); // let a pre-filled audience arrive before judging it
+    // 15 Dec (R5 watcher, SCH-020 / ERX-022): a case that says "type the name of Vendor A and Vendor B and click each"
+    // was passed on Procol's pre-filled list ("none were added"). With a case count, the list is cleared and each QA
+    // vendor is searched and clicked, so the step the case describes is the step done; the chips are read back.
+    if (caseCount && caseCount > 0) {
+      await this.removeNonQaParticipants([]);
+      const picked: string[] = [];
+      for (const name of qa) {
+        if (picked.length >= Math.min(caseCount, qa.length)) break;
+        if (this.leftCreateScreen()) break;
+        const r = await this.addParticipantByName(name);
+        if (r === true) picked.push(name);
+      }
+      const chips = await this.participantNames();
+      const nonQa = chips.filter((n) => !isQaVendorName(n, qa));
+      if (nonQa.length) await this.removeNonQaParticipants(qa);
+      console.log(`[create-event] searched and clicked ${picked.length} QA vendor(s): ${picked.join(", ")} · chips: ${(await this.participantNames()).join(", ")}`);
+      return picked;
+    }
     await this.removeNonQaParticipants(qa);
     // As many QA vendors as the run asked for (the dashboard's "vendors";
     // UI_VENDOR_COUNT), never more than this company has.
-    const want = Math.min(vendorCount() ?? 1, qa.length);
-    if ((vendorCount() ?? 1) > qa.length) {
+    // 15 Dec (R5, SCH-020 / ERX-022 "Invite 2 vendors" got 1): the case's own count wins over the run default
+    const asked = Math.max(caseCount ?? 0, vendorCount() ?? 1);
+    const want = Math.min(asked, qa.length);
+    if (asked > qa.length) {
       console.log(`[create-event] asked for ${vendorCount()} vendors; this company has ${qa.length} QA test vendor(s), inviting ${qa.length}`);
     }
     for (const name of qa) {
@@ -2061,6 +2075,7 @@ export class CreateEventPage extends BasePage {
       );
     }
     console.log(`[create-event] invited QA test vendor(s) only: ${names.join(", ")}`);
+    return [];
   }
 
   /** Names on the participant chips. */
@@ -2506,6 +2521,39 @@ export class CreateEventPage extends BasePage {
         }
       } else {
         console.log("[create-event] no duration value column in the Schedule panel — keeping the default window");
+      }
+      // Single-stage "Schedule Event" drawer (seen 13 Dec 2026): the end time is a Duration CHIP ("30 Mins") that opens
+      // the presets 30 Mins / 1 Hrs / 4 Hrs / 1 Days / Custom duration — no value column, no ant-select.
+      if (chosen === null) {
+        const chipRe = /^\s*\d+\s*(mins?|minutes?|hrs?|hours?|days?)\s*$/i;
+        const chip = panel.locator("button, [role='button'], .ant-tag, span, div").filter({ hasText: chipRe }).last();
+        if (await chip.count().catch(() => 0)) {
+          const toMin = (t: string) => {
+            const m = t.match(/(\d+)\s*(mins?|minutes?|hours?|hrs?|days?)/i);
+            return m ? (/hour|hr/i.test(m[2]) ? Number(m[1]) * 60 : /day/i.test(m[2]) ? Number(m[1]) * 1440 : Number(m[1])) : NaN;
+          };
+          await chip.scrollIntoViewIfNeeded({ timeout: TIMEOUTS.SHORT }).catch(() => {});
+          await chip.click({ timeout: TIMEOUTS.SHORT }).catch(() => {});
+          const menu = this.page.locator(
+            ".ant-dropdown:not(.ant-dropdown-hidden) li, .ant-dropdown:not(.ant-dropdown-hidden) [role='menuitem'], .ant-popover:not(.ant-popover-hidden) li, .ant-popover:not(.ant-popover-hidden) button, .ant-select-dropdown:not(.ant-select-dropdown-hidden) [role='option'], [role='listbox'] [role='option'], [role='menu'] [role='menuitem']",
+          );
+          const opened = await menu.first().waitFor({ state: "visible", timeout: 4_000 }).then(() => true).catch(() => false);
+          if (opened) {
+            const texts = (await menu.allTextContents()).map((t) => t.replace(/\s+/g, " ").trim());
+            const ranked = texts.map((t, i) => ({ t, i, m: toMin(t) })).filter((o) => Number.isFinite(o.m)).sort((a, b) => a.m - b.m);
+            const pick = ranked.find((o) => o.m >= minutes) ?? ranked[ranked.length - 1];
+            if (pick) {
+              await menu.nth(pick.i).click({ timeout: TIMEOUTS.SHORT }).catch(() => {});
+              chosen = pick.m;
+              console.log(`[create-event] schedule duration (chip): asked ${minutes} min, chose preset "${pick.t}" (options: ${ranked.map((o) => o.t).join(", ")})`);
+            } else {
+              await this.page.keyboard.press("Escape").catch(() => {});
+              console.log(`[create-event] the duration chip opened no readable presets: ${texts.join(", ")}`);
+            }
+          } else {
+            console.log("[create-event] the duration chip opened nothing — keeping the default window");
+          }
+        }
       }
       chosenPerBlock.push(chosen);
       }

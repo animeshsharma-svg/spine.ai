@@ -1,0 +1,25 @@
+// `spine` MCP server — the same tools as cli.ts (agents/spine-mcp/tools.ts), for the executor after Animesh's /mcp.
+// Start (from .mcp.json): /Users/animesh/Desktop/procol-rca-wt/prototype/node_modules/.bin/tsx agents/spine-mcp/server.ts
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { z } from "zod";
+import { tools } from "./tools.js";
+
+const server = new McpServer({ name: "spine", version: "0.1.0" });
+const text = (v: unknown) => ({ content: [{ type: "text" as const, text: typeof v === "string" ? v : JSON.stringify(v, null, 1) }] });
+const wrap = (name: keyof typeof tools) => async (args: any) => { try { return text(await (tools[name] as any)(args)); } catch (e) { return text({ error: (e as Error).message.slice(0, 400) }); } };
+
+server.registerTool("config_search", { description: "Company settings whose name / key / description match the words (from agents/config/catalog.json), best first, with risk class and whether hidden.", inputSchema: { words: z.string(), limit: z.number().optional() } }, wrap("config_search"));
+server.registerTool("config_explain", { description: "The catalog entry of one setting key: name, description, default, level, risk class, hidden, who can switch.", inputSchema: { key: z.string() } }, wrap("config_explain"));
+server.registerTool("config_read", { description: "A company's setting(s) now: value, source (override / default), hidden?, risk class, route, approved to switch? Read-only.", inputSchema: { company: z.number(), key: z.string().optional(), keys: z.array(z.string()).optional() } }, wrap("config_read"));
+server.registerTool("config_switch", { description: "Switch ONE visible company setting through the app's own Manage-configurations call as the super-admin, for the run (recorded in the run's work folder, read back from the DB, restored by config_restore). Refuses: company/key not approved (agents/approved-for-settings.json classes or per-key), classes mails/integration/access, hidden keys (use procol config_switch = staff route), blockers.", inputSchema: { run: z.string(), company: z.number(), key: z.string(), value: z.any().optional(), cases: z.array(z.string()).optional(), reason: z.string().optional() } }, wrap("config_switch"));
+server.registerTool("config_restore", { description: "Put switched settings back (one key, one company, or everything pending in the run). Reads back from the DB.", inputSchema: { run: z.string(), company: z.number().optional(), key: z.string().optional() } }, wrap("config_restore"));
+server.registerTool("config_log", { description: "The run's setting changes (every switch and restore, with read-back) and what is still pending.", inputSchema: { run: z.string() } }, wrap("config_log"));
+server.registerTool("spine_case", { description: "One sheet case as spine holds it (13 columns + Configs Needed).", inputSchema: { id: z.string(), sheet: z.string().optional() } }, wrap("spine_case"));
+server.registerTool("spine_understand_case", { description: "How spine reads the case(s): goal, actor, screens, start state, configs, checks, layer, canRunHere + whyNot, planned steps, coverage, gaps.", inputSchema: { ids: z.union([z.array(z.string()), z.string()]), sheet: z.string().optional(), compile: z.boolean().optional() } }, wrap("spine_understand_case"));
+server.registerTool("spine_route_case", { description: "Route: screen or API, coverage full / partial / none, the gaps, the start state and configs the case needs.", inputSchema: { ids: z.union([z.array(z.string()), z.string()]), sheet: z.string().optional() } }, wrap("spine_route_case"));
+server.registerTool("spine_run_case", { description: "Run ONE case with spine's runner (steps as written, screen or API). Waits to the end (up to timeout_s, default 1500). Returns verdict, why, the steps done, pictures, settings switched, the report link. One run at a time.", inputSchema: { id: z.string(), company: z.number().optional(), headed: z.boolean().optional(), timeout_s: z.number().optional() } }, wrap("spine_run_case"));
+server.registerTool("spine_record_gap", { description: "Record what spine lacked for a case (a label, a step, a start state) in prototype/data/vocabulary-gaps.json.", inputSchema: { case_id: z.string(), needs: z.union([z.array(z.string()), z.string()]) } }, wrap("spine_record_gap"));
+server.registerTool("spine_build_state", { description: "Build a start state with spine's builder (QA vendors only; approved companies; title must start 'QA '). state: draft | upcoming | live | bid | closed | proposal | awarded | converted | two_invited | two_bids | closed_two_bids | uninvited | withdrawn | amended | amendment | dutch | knockout | forward | masked | pr_rfq | ipa_*.", inputSchema: { run: z.string(), company: z.number(), state: z.string(), title: z.string(), shape: z.record(z.any()).optional(), technical: z.boolean().optional(), auction: z.boolean().optional(), short: z.boolean().optional() } }, wrap("spine_build_state"));
+
+await server.connect(new StdioServerTransport());

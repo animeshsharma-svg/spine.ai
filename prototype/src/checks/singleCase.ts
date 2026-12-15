@@ -15,6 +15,7 @@
  *
  * The run itself is the sheet runner (sheetRunner.ts): one case, same verdict rules, same report.
  */
+import { storedTextPlan, textPlanIsFresh } from "./compiledUiText.js";
 import { chat } from "../ai/llm.js";
 import { compileTestCase } from "../agents/planner.js";
 import { parseConfigs } from "../agents/caseStyle.js";
@@ -202,11 +203,19 @@ export async function understandCase(c: SheetCase, opts: { compile?: boolean; lo
   }
   if (opts.compile && c.layer === "ui" && u.canRunHere) {
     try {
-      opts.log?.("Asking the compiler how it would run this case…");
-      const compiled = await compileTestCase(sheetCaseProse(c), "events", {
-        dryRun: true,
-        ...(sp?.prepared ? { prepared: compilePrepared(sp, VALUE_KEYS[sp.state] ?? []) } : {}),
-      });
+      // 14 Dec (bench R3): the case's own stored plan (same title, same start state, compiled by the model, newer than the
+      // step catalog) answers "how would it run" — asking the model again turned SCH-012/004 into "Not run: compiled
+      // without a model" whenever the model did not answer, although their plans sat on disk
+      const st = storedTextPlan(c.id);
+      const stState = (st?.meta as any)?.state ?? "none";
+      const useStored = !!st && (st.meta as any).title === c.title && (st.meta as any).source !== "fallback" && textPlanIsFresh(st) && stState === (sp?.prepared && !sp.unbuilt ? sp.state : "none") && !!st.plan?.steps?.length;
+      opts.log?.(useStored ? "Reading this case's stored plan (compiled earlier by the model)…" : "Asking the compiler how it would run this case…");
+      const compiled = useStored
+        ? ({ plan: st!.plan, coverage: (st!.meta as any).coverage, gaps: (st!.meta as any).gaps ?? [], warnings: (st!.meta as any).warnings ?? [], source: "llm", errors: [] } as any)
+        : await compileTestCase(sheetCaseProse(c), "events", {
+            dryRun: true,
+            ...(sp?.prepared ? { prepared: compilePrepared(sp, VALUE_KEYS[sp.state] ?? []) } : {}),
+          });
       const plan = compiled.plan as { steps: Array<{ step: string; args?: Record<string, unknown> }> };
       u.plannedSteps = (plan.steps ?? []).map((s) => s.step + (s.args && Object.keys(s.args).length ? ` ${JSON.stringify(s.args).slice(0, 80)}` : ""));
       u.coverage = compiled.coverage;

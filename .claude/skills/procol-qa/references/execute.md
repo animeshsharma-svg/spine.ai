@@ -73,6 +73,26 @@ A recorded 500 is a bug only after it reproduces on its own fresh event (~25% of
 contamination). Re-read every Fail against its screenshot and reply before reporting it (10 Nov: 13 of 13 browser
 Fails were misreads, plan faults or the case's own test data).
 
+Learnt on the In-Principle Approval run (Amity, 18 Nov – 1 Dec 2026):
+- **A save that "does nothing" is a refusal until proven otherwise.** Read the step's `failedRequests[].answer`
+  (observe.ts keeps the server's short answer for every refused API call, and adds a `refused-save` finding). 1 Dec:
+  RFQ 2's Publish closed the pop-up with no message; the answer was "code 2032: This RFQ is locked because of
+  in-principle approval" — a blocker that came with the developers' previous-day change.
+- **Re-run the main flow after every developer push, even when only "PR comments" were fixed.** The 30 Nov "resolving
+  comments" commits broke Publish RFQ 2, which had passed on 27 Nov. Read the PR's new commits (`gh pr view <n> --json
+  commits`, then `gh api repos/<repo>/commits/<sha>`) before re-testing — they name the rules that changed.
+- **Never start a flow from an approval step that is already "Overdue".** Its Approve / Reject turn into an expiry
+  (IPA-B20, IPA-B25), so the run tests the overdue bug, not the flow. Pick an in-time step (check `approval_steps`
+  `expiration_date` read-only first).
+- **Check the developers' own Dev Status claims** in the tester's sheet: on 1 Dec two of five "FIXED" were not (B14,
+  B19 only partly), and one "OPEN" was already fixed (B13). Write the QA verdict next to theirs; never overwrite it.
+- **Before pressing Submit on any approval, read who it goes to.** The pop-up picks the workflow by the initiator's
+  team role × the project's product category × value, and a company's real workflows can route to placeholder or real
+  people. Guard the submit with `expect_text` of the workflow name and the approver's name `within: "dialog"` (3 Dec:
+  an R&D product would have mailed four placeholder gmail approvers; an IT product went to Procol Support only).
+- **A product answer from the tester closes a question for good:** store it as a confirmed fact
+  (`prototype/knowledge/product-questions.md` + `answerQuestion`), not only in the bug sheet.
+
 ## 3.7 Report
 
 - The sheet back: Status, **Actual Result** (what was done, what was seen), **Screenshots**.

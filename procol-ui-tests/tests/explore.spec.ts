@@ -105,7 +105,7 @@ test("explore a journey with no written steps", async ({ page }) => {
   if (process.env.UI_PLAN_RESULT) {
     mkdirSync(dirname(process.env.UI_PLAN_RESULT), { recursive: true });
     const out = result ?? { title: goal, goal, explored: true, passed: false, steps: [], told: [], route: {}, reason: failure?.message };
-    writeFileSync(process.env.UI_PLAN_RESULT, JSON.stringify({ ...out, verdict }, null, 2));
+    writeFileSync(process.env.UI_PLAN_RESULT, JSON.stringify({ ...out, verdict }, null, 2)  /* 14 Dec: request headers (the console app key) never stored */.replace(/(access-token|authorization|x-api-key|app-secret)([^A-Za-z0-9\[]{1,6})[A-Za-z0-9._\-+/=]{8,}/gi, "$1$2[removed]"));
   }
   if (failure) {
     failure.message = `[${verdict.kind}] ${verdict.title}\n${verdict.rationale}\n\n${failure.message}`;

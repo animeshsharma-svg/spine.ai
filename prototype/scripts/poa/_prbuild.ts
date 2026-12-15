@@ -11,7 +11,7 @@ import { encodeProcolId as enc } from "../../src/checks/biddingMatrix.js";
 const [title, idsArg, winArg] = process.argv.slice(2);
 const ids = idsArg.split(",").map(Number);
 const WINDOW = Number(winArg ?? 300);
-const W = JSON.parse(readFileSync("/private/tmp/claude-501/-Users-animesh-Desktop-procol/f9cb15d1-0780-4694-8954-a5a5bc10390e/scratchpad/widgets-3134-svcpr.json", "utf8"));
+const W = JSON.parse(readFileSync("/Users/animesh/Desktop/procol-rca-wt/prototype/data/evidence/poa-ti/work/factory-steps/widgets-3134-svcpr.json", "utf8"));
 const VENDORS = [73922, 75245].map(enc); // Vendor A (QA_Platform VOE 653131 T2D) + Vendor B (QA_Platform Vendor 3)
 const db = new pg.Client({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false }, options: "-c default_transaction_read_only=on" });
 await db.connect();

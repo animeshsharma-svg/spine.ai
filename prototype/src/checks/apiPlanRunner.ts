@@ -392,10 +392,12 @@ async function pickPrLines(buyer: any, items: number): Promise<PrPick | { why: s
     return { why: `the open purchase requests could not be read: ${(e as Error).message.slice(0, 160)}` };
   }
   const usable = (l: any) => l?.uuid && l?.product_uuid && l.status === "active" && l.line_item_type === "material" && Number(l.quantity_open) > 0 && !l.dormant_locked && l?.data?.uom;
-  const fits = prs.map((p) => ({ p, ls: (p?.line_items ?? []).filter(usable) })).filter((x) => x.p?.uuid && x.ls.length >= items);
+  // 13 Dec: only the QA team's own purchase requests ("QA_Platform …") — never another person's PR (the UI builder once took an SAP PR on PROCOL DEMO).
+  const ours = (p: any) => /^QA_Platform\b/i.test(String(p?.data?.prNo ?? p?.rfq_no ?? p?.pr_number ?? ""));
+  const fits = prs.filter(ours).map((p) => ({ p, ls: (p?.line_items ?? []).filter(usable) })).filter((x) => x.p?.uuid && x.ls.length >= items);
   // Exactly that many lines first: "a PR with 2 line items" is one, not a PR of 5 with 2 taken.
   const pick = fits.find((x) => x.ls.length === items) ?? fits[0];
-  if (!pick) return { why: `no open purchase request on the first page has ${items} material line${items === 1 ? "" : "s"} with quantity left to put on an event` };
+  if (!pick) return { why: `no open purchase request of the QA team's own (PR number starting "QA_Platform") has ${items} material line${items === 1 ? "" : "s"} with quantity left to put on an event — other people's PRs are never used` };
   const lines: PrPick["lines"] = [];
   for (const l of pick.ls.slice(0, items)) {
     let prod: any = null;

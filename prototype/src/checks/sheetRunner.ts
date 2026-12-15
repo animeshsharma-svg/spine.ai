@@ -732,6 +732,52 @@ function savePlanFor(c: SheetCase, sp: ReturnType<typeof sheetPrep>, compiled: C
  * plan's first create screen (13 Nov, SRC-AUC-009: a fresh compile had no stored plan yet, the screen opened as
  * RFP and the drawer lost the RFQ choice). The run then reuses this plan — one compile, not two.
  */
+
+/** 14 Dec (bench R2): add_line_items takes the exact product and quantity the case's own words name. */
+function withCaseProduct<T extends { steps: Array<{ step: string; args?: Record<string, unknown> }> }>(plan: T, c: SheetCase, line: (l: string) => void): T {
+  const words = [(c as any).title, c.testData, ...(Array.isArray(c.steps) ? c.steps : [c.steps]), c.preconditions].map((x) => String(x ?? "")).join("\n");
+  let changed = "";
+  const steps = plan.steps.map((st) => {
+    if (st.step !== "add_line_items") return st;
+    const a: Record<string, unknown> = { ...(st.args ?? {}) };
+    let q = String(a.search ?? a.product ?? "").trim();
+    // 14 Dec (bench R4 watcher, SCH-004: a stored plan's "Add 1 line item(s)." had no search word, so the product was never
+    // set and the sheet took the first suggestion): the product the case clicks is the search
+    if (!q) {
+      const pm = words.match(/[Pp]roduct["”]?\s+cell[^\n]*?click\s+["“]?([A-Z0-9][A-Z0-9 &/.\-]*[A-Z0-9])["”]?\s+in the list/) ?? words.match(/click\s+["“]?([A-Z0-9][A-Z0-9 &/.\-]{3,}[A-Z0-9])["”]?\s+in the list/);
+      if (pm) { q = pm[1].trim(); a.search = q; a.product = q; changed += `product “${q}”`; }
+    }
+    if (q && !changed) {
+      // the longest phrase in the case that starts with the searched word, up to "with quantity", " at ", a comma or a bracket
+      const re = new RegExp(`(${q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}[A-Z0-9 &/.\-]*?)(?=\s+(?:with|at|in|for|qty|quantity)\b|[,(;\n]|$)`, "i");
+      // first the exact name the case clicks — 'click CYLINDER WITH KEY & KNOB in the list' (product names are capitals
+      // and may hold "WITH", so the case-sensitive capitals run is read whole); then the looser phrase
+      const esc = q.toUpperCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const exact = words.match(new RegExp(`(?:click|choose|pick|select)\\s+(?:on\\s+)?["“]?(${esc}[A-Z0-9 &/.\\-]*[A-Z0-9])["”]?`));
+      const m = exact ?? words.match(re);
+      const full = m?.[1]?.trim();
+      if (full && full.length > q.length) { a.search = full; a.product = full; changed += `product “${full}”`; }
+    }
+    if (a.quantity === undefined) {
+      // 14 Dec (R3 watcher): 'Click "Quantity Requested", type 10' is the house wording
+      const qm = words.match(/quantity(?:\s+requested)?["”]?\s*,?\s*(?:and\s+)?type\s+(\d+(?:\.\d+)?)\b/i) ?? words.match(/quantity(?:\s+requested)?\s*(?:of|=|:)?\s*(\d+(?:\.\d+)?)/i) ?? words.match(/\bqty\s*(?:of|=|:)?\s*(\d+(?:\.\d+)?)/i);
+      if (qm) { a.quantity = qm[1]; changed += `${changed ? ", " : ""}quantity ${qm[1]}`; }
+    }
+    if (a.location === undefined) {
+      const lm = words.match(/[Dd]elivery [Ll]ocation["”]?\s*,?\s*(?:and\s+)?(?:pick|choose|select|click)\s+["“]?([A-Z][\w .&/-]*?(?:\s*\([A-Z0-9-]+\))?)["”]?(?=\s*(?:[.,;\n]|$|in the list|from the list))/);
+      if (lm) { a.location = lm[1].trim(); changed += `${changed ? ", " : ""}delivery location ${a.location}`; }
+    }
+    return { ...st, args: a };
+  });
+  // "lines of two different PRs" → select_pr picks one line in each of N different QA_Platform PRs (watcher R2, SRC-PR-049)
+  const NUM: Record<string, number> = { two: 2, three: 3, four: 4 };
+  const dp = words.match(/\b(two|three|four|\d)\s+different\s+(?:QA_Platform\s+)?PRs?\b/i);
+  const prs = dp ? (NUM[dp[1].toLowerCase()] ?? Number(dp[1])) : 0;
+  const steps2 = prs > 1 ? steps.map((st) => (st.step === "select_pr" && !(st.args as any)?.pr ? { ...st, args: { ...(st.args ?? {}), prs, items: undefined } } : st)) : steps;
+  if (prs > 1 && steps2.some((st) => st.step === "select_pr")) changed += `${changed ? ", " : ""}one line in each of ${prs} different PRs`;
+  if (changed) line(`Line item as the case names it: ${changed}.`);
+  return { ...plan, steps: steps2 };
+}
 async function ensureStoredTextPlan(c: SheetCase, line: (l: string) => void, companyId?: number): Promise<void> {
   const sp = prepOf(c);
   if (sp?.unbuilt) return;
@@ -789,6 +835,23 @@ async function runUiCase(c: SheetCase, opts: { companyId: number; headed?: boole
     modelMissed.add(c.id);
   }
   const plan = compiled.plan as { title?: string; steps: Array<{ step: string; args?: Record<string, unknown> }>; context?: Record<string, unknown> };
+  // THE STEPS ARE THE TEST (13 Dec 2026, SRC-SET-001: the compiler appended place_bid to "a live RFQ … no bid yet", so
+  // the state the later cases rest on had a bid). A vendor bid / surrogate bid / counter offer the case's own words never
+  // ask for is dropped from the plan before it runs, and said in the log.
+  {
+    // "no bid yet", "without a bid", "before any bid" are the ABSENCE of a bid: they never ask for one (attempt 2 of
+    // SRC-SET-001 still bid because "no bid yet" matched)
+    const own = `${(c.steps ?? []).join("\n")}\n${c.expected ?? ""}\n${c.title ?? ""}`.toLowerCase()
+      .replace(/\b(no|without( a| any)?|not|before (a|any)|zero|never)\s+(a\s+)?(bids?|quotes?|quotations?)\b/g, " ")
+      .replace(/\b(bids?|quotes?|quotations?)\s+(yet|so far)\b/g, " ");
+    const asks = (re: RegExp) => re.test(own);
+    const extra: Record<string, RegExp> = { place_bid: /\b(bid|quote|quotation|vendor portal|as vendor)\b/, surrogate_bid: /\b(surrogate|on behalf|add bid)\b/, counter_offer: /\bcounter[- ]offer/, place_bid_as_second_vendor: /\b(bid|quote)\b/ };
+    const dropped = plan.steps.filter((s) => extra[s.step] && !asks(extra[s.step]));
+    if (dropped.length) {
+      plan.steps = plan.steps.filter((s) => !dropped.includes(s));
+      line(`Dropped ${dropped.length} step${dropped.length === 1 ? "" : "s"} the case never asks for (${dropped.map((s) => s.step).join(", ")}): the steps are run as written.`);
+    }
+  }
   // A fresh compile the model answered is kept in the text-plan store, so the next run (and this run's second
   // attempt) reuse it and the settings switch reads the plan's first create screen (13 Nov: a stale stored plan
   // said "auction" where the fresh compile opened the RFQ screen first)
@@ -848,7 +911,8 @@ async function runUiCase(c: SheetCase, opts: { companyId: number; headed?: boole
   }
   if (opts.stopped?.()) return { ...base(c, "Not run", "The run was stopped before this case finished.", 0), startedFrom: sp?.why };
   const planRunId = `sheet-${c.id}-${Date.now().toString(36)}`;
-  const toRun = prep.context ? { ...plan, context: prep.context } : plan;
+  const toRun0 = prep.context ? { ...plan, context: prep.context } : plan;
+  const toRun = withCaseProduct(toRun0, c, line);
   // Watch live: the steps beside the picture, numbered as the child numbers them ([plan] i/n …)
   emit({ type: "plan", id: c.id, run: planRunId, steps: plan.steps.map((s, i) => ({ n: i + 1, words: ASSERT.test(s.step) ? `Check: ${expectedWords({ step: s.step, args: s.args })}` : stepWords({ step: s.step, args: s.args }) })) });
   await new Promise<void>((resolve) => {
@@ -923,9 +987,15 @@ async function runUiCase(c: SheetCase, opts: { companyId: number; headed?: boole
     r.failedStep = g.step;
   } else if (failedAt < 0) {
     const gaps = [...(compiled.coverage === "partial" ? compiled.gaps : []), ...skippedParts];
-    r.status = gaps.length ? "Partly checked" : "Pass";
-    r.why = gaps.length
-      ? `Every step the automation could do worked, but part of the case has no step yet: ${gaps.join("; ")}. That part was not checked.`
+    // A step done differently from what was written is not the step (13 Dec 2026, SRC-SET-001: "pick 24 Hrs" came back
+    // "asked 1440 min, the app kept its default" and the case still read Pass). Said as a part not checked.
+    const notAsWritten = steps.map((s, i) => ({ s, i })).filter(({ s }) => /asked \d+ min, the app kept/i.test(String(s.detail ?? ""))).map(({ s, i }) => `step ${i + 1} (${r.steps[i].words}): ${mask(String(s.detail ?? "")).replace(/^.*?— /, "").slice(0, 120)}`);
+    const parts = [...gaps, ...notAsWritten];
+    r.status = parts.length ? "Partly checked" : "Pass";
+    r.why = notAsWritten.length && !gaps.length
+      ? `Every step ran, but not every one as written: ${notAsWritten.join("; ")}. The state is not exactly the one the case describes.`
+      : parts.length
+      ? `Every step the automation could do worked, but part of the case has no step yet: ${parts.join("; ")}. That part was not checked.`
       : `All ${steps.length} steps worked and every check on the screen held.`;
   } else {
     const f = steps[failedAt];

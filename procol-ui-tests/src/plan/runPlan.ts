@@ -2612,6 +2612,17 @@ async function runStep(s: RunState, step: PlanStep): Promise<string | undefined>
       return `template: ${chosen}`;
     }
     case "add_line_items": {
+      // 15 Dec (R5, SRC-CRE-034): the plan's search word carried the rest of the sentence ("CYLINDER WITH KEY & KNOB with
+      // quantity 10 but do not pick a delivery location") and the product list matched nothing — cut at the instruction
+      if (typeof a.search === "string") {
+        const m = /^(.*?)\s+(?:with\s+(?:a\s+)?quantity\b|quantity\s+\d|but\s|and\s+(?:do\s+not|don't|leave)\b|,\s)/i.exec(a.search);
+        if (m && m[1].trim().length >= 3) {
+          const q = /quantity\s+(?:of\s+)?(\d+(?:\.\d+)?)/i.exec(a.search);
+          if (q && a.quantity === undefined) a.quantity = q[1];
+          console.log(`[plan] search word "${a.search}" cut to "${m[1].trim()}"`);
+          a.search = m[1].trim();
+        }
+      }
       if (await isSingleStageScreen(s)) {
         // A single-stage RFP's template is a questionnaire: there is no price sheet to type a
         // product into (21 Oct, A13 stopped here). Say so and go on — the questionnaire and the
@@ -2621,7 +2632,7 @@ async function runStep(s: RunState, step: PlanStep): Promise<string | undefined>
         if (questionnaire && !sheet) return "no line items entered: this single-stage RFP's template is a questionnaire, with no price sheet to add products to";
         // The single-stage sheet takes one product row typed in place; the
         // journey that publishes single-stage events does exactly this.
-        await s.single.fillFirstLineItem(String(a.product ?? a.search ?? "a"), a.quantity !== undefined ? String(a.quantity) : undefined);
+        await s.single.fillFirstLineItem(String(a.product ?? a.search ?? "a"), a.quantity !== undefined ? String(a.quantity) : undefined, a.location !== undefined ? String(a.location) : undefined);
         // Required cells the typed-in-place fill left empty (13 Nov, SRC-AUC-008: Delivery location, Price and
         // Quantity Available stayed blank on the Buy template and Publish said "Sheet partially filled") are
         // completed by their column header: a location from the company's own list, a number elsewhere.
@@ -2633,7 +2644,7 @@ async function runStep(s: RunState, step: PlanStep): Promise<string | undefined>
         const wanted = asInt(a.count, 1);
         return wanted > 1
           ? `1 line item filled in the single-stage sheet (the case asked for ${wanted}; this screen's sheet takes one product row per flow here)`
-          : `1 line item filled in the single-stage sheet${a.quantity !== undefined ? ` (quantity typed: ${a.quantity})` : ""}`;
+          : `1 line item filled in the single-stage sheet${a.quantity !== undefined ? ` (quantity typed and read back: ${a.quantity})` : ""}${a.location !== undefined ? ` (delivery location: ${a.location})` : ""}`;
       }
       const count = asInt(a.count, 1);
       s.products = a.search
@@ -2781,6 +2792,7 @@ async function runStep(s: RunState, step: PlanStep): Promise<string | undefined>
         await s.create.saveSchedule();
         const chosen = s.create.scheduleMinutesChosen;
         const asked = asInt(a.minutes, 30);
+        (s as any).askedMinutes = asked;
         const windows = s.create.scheduleWindows.map((w) => `ends ${w.endsAt}`).join(" · ");
         return `schedule saved (single-stage)${windows ? `: ${windows}` : ""}${chosen && chosen !== asked ? ` — asked ${asked} min, the app kept ${chosen} min` : chosen ? ` — ${chosen} min` : ` — asked ${asked} min, the app kept its default`}`;
       }
@@ -2813,6 +2825,8 @@ async function runStep(s: RunState, step: PlanStep): Promise<string | undefined>
       const windows = s.create.scheduleWindows.map((w) => `${w.stage.replace(/^\d+\.\s*/, "")} ends ${w.endsAt}`).join(" · ");
       const chosen = s.create.scheduleMinutesChosen;
       const asked = a.minutes ? asInt(a.minutes, 30) : null;
+      // 15 Dec (R5 watcher, SCH-020): the eRFX path too tells expect_published to read Bidding Ends At
+      if (asked) (s as any).askedMinutes = asked;
       const note = asked && chosen && chosen !== asked ? ` — asked ${asked} min, the app kept ${chosen} min` : asked && !chosen ? ` — asked ${asked} min, the app kept its default` : "";
       return `schedule saved${windows ? `: ${windows}` : ""}${note}`;
     }
@@ -3600,6 +3614,15 @@ async function runStep(s: RunState, step: PlanStep): Promise<string | undefined>
       invitedFromDb = false;
       // The chips show four names and "+193": the count reads the "+N" too.
       const total = (await s.create.participantCount()) || present.length;
+      // 14 Dec (bench R3 watcher, SRC-ERX-022: "Invite 2 vendors" added one and the step said done): fewer vendors than
+      // the case invites is the step NOT done
+      {
+        const want = names.length ? names.length : exact ? (min ?? 0) : 0;
+        // 15 Dec (R5): count what the event HAS (the chips), not only what this call typed — with nobody named, the QA
+        // vendors are added by inviteQaVendors and the returned list is empty (R4/R5 "0 of 2" were this, not the product)
+        const got = Math.max(invited.length, total, present.length);
+        if (want > 1 && got < want) throw new Error(`only ${got} of the ${want} vendors the case invites are on the event (${(present.length ? present : invited).join(", ") || "none"})`);
+      }
       if (names.length && invited.length) return swapNote(real) + `invited ${invited.join(", ")} (${total} total)`;
       if (exact && invited.length) {
         invitedVendors = invited;
@@ -3739,6 +3762,27 @@ async function runStep(s: RunState, step: PlanStep): Promise<string | undefined>
     case "expect_published": {
       const id = s.create.projectId();
       expect(id, "the browser should be on a published project page").toBeTruthy();
+      // 14 Dec (bench R3 watcher: SCH-001/005 "Pass" never read the end time): a case that set a duration reads the
+      // published project page's own "Published Stages" table — Bidding Starts At / Bidding Ends At, full dates
+      // ("14 December 2026 06:28 PM") — and the window must be the asked minutes
+      const asked = Number((s as any).askedMinutes ?? 0);
+      if (asked > 0) {
+        const D = /(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})\s+(\d{1,2}):(\d{2})\s*([AP]M)/g;
+        const MON = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+        const at = (x: RegExpExecArray) => { let h = Number(x[4]) % 12; if (/pm/i.test(x[6])) h += 12; return Date.UTC(Number(x[3]), MON.indexOf(x[2].slice(0, 3).toLowerCase()), Number(x[1]), h, Number(x[5])) / 60000; };
+        let row = "";
+        for (let i = 0; i < 8; i++) {
+          if (i) await s.page.waitForTimeout(1_500);
+          const table = s.page.locator("table").filter({ hasText: /Bidding Starts At/i }).first();
+          row = ((await table.locator("tbody tr").first().innerText({ timeout: 3_000 }).catch(() => "")) || "").replace(/\s+/g, " ");
+          if ([...row.matchAll(D)].length >= 2) break;
+        }
+        const ds = [...row.matchAll(D)];
+        if (ds.length < 2) throw new Error(`not checked: the published page's Published Stages table shows no "Bidding Starts At" / "Bidding Ends At" pair (row read: "${row.slice(0, 120)}"), so the ${asked}-minute window was not read on screen`);
+        const len = at(ds[1]) - at(ds[0]);
+        expect(Math.abs(len - asked) <= 1, `[product] the published page shows Bidding Starts At ${ds[0][0]} and Bidding Ends At ${ds[1][0]} (${len} min), not the ${asked} minutes the case set`).toBeTruthy();
+        return `project ${id} — Published Stages: Bidding Starts At ${ds[0][0]}, Bidding Ends At ${ds[1][0]} = ${len} min, as set`;
+      }
       return `project ${id}`;
     }
     case "expect_no_error": {
@@ -3980,7 +4024,7 @@ async function prStep(s: RunState, name: string, a: Record<string, unknown>): Pr
         document.querySelectorAll("tr[data-row-key]").forEach((tr) => {
           const key = tr.getAttribute("data-row-key") ?? "";
           const cur = byKey.get(key) ?? { key, pr: "", text: "" };
-          const pr = [...tr.querySelectorAll('a[href*="/purchase-requisitions/"]')].map((x) => (x.textContent ?? "").trim()).find((t) => /^\d{5,}$/.test(t));
+          const pr = [...tr.querySelectorAll('a[href*="/purchase-requisitions/"]')].map((x) => (x.textContent ?? "").trim()).find((t) => /^\d{5,}$/.test(t) || /^QA_Platform\b/i.test(t));
           if (pr) cur.pr = pr;
           const t = ((tr as HTMLElement).innerText ?? "").replace(/\s+/g, " ").trim();
           if (t.length > cur.text.length) cur.text = t;
@@ -3993,10 +4037,36 @@ async function prStep(s: RunState, name: string, a: Record<string, unknown>): Pr
        * rows ticked. Material rows are preferred: a service row ("2 Services") becomes several line
        * items on the create screen, so a count asked for would not hold.
        */
+      // 14 Dec: ONLY the QA team's own PRs ("QA_Platform …") are ever ticked — the other open lines on UAT companies are
+      // other people's SAP PRs; ticking and sourcing one puts their lines In Progress (13 Dec, RFX-22852).
+      const OURS = /QA_Platform\b/i;
+      if (a.pr && !OURS.test(String(a.pr))) throw new Error(`PR “${a.pr}” is not one of the QA team's own (named "QA_Platform …") — other people's PRs are never ticked`);
       const want = a.pr ? 0 : asInt(a.items, 0);
+      // "Two lines of two different PRs" (14 Dec, watcher R2 on SRC-PR-049: spine ticked two lines of ONE PR): one
+      // material line from each of N different QA_Platform PRs.
+      const prsWanted = a.pr ? 0 : asInt(a.prs, 0);
+      if (prsWanted > 1) {
+        const service = (l: (typeof lines)[number]) => /\bservices?\b/i.test(l.text) || /(^|\s)S(\s|$)/.test(l.text.slice(0, 40));
+        const firstOf = new Map<string, (typeof lines)[number]>();
+        for (const l of lines) if (l.pr && OURS.test(l.pr) && !service(l) && !firstOf.has(l.pr)) firstOf.set(l.pr, l);
+        const picks = [...firstOf.values()].slice(0, prsWanted);
+        if (picks.length < prsWanted) throw new Error(`only ${picks.length} QA_Platform PR(s) with an open material line on this page — the case needs ${prsWanted} different PRs`);
+        for (const l of picks) {
+          const box = page.locator(`tr[data-row-key="${l.key}"] input[type='checkbox']`).filter({ visible: true }).first();
+          await box.check({ force: true }).catch(async () => {
+            await page.locator(`tr[data-row-key="${l.key}"] .ant-checkbox-wrapper`).filter({ visible: true }).first().click();
+          });
+          expect(await box.isChecked(), `PR ${l.pr}'s line “${l.text.slice(0, 50)}” did not tick`).toBe(true);
+        }
+        s.prNo = picks.map((l) => l.pr).join(" + ");
+        s.prItems = picks.length;
+        const pi2 = page.getByRole("button", { name: /purchase items/i });
+        expect(await pi2.first().isEnabled().catch(() => false), "Purchase Items stayed greyed out after ticking the lines").toBe(true);
+        return `ticked one material line in each of ${picks.length} different PRs (${s.prNo}) — and Purchase Items is on`;
+      }
       if (want > 1) {
         const groups = new Map<string, typeof lines>();
-        for (const l of lines) if (l.pr) groups.set(l.pr, [...(groups.get(l.pr) ?? []), l]);
+        for (const l of lines) if (l.pr && OURS.test(l.pr)) groups.set(l.pr, [...(groups.get(l.pr) ?? []), l]);
         const service = (l: (typeof lines)[number]) => /\bservices?\b/i.test(l.text) || /(^|\s)S(\s|$)/.test(l.text.slice(0, 40));
         const fits = [...groups].filter(([, ls]) => ls.length >= want);
         const pick = fits.find(([, ls]) => !ls.slice(0, want).some(service)) ?? fits[0];
@@ -4019,8 +4089,8 @@ async function prStep(s: RunState, name: string, a: Record<string, unknown>): Pr
         const kinds = ls.slice(0, want).some(service) ? " (service lines: Procol may list more items on the create screen)" : "";
         return `ticked ${want} line items of PR ${pr}${kinds} — and Purchase Items is on`;
       }
-      const row = a.pr ? rows.filter({ hasText: String(a.pr) }).first() : rows.first();
-      expect(await visibleNow(row), `no PR “${a.pr}” on this tab`).toBe(true);
+      const row = a.pr ? rows.filter({ hasText: String(a.pr) }).first() : rows.filter({ hasText: OURS }).first();
+      expect(await visibleNow(row), a.pr ? `no PR “${a.pr}” on this tab` : "no line of a QA team PR (\"QA_Platform …\") on this page of the tab — other people's PRs are never ticked").toBe(true);
       const box = row.locator("input[type='checkbox']").first();
       await box.check({ force: true }).catch(async () => {
         await row.locator(".ant-checkbox-wrapper, .ant-checkbox, label").first().click();
@@ -4084,7 +4154,8 @@ async function prStep(s: RunState, name: string, a: Record<string, unknown>): Pr
       // In the Purchase Cart: Create Project's arrow lists the stages as tick-boxes (Technical Stage,
       // RFQ, Auction); tick the case's, then Create Project, which stays greyed until one is ticked.
       const BOX: Record<string, RegExp> = { rfp: /^\s*technical( stage)?\s*$/i, rfq: /^\s*rfq( stage)?\s*$/i, auction: /^\s*auction( stage)?\s*$/i };
-      const option = (st: string) => page.getByRole("checkbox", { name: BOX[st] }).or(page.getByRole("menuitemcheckbox", { name: BOX[st] })).or(page.getByText(BOX[st]));
+      // 14 Dec (bench R2): on PROCOL DEMO the choices are plain menu items (executor trace SRC-PR-036/049)
+      const option = (st: string) => page.getByRole("checkbox", { name: BOX[st] }).or(page.getByRole("menuitemcheckbox", { name: BOX[st] })).or(page.getByRole("menuitem", { name: BOX[st] })).or(page.getByText(BOX[st]));
       // Once a stage is ticked the button reads "Create Project 1" (a count of the ticked stages).
       const create = page.getByRole("button", { name: /^\s*create project\s*\d*\s*$/i });
       const before = page.url();
@@ -4103,6 +4174,14 @@ async function prStep(s: RunState, name: string, a: Record<string, unknown>): Pr
           if (await box.isVisible().catch(() => false)) {
             if (!(await box.isChecked().catch(() => false))) await box.check({ force: true }).catch(() => opt.click());
           } else await opt.click();
+          // a menu item can open the create screen at once (no Create Project click): that is the event made
+          await page.waitForTimeout(800);
+          if (page.url() !== before) break;
+        }
+        if (page.url() !== before) {
+          await page.waitForLoadState("networkidle", { timeout: 15_000 }).catch(() => {});
+          await s.create.waitForSpinnerHidden().catch(() => {});
+          return `chose ${names} under Start New Project — the create screen opened at ${new URL(page.url()).pathname}${asked}`;
         }
         if (a.dry === true || a.dry === "true") return `ticked ${names} under Create Project (dry: Create Project not clicked)`;
         await expect(create.first(), "Create Project stayed greyed out after ticking the stages").toBeEnabled({ timeout: 8_000 });
