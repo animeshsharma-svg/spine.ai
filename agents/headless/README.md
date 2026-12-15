@@ -13,10 +13,41 @@ Playwright browser, or Claude in Chrome) and returns one JSON result.
 
 Results go to `prototype/data/evidence/<run>/headless/` (git-ignored).
 
+## Spine with Claude — Home writes and runs every case (16 Dec 2026)
+
+Anyone on the team can run the same set-up on their own Mac:
+
+1. On the office VPN (spine reads the UAT database for the saved buyer sign-in).
+2. `claude auth login` in a terminal (your Claude plan — never an API key). Check with `claude auth status`.
+3. Start spine **from that terminal** (not from an app's preview — it cannot refresh the Claude sign-in):
+   ```bash
+   cd <your checkout>/prototype && PORT=4340 ./node_modules/.bin/tsx src/server.ts
+   ```
+   The start line must say `AI provider: claude · claude-opus-5-5 / claude-sonnet-5-5 (Claude plan) · then slingring`.
+4. Open http://localhost:4340 → Home → company → drop the PRD → Plan → **Start testing** (Claude and spine's module
+   writer write the cases together) → **Run** (each case runs through Claude, headless, live on the page; its result
+   card shows each written step ✓ / ✗ with what was seen, questions, time · turns · model, session).
+
+What Claude does in spine: it is spine's main brain (every AI call; Slingring second, no Groq), writes cases beside
+spine's module writer, and executes each case with spine's tools — when stuck it asks spine (screen map, start states,
+settings, spine's own runner) before it gives up.
+
+**More than one Claude account** (when one plan runs out):
+```bash
+agents/headless/add-account.sh second "whose seat it is"     # opens Claude's sign-in in the browser; makes it active
+node agents/headless/accounts.mjs                            # list: which is signed in, which spine uses (→)
+node agents/headless/accounts.mjs use default                # switch back by hand
+```
+Spine reads the active account on every call (no restart) and moves to the next signed-in account by itself when one
+reaches its limit. `accounts.json` / `active-account` are git-ignored and hold only folder names, never a token.
+
+Switches: `SPINE_LLM_PRIMARY=slingring` (Slingring first again) · `SPINE_ALLOW_GROQ=on` · `SPINE_WRITER=builtin|agent`
+· `SPINE_QUICK_CHECK=on` · `SPINE_API_VIA_AGENT=off` · `SPINE_EXECUTOR=builtin` (no Claude at all).
+
 ## Use
 
 ```bash
-cd /Users/animesh/Desktop/procol-rca-wt
+cd <your checkout>
 node agents/headless/doctor.mjs --ping
 node agents/headless/run-case.mjs --case SRC-PR-009 --dry          # see the exact command, nothing runs
 node agents/headless/run-case.mjs --case SRC-PR-009                # one case, Playwright browser
