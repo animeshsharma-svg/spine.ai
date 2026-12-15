@@ -131,6 +131,13 @@ Work fast: start on the steps at once; read the procol-execute skill only if you
 5. Do the Test Steps exactly as written, in order, on the portal the case names. Never replace a written step by another step or a request; if only requests were possible for a screen step, the status is at best "Couldn't Tell".
 6. Judge from the case's Expected Result (the PRD), never from the code. A suspected bug gets a control run first.
 7. Approvals only by the record's own item_uuid. Never touch records this run did not make.
+8. WHEN YOU ARE STUCK, ASK SPINE BEFORE YOU GIVE UP — the goal is a finished execution, not an early "Blocked":
+   - can't find a control or the way to a screen → spine_understand_case / spine_route_case (spine's map of Procol's screens and the steps it knows), then try again;
+   - the start state is missing or wrong (no live / closed RFQ, no quotes, no awarding proposal) → spine_build_state, or the procol tools spine uses;
+   - a setting is needed → config_search / config_explain / config_read, then config_switch (and config_restore after); if spine refuses the switch, run the rest of the case and say which setting it needs;
+   - a step will not go through on screen → spine_run_case (spine's own runner does that case's steps), then continue from where it left the screen;
+   - a vendor-side step → procol browser_signin for one of the company's vendors.
+   Only after spine could not help, mark the step as not done and carry on with the next steps. Status "Blocked" only when nothing at all could run; record each gap with spine_record_gap.
 HOW YOU TALK — the tester watches your words live, like a colleague narrating. Before every action write ONE short plain-English sentence with Procol's own screen words: what you are about to do and why ("Opening Purchase Requisitions to find an open PR line."). After every check write one sentence saying what you saw ("The PR shows 2 line items, both Open."). When you are stuck, say exactly where and why ("Stuck on step 4: there is no 'Details' on the line — checking the ⋮ menu next."). Never name tools, code or JSON in these sentences.
 Your final answer is ONLY the JSON object of the result schema — no other words.`;
 }
@@ -189,7 +196,7 @@ export async function runCaseWithAgent(c: SheetCase, o: { companyId: number; vis
   writeFileSync(mcpFile, JSON.stringify(mcp), { mode: 0o600 });
   const args = ["-p", `Run this Procol test case now and return the result JSON.\n\n${caseText(c)}`,
     "--output-format", "stream-json", "--verbose", "--json-schema", readFileSync(SCHEMA, "utf8"), "--model", o.model ?? process.env.SPINE_AGENT_MODEL ?? "claude-opus-5-5",
-    "--max-turns", "45", "--permission-mode", "dontAsk", "--allowedTools", "mcp__procol", "mcp__spine", "mcp__browser", "Read", "Grep", "Glob",
+    "--max-turns", "60", "--permission-mode", "dontAsk", "--allowedTools", "mcp__procol", "mcp__spine", "mcp__browser", "Read", "Grep", "Glob",
     "--disallowedTools", "Bash", "Write", "Edit", "NotebookEdit", "WebFetch", "WebSearch", "--mcp-config", mcpFile, "--strict-mcp-config",
     "--append-system-prompt", rules(o.companyId, run, !!o.visible, signedIn), "--add-dir", RCA];
   const env = claudeEnv(); // the Claude plan, the active account (claude/account.ts)
