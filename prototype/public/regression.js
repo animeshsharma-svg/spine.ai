@@ -421,23 +421,23 @@
   // vendors invited, who bids and at what price) on this page — with a first choice to take the suggested
   // setup instead of answering each question. The flow is saved as a case (POST /api/sheets/add, sheet
   // "your-own-flows"), the suite is read again (POST /api/regression/rebuild) and the case is ticked.
-  // QA vendors only (Animesh, 3 Dec): the vendors are the QA_Platform ones, added by name, never "Invite Vendor".
-  const QA_VENDORS = ["QA_Platform Vendor 1 1790820862139", "QA_Platform Vendor 2 1790821112465", "QA_Platform Vendor 3 1790821112465", "QA_Platform Vendor 4 1790821112465"];
-  const vShort = (i) => `QA_Platform Vendor ${i + 1}`;
+  // REAL VENDORS (Aanya, 15 Dec: "now i want real vendors not qa vendors"): the vendors are the client's own — for a
+  // chosen PR the ones Procol maps to its products, otherwise the ones someone can sign in as (GET /api/flow/vendors).
+  // Only a vendor the run can sign in as can bid. Added by name, never "Invite Vendor"; at most REAL_MAX per flow,
+  // checked again on the server when the flow is saved.
   const MAX_BIDDERS = 2; // the start-state builder makes one or two bidding vendors for now
-  const flowDefaults = () => ({
-    way: "pr", lines: 2, qty: "10", award: true, po: true, name: "", pr: "", real: [],
-    vendors: QA_VENDORS.map((_, i) => ({ on: i < 2, bid: i < 2, price: i === 0 ? "100" : i === 1 ? "90" : "" })),
-  });
+  const REAL_MAX = 5;
+  const INVITES = 3; // runs invite the named vendors topped up to about 3 (CreateEventPage.REAL_INVITES)
+  const DEFAULT_PRICES = ["100", "90"];
+  const flowDefaults = () => ({ way: "pr", lines: 2, qty: "10", award: true, po: true, name: "", pr: "", autoPr: true, vendors: [], vendorsFor: "" });
   const bidders = (f) => f.vendors.map((v, i) => ({ ...v, i })).filter((v) => v.on && v.bid);
   const invited = (f) => f.vendors.map((v, i) => ({ ...v, i })).filter((v) => v.on);
+  const names = (list) => list.map((v) => v.name);
   const num = (s) => /^\d+(\.\d+)?$/.test(String(s).trim()) && Number(s) > 0;
-  // REAL VENDORS (Aanya + Animesh, 13 Dec): a flow from a chosen PR may also INVITE a few real vendors mapped to that
-  // PR's products, ticked by name. They never bid (the run never signs in as a real vendor); the server checks each
-  // one against the mapping when the flow is saved, and the run stops if anyone else is on the published event.
-  const REAL_MAX = 5;
-  const flowPrs = { state: "idle", prs: [], why: "" };
-  const flowMapped = {}; // pr id → { state, vendors, why }
+  const companyName = () => q("#client")?.selectedOptions?.[0]?.textContent?.trim() || `company ${clientId()}`;
+
+  const flowPrs = { state: "idle", prs: [], why: "", c: 0 };
+  const flowVendors = {}; // "<company>|pr:<id>" or "<company>|any" → { state, vendors, why }
   async function loadFlowPrs() {
     // the list belongs to one company: switching company reads it again
     if (flowPrs.c !== clientId()) { flowPrs.state = "idle"; flowPrs.prs = []; flowPrs.c = clientId(); }
@@ -449,35 +449,58 @@
       if (!r.ok) throw new Error(j.why || (r.status === 404 ? "The server has not loaded this part yet — restart the server once (no run going)." : `status ${r.status}`));
       flowPrs.prs = j.prs || []; flowPrs.state = "ok";
     } catch (e) { flowPrs.state = "error"; flowPrs.why = e.message; }
-    if (S.flow) render();
-  }
-  async function loadFlowMapped(pr) {
-    if (!pr || flowMapped[pr]) return;
-    flowMapped[pr] = { state: "loading", vendors: [] };
-    try {
-      const r = await fetch(`/api/flow/vendors?c=${encodeURIComponent(clientId())}&pr=${encodeURIComponent(pr)}`);
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(j.why || `status ${r.status}`);
-      flowMapped[pr] = { state: "ok", vendors: j.vendors || [] };
-    } catch (e) { flowMapped[pr] = { state: "error", vendors: [], why: e.message }; }
-    if (S.flow) render();
+    if (S.flow || S.chat) render();
   }
   const prOf = (f) => (f.way === "pr" && f.pr ? flowPrs.prs.find((p) => String(p.id) === String(f.pr)) : null);
-  const realOf = (f) => (prOf(f) ? f.real : []);
-  const allInvited = (f) => [...invited(f).map((v) => vShort(v.i)), ...realOf(f)];
+  const vendorKey = (f) => `${clientId()}|${prOf(f) ? `pr:${f.pr}` : "any"}`;
+  async function loadFlowVendors(key) {
+    if (flowVendors[key]) return;
+    flowVendors[key] = { state: "loading", vendors: [] };
+    const [c, which] = key.split("|");
+    try {
+      const r = await fetch(`/api/flow/vendors?c=${encodeURIComponent(c)}${which.startsWith("pr:") ? `&pr=${encodeURIComponent(which.slice(3))}` : ""}`);
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.why || (r.status === 400 ? "The server is still on the old vendor list — restart it once (no run going)." : `status ${r.status}`));
+      flowVendors[key] = { state: "ok", vendors: (j.vendors || []).map((v) => ({ name: v.name, code: v.code, canSignIn: v.canSignIn !== false })) };
+    } catch (e) { flowVendors[key] = { state: "error", vendors: [], why: e.message }; }
+    if (S.flow || S.chat) render();
+  }
+  /** an open PR with enough lines and at least two vendors who can bid — picked for the user, said in the form */
+  function autoPickPr(f) {
+    if (f.way !== "pr" || f.pr || !f.autoPr || flowPrs.state !== "ok") return;
+    const fit = flowPrs.prs.find((p) => p.openLines >= f.lines && (p.bidders ?? 0) >= MAX_BIDDERS) || flowPrs.prs.find((p) => (p.bidders ?? 0) >= 1);
+    if (fit) f.pr = String(fit.id);
+  }
+  /** fill f.vendors from the list for its PR (or company), keeping what the user ticked by name; first time: the
+   *  first two who can sign in bid 100 and 90, and one more is invited, as runs do (about 3 in all) */
+  function syncVendors(f) {
+    autoPickPr(f);
+    const key = vendorKey(f), list = flowVendors[key];
+    if (!list) { loadFlowVendors(key); return false; }
+    if (list.state !== "ok" || f.vendorsFor === key) return list.state === "ok";
+    const was = new Map(f.vendors.map((v) => [v.name, v]));
+    f.vendors = list.vendors.map((v) => { const o = was.get(v.name); return { ...v, on: !!o?.on, bid: !!(o?.bid && v.canSignIn), price: o?.price || "" }; });
+    if (!invited(f).length) {
+      const signers = f.vendors.filter((v) => v.canSignIn);
+      signers.slice(0, MAX_BIDDERS).forEach((v, k) => { v.on = true; v.bid = true; v.price = DEFAULT_PRICES[k]; });
+      for (const v of [...signers.slice(MAX_BIDDERS), ...f.vendors.filter((x) => !x.canSignIn)]) { if (invited(f).length >= INVITES) break; v.on = true; }
+    }
+    f.vendorsFor = key;
+    return true;
+  }
   function flowProblems(f) {
     const out = [];
     if (!(Number.isInteger(Number(f.lines)) && f.lines >= 1 && f.lines <= 10)) out.push("Line items: a whole number from 1 to 10.");
     if (f.way === "create" && !num(f.qty)) out.push("Quantity: a number above 0.");
-    if (!invited(f).length) out.push("Invite at least one QA vendor.");
+    if (!invited(f).length) out.push("Invite at least one vendor.");
+    if (invited(f).length > REAL_MAX) out.push(`At most ${REAL_MAX} vendors per flow — ${invited(f).length} are ticked.`);
     const b = bidders(f);
     if (b.length > MAX_BIDDERS) out.push(`At most ${MAX_BIDDERS} vendors can bid for now.`);
-    for (const v of b) if (!num(v.price)) out.push(`${vShort(v.i)}: type a price above 0.`);
+    for (const v of b) { if (!num(v.price)) out.push(`${v.name}: type a price above 0.`); if (!v.canSignIn) out.push(`${v.name} has nobody the run can sign in as, so it cannot bid.`); }
     if (f.award && !b.length) out.push("An award needs at least one bid.");
     if (f.po && !f.award) out.push("A PO needs the award first.");
     const pr = prOf(f);
     if (pr && f.lines > pr.openLines) out.push(`PR ${pr.prNo} has ${pr.openLines} open line${pr.openLines === 1 ? "" : "s"} — pick ${pr.openLines} or fewer.`);
-    if (realOf(f).length > REAL_MAX) out.push(`At most ${REAL_MAX} real vendors.`);
     return out;
   }
   /** The lowest price wins; a tie names both (the case then checks what Procol does on a tie). */
@@ -491,81 +514,82 @@
     const b = bidders(f), w = l1(f);
     const items = f.way === "pr" ? `${f.lines} of its line${f.lines === 1 ? "" : "s"}` : `${f.lines} line item${f.lines === 1 ? "" : "s"}, quantity ${f.qty} each`;
     const pr = prOf(f);
-    return `${f.way === "pr" ? (pr ? `From PR ${pr.prNo}: an` : "From a purchase request: an") : "An"} RFQ with ${items}, sent to ${allInvited(f).join(", ")}${realOf(f).length ? ` (${realOf(f).length} real, invite only)` : ""}. ` +
-      (b.length ? `${b.map((v) => `${vShort(v.i)} bids ${v.price}`).join(", ")} on each line. ` : "No bids. ") +
-      (f.award && w ? `Award to L1 (${w.who.map((v) => vShort(v.i)).join(" / ")}). ` : "") + (f.po ? "Generate the PO." : "");
+    return `${f.way === "pr" ? (pr ? `From PR ${pr.prNo}: an` : "From a purchase request: an") : "An"} RFQ with ${items}, sent to ${names(invited(f)).join(", ") || "(no vendor yet)"}. ` +
+      (b.length ? `${b.map((v) => `${v.name} bids ${v.price}`).join(", ")} on each line. ` : "No bids. ") +
+      (f.award && w ? `Award to L1 (${names(w.who).join(" / ")}). ` : "") + (f.po ? "Generate the PO." : "");
   }
   function flowCase(f) {
-    const b = bidders(f), w = l1(f), inv = invited(f);
+    const b = bidders(f), w = l1(f), inv = invited(f), pr = prOf(f);
     const id = `FLOW-${Date.now().toString(36).toUpperCase().slice(-6)}`;
     const lines = `${f.lines} line${f.lines === 1 ? "" : "s"}`;
     const steps = ["Log in to Procol (buyer side) with the buyer user"];
     if (f.way === "pr") {
       steps.push('From the left menu click "Purchase Requisitions". The PR list opens on the "Open" tab');
-      const pr = prOf(f);
       steps.push(pr ? `Find PR "${pr.prNo}" on the "Open" tab and tick ${f.lines} of its open line${f.lines === 1 ? "" : "s"}` : `Tick ${f.lines} open material PR line${f.lines === 1 ? "" : "s"}`);
       steps.push("Purchase Items > Start New Project > Single Stage > RFQ > RFQ template");
     } else {
       steps.push("Create a new single stage RFQ event with the RFQ template");
       steps.push(`Add ${lines}: products from the company's product list, quantity ${f.qty} each`);
     }
-    const real = realOf(f);
-    steps.push(`Scroll to "Participants". Search and add by name: ${[...inv.map((v) => QA_VENDORS[v.i]), ...real].join(", ")}. Do not press "Invite Vendor"`);
+    steps.push(`Scroll to "Participants". Search and add by name: ${names(inv).join(", ")}. Do not press "Invite Vendor"`);
     steps.push("Schedule: Duration 10 Mins, evaluation 10 Mins; Save Schedule");
     steps.push("Publish the event");
-    for (const v of b) steps.push(`Log in to the vendor portal as ${QA_VENDORS[v.i]}, open the event and quote ${v.price} per unit on every line; submit the bid`);
+    for (const v of b) steps.push(`Log in to the vendor portal as ${v.name}, open the event and quote ${v.price} per unit on every line; submit the bid`);
     if (f.award) {
       steps.push("After bidding closes, log in as the buyer and open the event's Master QCS");
       steps.push("Award the whole quantity of every line to the L1 vendor and submit the award proposal; approve it if an approval is asked");
     }
     if (f.po) steps.push("Open the PO form for the awarded vendor, fill the required fields and generate the PO; open it in Purchase Orders");
-    const exp = [`The event is published with ${allInvited(f).join(", ")} as its only participants`];
-    if (b.length) exp.push(`${b.map((v) => `${vShort(v.i)}'s bid shows ${v.price} per unit on every line`).join("; ")}`);
-    if (f.award && w) exp.push(w.who.length === 1 ? `Master QCS ranks ${vShort(w.who[0].i)} L1 on every line (${w.low} per unit), and the award gives ${vShort(w.who[0].i)} the whole quantity at ${w.low}` : `${w.who.map((v) => vShort(v.i)).join(" and ")} tie at ${w.low}; Master QCS shows the tie and the award goes to one of them at ${w.low}`);
+    const exp = [`The event is published with ${names(inv).join(", ")} among its participants`];
+    if (b.length) exp.push(`${b.map((v) => `${v.name}'s bid shows ${v.price} per unit on every line`).join("; ")}`);
+    if (f.award && w) exp.push(w.who.length === 1 ? `Master QCS ranks ${w.who[0].name} L1 on every line (${w.low} per unit), and the award gives ${w.who[0].name} the whole quantity at ${w.low}` : `${names(w.who).join(" and ")} tie at ${w.low}; Master QCS shows the tie and the award goes to one of them at ${w.low}`);
     if (f.po && w) exp.push(`One PO is generated for the awarded vendor with ${lines} at ${w.low} per unit${f.way === "create" ? `, quantity ${f.qty} each, total ${w.low * Number(f.qty) * f.lines}` : ""}`);
     if (f.way === "pr" && f.po) exp.push("The PR lines move from Open to In Progress and then to Ordered");
     return {
       id, module: "Purchase Requisitions to PO", scenario: "Own flow, built on the regression page",
       title: f.name.trim() || `Own flow: ${f.way === "pr" ? "PR → " : ""}RFQ (${lines}) → ${b.length} bid${b.length === 1 ? "" : "s"}${f.award ? " → award L1" : ""}${f.po ? " → PO" : ""}`,
-      role: "Buyer (event owner); QA vendors", portal: "Buyer portal",
-      preconditions: (f.way === "pr" ? (prOf(f) ? `PR ${prOf(f).prNo} on PROCOL DEMO has at least ${lines} open. ` : `PROCOL DEMO has an open material PR with at least ${lines} open. `) : "") +
-        (real.length ? `Only QA vendors bid. Real vendors invited, ticked by the tester (mapped to the PR's products): ${real.join(", ")}; no other real vendor.` : `Only QA vendors take part (names start with "QA_Platform"); never invite a real supplier.`),
-      ...(real.length ? { realVendors: real } : {}), ...(prOf(f) ? { flowPr: prOf(f).id } : {}),
+      role: "Buyer (event owner); the bidding vendors with their own logins", portal: "Buyer portal; vendor portal",
+      preconditions: (f.way === "pr" ? (pr ? `PR ${pr.prNo} on ${companyName()} has at least ${lines} open. ` : `${companyName()} has an open material PR with at least ${lines} open. `) : "") +
+        `Real vendors of the company, added by name: ${names(inv).join(", ")}${pr ? " (mapped to the PR's products)" : ""}. ${b.length ? `${names(b).join(" and ")} sign${b.length === 1 ? "s" : ""} in to the vendor portal with ${b.length === 1 ? "its" : "their"} own login and bid${b.length === 1 ? "s" : ""}.` : "Nobody bids."}`,
+      realVendors: names(inv), ...(pr ? { flowPr: pr.id } : {}),
       configs: "None",
-      testData: [f.way === "create" ? `Quantity ${f.qty} on each line` : "", ...b.map((v) => `${QA_VENDORS[v.i]}: ${v.price} per unit on every line`)].filter(Boolean).join("; ") || "-",
+      testData: [f.way === "create" ? `Quantity ${f.qty} on each line` : "", ...b.map((v) => `${v.name}: ${v.price} per unit on every line`)].filter(Boolean).join("; ") || "-",
       steps, expected: exp.join(". ") + ".", priority: "P1", testType: "Positive",
     };
   }
   function prPickHtml(f) {
     if (flowPrs.state === "loading" || flowPrs.state === "idle") return `<p class="rg-muted rg-flow-hint">Reading the open purchase requests…</p>`;
     if (flowPrs.state === "error") return `<p class="rg-flow-bad">Could not list the purchase requests: ${h(flowPrs.why)} The run can still pick one itself.</p>`;
-    const opt = (p) => `<option value="${p.id}"${String(f.pr) === String(p.id) ? " selected" : ""}>PR ${h(p.prNo)} · ${p.openLines} open line${p.openLines === 1 ? "" : "s"} · ${h(p.products.slice(0, 2).join(", "))}${p.products.length > 2 ? "…" : ""} · ${p.mapped ? `${p.mapped} real vendor${p.mapped === 1 ? "" : "s"} mapped` : "no real vendor mapped"}</option>`;
-    return `<label class="rg-flow-f"><span>Which purchase request <small class="rg-muted">pick one to invite real vendors</small></span><select name="pr"><option value=""${f.pr ? "" : " selected"}>Any open PR (the run picks one)</option>${flowPrs.prs.map(opt).join("")}</select></label>`;
+    const opt = (p) => `<option value="${p.id}"${String(f.pr) === String(p.id) ? " selected" : ""}>PR ${h(p.prNo)} · ${p.openLines} open line${p.openLines === 1 ? "" : "s"} · ${p.bidders ?? 0} vendor${p.bidders === 1 ? "" : "s"} can bid · ${h(p.products.slice(0, 2).join(", "))}${p.products.length > 2 ? "…" : ""}</option>`;
+    return `<label class="rg-flow-f"><span>Which purchase request <small class="rg-muted">its vendors are the ones Procol maps to its products</small></span><select name="pr"><option value=""${f.pr ? "" : " selected"}>Any open PR (the run picks one)</option>${flowPrs.prs.map(opt).join("")}</select></label>`;
   }
-  function realPickHtml(f) {
-    const pr = prOf(f);
-    if (!pr) return "";
-    const m = flowMapped[pr.id];
-    let inner;
-    if (!m || m.state === "loading") inner = `<p class="rg-muted">Reading the vendors mapped to this PR's products…</p>`;
-    else if (m.state === "error") inner = `<p class="rg-flow-bad">${h(m.why)}</p>`;
-    else if (!m.vendors.length) inner = `<p class="rg-muted">No real vendor is mapped to this PR's products. The QA vendors above take part.</p>`;
-    else inner = `<div class="rg-flow-real">${m.vendors.map((v) => { const on = f.real.includes(v.name); const full = !on && f.real.length >= REAL_MAX; return `<label class="rg-flow-c${full ? " is-off" : ""}"><input type="checkbox" data-real="${h(v.name)}"${on ? " checked" : ""}${full ? " disabled" : ""}> ${h(v.name)}${v.code ? ` <small class="rg-muted">${h(v.code)}</small>` : ""}</label>`; }).join("")}</div>`;
-    return `<div class="rg-flow-f"><span>Real vendors mapped to this PR <small class="rg-muted">invite only, they never bid · up to ${REAL_MAX} · ${f.real.length} ticked</small></span>` +
-      `<p class="rg-muted rg-flow-warn">Each one gets Procol's invitation email for this test event, every time the flow runs.</p>${inner}</div>`;
+  function vendorTableHtml(f) {
+    const list = flowVendors[vendorKey(f)];
+    if (!list || list.state === "loading") return `<p class="rg-muted">Reading the company's vendors…</p>`;
+    if (list.state === "error") return `<p class="rg-flow-bad">${h(list.why)}</p>`;
+    if (!f.vendors.length) return `<p class="rg-flow-bad">${prOf(f) ? "No vendor is mapped to this PR's products — pick another PR." : "This company has no vendor anyone can sign in as."}</p>`;
+    const full = invited(f).length >= REAL_MAX;
+    return `<div class="rg-flow-vwrap"><table class="rg-flow-v"><thead><tr><th>Invite</th><th>Vendor</th><th>Bids?</th><th>Price per unit</th></tr></thead><tbody>` +
+      f.vendors.map((v, i) => `<tr${v.on ? " class=\"is-on\"" : ""}><td><input type="checkbox" data-v="on" data-i="${i}"${v.on ? " checked" : ""}${!v.on && full ? " disabled" : ""} aria-label="Invite ${h(v.name)}"></td>` +
+        `<td><span class="rg-flow-vn">${h(v.name)}</span>${v.code ? ` <small class="rg-muted">${h(v.code)}</small>` : ""}${v.canSignIn ? "" : ` <small class="rg-flow-nolog" title="Nobody is linked to this vendor with an active login, so the run cannot bid for it">no login</small>`}</td>` +
+        `<td><input type="checkbox" data-v="bid" data-i="${i}"${v.bid && v.on ? " checked" : ""}${v.on && v.canSignIn ? "" : " disabled"} aria-label="${h(v.name)} bids"></td>` +
+        `<td><input class="rg-flow-price" data-v="price" data-i="${i}" inputmode="decimal" value="${h(v.price)}" placeholder="${v.bid && v.on ? "e.g. 100" : "—"}"${v.bid && v.on ? "" : " disabled"} aria-label="${h(v.name)} price per unit"></td></tr>`).join("") +
+      `</tbody></table></div>`;
   }
   function flowHtml() {
     const F = S.flow, f = F.f;
+    syncVendors(f);
     const head = `<div class="rg-flow-h"><b>Build your own flow</b><button type="button" class="pl-link" data-act="flow-close">Close</button></div>`;
     let body = "";
     if (F.mode === "start") {
+      const ready = f.vendorsFor === vendorKey(f);
       body =
-        `<p class="rg-flow-q">How do you want to set it up?</p><p class="rg-muted">Here is the setup spine.ai suggests.</p>` +
-        `<div class="rg-flow-sug"><span>spine.ai suggests</span>${h(flowLine(f))}</div>` +
+        `<p class="rg-flow-q">How do you want to set it up?</p><p class="rg-muted">Here is the setup spine.ai suggests, with ${h(companyName())}'s own vendors.</p>` +
+        `<div class="rg-flow-sug"><span>spine.ai suggests</span>${ready ? h(flowLine(f)) : "Reading the open purchase requests and their vendors…"}</div>` +
         `<div class="rg-flow-opts">` +
-          `<button type="button" class="rg-flow-opt is-rec" data-flow="suggested"><b>1</b><span>Use the suggested setup <em>Recommended</em><small>Skip the questions. Check the steps, then add it.</small></span></button>` +
+          `<button type="button" class="rg-flow-opt is-rec" data-flow="suggested"${ready && !flowProblems(f).length ? "" : " disabled"}><b>1</b><span>Use the suggested setup <em>Recommended</em><small>Skip the questions. Check the steps, then add it.</small></span></button>` +
           `<button type="button" class="rg-flow-opt" data-flow="myself"><b>2</b><span>Set it up myself<small>Pick where to start, the items, the vendors and their prices.</small></span></button>` +
-        `</div>`;
+        `</div>` + (ready && flowProblems(f).length ? `<ul class="rg-flow-bad">${flowProblems(f).map((p) => `<li>${h(p)}</li>`).join("")}</ul>` : "");
     } else if (F.mode === "form") {
       const bad = F.showBad ? flowProblems(f) : [];
       body =
@@ -575,11 +599,9 @@
           `<div class="rg-flow-row"><label class="rg-flow-f"><span>Line items</span><input name="lines" inputmode="numeric" value="${h(f.lines)}"></label>` +
           (f.way === "create" ? `<label class="rg-flow-f"><span>Quantity on each line</span><input name="qty" inputmode="decimal" value="${h(f.qty)}"></label>` : `<p class="rg-muted rg-flow-hint">Quantities come from the purchase request's lines.</p>`) +
           `</div>` +
-          `<div class="rg-flow-f"><span>Vendors <small class="rg-muted">QA vendors only · up to ${MAX_BIDDERS} can bid</small></span>` +
-            `<table class="rg-flow-v"><thead><tr><th>Invite</th><th>Vendor</th><th>Bids?</th><th>Price per unit</th></tr></thead><tbody>` +
-            f.vendors.map((v, i) => `<tr><td><input type="checkbox" data-v="on" data-i="${i}"${v.on ? " checked" : ""}></td><td>${h(vShort(i))}</td><td><input type="checkbox" data-v="bid" data-i="${i}"${v.bid && v.on ? " checked" : ""}${v.on ? "" : " disabled"}></td><td><input class="rg-flow-price" data-v="price" data-i="${i}" inputmode="decimal" value="${h(v.price)}" placeholder="${v.bid && v.on ? "e.g. 100" : "—"}"${v.bid && v.on ? "" : " disabled"}></td></tr>`).join("") +
-            `</tbody></table></div>` +
-          (f.way === "pr" ? realPickHtml(f) : "") +
+          `<div class="rg-flow-f"><span>Vendors <small class="rg-muted">${prOf(f) ? "mapped to this PR's products" : "the company's vendors someone can sign in as"} · up to ${REAL_MAX} · up to ${MAX_BIDDERS} bid · ${invited(f).length} ticked</small></span>` +
+            vendorTableHtml(f) +
+            `<p class="rg-muted rg-flow-warn">Real vendors: each one ticked gets Procol's invitation email for this test event, every time the flow runs. The bidders sign in with their own logins.</p></div>` +
           `<div class="rg-flow-f"><span>After the bids</span><label class="rg-flow-c"><input type="checkbox" name="award"${f.award ? " checked" : ""}> Award to L1 (the lowest price)</label><label class="rg-flow-c"><input type="checkbox" name="po"${f.po ? " checked" : ""}> Generate the PO for the awarded vendor</label></div>` +
           `<label class="rg-flow-f"><span>Name <small class="rg-muted">optional</small></span><input name="name" value="${h(f.name)}" placeholder="Leave empty for a name made from the flow"></label>` +
           (bad.length ? `<ul class="rg-flow-bad">${bad.map((p) => `<li>${h(p)}</li>`).join("")}</ul>` : "") +
@@ -606,18 +628,16 @@
     if (fd.has("qty")) f.qty = String(fd.get("qty") || "").trim();
     f.award = fd.has("award"); f.po = fd.has("po");
     f.name = String(fd.get("name") || "");
-    const pr = String(fd.get("pr") || "");
-    const samePr = pr === String(f.pr || "");
-    if (!samePr) f.real = []; // ticks belong to one PR's mapping
-    f.pr = f.way === "pr" ? pr : "";
-    if (samePr && form.querySelector("[data-real]")) f.real = [...form.querySelectorAll("[data-real]:checked")].map((x) => x.dataset.real).slice(0, REAL_MAX);
+    if (fd.has("pr")) { const pr = String(fd.get("pr") || ""); if (pr !== String(f.pr || "")) { f.pr = pr; f.autoPr = false; } }
+    if (f.way !== "pr") f.pr = "";
     form.querySelectorAll("[data-v]").forEach((x) => {
       const v = f.vendors[Number(x.dataset.i)];
+      if (!v) return;
       if (x.dataset.v === "on") v.on = x.checked;
       else if (x.dataset.v === "bid") v.bid = x.checked;
       else v.price = x.value.trim();
     });
-    for (const v of f.vendors) if (!v.on) v.bid = false;
+    for (const v of f.vendors) if (!v.on || !v.canSignIn) v.bid = false;
     if (f.po) f.award = true;
   }
   /** save a flow case to the "your-own-flows" sheet, read the suite again, and return its keys (one per stage) */
@@ -648,7 +668,7 @@
     el.querySelector("[data-act=flow]")?.addEventListener("click", () => { S.flow = { mode: "start", f: flowDefaults() }; render(); });
     if (!S.flow) return;
     loadFlowPrs();
-    if (prOf(S.flow.f)) loadFlowMapped(S.flow.f.pr);
+    loadFlowVendors(vendorKey(S.flow.f));
     el.querySelectorAll("[data-act=flow-close]").forEach((b) => b.addEventListener("click", () => { S.flow = null; render(); }));
     el.querySelectorAll("[data-flow]").forEach((b) => b.addEventListener("click", () => {
       const a = b.dataset.flow;
@@ -659,9 +679,9 @@
     }));
     const form = el.querySelector(".rg-flow-form");
     if (form) {
-      // ticking Invite / Bids switches the row's other boxes on or off; the way changes the quantity field
+      // ticking Invite / Bids switches the row's other boxes on or off; the way and the PR change the vendor list
       form.addEventListener("change", (e) => {
-        if (!e.target.matches("[data-v=on], [data-v=bid], [name=way], [name=po], [name=award], [name=pr], [data-real]")) return;
+        if (!e.target.matches("[data-v=on], [data-v=bid], [name=way], [name=po], [name=award], [name=pr]")) return;
         // no award, no PO (reading the form would otherwise put the award back for a ticked PO)
         if (e.target.name === "award" && !e.target.checked) { const p = form.querySelector("[name=po]"); if (p) p.checked = false; }
         readFlowForm(form);
@@ -675,7 +695,6 @@
       });
     }
   }
-
 
   // ── the prompt box ───────────────────────────────────────────────────────
   // Aanya, 15 Dec: type the journey in plain words ("make an event from a PR → 2 line items → Vendor 1 bids 100,
@@ -692,9 +711,9 @@
     const pr = prOf(f), b = bidders(f), w = l1(f);
     const ln = `${f.lines} line${f.lines === 1 ? "" : "s"}`;
     const out = [[ "Draft", f.way === "pr" ? `${pr ? `PR ${pr.prNo}` : "An open purchase request"}: tick ${ln}, Purchase Items → single-stage RFQ` : `A new single-stage RFQ with ${ln}, quantity ${f.qty} each` ]];
-    out.push(["Publish", `Add ${invited(f).map((v) => vShort(v.i)).join(", ")} by name, set the schedule, publish`]);
-    if (b.length) out.push(["Bid", b.map((v) => `${vShort(v.i)} bids ${v.price}`).join(" · ")]);
-    if (f.award && w) out.push(["Award", w.who.length === 1 ? `Award L1 — ${vShort(w.who[0].i)} at ${w.low}` : `${w.who.map((v) => vShort(v.i)).join(" and ")} tie at ${w.low}; award one of them`]);
+    out.push(["Publish", `Add ${names(invited(f)).join(", ")} by name, set the schedule, publish`]);
+    if (b.length) out.push(["Bid", b.map((v) => `${v.name} signs in and bids ${v.price}`).join(" · ")]);
+    if (f.award && w) out.push(["Award", w.who.length === 1 ? `Award L1 — ${w.who[0].name} at ${w.low}` : `${names(w.who).join(" and ")} tie at ${w.low}; award one of them`]);
     if (f.po && w) out.push(["PO", `Generate the PO for the awarded vendor at ${w.low} per unit`]);
     return out;
   }
@@ -721,23 +740,48 @@
     }
     S.chat = { text, phase: "reading" }; render();
     await ensurePrs();
+    const company = companyName();
     const f = flowDefaults(), notes = [...p.notes];
-    f.way = p.f.way; f.lines = p.f.lines; f.qty = p.f.qty; f.award = p.f.award; f.po = p.f.po; f.real = [];
-    f.vendors.forEach((v, i) => { const b = p.f.bids.find((x) => x.i === i); v.on = p.f.invite.includes(i); v.bid = !!b; v.price = b ? b.price : ""; });
+    f.way = p.f.way; f.lines = p.f.lines; f.qty = p.f.qty; f.award = p.f.award; f.po = p.f.po;
     if (p.f.prNo && f.way === "pr") {
       const pr = flowPrs.prs.find((x) => String(x.prNo) === p.f.prNo);
-      if (pr) f.pr = String(pr.id);
-      else notes.push(`PR ${p.f.prNo} is not among the open purchase requests I can read on this company — the run picks an open one.`);
+      if (pr) { f.pr = String(pr.id); f.autoPr = false; }
+      else notes.push(`PR ${p.f.prNo} is not among the open purchase requests I can read on ${company} — I picked another.`);
     }
-    // the flow needs the QA_Platform vendors (set up on PROCOL DEMO) and, from a PR, an open PR on this company
-    const company = q("#client")?.selectedOptions?.[0]?.textContent?.trim() || `company ${clientId()}`;
-    if (f.way === "pr" && flowPrs.state === "ok" && !flowPrs.prs.length) {
-      S.chat = { text, phase: "nopr", company };
-      return render();
-    }
-    if (clientId() !== 198678) notes.push(`Runs on ${company}. The QA_Platform vendors are set up on PROCOL DEMO; on another company the invite may not find them.`);
+    if (f.way === "pr" && flowPrs.state === "ok" && !flowPrs.prs.length) { S.chat = { text, phase: "nopr", company }; return render(); }
+    // the company's real vendors: for the PR, the ones mapped to its products (an open PR with two who can bid is picked)
+    autoPickPr(f);
+    const key = vendorKey(f);
+    await loadFlowVendors(key);
+    for (let i = 0; i < 40 && flowVendors[key]?.state === "loading"; i++) await new Promise((r) => setTimeout(r, 250));
+    const list = flowVendors[key];
+    if (!list || list.state !== "ok") { S.chat = { text, phase: "error", err: `I could not read ${company}'s vendors: ${list?.why || "no answer"}` }; return render(); }
+    f.vendors = list.vendors.map((v) => ({ ...v, on: false, bid: false, price: "" }));
+    f.vendorsFor = key;
     const pr = prOf(f);
+    if (pr && !p.f.prNo) notes.push(`PR ${pr.prNo}: ${pr.openLines} open lines, ${pr.bidders} vendor${pr.bidders === 1 ? "" : "s"} mapped to its products who can sign in and bid.`);
     if (pr && f.lines > pr.openLines) { notes.push(`PR ${pr.prNo} has ${pr.openLines} open line${pr.openLines === 1 ? "" : "s"} — using ${pr.openLines}.`); f.lines = pr.openLines; }
+    // who bids: a vendor named in the words ("Acme Traders bids 100"), else "vendor 1 / 2" = the 1st / 2nd who can sign in
+    const low = text.toLowerCase(), signers = f.vendors.filter((v) => v.canSignIn);
+    const named = [];
+    for (const v of f.vendors) {
+      const at = low.indexOf(v.name.toLowerCase());
+      if (at < 0) continue;
+      const m = low.slice(at + v.name.length, at + v.name.length + 60).match(/^[^.;]*?(?:bids?|quotes?|quoted|at|for|of|price(?: of)?)\s*:?\s*(?:₹|rs\.?|inr)?\s*(\d+(?:\.\d+)?)/);
+      named.push(v); v.on = true;
+      if (m) { if (v.canSignIn) { v.bid = true; v.price = m[1]; } else notes.push(`${v.name} has nobody the run can sign in as, so it is invited but cannot bid.`); }
+    }
+    if (!named.some((v) => v.bid)) {
+      for (const b of p.f.bids) { const v = signers[b.i]; if (v) { v.on = true; v.bid = true; v.price = b.price; } else notes.push(`Only ${signers.length} vendor${signers.length === 1 ? "" : "s"} here can sign in and bid — vendor ${b.i + 1}'s bid is left out.`); }
+      for (const i of p.f.invite) if (signers[i]) signers[i].on = true;
+    }
+    // about 3 invited, as runs do: top up with the next vendors (who can sign in first)
+    const extra = [...signers, ...f.vendors.filter((v) => !v.canSignIn)].filter((v) => !v.on);
+    const before = invited(f).length;
+    for (const v of extra) { if (invited(f).length >= INVITES) break; v.on = true; }
+    if (invited(f).length > before) notes.push(`Also invites ${names(invited(f).slice(before)).join(", ")} so about ${INVITES} vendors are on the event, as runs do.`);
+    if (!p.f.bids.length && !named.some((v) => v.bid) && (f.award || f.po)) { f.award = false; f.po = false; }
+    if (bidders(f).length < p.f.bids.length && (f.award || f.po) && !bidders(f).length) { f.award = false; f.po = false; notes.push("No award or PO: nobody here can bid."); }
     const bad = flowProblems(f);
     if (bad.length) { S.chat = { text, phase: "error", err: `I could not make a runnable journey from that: ${bad.join(" ")}` }; return render(); }
     S.chat = { text, phase: "plan", f, notes, case: flowCase(f) };
@@ -786,7 +830,7 @@
     if (ch.phase === "reading") bot = `<p class="pl-msg">Reading the journey and the open purchase requests…</p>`;
     else if (ch.phase === "error") bot = `<p class="rg-flow-bad">${h(ch.err)}</p>`;
     else if (ch.phase === "nopr") bot = `<p class="rg-jq">${h(ch.company)} has no open purchase request, so a journey from a PR cannot start here.</p>` +
-      `<p class="rg-muted">PROCOL DEMO has open PRs and the QA_Platform vendors set up for this. Or start from a new event instead of a PR.</p>` +
+      `<p class="rg-muted">PROCOL DEMO has open PRs whose vendors can sign in and bid. Or start from a new event instead of a PR.</p>` +
       `<div class="rg-jacts">${clientId() !== 198678 && q('#client option[value="198678"]') ? `<button type="button" class="pl-run" data-chat="todemo">Switch to PROCOL DEMO and plan again</button>` : ""}<button type="button" class="pl-link" data-chat="newevent">Use a new event instead</button></div>`;
     else if (ch.phase === "search") {
       const hits = ch.hits.map((k) => S.byKey.get(k)).filter(Boolean);
