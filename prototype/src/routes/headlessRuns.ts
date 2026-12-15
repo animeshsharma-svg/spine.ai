@@ -4,7 +4,10 @@
  *   GET  /api/headless                 live cases (agents write <run>/headless/live.json as they work), the batch running
  *                                      now, and the recent runs' results (results.jsonl)
  *   GET  /api/headless/case?run=&case= one finished case's record (result JSON: steps, bugs, questions, settings)
- *   POST /api/headless/start {ids, chrome}   start a batch of case ids — from this computer only, one batch at a time
+ *   POST /api/headless/start {ids | cases, browser: playwright|visible|chrome, account}   start a batch — case ids spine
+ *                                      knows, or whole case objects (the regression page, Claude's own written cases) —
+ *                                      from this computer only, one batch at a time
+ *   GET  /api/headless/accounts        the Claude sign-ins a run may use (agents/headless/accounts.json; never secrets)
  *   POST /api/headless/stop            stop the running batch (and the Claude Code session it started)
  * Reads data/evidence/<run>/headless/*; writes only data/evidence/.headless-batch.json and the batch's log.
  */
@@ -19,6 +22,8 @@ const RCA = resolve(PROTO, "..");
 const EVID = join(PROTO, "data", "evidence");
 const BATCH_FILE = join(EVID, ".headless-batch.json");
 const RUNNER = join(RCA, "agents", "headless", "run-batch.mjs");
+const ACCOUNTS = join(RCA, "agents", "headless", "accounts.json");
+const accounts = (): Record<string, { who?: string }> => { try { return readJson(ACCOUNTS)?.accounts ?? {}; } catch { return {}; } };
 const LOCAL = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
 const SAFE_RUN = /^[a-z0-9][a-z0-9_-]{1,60}$/i;
 const SAFE_CASE = /^[A-Za-z0-9][A-Za-z0-9_.-]{1,40}$/;
@@ -75,6 +80,10 @@ export const handle: RouteHandler = async (ctx) => {
     return ctx.json({ live, batch: batchNow(), runs: runs.map((r) => ({ run: r.run, cases: results(r.dir) })).filter((r) => r.cases.length) }), true;
   }
 
+  if (ctx.path === "/api/headless/accounts") {
+    return ctx.json({ accounts: [{ name: "", label: "the account claude is signed in with" }, ...Object.entries(accounts()).map(([name, a]) => ({ name, label: a.who ?? name }))] }), true;
+  }
+
   if (ctx.path === "/api/headless/case") {
     const run = sp.get("run") ?? "", id = sp.get("case") ?? "";
     if (!SAFE_RUN.test(run) || !SAFE_CASE.test(id)) return ctx.json({ why: "bad run or case" }, 400), true;
@@ -95,21 +104,28 @@ export const handle: RouteHandler = async (ctx) => {
 
     if (b?.alive) return ctx.json({ started: false, why: `a batch is already running (${b.ids.join(", ")})` }, 409), true;
     const body = await ctx.body();
-    const ids = String(body.ids ?? "").split(/[\s,;]+/).map((s) => s.trim()).filter(Boolean);
+    // whole cases (regression page / Claude-written) are written to a case file; plain ids are fetched by spine_case
+    const cases: any[] = Array.isArray(body.cases) ? body.cases.filter((c: any) => c && SAFE_CASE.test(String(c.id ?? ""))).slice(0, 50) : [];
+    const ids = cases.length ? cases.map((c) => String(c.id)) : String(body.ids ?? "").split(/[\s,;]+/).map((s) => s.trim()).filter(Boolean);
     if (!ids.length || ids.length > 50 || !ids.every((x) => SAFE_CASE.test(x))) return ctx.json({ started: false, why: "give 1–50 case ids like SRC-PR-009" }, 400), true;
     if (!existsSync(RUNNER)) return ctx.json({ started: false, why: "agents/headless/run-batch.mjs is not on this computer" }, 500), true;
+    const browser = body.browser === "visible" || body.browser === "chrome" ? body.browser : body.chrome ? "chrome" : "playwright";
+    const account = typeof body.account === "string" && body.account ? body.account : "";
+    if (account && !accounts()[account]) return ctx.json({ started: false, why: `no Claude account named "${account}" in agents/headless/accounts.json` }, 400), true;
     const d = new Date();
     const run = `headless-${String(d.getDate()).padStart(2, "0")}${String(d.getMonth() + 1).padStart(2, "0")}`;
     const dir = join(EVID, run, "headless");
     mkdirSync(dir, { recursive: true });
+    let caseFile = "";
+    if (cases.length) { caseFile = join(dir, `cases-${Date.now()}.json`); writeFileSync(caseFile, JSON.stringify({ cases })); }
     const log = openSync(join(dir, "batch.log"), "a");
-    const args = [RUNNER, "--ids", ids.join(","), "--run", run, ...(body.chrome ? ["--browser", "chrome"] : [])];
+    const args = [RUNNER, ...(caseFile ? ["--cases", caseFile] : ["--ids", ids.join(",")]), "--run", run, "--browser", browser, ...(account ? ["--account", account] : [])];
     // its own process group, so it keeps going if spine restarts and Stop can end it with everything it started
     const env = { ...process.env };
     delete env.ANTHROPIC_API_KEY; delete env.ANTHROPIC_AUTH_TOKEN; // the Claude plan, never API billing
     const child = spawn(process.execPath, args, { cwd: RCA, detached: true, stdio: ["ignore", log, log], env });
     child.unref();
-    const rec = { pid: child.pid, run, ids, chrome: !!body.chrome, startedAt: new Date().toISOString() };
+    const rec = { pid: child.pid, run, ids, browser, account: account || "default", startedAt: new Date().toISOString() };
     writeFileSync(BATCH_FILE, JSON.stringify(rec));
     return ctx.json({ started: true, ...rec }), true;
   }

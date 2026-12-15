@@ -10,7 +10,10 @@
  *
  * Options: --company <id> (default 198678 PROCOL DEMO) · --run <run name> (default headless-<ddmm>) · --model <id>
  *          (default claude-opus-5-5) · --max-turns <n> (default 40) · --timeout-min <n> (default 25) · --out <dir>
- *          · --browser playwright|chrome (default playwright: headless, parallel-safe, signed in by browser_signin)
+ *          · --browser playwright|visible|chrome (default playwright: headless, parallel-safe, signed in by browser_signin;
+ *            visible = the same Playwright browser in a window you can watch; chrome = your own Chrome via Claude in Chrome)
+ *          · --account <name> (a Claude sign-in named in agents/headless/accounts.json → its CLAUDE_CONFIG_DIR; default =
+ *            the account `claude` is signed in with)
  *          · --quiet (no live lines; by default every tool call is printed as it happens, and the whole stream is saved
  *            as <out>/<case>.stream.jsonl)
  *
@@ -50,7 +53,8 @@ const browser = opt("browser", "playwright");
 const outDir = resolve(opt("out", join(RCA, "prototype", "data", "evidence", run, "headless")));
 const dry = flag("dry");
 
-if ((!caseId && !caseFile) || !["playwright", "chrome"].includes(browser) || !/^[a-z0-9][a-z0-9_-]{1,60}$/i.test(run)) {
+const account = opt("account", "");
+if ((!caseId && !caseFile) || !["playwright", "visible", "chrome"].includes(browser) || !/^[a-z0-9][a-z0-9_-]{1,60}$/i.test(run)) {
   console.error("usage: run-case.mjs (--case <ID> | --case-file <file.json>) [--company 198678] [--run name] [--browser playwright|chrome] [--model id] [--max-turns 40] [--timeout-min 25] [--out dir] [--dry]");
   process.exit(3);
 }
@@ -71,7 +75,7 @@ function caseText(c) {
   return [
     line("Case", id), line("Title", c.title ?? c["Test Case"]), line("Module", c.module ?? c["Module"]), line("Scenario", c.scenario ?? c["Test Scenario"]),
     line("Role", c.role), line("Portal", c.portal), line("Pre-conditions", c.preconditions ?? c["Preconditions"]),
-    line("Configs needed", c.configs), line("Continues from", c.continuesFrom), line("Test data", c.data ?? c["Test Data"]),
+    line("Configs needed", c.configs), line("Continues from", c.continuesFrom), line("Test data", c.data ?? c.testData ?? c["Test Data"]),
     `Test steps:\n${steps}\n`, line("Expected result", c.expected ?? c["Expected Result"]), line("Checks by surface", c.checks),
     line("Lane hint", c.lane), line("PRD rules", c.rules), line("Comment", c.comment),
   ].join("");
@@ -81,15 +85,17 @@ function caseText(c) {
 const all = JSON.parse(readFileSync(MCP_SOURCE, "utf8")).mcpServers ?? {};
 const servers = { procol: all.procol, spine: all.spine };
 if (browser === "playwright") servers["browser-headless"] = all["browser-headless"];
+if (browser === "visible") servers["browser"] = all["browser"];
 for (const [k, v] of Object.entries(servers)) if (!v) { console.error(`MCP server "${k}" is missing from ${MCP_SOURCE}`); process.exit(3); }
 const mcpFile = join(tmpdir(), `procol-headless-mcp-${process.pid}.json`);
 writeFileSync(mcpFile, JSON.stringify({ mcpServers: servers }), { mode: 0o600 });
 
-const allowed = ["mcp__procol", "mcp__spine", browser === "playwright" ? "mcp__browser-headless" : "mcp__claude-in-chrome", "Read", "Grep", "Glob"];
+const browserTools = { playwright: "mcp__browser-headless", visible: "mcp__browser", chrome: "mcp__claude-in-chrome" }[browser];
+const allowed = ["mcp__procol", "mcp__spine", browserTools, "Read", "Grep", "Glob"];
 const denied = ["Bash", "Write", "Edit", "NotebookEdit", "WebFetch", "WebSearch"];
 
 const rules = `You are the Procol execution agent, running ONE test case unattended. Nobody can answer questions during this run.
-Company: ${company}. Run name: ${run} (call procol run_start with it once if it has no baseline yet). Browser: ${browser === "playwright" ? "the browser-headless tools (sign in first with procol browser_signin; never type a code or password)" : "Claude in Chrome (the user's own Chrome; never type a code or password, never sign anyone out)"}.
+Company: ${company}. Run name: ${run} (call procol run_start with it once if it has no baseline yet). Browser: ${browser === "chrome" ? "Claude in Chrome (the user's own Chrome; never type a code or password, never sign anyone out)" : `the ${browser === "visible" ? "browser" : "browser-headless"} tools (sign in first with procol browser_signin and load it with browser_set_storage_state; never type a code or password)${browser === "visible" ? " — this browser is on the tester's screen, so they are watching it" : ""}`}.
 Method: the procol-execute skill and /Users/animesh/Desktop/procol-rca-wt/docs/Execution_Playbook_2026-12-12.md (rules §3).
 1. Read the case fully. Decide its lane: ui (what the screen shows), api (a rule behind the screen), both.
 2. Build the start state with spine_build_state or the procol tools — only our own records, above the run's baseline, QA vendors only (qa_…@example.com).
@@ -98,6 +104,7 @@ Method: the procol-execute skill and /Users/animesh/Desktop/procol-rca-wt/docs/E
 5. Judge from the case's Expected Result (the PRD), never from the code. A suspected bug gets a control run first.
 6. Record the attempt with procol ledger_append (run ${run}, with the step trace).
 7. Approvals only by the record's own item_uuid. Never touch records that are not ours. If something would need a person, stop that part and put it in "questions".
+HOW YOU TALK (the tester watches your words live, like a colleague narrating): before every action write ONE short sentence in plain English with Procol's own screen words — what you are about to do and why ("Opening the event's Settings menu to look for Extend Submission Time."). After every check write one sentence saying what you saw ("The end time moved from 4:30 PM to 5:00 PM — 30 minutes, as the case expects."). When something fails or is missing, say it plainly and what you will try next. Never name tools, code, ids of tools or JSON in these sentences.
 Your final answer is ONLY the JSON object of the result schema — no other words.`;
 
 const prompt = `Run this Procol test case now and return the result JSON.\n\n${caseText(caseObj)}`;
@@ -121,6 +128,13 @@ const args = [
 // ---------- use the Claude plan, not an API key ----------
 const env = { ...process.env };
 for (const k of ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"]) if (env[k]) { console.error(`note: ${k} is set in your shell — removed for this run so it uses your Claude plan, not API billing`); delete env[k]; }
+if (account) {
+  let accounts = {};
+  try { accounts = JSON.parse(readFileSync(join(HERE, "accounts.json"), "utf8")).accounts ?? {}; } catch { /* none */ }
+  const dir = accounts[account]?.configDir;
+  if (!dir) { console.error(`no Claude account "${account}" in agents/headless/accounts.json`); process.exit(3); }
+  env.CLAUDE_CONFIG_DIR = dir;
+}
 
 if (dry) {
   console.log(JSON.stringify({ cwd: PROJECT, command: "claude", args: args.map((a) => (a.length > 160 ? a.slice(0, 157) + "…" : a)), mcpServers: Object.keys(servers), out: outDir }, null, 1));
@@ -131,7 +145,7 @@ if (dry) {
 // ---------- run ----------
 mkdirSync(outDir, { recursive: true });
 const started = Date.now();
-console.error(`▶ ${id} · company ${company} · run ${run} · ${browser} · ${model} · max ${maxTurns} turns`);
+console.error(`▶ ${id} · company ${company} · run ${run} · ${browser} · ${model}${account ? ` · account ${account}` : ""} · max ${maxTurns} turns`);
 const child = spawn("claude", args, { cwd: PROJECT, env, stdio: ["ignore", "pipe", "pipe"] });
 let stdout = "", stderr = "", pending = "", toolCalls = 0;
 const quiet = flag("quiet");
@@ -192,7 +206,7 @@ if (!result && typeof meta?.result === "string") { const m = meta.result.match(/
 const text = `${meta?.result ?? ""}\n${stderr}`;
 const planStop = /usage limit|rate limit|limit reached|Failed to authenticate|OAuth|not logged in|log in again/i.test(text);
 const record = {
-  case_id: id, at: new Date().toISOString(), run, company, browser, model,
+  case_id: id, at: new Date().toISOString(), run, company, browser, model, account: account || "default",
   minutes: Math.round((Date.now() - started) / 600) / 100,
   ok: !!result && !meta?.is_error,
   result: result ?? { case_id: id, status: "Not Run", actual: planStop ? "stopped: Claude plan limit or sign-in" : "no result came back", steps: [] },

@@ -21,6 +21,7 @@
   #hl-panel h2{margin:0;font-size:15px}
   #hl-panel .hl-sub{margin:0;color:var(--ink-soft);font-size:12.5px;max-width:75ch}
   #hl-panel .hl-start{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  #hl-panel .hl-start select{min-height:32px;border-radius:8px;border:1px solid var(--line);background:var(--paper);color:var(--ink);font:inherit;font-size:12.5px;padding:0 8px}
   #hl-panel .hl-start input[type=text]{flex:1;min-width:240px;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink);font:inherit}
   #hl-panel .hl-msg{font-size:12.5px;color:var(--ink-soft)}
   #hl-panel .hl-live{border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:6px}
@@ -47,15 +48,20 @@
       p.innerHTML = `<div><h2>Claude Code — headless runs</h2>
         <p class="hl-sub">Each case runs in its own Claude Code session on the Procol plan (no API key), with the procol and spine tools and a signed-in browser. Every step shows here as it happens.</p></div>
         <form class="hl-start" id="hl-form"><input type="text" id="hl-ids" placeholder="Case ids to run, e.g. SRC-PR-009, SRC-CRE-014" autocomplete="off">
-          <label class="hl-dim"><input type="checkbox" id="hl-chrome"> use my Chrome</label>
+          <select id="hl-browser" aria-label="Browser"><option value="playwright">In the background</option><option value="visible">Show me the browser</option><option value="chrome">My Chrome</option></select>
+          <select id="hl-account" aria-label="Claude account" hidden></select>
           <button class="btn primary" type="submit" id="hl-go">Run</button><button class="btn" type="button" id="hl-stop" hidden>Stop</button></form>
         <div class="hl-msg" id="hl-msg"></div><div id="hl-body"></div>`;
       root.parentNode.insertBefore(p, root);
+      fetch("/api/headless/accounts").then((x) => x.json()).then((a) => {
+        const list = a.accounts || [], sel = p.querySelector("#hl-account");
+        if (list.length > 1) { sel.innerHTML = list.map((x) => `<option value="${h(x.name)}">Claude: ${h(x.label)}</option>`).join(""); sel.hidden = false; }
+      }).catch(() => {});
       p.querySelector("#hl-form").addEventListener("submit", async (e) => {
         e.preventDefault();
         const ids = p.querySelector("#hl-ids").value.trim();
         if (!ids) return;
-        const r = await fetch("/api/headless/start", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ids, chrome: p.querySelector("#hl-chrome").checked }) }).then((x) => x.json()).catch(() => ({ why: "spine did not answer" }));
+        const r = await fetch("/api/headless/start", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ids, browser: p.querySelector("#hl-browser").value, account: p.querySelector("#hl-account").value || "" }) }).then((x) => x.json()).catch(() => ({ why: "spine did not answer" }));
         msg = r.started ? `Started ${r.ids.length} case${r.ids.length === 1 ? "" : "s"} in run ${r.run}.` : (r.why || "Could not start.");
         if (r.started) p.querySelector("#hl-ids").value = "";
         draw();

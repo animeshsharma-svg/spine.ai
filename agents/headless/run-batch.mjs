@@ -53,7 +53,7 @@ let todo = list.filter((c) => !done.has(String(c.id)));
 if (limit) todo = todo.slice(0, limit);
 console.error(`${list.length} cases · ${done.size} already done · ${todo.length} to run now · run ${run} · results → ${out}`);
 
-const pass = ["company", "browser", "model", "max-turns", "timeout-min"].flatMap((k) => (opt(k) ? [`--${k}`, opt(k)] : []));
+const pass = ["company", "browser", "model", "max-turns", "timeout-min", "account"].flatMap((k) => (opt(k) ? [`--${k}`, opt(k)] : []));
 const summary = { run, startedAt: new Date().toISOString(), counts: {}, cases: [] };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
