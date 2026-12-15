@@ -1,5 +1,8 @@
 """spine-cases.json -> Excel with the exact columns, a Coverage map tab and an Open questions tab.
 
+The last two columns are for the tester: "Keep / Reject" (drop-down) and "Why rejected". tools/review.py reads them
+back; only Keep cases go into the approved bank.
+
     python3 sheet.py <spine-cases.json> <out.xlsx>
 """
 import json
@@ -7,10 +10,13 @@ import sys
 
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
+from openpyxl.worksheet.datavalidation import DataValidation
 
 COLS = ["TC ID", "Module", "Test Scenario", "Test Case", "Preconditions", "Test Steps", "Test Data",
         "Expected Result", "Priority", "Type", "Actual Result", "QA Comment"]
 WIDTH = [9, 14, 28, 40, 34, 50, 28, 44, 10, 13, 18, 36]
+REVIEW_COLS = ["Keep / Reject", "Why rejected"]  # filled by the tester; read by review.py
+REVIEW_WIDTH = [14, 36]
 
 
 def steps(s):
@@ -35,14 +41,22 @@ def main(src, out):
     wb = Workbook()
     ws = wb.active
     ws.title = "Test cases"
-    head(ws, COLS, WIDTH)
+    head(ws, COLS + REVIEW_COLS, WIDTH + REVIEW_WIDTH)
     for c in cases:
         ws.append([c.get("id"), c.get("module") or doc.get("module"), c.get("scenario"), c.get("title"),
                    c.get("preconditions"), steps(c.get("steps")), c.get("data"), c.get("expected"),
-                   c.get("priority"), c.get("type"), "", c.get("comment")])
+                   c.get("priority"), c.get("type"), "", c.get("comment"), "", ""])
     for row in ws.iter_rows(min_row=2):
         for cell in row:
             cell.alignment = Alignment(wrap_text=True, vertical="top")
+    keep_col = ws.cell(row=1, column=len(COLS) + 1).column_letter
+    for i in range(len(COLS) + 1, len(COLS) + len(REVIEW_COLS) + 1):
+        ws.cell(row=1, column=i).fill = PatternFill("solid", fgColor="FFF2CC")  # the tester's columns
+    if cases:
+        dv = DataValidation(type="list", formula1='"Keep,Reject"', allow_blank=True,
+                            errorTitle="Keep or Reject", error="Pick Keep or Reject.")
+        dv.add(f"{keep_col}2:{keep_col}{len(cases) + 1}")
+        ws.add_data_validation(dv)
 
     cov = wb.create_sheet("Coverage map")
     head(cov, ["Rule", "What it says", "Cases", "Types"], [8, 70, 24, 30])

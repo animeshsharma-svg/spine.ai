@@ -57,5 +57,6 @@ impossible.
 
 ## Excel columns (exactly, in this order)
 TC ID | Module | Test Scenario | Test Case | Preconditions | Test Steps | Test Data | Expected Result | Priority | Type |
-Actual Result | QA Comment — plus a **Coverage map** tab (each rule → its cases) and an **Open questions** tab.
+Actual Result | QA Comment, then the tester's two yellow columns **Keep / Reject** (drop-down) | **Why rejected**,
+plus a **Coverage map** tab (each rule → its cases) and an **Open questions** tab.
 `tools/sheet.py` builds this from `spine-cases.json`.

@@ -5,8 +5,11 @@ description: Spine's PRD brain. Use when someone gives a PRD (pasted words, PDF,
 
 # PRD brain
 
-One loop, the same every time: **read the brain → write cases blind → freeze → compare with the tester's → score → learn**.
-The brain is `brain/lessons.md` (rules learned from every comparison) and `brain/runs.md` (one line per PRD).
+One loop, the same every time: **read the brain → write cases blind → freeze → tester keeps / rejects → compare with
+the tester's → score → learn**.
+The brain is `brain/lessons.md` (rules learned from every comparison), `brain/runs.md` (one line per PRD) and the
+**approved bank** `prototype/data/prd-brain/bank/approved.json`: only cases a tester marked **Keep**. A rejected case
+never enters the brain as an example; only the reason it was rejected does, as a lesson (step 6).
 The score lives on the shared page **PRD Case Accuracy**: https://claude.ai/artifact/FW5hSaqPKR4UnjjbkSNEZK
 
 Who is running it decides the tag on every row it writes:
@@ -16,6 +19,9 @@ Who is running it decides the tag on every row it writes:
 ## 1. Read the brain first
 Read all of `brain/lessons.md` and `references/method.md` before writing a single case. Every lesson applies to every PRD
 unless it names a module. Say in one line how many lessons you are applying ("Applying 14 lessons").
+Then read approved examples: `python3 .claude/skills/prd-brain/tools/bank.py --module "<module>" --exclude-run <run folder name>`.
+They show the depth and wording testers keep; never copy their facts, records or numbers into this PRD's cases. An
+empty bank is fine. When the writing is handed to a fresh agent (step 2), it gets the bank output too.
 
 ## 2. Write the cases blind
 - Make a run folder: `prototype/data/prd-brain/runs/<YYYY-MM-DD>-<prd-slug>/` (git-ignored; PRD text and cases never go
@@ -30,15 +36,26 @@ unless it names a module. Say in one line how many lessons you are applying ("Ap
   hole ("Super Admin login — for …", "Use for: …"), replace it with what the case needs in plain words, not a blank
   (12 Dec, PRD 3: a blanked login purpose sent the writer to the wrong record). If you (the main session) have
   already read the cases, you are not blind: hand the writing to a fresh agent that reads only `brain/lessons.md`,
-  `references/method.md` and `prd-requirements.md`, and is told not to open anything else (12 Dec, PRD 1).
+  `references/method.md`, `prd-requirements.md` and the `bank.py` output, and is told not to open anything else (12 Dec, PRD 1).
 - Save `spine-cases.json` (shape in `references/method.md`) and build the Excel:
   `python3 .claude/skills/prd-brain/tools/sheet.py <run>/spine-cases.json <run>/spine-cases.xlsx`
-- Give the tester the Excel path and a 3-line summary (cases, scenarios, open questions).
+- Give the tester the Excel path and a 3-line summary (cases, scenarios, open questions), and ask them to fill the
+  yellow **Keep / Reject** column (and **Why rejected**) on every case. They may fix a case's text before keeping it.
 
 ## 3. Freeze
 `shasum -a 256 <run>/spine-cases.json > <run>/frozen.txt` plus the time. Spine's cases do not change after this for
 scoring. A rewrite after learning is a new attempt: keep it as `spine-cases-v2.json` and say so in the notes — the row
 on the page always scores the first, blind attempt.
+
+## 3b. Keep / Reject
+When the filled sheet comes back, save it over `<run>/spine-cases.xlsx` (or pass its path) and run
+`python3 .claude/skills/prd-brain/tools/review.py <run>/spine-cases.xlsx`
+→ `<run>/review.json`, and this run's Keep cases go into the bank (replacing this run's old entries, so a later change of
+mind is picked up by running it again). Rejected and blank rows never go in.
+- Anything other than Keep / Reject stops it; fix the cell, don't guess.
+- A reject with no reason: ask the tester why. The reason is what step 6 learns from.
+- The platform's sheet works the same (`platform-cases.xlsx` → `review-platform.json`, bank source "platform").
+- Keep / Reject doesn't change the frozen file; the score still counts the blind attempt.
 
 ## 4. Compare with the tester's cases
 - Read the tester's cases (xlsx/csv/pasted). For a sheet: `python3 .claude/skills/prd-brain/tools/read_sheet.py <file>`
@@ -46,6 +63,8 @@ on the page always scores the first, blind attempt.
 - Label every case by `references/scoring.md` into `<run>/compare.json`, with one short `why` per label.
 - Write `<run>/compare.md`: a table the tester can read in a minute — each tester case → its Spine case and label, then
   Spine's extra and wrong cases. **The tester approves or changes the labels** before the score is final; their word wins.
+- **Keep / Reject wins over a label**: a rejected case is `wrong`; a kept case is never `wrong`. `score.py` reads
+  `review.json` and refuses the score until they agree; if they disagree, ask the tester, don't pick.
 
 ## 5. Score
 `python3 .claude/skills/prd-brain/tools/score.py <run>/compare.json` prints the counts, coverage / precision / F1,
@@ -60,7 +79,8 @@ server's PRD screen (`POST localhost:4320/api/prd {name, text, companyId, compan
 its row with doc_id suffix `-platform`.
 
 ## 6. Learn
-For every **missed** tester case, every **partly**, and every **wrong** Spine case, ask why Spine got it wrong and write
+For every **missed** tester case, every **partly**, every **wrong** Spine case and every **rejected** case (read its
+"Why rejected" in `review.json`), ask why Spine got it wrong and write
 the general rule that would have caught it — never a fact about this one PRD ("check the PO PDF too" is a rule; "PO
 4512 shows ₹90" is not).
 - An existing lesson already covers it → add this run to its "seen in" list and sharpen its words; don't duplicate.
@@ -78,4 +98,6 @@ warn first.
 - Plain words in every case and every message to the tester.
 - Never fake a label or a score; when unsure between two labels, pick the lower one and say why in `why`.
 - Nothing from a PRD, a tester case or a client name goes in a commit or a public place; lessons hold rules only.
+- The bank holds PRD and client text: it lives under `prototype/data/prd-brain/` (git-ignored) and never goes in a
+  commit, a lesson or a shared page. Only Keep cases go in it, only through `review.py`; never add a case by hand.
 - Commit nothing unless Aanya asks.
