@@ -36,6 +36,7 @@ import { appAnswers, causeOf, groupBlocks, modelAnswers, waitFor, type BlockGrou
 import { applyAnswer, askFor, type Parked, type RunAsk } from "./runAsks.js";
 import { builderLimits, hasNumbers, readBackDiff, recipeFrom, shapeFrom, stateFor } from "../ui/stateRecipe.js";
 import { readBackEvent } from "../ui/setupReadBack.js";
+import { agentEngine, runCaseWithAgent } from "../claude/claudeCase.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const RUNS = join(here, "..", "..", "data", "sheet-runs");
@@ -547,7 +548,23 @@ export async function runSheetCases(cases: SheetCase[], opts: { companyId: numbe
         // a stop must also end the repairs and the second opinions of the case in hand, not only skip the next cases
         // (24 Nov: "skip the rest" during a repair waited for a whole new attempt, event build and all)
         const caseOpts = { ...opts, applied: listed.map((n) => n.key), stopped: () => stopped, modelDown: !!modelDown, grant };
-        const runOne = () => opts.doubles ? opts.doubles.runCase(cc, !!modelDown).then((d) => base(cc, d.status, d.why, 0)) : (cc.layer === "api" ? runApiCase(cc, opts.companyId, line, !!modelDown) : runUiWithRepair(cc, caseOpts, line, (s) => (stopChild = s), (e) => opts.emit(e)));
+        // a browser case goes to the agent when it is available (claude/claudeCase.ts): it drives a Chrome spine watches
+        // live and narrates each step; otherwise the built-in runner (16 Dec 2026)
+        const viaAgent = async (x: SheetCase): Promise<SheetRunCase> => {
+          let a: Awaited<ReturnType<typeof runCaseWithAgent>>;
+          try { a = await runCaseWithAgent(x, { companyId: opts.companyId, visible: !!opts.headed }, line, (f) => opts.emit({ type: "frame", frame: f }), (s) => (stopChild = s)); }
+          catch (e) {
+            // the agent's browser could not start: the built-in runner takes the case, so the run never stops on it
+            line(`» The live browser could not start (${mask((e as Error).message).slice(0, 120)}), so this case runs on the built-in runner.`);
+            return runUiWithRepair(x, caseOpts, line, (s) => (stopChild = s), (ev) => opts.emit(ev));
+          }
+          const rr = base(x, a.status, a.why, a.ms);
+          rr.steps = a.steps;
+          if (a.bug) rr.bug = { ...a.bug, shots: [] };
+          if (a.settings?.length) rr.settings = a.settings;
+          return rr;
+        };
+        const runOne = () => opts.doubles ? opts.doubles.runCase(cc, !!modelDown).then((d) => base(cc, d.status, d.why, 0)) : (cc.layer === "api" ? runApiCase(cc, opts.companyId, line, !!modelDown) : agentEngine().ok ? viaAgent(cc) : runUiWithRepair(cc, caseOpts, line, (s) => (stopChild = s), (e) => opts.emit(e)));
         // The single-stage drawer re-renders when its event type is changed and loses the choice (the drawer
         // "closed before Save"): 6 cases in a row on 10 Nov, 20 min each. The create screen opens with the
         // company's default event type, so a case whose plan configures one (rfq / rfp / auction — the values
@@ -556,7 +573,7 @@ export async function runSheetCases(cases: SheetCase[], opts: { companyId: numbe
         // over the sheet's own default_event_type line (13 Nov, SRC-AUC-006: the sheet said "auction" because the
         // case is about an auction, but the plan reaches Dutch through an RFQ that is converted — its first screen
         // is the RFQ's, and opening it as an auction lost the RFQ choice in the drawer).
-        if (c.layer === "ui" && !modelDown && !opts.doubles) await ensureStoredTextPlan(c, line, opts.companyId);
+        if (c.layer === "ui" && !modelDown && !opts.doubles && !agentEngine().ok) await ensureStoredTextPlan(c, line, opts.companyId);
         if (c.layer === "ui") {
           const planned = planFor(c)?.plan?.steps?.find((st: { step: string; args?: Record<string, unknown> }) => st.step === "configure_single_stage")?.args?.eventType;
           if (typeof planned === "string" && ["rfq", "rfp", "auction"].includes(planned)) {

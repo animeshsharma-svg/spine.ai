@@ -456,7 +456,7 @@
     const queued = browserState?.waiting?.length || 0;
     // Home's guide is working (public/guide.js): the pill says so in its words and leads back to it
     const guide = read(() => window.spineGuide.pill(), null);
-    if (guide) return { live: true, mine: true, title: guide.title, progress: guide.progress, queued, href: "#/home" };
+    if (guide) return { live: true, mine: true, title: guide.title, progress: guide.progress, queued: 0, href: "#/home", guide: true };
     if (!(mine || browser)) return { live: false, queued };
 
     const turn = mine ? ss?.turn : null;
@@ -508,8 +508,8 @@
     setHtml(pill, r.live
       ? `<a class="sb-run is-live" href="${h(r.href)}" title="${h(words)}" aria-label="${h(words)}. ${r.mine ? "Open the session" : "Open sessions"}">` +
         `<span class="sb-run-dot" aria-hidden="true"></span>` +
-        `<span class="sb-run-text"><span class="sb-run-title">Running · ${h(r.title)}</span>` +
-        `<span class="sb-run-line">${h(r.progress)} · ${num(r.queued)} queued</span></span>` +
+        `<span class="sb-run-text"><span class="sb-run-title">${r.guide ? h(r.title) : `Running · ${h(r.title)}`}</span>` +
+        `<span class="sb-run-line">${h(r.progress)}${r.guide ? "" : ` · ${num(r.queued)} queued`}</span></span>` +
         icon("chevron-right", "sb-run-chev") +
         `</a>`
       : "");

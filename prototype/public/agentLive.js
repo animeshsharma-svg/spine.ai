@@ -45,17 +45,17 @@
       if (!document.querySelector("#hl-style")) { const s = document.createElement("style"); s.id = "hl-style"; s.textContent = css; document.head.appendChild(s); }
       p = document.createElement("section");
       p.id = "hl-panel";
-      p.innerHTML = `<div><h2>Claude Code — headless runs</h2>
-        <p class="hl-sub">Each case runs in its own Claude Code session on the Procol plan (no API key), with the procol and spine tools and a signed-in browser. Every step shows here as it happens.</p></div>
+      p.innerHTML = `<div><h2>Live runs</h2>
+        <p class="hl-sub">Each case runs in its own agent session with spine's tools and a signed-in browser. Every step shows here as it happens, in plain words.</p></div>
         <form class="hl-start" id="hl-form"><input type="text" id="hl-ids" placeholder="Case ids to run, e.g. SRC-PR-009, SRC-CRE-014" autocomplete="off">
           <select id="hl-browser" aria-label="Browser"><option value="playwright">In the background</option><option value="visible">Show me the browser</option><option value="chrome">My Chrome</option></select>
-          <select id="hl-account" aria-label="Claude account" hidden></select>
+          <select id="hl-account" aria-label="Account" hidden></select>
           <button class="btn primary" type="submit" id="hl-go">Run</button><button class="btn" type="button" id="hl-stop" hidden>Stop</button></form>
         <div class="hl-msg" id="hl-msg"></div><div id="hl-body"></div>`;
       root.parentNode.insertBefore(p, root);
       fetch("/api/headless/accounts").then((x) => x.json()).then((a) => {
         const list = a.accounts || [], sel = p.querySelector("#hl-account");
-        if (list.length > 1) { sel.innerHTML = list.map((x) => `<option value="${h(x.name)}">Claude: ${h(x.label)}</option>`).join(""); sel.hidden = false; }
+        if (list.length > 1) { sel.innerHTML = list.map((x) => `<option value="${h(x.name)}">Account: ${h(x.label)}</option>`).join(""); sel.hidden = false; }
       }).catch(() => {});
       p.querySelector("#hl-form").addEventListener("submit", async (e) => {
         e.preventDefault();
@@ -108,7 +108,7 @@
     const steps = (r.steps || []).map((s) => `<li>${s.ok ? "✓" : "✗"} <strong>${h(s.step)}</strong> — ${h(s.did)}${s.saw ? ` <span class="hl-dim">(saw: ${h(s.saw)})</span>` : ""}</li>`).join("");
     const bugs = (r.bugs || []).map((b) => `<li><strong>${h(b.title)}</strong> — expected ${h(b.expected)}; got ${h(b.actual)}</li>`).join("");
     const qs = (r.questions || []).map((q) => `<li>${h(q)}</li>`).join("");
-    return `${steps ? `<ol class="hl-steps">${steps}</ol>` : ""}${bugs ? `<p><strong>Bugs</strong></p><ul class="hl-steps">${bugs}</ul>` : ""}${qs ? `<p><strong>Questions</strong></p><ul class="hl-steps">${qs}</ul>` : ""}${rec.error ? `<p class="hl-dim">${h(rec.error)}</p>` : ""}${rec.session_id ? `<p class="hl-dim">Claude Code session ${h(rec.session_id)} — reopen it in a terminal (in /Users/animesh/Desktop/procol) with <code>claude --resume ${h(rec.session_id)}</code></p>` : ""}`;
+    return `${steps ? `<ol class="hl-steps">${steps}</ol>` : ""}${bugs ? `<p><strong>Bugs</strong></p><ul class="hl-steps">${bugs}</ul>` : ""}${qs ? `<p><strong>Questions</strong></p><ul class="hl-steps">${qs}</ul>` : ""}${rec.error ? `<p class="hl-dim">${h(rec.error)}</p>` : ""}${rec.session_id ? `<p class="hl-dim">Session ${h(rec.session_id)}</p>` : ""}`;
   }
 
   async function draw() {

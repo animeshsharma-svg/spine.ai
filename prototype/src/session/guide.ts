@@ -171,6 +171,8 @@ function plainWhy0(status: string, raw: string): string {
 /** What the runner says while a flow or a case runs, as the few plain things worth showing. Null: keep the last one. */
 export function plainLine(raw: string): string | null {
   const l = String(raw ?? "").trim();
+  // the agent's own plain-English sentences (claude/claudeCase.ts) are shown as written
+  if (l.startsWith("» ")) return l.slice(2).trim() || null;
   let m: RegExpMatchArray | null;
   if ((m = l.match(/^(\d+)\s*\/\s*(\d+)\b/)) || (m = l.match(/\bstep (\d+)\s*(?:\/|of)\s*(\d+)/i))) return `Step ${m[1]} of ${m[2]} on the screen`;
   if ((m = l.match(/waiting for the bidding window to close\s*—\s*(?:(\d+)m )?(\d+)s left/i))) return `Waiting for bidding to close on the test event (${m[1] ? `about ${Number(m[1]) + 1} min` : `${m[2]} s`} left)`;

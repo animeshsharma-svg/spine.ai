@@ -805,10 +805,13 @@
   /** for the sidebar's run pill (home.js): what the guide is doing, in a few words; null when it is idle */
   function pill() {
     const L = G.live; if (!L) return null;
-    const title = { where: "Signing in", read: "Reading the document", auto: L.phase === "write" ? "Writing the test cases" : "Trying the flows", go: "Running the test cases", recheck: "Checking again", resume: "Running the ones that waited" }[L.action] || "Working";
+    const checking = L.action === "auto" && L.phase !== "write";
+    const title = { where: "Signing in", read: "Reading the document", auto: L.phase === "write" ? "Writing the test cases" : "Quick check", go: "Running the test cases", recheck: "Checking again", resume: "Running the ones that were left" }[L.action] || "Working";
     const n = Object.values(L.flows).filter((f) => f.state !== "running").length;
-    const progress = L.action === "auto" && L.phase !== "write" ? `${n} of ${(G.form.flows || new Set()).size || n} done` : L.phase === "write" ? plural(L.cases.length, "test case") : L.cur ? `${L.cur.index} of ${L.total}` : L.doing || "working";
-    return { title, progress };
+    const total = (G.form.flows || new Set()).size || Object.keys(L.flows).length || n;
+    const curName = L.current ? ((G.view?.what?.flows || G.view?.plan?.flows || []).find((f) => f.id === L.current)?.name || "") : "";
+    const progress = checking ? `trying flow ${Math.min(n + 1, total)} of ${total}${curName ? ` — ${curName}` : ""}` : L.phase === "write" ? plural(L.cases.length, "test case") : L.cur ? `case ${L.cur.index} of ${L.total}` : (L.doing || "starting");
+    return { title, progress, guide: true };
   }
   window.spineGuide = { state: G, paint, open: openSession, pill };
 })();

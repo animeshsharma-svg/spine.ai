@@ -333,9 +333,9 @@
         // RUN API, BROWSER OR BOTH (Aanya, 14 Dec: "regression suite must be able to run api automation, ui automation, and both")
         `<div class="pl-foot rg-foot"><span class="pl-seg rg-mode" role="radiogroup" aria-label="What to run">${[["both", `Both (${fmt(picked.length)})`], ["api", `API only (${fmt(api)})`], ["ui", `Browser only (${fmt(ui)})`]].map(([v, l]) => `<label><input type="radio" name="rg-mode" value="${v}"${(S.mode || "both") === v ? " checked" : ""}${R && !R.done ? " disabled" : ""}><span>${l}</span></label>`).join("")}</span>` +
           `<button type="button" class="pl-run" data-act="run"${!modePicked(picked).length || (R && !R.done) ? " disabled" : ""}>${R && !R.done ? "Running…" : S.pack ? `Run “${h(S.pack.label)}” (${fmt(picked.length)})` : `Run ${fmt(modePicked(picked).length)} ${S.mode === "api" ? "API " : S.mode === "ui" ? "browser " : ""}case${modePicked(picked).length === 1 ? "" : "s"}${setupCases && S.mode !== "api" ? ` + ${setupCases} set-up` : ""}`}</button></div>` +
-        // EXPORT FOR CI/CD + CLAUDE (16 Dec): the picked API cases as a Postman collection + environment; any picked case run by Claude Code
+        // EXPORT FOR CI/CD (16 Dec): the picked API cases as a Postman collection + environment
         `<div class="rg-extra"><button type="button" class="rg-xbtn" data-act="export-postman"${api ? "" : " disabled"} title="The picked API cases as a Postman collection and its environment, for Newman in CI/CD">Export API collection (Postman) · ${fmt(api)}</button>` +
-          `<button type="button" class="rg-xbtn" data-act="claude-run"${picked.length && picked.length <= 50 ? "" : " disabled"} title="Claude Code runs each picked case step by step (up to 50), live on Agent runs">Run with Claude · ${fmt(picked.length)}</button></div>` +
+          `</div>` +
         (S.extraNote ? `<p class="rg-xnote">${S.extraNote}</p>` : "") +
       `</aside>`
     );
@@ -361,15 +361,7 @@
     render();
   }
 
-  /** RUN WITH CLAUDE: Claude Code runs the picked cases one by one, with their full text; watch them live on Agent runs */
-  async function claudeRun() {
-    const cs = pickedCases().slice(0, 50).map((c) => ({ id: c.id, title: c.title, module: c.module, role: c.role, preconditions: c.preconditions, configs: c.configs, data: c.testData, steps: c.steps, expected: c.expected, lane: c.layer === "api" ? "api" : "ui" }));
-    if (!cs.length) return;
-    S.extraNote = `Asking Claude to run ${fmt(cs.length)} case${cs.length === 1 ? "" : "s"}…`; render();
-    const r = await fetch("/api/headless/start", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ cases: cs }) }).then((x) => x.json()).catch(() => ({ why: "spine did not answer" }));
-    S.extraNote = r.started ? `Claude is running ${fmt(r.ids.length)} case${r.ids.length === 1 ? "" : "s"} one by one (run ${h(r.run)}). <a href="#/agents">Watch every step live on Agent runs →</a>` : h(r.why || "Claude could not start.");
-    render();
-  }
+
 
   /** The run's question, one at a time: a choice or the tester's own words. The run goes on while it is open. */
   function askHtml(a, n) {
@@ -1088,7 +1080,6 @@
     el.querySelector("[data-act=clear]")?.addEventListener("click", () => { S.picked.clear(); S.pinned.clear(); S.pack = null; try { localStorage.removeItem("rg.pack"); } catch {} sweep(); render(); });
     el.querySelector("[data-act=run]")?.addEventListener("click", () => startRun({}));
     el.querySelector("[data-act=export-postman]")?.addEventListener("click", exportPostman);
-    el.querySelector("[data-act=claude-run]")?.addEventListener("click", claudeRun);
     el.querySelectorAll("[data-pack]").forEach((b) => b.addEventListener("click", () => { pickPack(b.dataset.pack); render(); }));
     el.querySelectorAll("[data-lsteps]").forEach((b) => b.addEventListener("click", () => { const k = b.dataset.lsteps; const R = S.run; if (!R) return; if (R.openSteps.has(k)) R.openSteps.delete(k); else R.openSteps.add(k); render(); }));
     el.querySelectorAll("[data-ask]").forEach((b) => b.addEventListener("click", () => answerAsk(b.dataset.ask, b.dataset.v)));
