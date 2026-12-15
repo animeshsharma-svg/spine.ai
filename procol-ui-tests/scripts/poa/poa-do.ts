@@ -55,7 +55,8 @@ if (vendorFile) {
   await page.addInitScript((d: any) => {
     try {
       if (!location.hostname.startsWith("quotes.")) return;
-      localStorage.setItem("procol_access_token", d.session); // the portal reads it as a plain string
+      localStorage.setItem("procol_web_token", JSON.stringify(d.session)); // the portal's app reads this key as a JSON string
+      localStorage.setItem("procol_access_token", d.session); // its library chunk reads this one as a plain string
       localStorage.setItem("procol_web_user_profile", JSON.stringify(d.user));
       localStorage.setItem("procol_login_validity", JSON.stringify(Math.floor(Date.now() / 1000)));
     } catch { /* ignore */ }
@@ -85,7 +86,7 @@ for (const s of steps) {
   const t0 = Date.now();
   try {
     if (s.go) {
-      await page.goto(s.go.startsWith("http") ? s.go : `${BASE}${s.go}`, { waitUntil: "domcontentloaded" });
+      await page.goto(s.go.startsWith("http") ? s.go : `${BASE}${s.go}`, { waitUntil: "domcontentloaded", timeout: Number(process.env.POA_GOTO_MS ?? 90000) });
       await page.waitForLoadState("networkidle", { timeout: 25_000 }).catch(() => {});
       await page.waitForTimeout(s.wait ?? 3500);
       await dismissPopups(page);
