@@ -83,7 +83,8 @@ async function watchScreen(endpoint: string, frame: (b64: string) => void): Prom
 /** SIGN THE BROWSER IN BEFORE THE AGENT STARTS (16 Dec): the company's buyer session, reused (nothing typed), put into
  *  the Chrome and the buyer console opened — the live view shows Procol within seconds instead of a blank page. */
 async function preSignIn(endpoint: string, company: number, line: (l: string) => void, dir: string): Promise<boolean> {
-  const UI = process.env.SPINE_UI_TESTS ?? "/Users/animesh/Desktop/procol/procol-ui-tests";
+  // the procol-ui-tests beside this checkout (any teammate's machine), else the main checkout's next to it
+  const UI = process.env.SPINE_UI_TESTS ?? [join(RCA, "procol-ui-tests"), join(RCA, "..", "procol", "procol-ui-tests")].find((d) => existsSync(join(d, "node_modules")) && existsSync(join(d, "scripts", "poa", "browser-session.ts"))) ?? join(RCA, "procol-ui-tests");
   let user = "auto";
   try { const w = JSON.parse(readFileSync(join(PROTO, "config", "qa-workspaces.json"), "utf8")); const a = (w.approved ?? []).find((x: any) => Number(x.companyId) === company); if (a?.buyerUserId) user = String(a.buyerUserId); } catch { /* auto */ }
   const out = join(dir, "state.json");
