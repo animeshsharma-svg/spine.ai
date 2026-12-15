@@ -84,6 +84,38 @@ async function watchScreen(endpoint: string, frame: (b64: string) => void): Prom
   return async () => { on = false; try { await browser?.close(); } catch { /* the CDP link only */ } };
 }
 
+
+/** SIGN THE BROWSER IN BEFORE THE AGENT STARTS (16 Dec): the company's buyer session, reused (nothing typed), put into
+ *  the Chrome and the buyer console opened — the live view shows Procol within seconds instead of a blank page. */
+async function preSignIn(endpoint: string, company: number, line: (l: string) => void, dir: string): Promise<boolean> {
+  const UI = process.env.SPINE_UI_TESTS ?? "/Users/animesh/Desktop/procol/procol-ui-tests";
+  let user = "auto";
+  try { const w = JSON.parse(readFileSync(join(PROTO, "config", "qa-workspaces.json"), "utf8")); const a = (w.approved ?? []).find((x: any) => Number(x.companyId) === company); if (a?.buyerUserId) user = String(a.buyerUserId); } catch { /* auto */ }
+  const out = join(dir, "state.json");
+  const ok = await new Promise<boolean>((res) => {
+    const p = spawn(join(PROTO, "node_modules", ".bin", "tsx"), ["scripts/poa/browser-session.ts", String(company), user, out], { cwd: UI, stdio: "ignore" });
+    const t = setTimeout(() => { try { p.kill(); } catch { /* gone */ } res(false); }, 25_000);
+    p.on("close", (code) => { clearTimeout(t); res(code === 0 && existsSync(out)); });
+    p.on("error", () => { clearTimeout(t); res(false); });
+  });
+  if (!ok) return false;
+  let browser: Browser | null = null;
+  try {
+    const state = JSON.parse(readFileSync(out, "utf8"));
+    browser = await chromium.connectOverCDP(endpoint, { timeout: 15_000 });
+    const ctx = browser.contexts()[0];
+    const page = ctx.pages()[0] ?? (await ctx.newPage());
+    for (const o of state.origins ?? []) {
+      await page.goto(`${o.origin}/`, { waitUntil: "domcontentloaded", timeout: 60_000 });
+      await page.evaluate((items: Array<{ name: string; value: string }>) => { for (const i of items) localStorage.setItem(i.name, i.value); }, o.localStorage ?? []);
+      await page.goto(`${o.origin}/`, { waitUntil: "domcontentloaded", timeout: 60_000 });
+    }
+    line("» Signed in — the buyer console is open.");
+    return true;
+  } catch { return false; }
+  finally { try { rmSync(out, { force: true }); } catch { /* best effort */ } try { await browser?.close(); } catch { /* the CDP link only */ } }
+}
+
 function caseText(c: SheetCase): string {
   const steps = String(c.steps ?? "").trim();
   const line = (k: string, v: unknown) => (v && String(v).trim() && !/^(none|-)$/i.test(String(v).trim()) ? `${k}: ${String(v).trim()}\n` : "");
@@ -92,11 +124,11 @@ function caseText(c: SheetCase): string {
     line("Expected result", c.expected), line("Reference", c.reference)].join("");
 }
 
-function rules(company: number, run: string, visible: boolean): string {
+function rules(company: number, run: string, visible: boolean, signedIn: boolean): string {
   return `You are the Procol execution agent, running ONE test case unattended for spine.ai. Nobody can answer questions during this run.
 Company: ${company}. Run name: ${run} (call procol run_start with it once if it has no baseline yet).
-Browser: the "browser" tools drive a Chrome that spine shows to the tester live${visible ? " (they are also watching its window)" : ""}. Sign in first: procol browser_signin for the company's buyer, then browser_set_storage_state with the file it names, then open the page. Never type a code or password.
-Method: the procol-execute skill and /Users/animesh/Desktop/procol-rca-wt/docs/Execution_Playbook_2026-12-12.md (rules §3).
+Browser: the "browser" tools drive a Chrome that spine shows to the tester live${visible ? " (they are also watching its window)" : ""}. ${signedIn ? "It is ALREADY signed in to the company's buyer console and open on its home page — start the steps right away; sign in again (procol browser_signin, then browser_set_storage_state) only if a page shows the login screen or you need the vendor portal." : "Sign in first: procol browser_signin for the company's buyer, then browser_set_storage_state with the file it names, then open the page."} Never type a code or password.
+Work fast: start on the steps at once; read the procol-execute skill only if you get stuck.
 1. Read the case. Decide its lane: ui (what the screen shows), api (a rule behind the screen), both.
 2. Build the start state with spine_build_state or the procol tools — only records this run makes, above the run's baseline.
 3. People: use the company's EXISTING vendors and team users — no separate QA team or QA vendors are needed. Pick the vendors and users the company already has (the ones its events usually invite, the team members its approval flows name). Vendor-side steps: sign in only a vendor that procol browser_signin can sign in; if a named vendor cannot be signed in, say so and use one that can.
@@ -138,9 +170,12 @@ export async function runCaseWithAgent(c: SheetCase, o: { companyId: number; vis
   const run = o.run ?? `spine-${String(d.getDate()).padStart(2, "0")}${String(d.getMonth() + 1).padStart(2, "0")}`;
   const out = join(EVID, run, "agent");
   mkdirSync(out, { recursive: true });
-  line("» Getting a browser ready and reading the case.");
+  line("» Getting a browser ready.");
   const chrome = await startChrome(!!o.visible);
   const stopWatching = await watchScreen(chrome.endpoint, frame);
+  line("» Signing in to the buyer console.");
+  const signedIn = await preSignIn(chrome.endpoint, o.companyId, line, chrome.dir);
+  if (!signedIn) line("» I'll sign in from inside the run.");
   const all = JSON.parse(readFileSync(join(PROJECT, ".mcp.json"), "utf8")).mcpServers ?? {};
   const mcp = {
     mcpServers: {
@@ -154,7 +189,7 @@ export async function runCaseWithAgent(c: SheetCase, o: { companyId: number; vis
     "--output-format", "stream-json", "--verbose", "--json-schema", readFileSync(SCHEMA, "utf8"), "--model", o.model ?? process.env.SPINE_AGENT_MODEL ?? "claude-opus-5-5",
     "--max-turns", "45", "--permission-mode", "dontAsk", "--allowedTools", "mcp__procol", "mcp__spine", "mcp__browser", "Read", "Grep", "Glob",
     "--disallowedTools", "Bash", "Write", "Edit", "NotebookEdit", "WebFetch", "WebSearch", "--mcp-config", mcpFile, "--strict-mcp-config",
-    "--append-system-prompt", rules(o.companyId, run, !!o.visible), "--add-dir", RCA];
+    "--append-system-prompt", rules(o.companyId, run, !!o.visible, signedIn), "--add-dir", RCA];
   const env = { ...process.env };
   delete env.ANTHROPIC_API_KEY; delete env.ANTHROPIC_AUTH_TOKEN; // the Claude plan, never API billing
   const child = spawn("claude", args, { cwd: PROJECT, env, stdio: ["ignore", "pipe", "pipe"] });

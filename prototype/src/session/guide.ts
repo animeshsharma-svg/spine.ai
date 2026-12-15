@@ -42,6 +42,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { writeExploreAnswer } from "../ui/uiFlowRunner.js";
 import { restorePendingSettings } from "../checks/companySettings.js";
+import { agentEngine } from "../claude/claudeCase.js";
 
 const GUIDE_SHEET_PY = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "test-cases", "guide_sheet.py");
 
@@ -715,7 +716,11 @@ export async function runAuto(s: Session, b: { flowIds?: string[]; depth?: Depth
   // a run that was cut short (a restart) may have left a setting switched: put it back before anything runs
   if (canRun) await restorePendingSettings().catch(() => undefined);
   // ── the quick check ──
-  if (!b.skipCheck && canRun) {
+  // with the agent running the cases, go straight to writing them: each case is then run step by step, live, in Run
+  // (16 Dec — the quick check tried every flow in a browser first and took minutes per flow). SPINE_QUICK_CHECK=on keeps it.
+  const skipCheck = b.skipCheck ?? (agentEngine().ok && process.env.SPINE_QUICK_CHECK !== "on");
+  if (skipCheck && !b.skipCheck && canRun) say({ type: "note", text: "Going straight to the test cases — each one is run step by step, live, in the Run step." });
+  if (!skipCheck && canRun) {
     say({ type: "phase", phase: "check", text: `Trying ${kept.length === 1 ? "the flow" : `each of the ${kept.length} flows`} once` });
     let failed = "";
     await runSanity(s, [...want], (e: any) => {

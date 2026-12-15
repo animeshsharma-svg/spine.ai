@@ -716,7 +716,7 @@
     if (act_ === "read") return read();
     // plan
     if (act_ === "depth") { f.depth = b.dataset.v; return paint(); }
-    if (act_ === "start" || act_ === "write") { const ids = [...(f.flows || [])]; G.open.clear(); return act("auto", { flowIds: ids, depth: f.depth || "standard", skipCheck: act_ === "write" }); }
+    if (act_ === "start" || act_ === "write") { const ids = [...(f.flows || [])]; G.open.clear(); return act("auto", { flowIds: ids, depth: f.depth || "standard", ...(act_ === "write" ? { skipCheck: true } : {}) }); }
     if (act_ === "watch") { const L = G.live; if (L?.watch) window.spineWatch?.open(L.watch, L.frame); return; }
     if (act_ === "watch-again") return window.spineWatch?.again(b.dataset.run, b.dataset.title);
     if (act_ === "skip-check" || act_ === "stop") { b.disabled = true; return json("POST", `/api/session/${sid()}/stop`, { skip: act_ === "skip-check" }).catch(() => {}); }
