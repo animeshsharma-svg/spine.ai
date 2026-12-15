@@ -754,6 +754,7 @@ export async function runAuto(s: Session, b: { flowIds?: string[]; depth?: Depth
     else if (e.type === "section-done") { if (e.count) say({ type: "section-done", kind: e.kind, count: e.count }); }
     else if (e.type === "error") failed = String(e.why ?? "");
     else if (e.type === "line" && /Waiting for the model/.test(e.line)) say({ type: "doing", text: "Waiting my turn to think" });
+    else if (e.type === "line" && String(e.line).startsWith("» ")) say({ type: "doing", text: String(e.line).slice(2) });
   });
   if (failed) throw new Error(cut(sentence(soften(failed)), 220));
   const total = sheetCases(genSheet(s)).length;

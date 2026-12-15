@@ -17,6 +17,8 @@
 import { chat } from "../ai/llm.js";
 import { defectsFor, existingFor, jsonOf, openDefectsFor, sameTitle } from "../agents/deriveCases.js";
 import { addSheetCases, sheetCases, type SheetCase } from "../checks/sheetCases.js";
+import { agentEngine } from "../claude/claudeCase.js";
+import { runAgentModuleGeneration } from "../claude/agentWriter.js";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { advance, updateSession, SESSIONS_DIR, type Session } from "./store.js";
@@ -324,14 +326,17 @@ export async function runGeneration(s: Session, kinds: Kind[], depth: Depth, emi
   // at a time as each module comes up (session/moduleWriter.ts). SPINE_WRITER=kinds keeps the older writer by kinds.
   if (process.env.SPINE_WRITER !== "kinds") {
     const prd = prdTextOf(s) || [card.title, card.summary, ...card.flows.map((f) => `${f.name}: ${f.steps.join(". ")}`), ...card.rules.map((r) => r.text)].join("\n");
-    const out = await runModuleGeneration(s, card, prd, depth, emit, (row) => {
+    // the agent writes the cases when it is available (claude/agentWriter.ts); the module writer is the fallback
+    const fixRow = (row: any) => {
       // the settings this company needs for the case, computed as the sanity step does, beside what the model wrote
       const need = configsFor({ feature: "", steps: row.steps, preconditions: [row.preconditions] }, card.rules, s);
       if (need === "None") return;
       let have = (row.configs && row.configs !== "None" ? row.configs.split(/\n/) : []).map((x: string) => x.trim()).filter(Boolean);
       for (const line of need.split(/\n/)) { const key = line.split("=")[0].trim(); if (have.some((h: string) => h.includes(key))) continue; have.push(line); }
       row.configs = have.join("\n");
-    });
+    };
+    const viaAgent = agentEngine().ok && process.env.SPINE_WRITER !== "builtin" ? await runAgentModuleGeneration(s, card, prd, depth, emit, fixRow).catch(() => null) : null;
+    const out = viaAgent ?? await runModuleGeneration(s, card, prd, depth, emit, fixRow);
     const generation = { at: new Date().toISOString(), kinds: kinds, depth, sheet: `gen-${s.id}`, writer: "modules", modules: out.modules, asked: out.asked,
       sections: out.modules.map((m) => ({ kind: "module", basis: m.name, planned: m.count, count: m.count, existing: 0, caseIds: [] })), total: out.total, existing: 0, notes: out.notes };
     updateSession(s, (f) => { f.generation = generation as unknown as Record<string, unknown>; });
