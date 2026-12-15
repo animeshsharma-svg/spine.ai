@@ -157,6 +157,13 @@ export interface AgentCaseResult {
   bug?: { title: string; severity: "Critical" | "High" | "Medium" | "Low"; whatHappened: string; expected: string; where?: string; shots: never[] };
   settings?: Array<{ key: string; from: unknown; to: unknown }>;
   sessionId?: string; turns?: number;
+  /** the agent's own record of the case, shown on Home the way Agent runs shows it (16 Dec): what happened, each written
+   *  step with what was done and seen, questions for a person, time · turns · model, session */
+  trace?: AgentTrace;
+}
+export interface AgentTrace {
+  actual: string; questions: string[]; model: string; turns?: number; minutes: number; sessionId?: string; rfxPo?: string;
+  steps: Array<{ n: number; step: string; did: string; saw: string; ok: boolean; skipped?: boolean }>;
 }
 
 /**
@@ -246,5 +253,11 @@ export async function runCaseWithAgent(c: SheetCase, o: { companyId: number; vis
     bug: b ? { title: String(b.title), severity: "Medium", whatHappened: String(b.actual ?? ""), expected: String(b.expected ?? ""), where: b.steps ? String(b.steps) : undefined, shots: [] } : undefined,
     settings: Array.isArray(res.settings_switched) ? res.settings_switched.map((x: any) => ({ key: String(x.key), from: x.from, to: x.to })) : undefined,
     sessionId: last?.session_id, turns: last?.num_turns,
+    trace: {
+      actual: String(res.actual ?? "").trim(), questions: Array.isArray(res.questions) ? res.questions.map((q: unknown) => String(q)).filter(Boolean) : [],
+      model: o.model ?? process.env.SPINE_AGENT_MODEL ?? "claude-opus-5-5", turns: last?.num_turns, minutes: Math.round(ms / 6000) / 10, sessionId: last?.session_id,
+      rfxPo: res.rfx_po ? String(res.rfx_po) : undefined,
+      steps: (Array.isArray(res.steps) ? res.steps : []).map((x: any, i: number) => ({ n: Number(x.n) || i + 1, step: String(x.step ?? ""), did: String(x.did ?? ""), saw: String(x.saw ?? ""), ok: !!x.ok, ...(x.how === "skipped" ? { skipped: true } : {}) })),
+    },
   };
 }

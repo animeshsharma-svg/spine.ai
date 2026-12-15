@@ -74,6 +74,8 @@ export interface SheetRunCase {
   api?: { summary: string; steps: HumanApiStep[] };
   ms: number;
   planRunId?: string;
+  /** the execution agent's own record of the case (claude/claudeCase.ts AgentTrace) — Home shows it step by step */
+  agent?: import("../claude/claudeCase.js").AgentTrace;
   /** set when the agent repaired its own automation and ran the case again */
   repaired?: { how: string; before: string };
   /** the page the browser was on when it stopped (for repairs) */
@@ -560,11 +562,12 @@ export async function runSheetCases(cases: SheetCase[], opts: { companyId: numbe
           }
           const rr = base(x, a.status, a.why, a.ms);
           rr.steps = a.steps;
+          if (a.trace) rr.agent = a.trace;
           if (a.bug) rr.bug = { ...a.bug, shots: [] };
           if (a.settings?.length) rr.settings = a.settings;
           return rr;
         };
-        const runOne = () => opts.doubles ? opts.doubles.runCase(cc, !!modelDown).then((d) => base(cc, d.status, d.why, 0)) : (cc.layer === "api" ? runApiCase(cc, opts.companyId, line, !!modelDown) : agentEngine().ok ? viaAgent(cc) : runUiWithRepair(cc, caseOpts, line, (s) => (stopChild = s), (e) => opts.emit(e)));
+        const runOne = () => opts.doubles ? opts.doubles.runCase(cc, !!modelDown).then((d) => base(cc, d.status, d.why, 0)) : (agentEngine().ok && process.env.SPINE_API_VIA_AGENT !== "off" ? viaAgent(cc) : cc.layer === "api" ? runApiCase(cc, opts.companyId, line, !!modelDown) : runUiWithRepair(cc, caseOpts, line, (s) => (stopChild = s), (e) => opts.emit(e)));
         // The single-stage drawer re-renders when its event type is changed and loses the choice (the drawer
         // "closed before Save"): 6 cases in a row on 10 Nov, 20 min each. The create screen opens with the
         // company's default event type, so a case whose plan configures one (rfq / rfp / auction — the values

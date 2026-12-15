@@ -37,6 +37,49 @@
     }).join("")}</div>`).join("")}</div>`;
   }
 
+  /** THE ROUNDS MATRICES (15 Dec): (1) every funnel stage × every round, (2) the same rounds split by who carried the
+   *  case — spine on its own vs the Claude agent (Claude Code, the procol-executor) — counted with the same strict rules,
+   *  so the two columns add up to the round's total. Shown on Agent runs and on this tab; cached 2 minutes. */
+  let mxCache = null;
+  async function matrixHtml() {
+    if (mxCache && Date.now() - mxCache.at < 120_000) return mxCache.html;
+    const all = await fetch("/api/agent-runs/bench").then((r) => r.json()).catch(() => ({ rounds: [] }));
+    const rs = (all.rounds ?? []).filter((r) => r.metrics);
+    if (!rs.length) return `<p class="ag-dim">No round measured yet.</p>`;
+    const rows = await Promise.all(rs.map((r) => fetch(`/api/agent-runs/bench/cases?run=${encodeURIComponent(r.run)}`).then((x) => (x.ok ? x.json() : { rows: [] })).then((j) => j.rows ?? []).catch(() => [])));
+    const pct = (n, of) => (of ? Math.round((n / of) * 100) : 0);
+    const cell = (n, of, best) => `<td class="rmx-n${best ? " rmx-best" : ""}">${n}<span class="rmx-p">${pct(n, of)}%</span></td>`;
+    // matrix 1 — the strict funnel, plus spine's own plan coverage as a side row
+    const stages = rs[rs.length - 1].metrics.funnel.map((f) => f.stage);
+    const label = { given: "Given", understood: "Understood", "start state reached": "Start state built", "ran to the end (every written step seen)": "Ran to the end, every written step seen", "verdict with proof": "Verdict with proof", passed: "Passed" };
+    const line = (name, vals, of, side) => { const top = Math.max(...vals); return `<tr${side ? ' class="rmx-side"' : ""}><th>${h(name)}</th>${vals.map((v, i) => cell(v, of[i], !side && v === top && vals.some((x) => x !== top))).join("")}<td class="rmx-n rmx-delta">${vals[vals.length - 1] - vals[0] >= 0 ? "+" : ""}${vals[vals.length - 1] - vals[0]}</td></tr>`; };
+    const given = rs.map((r) => r.metrics.given);
+    const m1 = `<table class="ag-table rmx"><thead><tr><th>Stage</th>${rs.map((r) => `<th class="rmx-n" title="${h(r.label)}">${h(r.round)}</th>`).join("")}<th class="rmx-n">${h(rs[0].round)} → ${h(rs[rs.length - 1].round)}</th></tr></thead><tbody>
+      ${stages.map((st) => line(label[st] ?? st, rs.map((r) => r.metrics.funnel.find((f) => f.stage === st)?.n ?? 0), given)).join("")}
+      ${line("Spine has a plan covering every step (side measure)", rs.map((r) => r.metrics.routable ?? 0), given, true)}
+    </tbody></table>`;
+    // matrix 2 — spine alone vs the Claude agent, same strict counting
+    const strict = (c) => c.understood && c.startReached && c.ranToEnd && c.proof;
+    const split = rows.map((list) => {
+      const sp = list.filter((c) => c.ranBy === "spine"), cl = list.filter((c) => c.ranBy === "agent" || c.ranBy === "both");
+      const mins = (xs) => { const m = xs.map((c) => c.minutes).filter((v) => typeof v === "number"); return m.length ? Math.round((m.reduce((a, b) => a + b, 0) / m.length) * 10) / 10 : "–"; };
+      const one = (xs) => ({ ran: xs.length, end: xs.filter((c) => c.understood && c.startReached && c.ranToEnd).length, proof: xs.filter(strict).length, pass: xs.filter((c) => strict(c) && c.status === "Pass").length, fail: xs.filter((c) => strict(c) && c.status === "Fail").length, obs: xs.filter((c) => strict(c) && c.status === "Observation").length, min: mins(xs) });
+      return { spine: one(sp), claude: one(cl), none: list.filter((c) => c.ranBy === "none").length, total: list.length };
+    });
+    const m2 = `<table class="ag-table rmx"><thead>
+      <tr><th rowspan="2">Round</th><th colspan="4" class="rmx-g">Spine on its own</th><th colspan="6" class="rmx-g rmx-claude">With the Claude agent</th><th rowspan="2" class="rmx-n">Passed in all</th><th rowspan="2" class="rmx-n">Not reached</th></tr>
+      <tr><th class="rmx-n">Ran</th><th class="rmx-n">To the end</th><th class="rmx-n">Passed</th><th class="rmx-n">Min / case</th><th class="rmx-n rmx-claude">Ran</th><th class="rmx-n rmx-claude">To the end</th><th class="rmx-n rmx-claude">Verdict with proof</th><th class="rmx-n rmx-claude">Passed</th><th class="rmx-n rmx-claude">Fail / Obs.</th><th class="rmx-n rmx-claude">Min / case</th></tr></thead><tbody>
+      ${rs.map((r, i) => { const s = split[i]; return `<tr><th title="${h(r.label)}">${h(r.round)}</th><td class="rmx-n">${s.spine.ran}</td><td class="rmx-n">${s.spine.end}</td><td class="rmx-n">${s.spine.pass}</td><td class="rmx-n">${s.spine.min}</td><td class="rmx-n rmx-claude">${s.claude.ran}</td><td class="rmx-n rmx-claude">${s.claude.end}</td><td class="rmx-n rmx-claude">${s.claude.proof}</td><td class="rmx-n rmx-claude">${s.claude.pass}</td><td class="rmx-n rmx-claude">${s.claude.fail} / ${s.claude.obs}</td><td class="rmx-n rmx-claude">${s.claude.min}</td><td class="rmx-n"><b>${s.spine.pass + s.claude.pass}</b><span class="rmx-p">${pct(s.spine.pass + s.claude.pass, s.total)}%</span></td><td class="rmx-n">${s.none}</td></tr>`; }).join("")}
+    </tbody></table>`;
+    const html = `<div class="rmx-wrap"><h3>Round by round — ${given[given.length - 1]} cases</h3><div class="rmx-scroll">${m1}</div>
+      <p class="ag-dim">Strict: each stage counts only cases that passed every stage above it. The highest round in each row is marked. Hover a round for what changed in it.</p>
+      <h3>Spine on its own vs with the Claude agent</h3><div class="rmx-scroll">${m2}</div>
+      <p class="ag-dim">“Spine on its own” = spine's built-in runner finished the case with no agent. “With the Claude agent” = the Claude Code execution agent ran it (alone or after spine stopped). Same strict counting, so the two Passed columns add up to the round's total.</p></div>`;
+    mxCache = { at: Date.now(), html };
+    return html;
+  }
+  window.AgentMatrix = { fill: async (el) => { if (!el) return; try { el.innerHTML = await matrixHtml(); } catch { el.innerHTML = `<p class="ag-dim">The rounds could not be read.</p>`; } } };
+
   function modulesTable(m) {
     return `<table class="ag-table"><thead><tr><th>Module</th><th>Given</th><th>Spine plan covers all</th><th>Ran to the end</th><th>Verdict with proof</th><th>Passed</th><th>Spine alone</th><th>Min / case</th></tr></thead><tbody>${m.modules.map((x) => `<tr><td>${h(x.module)}</td><td>${x.given}</td><td>${x.routable}</td><td>${x.ran}</td><td>${x.proof}</td><td>${x.passed}</td><td>${x.spineAlone}</td><td>${x.minPerCase ?? ""}</td></tr>`).join("")}</tbody></table>`;
   }
@@ -96,6 +139,7 @@
         <section><h3>The funnel</h3>${funnel}<p class="ag-dim">Strict: a case counts as "ran to the end" only when every written step has what was seen; a Pass needs that and proof.</p></section>
         <section><h3>Why cases got stuck</h3>${causes}</section>
       </div>
+      <section id="bn-matrix">${mxCache?.html ?? `<p class="ag-dim">Reading the rounds…</p>`}</section>
       <section><h3>Rounds</h3>${roundsChart(rounds)}</section>
       <section><h3>Top gaps (what exactly is missing)</h3>${gaps || `<p class="ag-dim">None recorded.</p>`}</section>
       <section><h3>By module</h3>${modulesTable(m)}</section>
@@ -103,6 +147,7 @@
     </div>`;
     el.querySelectorAll(".bn-case").forEach((tr) => tr.addEventListener("click", () => { openCase = openCase === tr.dataset.id ? null : tr.dataset.id; draw(); }));
     if (openCase && run) caseDetail(run, openCase);
+    window.AgentMatrix.fill(q("#bn-matrix"));
     clearTimeout(timer);
     if (location.hash.startsWith("#/agents/bench")) timer = setTimeout(() => { if (!openCase) draw(); }, 30_000);
   }
