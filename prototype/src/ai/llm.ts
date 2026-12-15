@@ -16,9 +16,10 @@
  * decisions are deterministic; only the natural-language narration is
  * templated instead of written. Nothing hard-fails in a demo.
  */
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { tmpdir } from "node:os";
 import { AI } from "../../config/settings.js";
+import { accountSignedIn, claudeEnv, LIMIT_RE, switchToNextAccount } from "../claude/account.js";
 
 /**
  * CLAUDE AS THE FALLBACK (16 Dec 2026, the user: "dont fallback to groq use claude"). When this Mac's Claude Code is
@@ -27,19 +28,12 @@ import { AI } from "../../config/settings.js";
  * (or SPINE_EXECUTOR=builtin, the desktop preview) leaves Claude out. Spine must be started from a terminal where
  * `claude auth status` is signed in (the desktop sandbox cannot refresh the sign-in).
  */
-let claudeOk: boolean | null = null;
 export function claudeReady(): boolean {
-  if (claudeOk !== null) return claudeOk;
-  if (process.env.SPINE_EXECUTOR === "builtin" || process.env.SPINE_LLM_CLAUDE === "off") return (claudeOk = false);
-  try {
-    const r = spawnSync("claude", ["auth", "status"], { encoding: "utf8", timeout: 20_000 });
-    const st = JSON.parse(r.stdout || "{}");
-    claudeOk = !!(st.loggedIn && st.authMethod === "claude.ai");
-  } catch { claudeOk = false; }
-  return claudeOk;
+  if (process.env.SPINE_EXECUTOR === "builtin" || process.env.SPINE_LLM_CLAUDE === "off") return false;
+  return accountSignedIn().ok;
 }
 const claudeModel = (tier?: Tier) => (tier === "fast" ? process.env.SPINE_LLM_CLAUDE_FAST ?? "claude-sonnet-5-5" : process.env.SPINE_LLM_CLAUDE_MODEL ?? "claude-opus-5-5");
-async function claudeChat(messages: ChatMessage[], opts: ChatOptions): Promise<string> {
+async function claudeChat(messages: ChatMessage[], opts: ChatOptions, again = true): Promise<string> {
   const system = messages.filter((m) => m.role === "system").map((m) => m.content).join("\n\n");
   const convo = messages.filter((m) => m.role !== "system");
   const prompt = convo.length === 1 ? convo[0].content : convo.map((m) => `${m.role === "user" ? "USER" : "ASSISTANT"}:\n${m.content}`).join("\n\n");
@@ -47,8 +41,7 @@ async function claudeChat(messages: ChatMessage[], opts: ChatOptions): Promise<s
   const args = ["-p", "--output-format", "json", "--model", model, "--max-turns", "1", "--permission-mode", "dontAsk", "--strict-mcp-config",
     "--disallowedTools", "Bash", "Edit", "Write", "Read", "Glob", "Grep", "WebFetch", "WebSearch", "NotebookEdit", "Task", "Agent",
     ...(system ? ["--system-prompt", system] : [])];
-  const env = { ...process.env };
-  delete env.ANTHROPIC_API_KEY; delete env.ANTHROPIC_AUTH_TOKEN; // the Claude plan, never API billing
+  const env = claudeEnv(); // the Claude plan, the active account (claude/account.ts)
   const limit = opts.tier === "fast" ? 180_000 : 600_000;
   const out = await new Promise<string>((res, rej) => {
     const child = spawn("claude", args, { cwd: tmpdir(), env, stdio: ["pipe", "pipe", "pipe"] });
@@ -61,8 +54,15 @@ async function claudeChat(messages: ChatMessage[], opts: ChatOptions): Promise<s
     child.stdin.end(prompt);
   });
   let j: any;
-  try { j = JSON.parse(out); } catch { throw new Error(`claude gave no JSON (${out.slice(0, 120)})`); }
-  if (j.is_error) throw new Error(`claude: ${String(j.result ?? j.subtype ?? "error").slice(0, 160)}`);
+  try { j = JSON.parse(out); } catch {
+    if (again && LIMIT_RE.test(out) && switchToNextAccount(out)) return claudeChat(messages, opts, false);
+    throw new Error(`claude gave no JSON (${out.slice(0, 120)})`);
+  }
+  if (j.is_error) {
+    const why = String(j.result ?? j.subtype ?? "error");
+    if (again && LIMIT_RE.test(why) && switchToNextAccount(why)) return claudeChat(messages, opts, false); // the next account takes it
+    throw new Error(`claude: ${why.slice(0, 160)}`);
+  }
   lastServedModel = model;
   return String(j.result ?? "");
 }

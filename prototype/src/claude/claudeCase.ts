@@ -13,6 +13,7 @@
  * - Its JSON result becomes the runner's own case result (status, why, steps with outcomes, a bug when it found one).
  * Switch off with SPINE_EXECUTOR=builtin; when Claude Code is not installed or not signed in, the built-in runner runs.
  */
+import { accountSignedIn, activeAccount, claudeEnv, LIMIT_RE, switchToNextAccount } from "./account.js";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -28,18 +29,12 @@ const CHROME = process.env.SPINE_CHROME ?? "/Applications/Google Chrome.app/Cont
 const SCHEMA = join(RCA, "agents", "headless", "case-result.schema.json");
 const EVID = join(PROTO, "data", "evidence");
 
-let ready: { ok: boolean; why: string } | null = null;
-/** Is the agent engine usable here? (installed, signed in with the Claude plan, not switched off) */
+/** Is the agent engine usable here? (installed, the active Claude account signed in with a plan, not switched off) */
 export function agentEngine(): { ok: boolean; why: string } {
-  if (ready) return ready;
-  if (process.env.SPINE_EXECUTOR === "builtin") return (ready = { ok: false, why: "switched off (SPINE_EXECUTOR=builtin)" });
-  if (!existsSync(join(PROJECT, ".mcp.json")) || !existsSync(SCHEMA)) return (ready = { ok: false, why: "the agent set-up is not on this computer" });
-  try {
-    const r = spawnSync("claude", ["auth", "status"], { encoding: "utf8", timeout: 20_000 });
-    const s = JSON.parse(r.stdout || "{}");
-    ready = s.loggedIn && s.authMethod === "claude.ai" ? { ok: true, why: `signed in (${s.orgName ?? "plan"})` } : { ok: false, why: "not signed in — run `claude auth login` in a terminal and start spine from there" };
-  } catch { ready = { ok: false, why: "the agent program is not installed" }; }
-  return ready;
+  if (process.env.SPINE_EXECUTOR === "builtin") return { ok: false, why: "switched off (SPINE_EXECUTOR=builtin)" };
+  if (!existsSync(join(PROJECT, ".mcp.json")) || !existsSync(SCHEMA)) return { ok: false, why: "the agent set-up is not on this computer" };
+  const a = accountSignedIn();
+  return a.ok ? { ok: true, why: `signed in (${activeAccount()}${a.org ? ` · ${a.org}` : ""})` } : { ok: false, why: "not signed in — run `claude auth login` (or agents/headless/add-account.sh) in a terminal and start spine from there" };
 }
 
 type Verdict = "Pass" | "Fail" | "Partly checked" | "Couldn't tell" | "Not run";
@@ -197,8 +192,7 @@ export async function runCaseWithAgent(c: SheetCase, o: { companyId: number; vis
     "--max-turns", "45", "--permission-mode", "dontAsk", "--allowedTools", "mcp__procol", "mcp__spine", "mcp__browser", "Read", "Grep", "Glob",
     "--disallowedTools", "Bash", "Write", "Edit", "NotebookEdit", "WebFetch", "WebSearch", "--mcp-config", mcpFile, "--strict-mcp-config",
     "--append-system-prompt", rules(o.companyId, run, !!o.visible, signedIn), "--add-dir", RCA];
-  const env = { ...process.env };
-  delete env.ANTHROPIC_API_KEY; delete env.ANTHROPIC_AUTH_TOKEN; // the Claude plan, never API billing
+  const env = claudeEnv(); // the Claude plan, the active account (claude/account.ts)
   const child = spawn("claude", args, { cwd: PROJECT, env, stdio: ["ignore", "pipe", "pipe"] });
   let stopped = false;
   const stopAll = () => { stopped = true; try { child.kill("SIGTERM"); } catch { /* gone */ } };
@@ -234,7 +228,7 @@ export async function runCaseWithAgent(c: SheetCase, o: { companyId: number; vis
   if (!res) {
     const text = `${last?.result ?? ""} ${err}`;
     const why = stopped ? "The run was stopped before this case finished."
-      : /usage limit|rate limit|limit reached/i.test(text) ? "The agent's plan limit was reached, so the case did not finish. It runs again after the limit resets."
+      : LIMIT_RE.test(text) ? (switchToNextAccount(text) ? "The Claude account's limit was reached mid-case; spine moved to the next signed-in account, so run this case again." : "The agent's plan limit was reached and no other signed-in account is left, so the case did not finish.")
       : /authenticate|OAuth|log ?in/i.test(text) ? "The agent could not sign in on this computer, so the case did not run (start spine from a terminal where `claude auth status` is signed in)."
       : `The case ended without a result (${String(last?.result ?? err ?? "no answer").replace(/\s+/g, " ").slice(0, 200)}).`;
     return { status: stopped ? "Not run" : "Couldn't tell", why, ms, steps: [] };

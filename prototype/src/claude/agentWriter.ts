@@ -12,6 +12,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { addSheetCases } from "../checks/sheetCases.js";
+import { claudeEnv } from "./account.js";
 import type { Session } from "../session/store.js";
 
 const PROTO = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -76,8 +77,7 @@ Your final answer is ONLY the JSON object of the schema.`;
   const args = ["-p", prompt, "--output-format", "stream-json", "--verbose", "--json-schema", JSON.stringify(SCHEMA), "--model", process.env.SPINE_AGENT_MODEL ?? "claude-opus-5-5",
     "--max-turns", "20", "--permission-mode", "dontAsk", "--allowedTools", "Read", "Grep", "Glob", "--disallowedTools", "Bash", "Write", "Edit", "NotebookEdit", "WebFetch", "WebSearch",
     "--strict-mcp-config", "--append-system-prompt", system, "--add-dir", join(PROTO, "knowledge"), "--add-dir", BRAIN];
-  const pe = { ...process.env };
-  delete pe.ANTHROPIC_API_KEY; delete pe.ANTHROPIC_AUTH_TOKEN; // the Claude plan, never API billing
+  const pe = claudeEnv(); // the Claude plan, the active account (claude/account.ts)
   emit({ type: "line", line: "» Reading the document and the flows to plan the test cases." });
   const last: any = await new Promise((res) => {
     const child = spawn("claude", args, { cwd: RCA, env: pe, stdio: ["ignore", "pipe", "pipe"] });
