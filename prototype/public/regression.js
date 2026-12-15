@@ -45,6 +45,7 @@
     mode: (() => { try { const m = localStorage.getItem("rg.mode"); return ["both", "api", "ui"].includes(m) ? m : "both"; } catch { return "both"; } })(),
     run: null, drawer: null, err: null, loading: false, rebuilding: false,
     flow: null, flowNote: "",
+    chat: null, chatDraft: "",
   };
 
   const clientId = () => { const n = Number(q("#client")?.value); return n > 0 ? n : 198678; };
@@ -91,7 +92,7 @@
     try { const r = await fetch("/api/regression/live", { cache: "no-store" }); if (!r.ok) return; j = await r.json(); } catch { return; }
     if (!j.active || j.done) return;
     following = true;
-    S.run = { lines: [], results: [], tally: {}, current: "", total: 0, doneCount: 0, done: false, error: null, bugs: [], plainBugs: [], block: "", blocks: [], asks: [], cases: [], rejoined: true };
+    S.run = { lines: [], results: [], tally: {}, current: "", total: 0, doneCount: 0, done: false, error: null, bugs: [], plainBugs: [], block: "", blocks: [], asks: [], cases: [], rejoined: true, since: Date.now() };
     S.runView = true;
     let seen = 0;
     const take = (k) => { for (const e of k.events || []) onRunEvent(e.type || "line", e); seen = k.total ?? seen; if (k.frame) onRunEvent("frame", { frame: k.frame }); if (k.side?.frame || k.side?.label) onRunEvent("frame", { pane: "side", ...k.side }); };
@@ -221,6 +222,7 @@
     const seg = (name, opts) => `<span class="pl-seg rg-seg">${opts.map(([v, l]) => `<label><input type="radio" name="rg-${name}" value="${h(v)}"${f[name] === v ? " checked" : ""} /><span>${h(l)}</span></label>`).join("")}</span>`;
     return (
       `<div class="pl-card pl-list rg-list">` +
+        chatHtml() +
         `<div class="rg-buildbar"><button type="button" class="pl-run rg-build" data-act="flow">+ Build your own flow</button><span class="rg-muted">PR → event → bids → award → PO, with your own numbers</span></div>` +
         (S.flowNote ? `<p class="rg-flownote">${h(S.flowNote)}</p>` : "") +
         `<div class="pl-search">${icon("search")}<label class="sr-only" for="rg-q">Search cases</label><input type="search" id="rg-q" placeholder="Search ${fmt(s.counts.total)} cases by words or id" autocomplete="off" spellcheck="false" value="${h(S.q)}" /></div>` +
@@ -244,25 +246,42 @@
     );
   }
 
+  /** the stages a built flow (FLOW-…) goes through in its one browser: it is one case, so the track shows its span */
+  function flowSpan(c) {
+    if (!/^FLOW-/i.test(c.id)) return [];
+    const t = `${c.title}`.toLowerCase(), out = [0, 1];
+    if (/\bbids?\b/.test(t) && !/\b0 bids\b/.test(t)) out.push(2);
+    if (/award/.test(t)) out.push(3, 4);
+    if (/\bpo\b/.test(t)) out.push(5);
+    return out;
+  }
+  /** minutes a case takes: a built flow waits for bidding (10 min) and evaluation (10 min) to close before it awards */
+  function caseMins(c) {
+    if (c.layer === "api") return MIN.api;
+    const sp = flowSpan(c);
+    return sp.length ? 6 + (sp.includes(2) ? 4 : 0) + (sp.includes(4) ? 20 : 0) + (sp.includes(5) ? 4 : 0) : MIN.ui;
+  }
   function panelHtml(picked) {
     const s = S.suite;
     const mods = new Set(picked.map((c) => c.module));
     const byStage = s.stages.map((_, i) => picked.filter((c) => c.stage === i).length);
+    const span = new Set(picked.flatMap(flowSpan));
     const noEvent = picked.filter((c) => c.stage < 0).length;
     const ui = picked.filter((c) => c.layer === "ui").length, api = picked.length - ui;
     const cant = picked.filter((c) => CANT.has(c.runnable));
     const setups = pickedSetup();
     const setupCases = runSetup().length;
-    const mins = ui * MIN.ui + api * MIN.api + setupCases * MIN.ui;
+    const mins = picked.reduce((m, c) => m + caseMins(c), 0) + setupCases * MIN.ui;
     const est = mins < 60 ? `about ${Math.max(1, Math.round(mins))} min` : `about ${Math.floor(mins / 60)} h ${Math.round(mins % 60)} min`;
     const R = S.run;
-    const far = byStage.reduce((m, n, i) => (n ? i : m), -1);
+    const far = byStage.reduce((m, n, i) => (n || span.has(i) ? i : m), -1);
     return (
       `<aside class="pl-card pl-panel rg-panel" aria-labelledby="rg-run-title">` +
         `<section class="pl-sec pl-summary"><div class="pl-panel-head"><h2 class="pl-k" id="rg-run-title">Your run</h2><span class="pl-head-acts">${picked.length ? `<button type="button" class="pl-link" data-act="clear">Clear</button>` : ""}</span></div>` +
           `<div class="pl-big"><span class="pl-big-n">${fmt(picked.length)}</span><span class="pl-big-c">cases from ${plural(mods.size, "module")}${setups.length ? ` · ${plural(setups.length, "set-up event")} pulled in` : ""}</span></div>` +
-          `<ol class="pl-track">${s.stages.map((st, i) => `<li class="${byStage[i] ? "is-done" : ""}${i === far ? " is-far" : ""}"><span class="pl-dot"></span><span class="pl-stop">${h(st)}</span><span class="rg-stopn">${byStage[i] ? fmt(byStage[i]) : ""}</span></li>`).join("")}</ol>` +
+          `<ol class="pl-track">${s.stages.map((st, i) => `<li class="${byStage[i] || span.has(i) ? "is-done" : ""}${i === far ? " is-far" : ""}"><span class="pl-dot"></span><span class="pl-stop">${h(st)}</span><span class="rg-stopn">${byStage[i] ? fmt(byStage[i]) : ""}</span></li>`).join("")}</ol>` +
           (noEvent ? `<p class="pl-aside rg-aside">${fmt(noEvent)} of them need no event (set-up and admin work).</p>` : "") +
+          (span.size ? `<p class="pl-aside rg-aside">A built journey is one case: it goes ${[...span].sort().map((i) => s.stages[i]).join(" → ")} in one browser, on the same event.</p>` : "") +
         `</section>` +
         `<section class="pl-sec"><p class="pl-t">What is in it</p><div class="rg-kv"><span>UI cases</span><b>${fmt(ui)}</b><span>API cases</span><b>${fmt(api)}</b><span>Time to run</span><b>${picked.length ? est : "—"}</b></div>` +
           (setups.length ? `<p class="pl-t rg-t2">Set-up events it rests on</p><ul class="rg-setups">${setups.map((n) => `<li><span>${h(n.label)}</span>${n.caseId ? `<code>${h(n.caseId)}</code>` : `<span class="rg-muted">built by API</span>`}<button type="button" class="pl-link" data-unsetup="${h(n.id)}" title="Untick it and everything resting on it">untick</button></li>`).join("")}</ul>` : "") +
@@ -292,6 +311,28 @@
     render();
     await fetch("/api/regression/answer", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ask: id, value }) }).catch(() => {});
   }
+  // WHAT THE RUN IS DOING AND WHY IT TAKES LONG (Aanya, 15 Dec: "show a loading spinner and a valid reason"):
+  // the server's browser slot says "logging in", "step 3/9 — publish event"…; busy.js turns that into words + a reason.
+  let srvNow = null;
+  function phaseCard(R) {
+    if (!R || R.done) return "";
+    if (R.asks && R.asks.length) return window.Busy ? Busy.html({ what: "Waiting for your answer", why: "The question is on the left. The other cases keep going meanwhile.", small: true }) : "";
+    const cur = R.cases[R.cases.length - 1];
+    const fresh = cur && !cur.status && !cur.steps.length;
+    let o;
+    if (srvNow && srvNow.since && !/preparing case/.test(srvNow.what)) o = { what: srvNow.what, why: srvNow.why, since: srvNow.since };
+    else if (fresh || !R.cases.length) o = { what: "Turning the case into browser steps", why: "The AI reads the case and writes each click — 20–60 s the first time, instant when it was saved before. Then the browser signs in (about a minute).", since: R.caseSince || R.since };
+    else o = { what: R.step || "Running the steps", why: window.Busy ? Busy.explain(R.step || "").why : "" };
+    return window.Busy ? Busy.html(o) : `<p class="rg-muted">${h(o.what)}</p>`;
+  }
+  function paintPhase() {
+    const R = S.run;
+    root().querySelectorAll(".rg-phase").forEach((n) => {
+      const next = phaseCard(R);
+      if (n.dataset.sig !== next.replace(/data-busy-since="\d+">[^<]*</, "")) { n.dataset.sig = next.replace(/data-busy-since="\d+">[^<]*</, ""); n.innerHTML = next; }
+    });
+  }
+  if (window.Busy) Busy.onServer((srv) => { srvNow = srv; if (S.run && !S.run.done) paintPhase(); });
   const stepWords = (name) => { const t = String(name || "").replace(/_/g, " ").trim(); return t ? t[0].toUpperCase() + t.slice(1) : ""; };
   const MARK = { ok: "✓", bad: "✗", skip: "–", run: "…", wait: "" };
   function runViewHtml(R) {
@@ -299,29 +340,38 @@
     const pills = ["Pass", "Fail", "Partly checked", "Couldn't tell", "Not run"].filter((k) => tally[k]).map((k) => `<span class="rg-pill t-${k.replace(/[^a-z]/gi, "").toLowerCase()}">${tally[k]} ${h(k)}</span>`).join("");
     const caseHtml = (c) =>
       `<li class="rg-rv-case${c.status ? "" : " now"}"><div class="rg-rv-ch"><span class="rg-rv-n">${c.index || ""}</span><b>${h(c.title || c.id)}</b>${c.status ? `<span class="rg-pill t-${c.status.replace(/[^a-z]/gi, "").toLowerCase()}">${h(c.status)}</span>` : `<span class="rg-pill t-running">Running</span>`}</div>` +
-        (c.steps.length ? `<ol class="rg-rv-steps">${c.steps.map((st) => `<li class="s-${st.state}"><span class="rg-rv-m">${MARK[st.state] || ""}</span><span>${h(stepWords(st.name))}${st.read ? `<small>${h(st.read)}</small>` : ""}</span></li>`).join("")}</ol>` : (c.status ? "" : `<p class="rg-muted rg-rv-wait">Signing in and reading the case… the steps appear here.</p>`)) +
+        (c.steps.length ? `<ol class="rg-rv-steps">${c.steps.map((st) => `<li class="s-${st.state}"><span class="rg-rv-m">${MARK[st.state] || ""}</span><span>${h(stepWords(st.name))}${st.read ? `<small>${h(st.read)}</small>` : ""}</span></li>`).join("")}</ol>` : (c.status ? "" : `<div class="rg-phase rg-rv-wait">${phaseCard(R)}</div>`)) +
         (c.status && c.why ? `<p class="rg-rv-why">${h(c.why)}</p>` : "") +
       `</li>`;
     const left =
       `<div class="rg-rv-left pl-card">` +
-        `<div class="rg-rv-top"><button type="button" class="pl-link" data-act="runview-back">← Back to the list</button><span class="rg-rv-title">${R.done ? (R.error && !R.cases.length ? "The run did not start" : "Run finished") : "Running"}${R.total ? ` · ${R.doneCount}/${R.total} cases` : ""}</span></div>` +
+        `<div class="rg-rv-top"><button type="button" class="pl-link" data-act="runview-back">← Back to the list</button><span class="rg-rv-title">${R.done ? (R.error && !R.cases.length ? "The run did not start" : "Run finished") : "Running"}${R.total ? ` · ${R.doneCount}/${R.total} cases` : ""}</span>${!R.done ? `<button type="button" class="pl-link rg-stop" data-act="stop"${R.stopping ? " disabled" : ""}>${R.stopping ? "Stopping…" : "Stop the run"}</button>` : ""}</div>` +
         (R.error ? `<p class="pl-msg rg-bad">${h(R.error)}</p>` : "") +
         (R.asks && R.asks.length && !R.done ? askHtml(R.asks[0], R.asks.length) : "") +
         (R.block && !R.done ? `<p class="rg-block">${icon("pause")} ${h(R.block)}</p>` : "") +
         (pills ? `<div class="rg-tally">${pills}</div>` : "") +
-        (R.cases.length ? `<ol class="rg-rv-cases">${R.cases.map(caseHtml).join("")}</ol>` : `<p class="rg-muted">${h(R.lines[R.lines.length - 1] || "Starting…")}</p>`) +
+        (R.cases.length ? `<ol class="rg-rv-cases">${R.cases.map(caseHtml).join("")}</ol>` : `<div class="rg-phase">${phaseCard(R)}</div>${R.lines.length ? `<p class="rg-muted">${h(R.lines[R.lines.length - 1])}</p>` : ""}`) +
         (R.done && R.blocks && R.blocks.length ? `<p class="pl-t rg-t2">Why some did not run</p><ul class="rg-bugs">${R.blocks.map((b) => `<li><b>${h(b.count)} · ${h(b.title)}</b><span>${h(b.fix)}</span></li>`).join("")}</ul>` : "") +
         (R.done && R.run ? `<div class="rg-acts"><a class="pl-link" href="${h(R.bugsLink)}">${icon("bug")} Bugs (${R.bugs.length})</a><a class="pl-link" href="${h(R.report)}" target="_blank" rel="noopener">${icon("file-text")} Report</a><a class="pl-link" href="${h(R.workbook)}">${icon("download")} Workbook</a></div>` : "") +
       `</div>`;
     const right =
       `<div class="rg-rv-right pl-card"><div class="rg-rv-bar"><span class="rg-rv-live${R.done ? " off" : ""}">${R.done ? "LAST SCREEN" : "LIVE"}</span><span class="rg-muted">${h(R.current || "")}</span></div>` +
-        (R.frame ? `<img id="rg-frame" src="data:image/jpeg;base64,${R.frame}" alt="The browser the run is driving">` : `<div class="rg-rv-empty">The browser appears here as soon as the case opens it.<br><small>Signing in to Procol takes about a minute; tonight UAT is slow, so it can take longer.</small></div>`) +
+        (R.frame ? `<img id="rg-frame" src="data:image/jpeg;base64,${R.frame}" alt="The browser the run is driving">` : `<div class="rg-rv-empty">${R.done ? "No picture from this run." : "The browser appears here as soon as the case opens it."}</div>`) +
+        (!R.done ? `<div class="rg-phase rg-phase-pane">${phaseCard(R)}</div>` : "") +
         (R.step ? `<p class="rg-step">${h(R.step)}</p>` : "") +
         (R.sideFrame ? `<div class="rg-rv-side"><div class="rg-rv-bar"><span class="rg-rv-live${R.sideState === "done" || R.done ? " off" : ""}">${R.sideState === "done" || R.done ? "DONE" : "LIVE"}</span><span class="rg-muted">${h(R.sideLabel || "Supplier portal")}</span></div><img id="rg-frame-side" src="data:image/jpeg;base64,${R.sideFrame}" alt="The supplier portal the run is driving"></div>` : "") +
       `</div>`;
     return `<div class="rg-rv">${left}${right}</div>`;
   }
+  /** Stop the run (POST /api/sheets/stop stops the one run going); the case in hand ends "Not run — stopped" */
+  async function stopRun() {
+    if (!S.run || S.run.done) return;
+    S.run.stopping = true; render();
+    try { await fetch("/api/sheets/stop", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }); } catch {}
+  }
+  function wireStop(el) { el.querySelectorAll("[data-act=stop]").forEach((b) => b.addEventListener("click", () => stopRun())); }
   function wireRunView(el) {
+    wireStop(el);
     el.querySelector("[data-act=runview-back]")?.addEventListener("click", () => { S.runView = false; render(); });
     el.querySelectorAll("[data-ask]").forEach((b) => b.addEventListener("click", () => answerAsk(b.dataset.ask, b.dataset.v)));
     el.querySelector("[data-askform]")?.addEventListener("submit", (e) => { e.preventDefault(); const v = e.target.querySelector("input").value.trim(); if (v) answerAsk(e.target.dataset.askform, v); });
@@ -330,12 +380,12 @@
     const tally = R.tally || {};
     const pills = ["Pass", "Fail", "Partly checked", "Couldn't tell", "Not run"].filter((k) => tally[k]).map((k) => `<span class="rg-pill t-${k.replace(/[^a-z]/gi, "").toLowerCase()}">${tally[k]} ${h(k)}</span>`).join("");
     return (
-      `<section class="pl-sec rg-run"><p class="pl-t">${R.done ? "Last run" : "Running"}${R.total ? ` · ${R.doneCount}/${R.total}` : ""} <button type="button" class="pl-link" data-act="runview-open">${R.done ? "Open the run" : "Watch it"}</button></p>` +
+      `<section class="pl-sec rg-run"><p class="pl-t">${R.done ? "Last run" : "Running"}${R.total ? ` · ${R.doneCount}/${R.total}` : ""} <button type="button" class="pl-link" data-act="runview-open">${R.done ? "Open the run" : "Watch it"}</button> ${!R.done ? `<button type="button" class="pl-link rg-stop" data-act="stop"${R.stopping ? " disabled" : ""}>${R.stopping ? "Stopping…" : "Stop the run"}</button>` : ""}</p>` +
         (R.error ? `<p class="pl-msg rg-bad">${h(R.error)}</p>` : "") +
         (R.asks && R.asks.length && !R.done ? askHtml(R.asks[0], R.asks.length) : "") +
         (R.block && !R.done ? `<p class="rg-block">${icon("pause")} ${h(R.block)}</p>` : "") +
         (R.current ? `<p class="rg-cur">${icon("loader")} ${h(R.current)}</p>` : "") +
-        (!R.done ? `<div class="rg-live">${R.frame ? `<img id="rg-frame" src="data:image/jpeg;base64,${R.frame}" alt="The browser the run is driving">` : `<p class="rg-muted">The browser appears here once the case opens it (signing in takes about a minute).</p>`}${R.step ? `<p class="rg-step">${h(R.step)}</p>` : ""}</div>` : "") +
+        (!R.done ? `<div class="rg-live">${R.frame ? `<img id="rg-frame" src="data:image/jpeg;base64,${R.frame}" alt="The browser the run is driving">` : `<div class="rg-phase">${phaseCard(R)}</div>`}${R.step ? `<p class="rg-step">${h(R.step)}</p>` : ""}</div>` : "") +
         (R.lines.length ? `<ul class="rg-lines">${R.lines.slice(-4).map((l) => `<li>${h(l)}</li>`).join("")}</ul>` : "") +
         (pills ? `<div class="rg-tally">${pills}</div>` : "") +
         (R.results.length ? `<ol class="rg-results">${R.results.slice(-12).map((r) => `<li><span class="rg-pill t-${r.status.replace(/[^a-z]/gi, "").toLowerCase()}">${h(r.status)}</span><code>${h(r.id)}</code><span>${h(r.why)}</span></li>`).join("")}</ol>` : "") +
@@ -389,6 +439,8 @@
   const flowPrs = { state: "idle", prs: [], why: "" };
   const flowMapped = {}; // pr id → { state, vendors, why }
   async function loadFlowPrs() {
+    // the list belongs to one company: switching company reads it again
+    if (flowPrs.c !== clientId()) { flowPrs.state = "idle"; flowPrs.prs = []; flowPrs.c = clientId(); }
     if (flowPrs.state !== "idle") return;
     flowPrs.state = "loading";
     try {
@@ -568,20 +620,25 @@
     for (const v of f.vendors) if (!v.on) v.bid = false;
     if (f.po) f.award = true;
   }
+  /** save a flow case to the "your-own-flows" sheet, read the suite again, and return its keys (one per stage) */
+  async function addFlowToSuite(c) {
+    const r = await fetch("/api/sheets/add", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ cases: [c], sheet: "your-own-flows", companyId: clientId() }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.why || `the case was not saved (${r.status})`);
+    await fetch("/api/regression/rebuild", { method: "POST" });
+    await load(true);
+    const keys = S.cases.filter((x) => x.id === c.id || x.key === c.id || String(x.key).startsWith(`${c.id}·`) || String(x.key).startsWith(`${c.id}@`)).map((x) => x.key);
+    if (!keys.length) throw new Error(`Saved as ${c.id}, but the suite did not list it. Press "Read the stores again" at the top.`);
+    return keys;
+  }
   async function saveFlow() {
     const c = S.flow.case;
     S.flow.mode = "saving"; render();
     try {
-      const r = await fetch("/api/sheets/add", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ cases: [c], sheet: "your-own-flows", companyId: clientId() }) });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(j.why || `the case was not saved (${r.status})`);
-      await fetch("/api/regression/rebuild", { method: "POST" });
-      await load(true);
-      const keys = S.cases.filter((x) => x.id === c.id || x.key === c.id || String(x.key).startsWith(`${c.id}·`) || String(x.key).startsWith(`${c.id}@`)).map((x) => x.key);
-      if (!keys.length) throw new Error(`Saved as ${c.id}, but the suite did not list it. Press "Read the stores again" at the top.`);
+      const keys = await addFlowToSuite(c);
       for (const k of keys) tick(k);
       sweep();
-      S.flow = null;
+      S.flow = null; S.chat = null;
       S.q = c.id;
       S.flowNote = `Your flow is in the suite as ${c.id}${keys.length > 1 ? ` (${keys.length} parts, one per stage)` : ""} and is ticked. Press Run on the right.`;
     } catch (e) { S.flow.mode = "error"; S.flow.err = e.message; }
@@ -619,6 +676,173 @@
     }
   }
 
+
+  // ── the prompt box ───────────────────────────────────────────────────────
+  // Aanya, 15 Dec: type the journey in plain words ("make an event from a PR → 2 line items → Vendor 1 bids 100,
+  // Vendor 2 bids 90 → award L1 → PO"); spine.ai lays the journey out, ticks its steps in the suite, then asks to run
+  // it. The words become the "Build your own flow" setup (journeyPrompt.js, rules, no model), so the case, the parts
+  // per stage and the run are the builder's own. Words that are not a journey search the suite instead.
+  const JP = () => window.spineJourneyPrompt;
+  const EXAMPLE = "Make an event from a PR with 2 line items, Vendor 1 bids 100 and Vendor 2 bids 90, award L1 and make the PO";
+  async function ensurePrs() {
+    loadFlowPrs();
+    for (let i = 0; i < 40 && flowPrs.state === "loading"; i++) await new Promise((r) => setTimeout(r, 250));
+  }
+  function journeyStages(f) {
+    const pr = prOf(f), b = bidders(f), w = l1(f);
+    const ln = `${f.lines} line${f.lines === 1 ? "" : "s"}`;
+    const out = [[ "Draft", f.way === "pr" ? `${pr ? `PR ${pr.prNo}` : "An open purchase request"}: tick ${ln}, Purchase Items → single-stage RFQ` : `A new single-stage RFQ with ${ln}, quantity ${f.qty} each` ]];
+    out.push(["Publish", `Add ${invited(f).map((v) => vShort(v.i)).join(", ")} by name, set the schedule, publish`]);
+    if (b.length) out.push(["Bid", b.map((v) => `${vShort(v.i)} bids ${v.price}`).join(" · ")]);
+    if (f.award && w) out.push(["Award", w.who.length === 1 ? `Award L1 — ${vShort(w.who[0].i)} at ${w.low}` : `${w.who.map((v) => vShort(v.i)).join(" and ")} tie at ${w.low}; award one of them`]);
+    if (f.po && w) out.push(["PO", `Generate the PO for the awarded vendor at ${w.low} per unit`]);
+    return out;
+  }
+  const STOP = new Set("that this with from have when then into what which their there about after before every each case cases check checks should would could make made test tests user users page screen click open shows show".split(" "));
+  function searchSuite(text) {
+    const words = [...new Set(String(text).toLowerCase().match(/[a-z]{4,}/g) || [])].filter((w) => !STOP.has(w));
+    if (!words.length) return [];
+    const need = Math.max(1, Math.min(3, Math.ceil(words.length / 2)));
+    const PR = { P0: 0, P1: 1, P2: 2, P3: 3 };
+    return S.cases.map((c) => { const t = `${c.title} ${c.id}`.toLowerCase(); return { c, n: words.filter((w) => t.includes(w)).length }; })
+      .filter((x) => x.n >= need && !CANT.has(x.c.runnable))
+      .sort((a, b) => b.n - a.n || PR[a.c.priority] - PR[b.c.priority]).slice(0, 8).map((x) => x.c);
+  }
+  async function planFromPrompt(text) {
+    text = String(text || "").trim();
+    if (!text) return;
+    S.chatDraft = "";
+    if (!JP()) { S.chat = { text, phase: "error", err: "The prompt reader did not load — press Cmd+Shift+R once." }; return render(); }
+    const p = JP().parseJourney(text);
+    if (!p.journey) {
+      const hits = searchSuite(text);
+      S.chat = { text, phase: "search", hits: hits.map((c) => c.key) };
+      return render();
+    }
+    S.chat = { text, phase: "reading" }; render();
+    await ensurePrs();
+    const f = flowDefaults(), notes = [...p.notes];
+    f.way = p.f.way; f.lines = p.f.lines; f.qty = p.f.qty; f.award = p.f.award; f.po = p.f.po; f.real = [];
+    f.vendors.forEach((v, i) => { const b = p.f.bids.find((x) => x.i === i); v.on = p.f.invite.includes(i); v.bid = !!b; v.price = b ? b.price : ""; });
+    if (p.f.prNo && f.way === "pr") {
+      const pr = flowPrs.prs.find((x) => String(x.prNo) === p.f.prNo);
+      if (pr) f.pr = String(pr.id);
+      else notes.push(`PR ${p.f.prNo} is not among the open purchase requests I can read on this company — the run picks an open one.`);
+    }
+    // the flow needs the QA_Platform vendors (set up on PROCOL DEMO) and, from a PR, an open PR on this company
+    const company = q("#client")?.selectedOptions?.[0]?.textContent?.trim() || `company ${clientId()}`;
+    if (f.way === "pr" && flowPrs.state === "ok" && !flowPrs.prs.length) {
+      S.chat = { text, phase: "nopr", company };
+      return render();
+    }
+    if (clientId() !== 198678) notes.push(`Runs on ${company}. The QA_Platform vendors are set up on PROCOL DEMO; on another company the invite may not find them.`);
+    const pr = prOf(f);
+    if (pr && f.lines > pr.openLines) { notes.push(`PR ${pr.prNo} has ${pr.openLines} open line${pr.openLines === 1 ? "" : "s"} — using ${pr.openLines}.`); f.lines = pr.openLines; }
+    const bad = flowProblems(f);
+    if (bad.length) { S.chat = { text, phase: "error", err: `I could not make a runnable journey from that: ${bad.join(" ")}` }; return render(); }
+    S.chat = { text, phase: "plan", f, notes, case: flowCase(f) };
+    render();
+  }
+  async function tickJourney() {
+    const ch = S.chat;
+    const before = pickedCases().length;
+    ch.phase = "saving"; render();
+    try {
+      const keys = await addFlowToSuite(ch.case);
+      S.picked.clear(); S.pinned.clear();
+      for (const k of keys) tick(k);
+      sweep();
+      S.q = ch.case.id; S.flowNote = "";
+      Object.assign(ch, { phase: "ticked", keys, cleared: before });
+    } catch (e) { Object.assign(ch, { phase: "error", err: e.message }); }
+    render();
+  }
+  function tickHits() {
+    const ch = S.chat, before = pickedCases().length;
+    S.picked.clear(); S.pinned.clear();
+    for (const k of ch.hits) tick(k);
+    sweep();
+    S.q = "";
+    for (const k of ch.hits) { const c = S.byKey.get(k); if (c) { S.open.add(c.module); S.openF.add(`${c.module}|${c.feature}`); } }
+    Object.assign(ch, { phase: "ticked", keys: ch.hits, cleared: before, search: true });
+    render();
+  }
+  function runJourney() {
+    S.mode = "both"; try { localStorage.setItem("rg.mode", "both"); } catch {}
+    S.chat.phase = "running";
+    startRun({});
+  }
+  function chatHtml() {
+    const ch = S.chat;
+    const box =
+      `<form class="rg-chat-box" data-chat="form"><label class="sr-only" for="rg-prompt">Describe a journey to test</label>` +
+        `<textarea id="rg-prompt" rows="2" placeholder="Describe a journey to test — e.g. ${h(EXAMPLE)}" spellcheck="false">${h(S.chatDraft)}</textarea>` +
+        `<button type="submit" class="pl-run"${ch && (ch.phase === "reading" || ch.phase === "saving") ? " disabled" : ""}>Plan it ${icon("arrow-right")}</button></form>`;
+    const hint = ch ? "" : `<p class="rg-chat-hint">spine.ai lays out the journey, ticks its steps below, then asks before it runs. <button type="button" class="pl-link" data-chat="example">Try the example</button></p>`;
+    if (!ch) return `<section class="rg-chat" aria-label="Describe a journey">${box}${hint}</section>`;
+    const me = `<div class="rg-msg me">${h(ch.text)}</div>`;
+    let bot = "";
+    const company = q("#client")?.selectedOptions?.[0]?.textContent?.trim() || "this company";
+    if (ch.phase === "reading") bot = `<p class="pl-msg">Reading the journey and the open purchase requests…</p>`;
+    else if (ch.phase === "error") bot = `<p class="rg-flow-bad">${h(ch.err)}</p>`;
+    else if (ch.phase === "nopr") bot = `<p class="rg-jq">${h(ch.company)} has no open purchase request, so a journey from a PR cannot start here.</p>` +
+      `<p class="rg-muted">PROCOL DEMO has open PRs and the QA_Platform vendors set up for this. Or start from a new event instead of a PR.</p>` +
+      `<div class="rg-jacts">${clientId() !== 198678 && q('#client option[value="198678"]') ? `<button type="button" class="pl-run" data-chat="todemo">Switch to PROCOL DEMO and plan again</button>` : ""}<button type="button" class="pl-link" data-chat="newevent">Use a new event instead</button></div>`;
+    else if (ch.phase === "search") {
+      const hits = ch.hits.map((k) => S.byKey.get(k)).filter(Boolean);
+      bot = hits.length
+        ? `<p class="rg-jq">That is not a PR → event → bid → award → PO journey, so I looked through the suite. ${plural(hits.length, "case")} match:</p>` +
+          `<ul class="rg-jhits">${hits.map((c) => `<li><code class="rg-id">${h(c.id)}</code><span>${h(c.title)}</span><span class="rg-pill ${c.layer}">${c.layer.toUpperCase()}</span></li>`).join("")}</ul>` +
+          `<div class="rg-jacts"><button type="button" class="pl-run" data-chat="tickhits">Tick these ${hits.length}</button></div>`
+        : `<p class="rg-jq">That is not a PR → event → bid → award → PO journey, and no runnable case in the suite matches those words. Name the steps (PR, line items, who bids, award, PO), or search the list below.</p>`;
+    } else {
+      const f = ch.f, st = ch.f ? journeyStages(f) : [];
+      const card = ch.f
+        ? `<p class="rg-jq">Here is the journey I will test:</p>` +
+          `<ol class="rg-jstages">${st.map(([k, v]) => `<li><span class="rg-jst">${h(k)}</span><span>${h(v)}</span></li>`).join("")}</ol>` +
+          `<p class="rg-jexp"><b>It passes when:</b> ${h(ch.case.expected)}</p>` +
+          (ch.notes.length ? `<div class="rg-jnotes"><b>I assumed</b><ul>${ch.notes.map((n) => `<li>${h(n)}</li>`).join("")}</ul></div>` : "")
+        : "";
+      if (ch.phase === "plan") bot = card + `<div class="rg-jacts"><button type="button" class="pl-run" data-chat="tick">Tick its steps in the suite</button><button type="button" class="pl-link" data-chat="change">Change it</button></div>`;
+      else if (ch.phase === "saving") bot = card + `<p class="pl-msg">Adding the journey to the suite and ticking its steps…</p>`;
+      else if (ch.phase === "ticked" || ch.phase === "running") {
+        const parts = ch.keys.map((k) => S.byKey.get(k)).filter(Boolean);
+        const stages = [...new Set(parts.map((c) => stageWord(c.stage)))];
+        const mins = parts.reduce((m, c) => m + caseMins(c), 0);
+        const done = ch.search
+          ? `Ticked ${plural(parts.length, "case")}${stages.length ? ` (${stages.join(", ")})` : ""} — open below and counted in Your run.`
+          : `Ticked ${h(ch.case.id)} — the whole journey as one case, ${journeyStages(ch.f).map(([k]) => k).join(" → ")}, run in one browser on the same event. It is listed below and lit on the track in Your run.`;
+        bot = card + `<p class="rg-jdone">${icon("check")} ${done}${ch.cleared ? ` Your ${plural(ch.cleared, "earlier tick")} ${ch.cleared === 1 ? "was" : "were"} cleared so only this runs.` : ""}</p>` +
+          (ch.phase === "running"
+            ? `<p class="pl-msg">${S.run?.done ? "The run finished." : "Running — the run screen shows each step."} <button type="button" class="pl-link" data-chat="openrun">${S.run?.done ? "Open the run" : "Watch it"}</button>${S.run && !S.run.done ? ` <button type="button" class="pl-link rg-stop" data-act="stop"${S.run.stopping ? " disabled" : ""}>${S.run.stopping ? "Stopping…" : "Stop the run"}</button>` : ""}</p>`
+            : `<p class="rg-jq">Run the ${ch.search ? "cases" : "journey"} now? ${parts.some((c) => c.layer !== "api") ? "It runs in the browser" : "It runs through the API"} on ${h(company)}, about ${Math.max(1, Math.round(mins))} min${!ch.search && flowSpan(parts[0] || {}).includes(4) ? " (bidding and evaluation each stay open 10 min before the award)" : ""}.</p>` +
+              `<div class="rg-jacts"><button type="button" class="pl-run" data-chat="run"${S.run && !S.run.done ? " disabled" : ""}>${S.run && !S.run.done ? "A run is going" : `Run the ${ch.search ? "cases" : "journey"}`}</button><button type="button" class="pl-link" data-chat="later">Not now</button></div>`);
+      }
+    }
+    return `<section class="rg-chat" aria-label="Describe a journey">${box}<div class="rg-chat-log" aria-live="polite">${me}<div class="rg-msg bot">${bot}</div></div></section>`;
+  }
+  function wireChat(el) {
+    const form = el.querySelector("[data-chat=form]");
+    if (!form) return;
+    const ta = form.querySelector("textarea");
+    ta.addEventListener("input", () => { S.chatDraft = ta.value; });
+    ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); planFromPrompt(ta.value); } });
+    form.addEventListener("submit", (e) => { e.preventDefault(); planFromPrompt(ta.value); });
+    el.querySelector("[data-chat=example]")?.addEventListener("click", () => planFromPrompt(EXAMPLE));
+    el.querySelector("[data-chat=tick]")?.addEventListener("click", () => tickJourney());
+    el.querySelector("[data-chat=tickhits]")?.addEventListener("click", () => tickHits());
+    el.querySelector("[data-chat=change]")?.addEventListener("click", () => { S.flow = { mode: "form", f: S.chat.f }; render(); });
+    el.querySelector("[data-chat=run]")?.addEventListener("click", () => runJourney());
+    el.querySelector("[data-chat=todemo]")?.addEventListener("click", () => {
+      const sel = q("#client"), text = S.chat.text;
+      sel.value = "198678"; sel.dispatchEvent(new Event("change", { bubbles: true }));
+      setTimeout(() => planFromPrompt(text), 300);
+    });
+    el.querySelector("[data-chat=newevent]")?.addEventListener("click", () => planFromPrompt(`${S.chat.text} — a new event without a PR`));
+    el.querySelector("[data-chat=openrun]")?.addEventListener("click", () => { S.runView = true; render(); });
+    el.querySelector("[data-chat=later]")?.addEventListener("click", () => { S.chat = null; render(); });
+  }
+
   // ── the run ──────────────────────────────────────────────────────────────
   // The run starts at once. What a case lacks (a setting, a start it cannot build, a step it does not know) is
   // asked when that case comes up — one question at a time, while the other cases go on.
@@ -628,7 +852,7 @@
     // API only needs no set-up events (those are built for the browser cases that open them)
     const keys = [...modePicked(pickedCases()).map((c) => c.key), ...((S.mode || "both") === "api" ? [] : runSetup().map((n) => n.id))];
     if (!keys.length) return;
-    S.run = { lines: [], results: [], tally: {}, current: "", total: 0, doneCount: 0, done: false, error: null, bugs: [], plainBugs: [], block: "", blocks: [], asks: [], cases: [] };
+    S.run = { lines: [], results: [], tally: {}, current: "", total: 0, doneCount: 0, done: false, error: null, bugs: [], plainBugs: [], block: "", blocks: [], asks: [], cases: [], since: Date.now() };
     S.runView = true;
     render();
     try {
@@ -677,7 +901,7 @@
     // each browser step as it ends, so the panel moves while a case runs
     if (type === "step" && d) { R.step = `Step ${d.n} of ${d.total} ${d.outcome === "failed" ? "failed" : d.outcome === "skipped" ? "skipped" : "done"}${d.read ? ` — ${String(d.read).slice(0, 120)}` : ""}`; }
     if (type === "order") { R.total = d.total; R.lines.push(d.note); }
-    else if (type === "case-start") { R.cases.push({ id: d.id, title: d.title, index: d.index, total: d.total, status: "", why: "", steps: [] }); R.step = ""; R.current = `${d.index ? `${d.index} of ${d.total} — ` : ""}${d.title || d.id || ""}`; R.total = d.total || R.total; }
+    else if (type === "case-start") { R.caseSince = Date.now(); R.cases.push({ id: d.id, title: d.title, index: d.index, total: d.total, status: "", why: "", steps: [] }); R.step = ""; R.current = `${d.index ? `${d.index} of ${d.total} — ` : ""}${d.title || d.id || ""}`; R.total = d.total || R.total; }
     else if (type === "line") {
       if (d.line) R.lines.push(d.line);
       const cur = R.cases[R.cases.length - 1];
@@ -724,6 +948,8 @@
   function wire(el) {
     el.querySelector("[data-act=retry]")?.addEventListener("click", () => load(true));
     wireFlow(el);
+    wireChat(el);
+    wireStop(el);
     document.querySelector("#rg-ctx [data-act=rebuild]")?.addEventListener("click", async () => { S.rebuilding = true; render(); await fetch("/api/regression/rebuild", { method: "POST" }).catch(() => {}); S.rebuilding = false; await load(true); });
     const qel = el.querySelector("#rg-q");
     if (qel) { let t; qel.addEventListener("input", () => { clearTimeout(t); t = setTimeout(() => { S.q = qel.value.trim(); render(); const n = root().querySelector("#rg-q"); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 200); }); }

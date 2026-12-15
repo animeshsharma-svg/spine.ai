@@ -57,7 +57,7 @@
     el.innerHTML = `<div class="scr-live">
       <div class="scr-live-head"><span class="scr-live-dot" aria-hidden="true"></span><b>${esc(title)}</b><span class="scr-live-line" data-line>starting the browser…</span><button type="button" class="chip" data-stop>Stop</button></div>
       <div class="scr-live-body">
-        <div class="scr-live-screen"><img alt="The browser the run is driving" data-frame hidden /><p class="scr-live-empty" data-empty>The browser appears here as soon as the run opens it.</p></div>
+        <div class="scr-live-screen"><img alt="The browser the run is driving" data-frame hidden /><p class="scr-live-empty" data-empty>The browser appears here as soon as the run opens it.<span data-busy-live data-small></span></p></div>
         <div class="scr-live-log" data-log></div>
       </div>
       <div class="scr-spots" data-spots hidden><div class="scr-spots-head">Screenshots <b data-n>0</b></div><div class="scr-spots-strip" data-strip></div></div>

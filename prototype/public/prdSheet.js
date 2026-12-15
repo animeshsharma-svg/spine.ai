@@ -2,8 +2,8 @@
  * THE PRD TEST-CASE SHEET — what the PRD screen's Excel / CSV export holds, in one place, so the page and
  * scripts/prd-export.ts build exactly the same file (2 Dec: the a client sheet was checked by reading the xlsx back).
  *
- * The tester's sheet, columns in this order (Aanya, 12 Nov; PRD Ref added 2 Dec): TC ID | Module | Test Scenario |
- * Test Case | PRD Ref | Preconditions | Test Steps | Test Data | Expected Result | Priority | Type | Actual Result |
+ * The tester's sheet, columns in this order (Aanya, 12 Nov; PRD Ref added 2 Dec; Page, Component, User, Description 15 Dec):
+ * TC ID | Module | Page | Component | User | Test Scenario | Test Case | Description | PRD Ref | Preconditions | Test Steps | Test Data | Expected Result | Priority | Type | Actual Result |
  * QA Comment — then a Coverage map tab (requirement → the cases that assert it, their types, a label made from
  * those types) and an Open questions tab.
  *
@@ -76,10 +76,16 @@
     const name = `spine-test-cases-prd-${String(prd.name).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40)}-${date.toISOString().slice(0, 10)}`;
     const columns = [
       ["TC ID", (c) => c.id, 11, { center: true, bold: true }],
-      // the side the case runs on is part of its module (one login, one copy per case — 11 Dec)
-      ["Module", (c) => [c.module || prd.module, c.side].filter(Boolean).join(" · "), 18, { center: true }],
+      // the team's columns (15 Dec): Module | Page | Component | User | Test Scenario | Description …, with the
+      // case title, PRD Ref, Actual Result and QA Comment kept beside them
+      ["Module", (c) => c.module || prd.module, 16, { center: true }],
+      ["Page", (c) => c.page || "", 18, {}],
+      ["Component", (c) => c.component || "", 20, {}],
+      // who runs it; a case written before the column had only its side ("Vendor portal" → Vendor)
+      ["User", (c) => c.user || (c.side ? (/vendor|supplier/i.test(c.side) ? "Vendor" : "Buyer") : ""), 11, { center: true }],
       ["Test Scenario", (c) => [c.scenarioId, c.scenarioTitle].filter(Boolean).join(" · "), 30, {}],
-      ["Test Case", (c) => c.scenario, 44, { tint: true }],
+      ["Test Case", (c) => c.scenario, 40, { tint: true }],
+      ["Description", (c) => c.description || "", 34, {}],
       ["PRD Ref", (c) => c.prdRef || "", 14, { center: true }],
       ["Preconditions", (c) => cellText(c.preconditions), 30, {}],
       ["Test Steps", (c) => numberSteps(c.steps), 52, {}],

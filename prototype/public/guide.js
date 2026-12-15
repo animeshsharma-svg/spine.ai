@@ -137,8 +137,13 @@
     G.live = null; G.show = null;
     if (wrote || L.action === "read") { G.form.flows = null; setView(G.view); }
     try { window.spineMascot?.busy(false, "guide"); if (!L.error) window.spineMascot?.cheer(); } catch {}
+    if (G.ending) return endTest();
     paint();
     focusNow();
+  }
+  function endTest() {
+    G.ending = false; G.id = null; remember(); G.view = null; G.form = {}; G.files = []; G.open.clear(); G.questions = []; G.show = null; G.err = null; G.earlier = null;
+    paint(); window.scrollTo({ top: 0, behavior: "smooth" });
   }
   /** Start a step and listen to it until it ends. */
   async function act(action, body) {
@@ -209,7 +214,7 @@
     }
     s.hidden = false;
     document.documentElement.classList.add("gd-has-side");
-    const tag = s.querySelector(".gd-side-tag"); if (tag) tag.hidden = !G.live;
+    sideTag();
     if (G.live?.frame) sideFrame(G.live.frame);
     sideCaption();
   }
@@ -250,15 +255,26 @@
       setSideWidth(now + (e.key === "ArrowLeft" ? 40 : -40), true);
     });
   }
+  /** "Live" only while a flow drives the browser; otherwise the picture is the last screen it showed (15 Dec). */
+  function sideTag() {
+    const tag = document.querySelector("#gd-side .gd-side-tag"); if (!tag) return;
+    const L = G.live; const driving = !!L && (L.action === "run" || (L.action === "auto" && L.phase !== "write"));
+    const img = document.getElementById("gd-watch-frame"); const shown = !!img && !img.hidden && !!img.getAttribute("src");
+    tag.hidden = !driving && !shown;
+    tag.classList.toggle("last", !driving);
+    tag.textContent = driving ? "Live" : "Last screen";
+  }
   function sideFrame(b64) {
     const img = document.getElementById("gd-watch-frame"); if (!img || !b64 || !document.getElementById("gd-side")) return;
     img.src = `data:image/jpeg;base64,${b64}`; img.hidden = false; img.alt = "The browser, live";
     const w = document.querySelector("#gd-side .gd-side-wait"); if (w) w.hidden = true;
+    sideTag();
   }
   /** A new flow: the last flow's picture goes, the panel says the browser is coming. */
   function sideClear() {
     const img = document.getElementById("gd-watch-frame"); if (img) { img.hidden = true; img.removeAttribute("src"); }
     const w = document.querySelector("#gd-side .gd-side-wait"); if (w) { w.hidden = false; w.textContent = "Opening the browser for this flow…"; }
+    sideTag();
   }
   function sideCaption() {
     const c = document.getElementById("gd-side-cap"); const L = G.live; if (!c || !L) return;
@@ -276,7 +292,7 @@
     const a = document.activeElement; const keep = a && el.contains(a) && a.id ? { id: a.id, s: a.selectionStart, e: a.selectionEnd } : null;
     const now = cur(); const at = ORDER.indexOf(now); const open = shown();
     el.innerHTML =
-      `<div class="gd-top"><h1 class="gd-title">${h(G.view?.what?.title || "What should spine.ai test today?")}</h1><span class="gd-top-acts">${G.id ? `<button type="button" class="gd-link" data-act="new"${G.live ? " disabled" : ""}>${icon("plus")}New test</button>` : ""}<button type="button" class="gd-link" data-act="earlier">${icon("history")}Earlier tests</button></span></div>` +
+      `<div class="gd-top"><h1 class="gd-title">${h(G.view?.what?.title || "What should spine.ai test today?")}</h1><span class="gd-top-acts">${G.id ? `<button type="button" class="gd-link" data-act="new"${G.live ? " disabled" : ""}>${icon("plus")}New test</button><button type="button" class="gd-link danger" data-act="end"${G.ending ? " disabled" : ""}>${icon("square")}${G.ending ? "Ending…" : "End this test"}</button>` : ""}<button type="button" class="gd-link" data-act="earlier">${icon("history")}Earlier tests</button></span></div>` +
       (G.earlier ? earlierPanel() : "") +
       `<ol class="gd-steps">${STEPS.map(([key, label], i) => {
         const state = i < at ? "done" : i === at ? "now" : "todo";
@@ -491,7 +507,7 @@
     return (
       `<h2 class="gd-q">${c.works === c.total ? (c.total === 1 ? "The flow works" : `All ${c.total} flows work`) : `${c.works} of ${c.total} flows work`}</h2>` +
       `<ul class="gd-results">${c.flows.map((f) => { const [cls, word] = RESULT[f.result]; return `<li class="${f.result}"><span class="gd-r-name">${h(f.name)}</span><span class="tag-v ${cls}">${word}</span>${f.why ? `<p class="gd-why">${h(f.why)}</p>` : ""}</li>`; }).join("")}</ul>` +
-      (v.at === "check" ? `<div class="gd-acts"><button type="button" class="gd-btn primary" data-act="write">Write the test cases ${icon("arrow-right")}</button><button type="button" class="gd-btn" data-act="start">Try the flows again</button></div>` : "")
+      (v.at === "check" ? `<div class="gd-acts"><button type="button" class="gd-btn primary" data-act="write">Write the test cases ${icon("arrow-right")}</button><button type="button" class="gd-btn" data-act="start">Try the flows again</button><button type="button" class="gd-btn" data-act="end">${icon("square")}End this test</button></div>` : "")
     );
   }
 
@@ -596,6 +612,13 @@
     const act_ = b.dataset.act; const f = G.form;
     if (act_ === "show") { const k = b.dataset.step; G.show = shown() === k ? null : k; if (G.show === cur()) G.show = null; G.err = null; return paint(); }
     if (act_ === "fold") { fold(b.dataset.k); return paint(); }
+    // End this test (Aanya, 15 Dec: "give a button to end this run"): whatever is running stops, then Home is clear
+    // for a new test. The test itself is kept — Earlier tests and Sessions still open it.
+    if (act_ === "end") {
+      if (G.ending) return;
+      if (G.live) { G.ending = true; paint(); await json("POST", `/api/session/${sid()}/stop`, {}).catch(() => {}); return; } // settle() finishes it
+      return endTest();
+    }
     if (act_ === "new") { if (G.live) return; G.id = null; remember(); G.view = null; G.form = {}; G.files = []; G.open.clear(); G.questions = []; G.show = null; G.err = null; G.earlier = null; paint(); return window.scrollTo({ top: 0, behavior: "smooth" }); }
     if (act_ === "earlier") { if (G.earlier) G.earlier = null; else await loadEarlier(); return paint(); }
     if (act_ === "open") return openSession(b.dataset.id);

@@ -2,7 +2,7 @@ import { Page, Locator } from "@playwright/test";
 import { BasePage } from "./BasePage.js";
 import { recordStuck } from "../oracle/stuck.js";
 import { TIMEOUTS } from "../config.js";
-import { qaVendorNames, isQaVendorName, allowRealVendors, NoQaVendorError, vendorLogins } from "../db/qaVendors.js";
+import { qaVendorNames, isQaVendorName, allowRealVendors, NoQaVendorError, vendorLogins, sameVendorName } from "../db/qaVendors.js";
 import { failedVendorEmails, learnedVendorLogins } from "../support/learnedStore.js";
 import { InlineSheet, WidgetConfig } from "../helpers/inlineSheet.js";
 import { forEachSequential } from "../helpers/data.js";
@@ -1901,6 +1901,15 @@ export class CreateEventPage extends BasePage {
         return [];
       }
     }
+    // REAL VENDORS, A FEW (Aanya, 15 Dec 2026: "real vendors must be invited, the ones mapped to the template and
+    // the product, and one of them will login and place bid — no more QA vendors"; "the ones the flow names + a
+    // few"). Procol's pre-fill (160–250 vendors on PROCOL DEMO, each emailed on publish) is cleared; the named
+    // vendors go on, then mapped vendors this run can sign in as, up to the count asked or REAL_INVITES.
+    if (allowRealVendors()) {
+      // a count the case states with nobody named is exact; otherwise the named ones plus a few, at least REAL_INVITES
+      const total = opts.exact && opts.count ? opts.count : Math.max(asked.length, opts.count || 0, CreateEventPage.REAL_INVITES);
+      return this.inviteNamedAndMapped(asked, total);
+    }
     const invited: string[] = [];
     for (const name of asked) {
       const ok = await this.addParticipantByName(name);
@@ -1949,7 +1958,13 @@ export class CreateEventPage extends BasePage {
    * client's vendors with a login on file (vendorLogins), minus logins that
    * failed before. Who bids is then chosen from exactly these.
    */
-  private async inviteExactly(n: number): Promise<string[]> {
+  /** How many real vendors a run invites when the case names fewer and gives no count (15 Dec: "about 3"). */
+  static readonly REAL_INVITES = 3;
+  /** At least this many of them must be vendors the run can sign in as, so a two-bid flow has its bidders. */
+  static readonly REAL_BIDDERS = 2;
+
+  /** Empty Procol's pre-filled participants (its Clear, else chip by chip). */
+  private async clearSuggested(): Promise<void> {
     await this.dismissDistractions();
     await this.waitForParticipants(3_000);
     const before = await this.participantCount();
@@ -1963,6 +1978,56 @@ export class CreateEventPage extends BasePage {
       left = await this.participantCount();
       console.log(`[create-event] cleared the ${before} vendor(s) Procol suggested${left ? ` — ${left} could not be removed` : ""}`);
     }
+  }
+
+  /** This client's vendors this run can sign in to the vendor portal as (learned logins first), minus failed ones. */
+  private async signInVendors(): Promise<Array<{ name: string; email: string }>> {
+    const cid = Number(process.env.COMPANY_ID) || null;
+    const failed = failedVendorEmails(cid);
+    return [...learnedVendorLogins(cid).map((v) => ({ name: v.name, email: v.email })), ...(await vendorLogins())].filter(
+      (v, i, all) => !failed.has(v.email.toLowerCase()) && all.findIndex((x) => x.name.trim().toLowerCase() === v.name.trim().toLowerCase()) === i,
+    );
+  }
+
+  /**
+   * THE NAMED VENDORS, THEN MAPPED ONES THE RUN CAN BID AS (15 Dec 2026). The vendors Procol pre-fills are the ones
+   * it maps to the product and template: their names are read before the list is cleared and preferred for the
+   * top-up. Ends with `total` vendors on the event (more if the case named more), at least REAL_BIDDERS of whom can
+   * sign in, so the bid steps have someone to bid as. Kept as the exact invite, so a late pre-fill is undone
+   * before publish (keepExactInvite).
+   */
+  private async inviteNamedAndMapped(named: string[], total: number): Promise<string[]> {
+    const mapped = (await this.participantNames().catch(() => [] as string[])).filter((n) => n && !/^\+\s*\d+/.test(n.trim()));
+    await this.clearSuggested();
+    const logins = await this.signInVendors();
+    const canBid = (n: string) => logins.some((v) => sameVendorName(v.name, n));
+    const added: string[] = [];
+    for (const name of named) {
+      if (this.leftCreateScreen()) return added;
+      if (await this.addParticipantByName(name)) added.push(name);
+      else console.log(`[create-event] no vendor matched "${name}" in the participants search`);
+    }
+    const isMapped = (n: string) => mapped.some((m) => sameVendorName(m, n));
+    const pool = [...logins.filter((v) => isMapped(v.name)), ...logins.filter((v) => !isMapped(v.name))];
+    for (const v of pool) {
+      const bidders = added.filter(canBid).length;
+      if (added.length >= total && bidders >= Math.min(CreateEventPage.REAL_BIDDERS, total)) break;
+      if (added.some((a) => sameVendorName(a, v.name))) continue;
+      if (this.leftCreateScreen()) return added;
+      if (await this.addParticipantByName(v.name)) {
+        added.push(v.name);
+        console.log(`[create-event] invited ${v.name} — ${isMapped(v.name) ? "mapped to this product, " : ""}a vendor this run can sign in as`);
+      }
+    }
+    if (!added.length) throw new Error("no real vendor could be put on the event: none of the named vendors was found, and none of this client's vendors with a login could be added");
+    const bidders = added.filter(canBid);
+    console.log(`[create-event] the event goes to ${added.length} real vendor(s): ${added.join(", ")} — ${bidders.length} can sign in to bid${mapped.length ? ` (Procol had pre-filled ${mapped.length}+ mapped vendors; cleared)` : ""}`);
+    this.exactInvite = added;
+    return added;
+  }
+
+  private async inviteExactly(n: number): Promise<string[]> {
+    await this.clearSuggested();
     const cid = Number(process.env.COMPANY_ID) || null;
     const failed = failedVendorEmails(cid);
     const known = [...learnedVendorLogins(cid).map((v) => ({ name: v.name, email: v.email })), ...(await vendorLogins())].filter(

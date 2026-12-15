@@ -6,7 +6,7 @@ import { orchestrate } from "../src/support/orchestrator.js";
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { validatePlan } from "../src/plan/steps.js";
-import { runPlan } from "../src/plan/runPlan.js";
+import { runPlan, partialPlanResult } from "../src/plan/runPlan.js";
 import { EvidenceCollector } from "../src/oracle/evidence.js";
 import { FlowRecorder } from "../src/support/flowRecorder.js";
 import { judge } from "../src/oracle/oracle.js";
@@ -21,6 +21,33 @@ const companyId = COMPANY_ID ? Number(COMPANY_ID) : null;
 
 test.afterAll(async () => {
   await closeDb().catch(() => {});
+});
+
+/** Set once the run's result file is written; if it never is, afterEach writes what the run did get to. */
+let resultWritten = false;
+
+/**
+ * A run cut off before runPlan returned (the test's time limit, a crash, a thrown stop) used to save no result:
+ * Sessions and Argus then said "ended before any step, with no reason" for runs that had done steps (ARG-FT9LM).
+ * Playwright runs this hook after a timeout too, so the steps done, the step it was on and why it ended are kept.
+ */
+test.afterEach(async ({}, info) => {
+  if (resultWritten || !process.env.UI_PLAN_RESULT) return;
+  const why =
+    info.status === "timedOut"
+      ? `the run's time limit (${Math.round(info.timeout / 60_000)} min) ran out`
+      : info.error?.message
+        ? String(info.error.message).split("\n").filter(Boolean).pop()!.slice(0, 400)
+        : `it ended (${info.status}) before its last step`;
+  const partial = partialPlanResult(why);
+  if (!partial) return;
+  try {
+    mkdirSync(dirname(process.env.UI_PLAN_RESULT), { recursive: true });
+    writeFileSync(process.env.UI_PLAN_RESULT, JSON.stringify(partial, null, 2));
+    console.log(`[plan] ended early — ${why}; kept the ${partial.steps.length} step(s) it got to`);
+  } catch {
+    /* nowhere to write */
+  }
 });
 
 /**
@@ -306,6 +333,7 @@ test("planned test case", async ({ page }) => {
   if (result && process.env.UI_PLAN_RESULT) {
     mkdirSync(dirname(process.env.UI_PLAN_RESULT), { recursive: true });
     writeFileSync(process.env.UI_PLAN_RESULT, JSON.stringify({ ...result, verdict, ...(trace ? { trace } : {}) }, null, 2));
+    resultWritten = true;
   }
   if (failure) {
     failure.message = `[${verdict.kind}] ${verdict.title}\n${verdict.rationale}\n\n${failure.message}`;

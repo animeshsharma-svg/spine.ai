@@ -216,12 +216,157 @@ const HARNESS: Array<[RegExp, string]> = [
   [/\b(?:hold|holds|held|holding|replay|replays|delay|delays)\b[^.;]{0,40}\b(?:response|request|result|message)s?\b/i, "holding or replaying a backend response"],
   [/\b(?:outage|unavailable|take (?:it |the \w+ )?down|stop(?:s|ped)? the [\w -]*service|kill(?:s|ed)? the [\w -]*service|fault injection|inject(?:s|ed)? (?:a |an )?(?:fault|failure|error))\b/i, "forcing a service outage"],
   [/\b(?:network (?:panel|tab|traffic|responses?)|devtools|request traces?|server logs?|trace shows|from the trace)\b/i, "reading network traffic or traces"],
-  [/\b(?:rails console|run the (?:sql|query)|database query|select .* from|read-only (?:db|database)|approved (?:inspection|read-only) tool)\b/i, "read-only database access"],
+  // "select .* from" read every "Select Purchase from the list" as SQL (15 Dec): only a real query counts
+  [/\b(?:rails console|run the (?:sql|query)|database query|select\s+(?:\*|[a-z_][a-z0-9_]*(?:\s*,\s*[a-z_][a-z0-9_]*)*)\s+from\s+[a-z_][a-z0-9_]*(?=\s+where\b|\s*;|\s*$)|read-only (?:db|database)|approved (?:inspection|read-only) tool)\b/i, "read-only database access"],
   [/\b(?:remove[sd]? (?:only )?(?:the )?document_match|configuration tooling|edit(?:s|ed)? the (?:datasource )?config(?:uration)?|rename[sd]? (?:the )?datasource|deactivate[sd]? (?:each|the) (?:test )?datasource)\b/i, "changing configuration on UAT"],
 ];
 export function harnessNeed(c: { steps?: string[]; preconditions?: string }): string {
   const text = `${(c.steps ?? []).join(" ")} ${c.preconditions ?? ""}`;
   return [...new Set(HARNESS.filter(([re]) => re.test(text)).map(([, need]) => need))].join("; ");
+}
+
+/**
+ * A case whose title, harness field and notes disagree about needing developer help (15 Dec, a client PRD: titled
+ * "[needs dev harness]", harness "read-only database access", and the note "no developer harness is needed").
+ * Returns each disagreement in plain words; [] when the case is consistent.
+ */
+const SAYS_NO_HARNESS = /\b(?:no (?:developer|dev) (?:harness|help|tooling)(?: is)? (?:needed|required)|(?:harness|developer help|dev tooling) is not (?:needed|required)|without (?:a |any )?(?:developer|dev) (?:harness|help|tooling)|(?:a )?manual tester can run (?:it|this) (?:alone|without))\b/i;
+const ASKS_DB = /\b(?:read-only (?:db|database)|database access|run (?:the |a )?(?:sql|query)|db query)\b/i;
+/** What a tester cannot make or see for themselves: another client's screens, an approved baseline, a reference list. */
+export const REFERENCE = /\b(?:screenshots?|recordings?|baseline|reference (?:data|list|values?|screens?)|approved [\w ]{0,30}(?:list|values?|screens?|recordings?|screenshots?)|same as (?:on |in )?(?:the )?(?:other|another|\w+ client)|as on (?:the )?other client|expected list)\b/i;
+
+/** Test data a tester finds for themselves: an existing, eligible record or option with some property. */
+const PICK_ONLY = /\b(?:eligible|fixtures?|giving at least|with at least|at least (?:two|2|three|3) (?:matches|options)|existing [\w-]+ (?:records?|dropdowns?|fields?|options?|requests?))\b/i;
+/** Data only a developer can hand over: what the PRD calls unchanged / the same as elsewhere, with no copy of it. */
+export const REF_NEED = /\b(?:inventor(?:y|ies)|reference (?:artifacts?|data|lists?|values?|screens?)|baseline|screenshots?|recordings?|approved [\w ]{0,30}(?:artifacts?|lists?|values?|screens?|recordings?)|unchanged [\w ]{0,20}(?:lists?|fields?|sections?|values?)|same as (?:on |in )?(?:the )?(?:other|another|\w+ client))\b/i;
+
+/** A harness that only confirms: the database, a read-only lookup, logs, traces, the browser console. */
+const CONFIRM_ONLY = /\b(?:read-only|database|db|lookups?|query|queries|sql|traces?|logs?|console|network (?:tab|panel)|devtools)\b/i;
+/** A harness that changes how the system behaves while the case runs: that one is real. */
+const TOOLING = /\b(?:hold|holds|held|holding|scheduler|pause[sd]?|pausing|replay\w*|delay\w*|outage|inject\w*|fault|mock\w*|stub\w*|intercept\w*|throttl\w*|feature flag|switch(?:es|ed)? (?:the )?(?:flag|config))\b/i;
+
+/** A last line the tester may skip: the developer confirms the data, the case still passes or fails on the screen. */
+export const OPTIONAL_DEV = /^\s*(?:dev check \(optional\)|db \(dev check\))\s*:/i;
+export const DEV_LINE = "Dev check (optional):";
+
+/**
+ * RUNNABLE WITHOUT DEVELOPER HELP (15 Dec, a client PRD: 16 of 81 cases leaned on a harness or a developer's reference
+ * data; benchmark PRD finding 10: a harness case was the twin of a plain case). In order:
+ *  1. a harness the steps don't need (the database or a trace only CONFIRMS what the screen already shows) is
+ *     cleared, and the confirmation becomes the case's optional last line "Dev check (optional): …";
+ *  2. a harness case that repeats a plain case of its scenario goes, its check kept on the plain case as that line;
+ *  3. title, harness field and notes are made to agree; what still disagrees is listed (the writer logs it rejected).
+ */
+export function settleRunnability<T extends { id: string; scenario: string; steps: string[]; preconditions?: string; expected: string; qaComment?: string; harness?: string; scenarioId?: string }>(cases: T[]): { cases: T[]; log: string[]; rejected: string[] } {
+  const log: string[] = [];
+  const bare = (t: string) => t.replace(/^\s*\[needs dev harness\]\s*/i, "");
+  const plainWords = (t: string) => toks(bare(t)).filter((w) => !/^(?:db|database|dev|developer|harness|query|sql|trace|traces|logs?|read|only|confirm\w*|check\w*|verif\w*)$/.test(w));
+  const lineOf = (c: T) => `${DEV_LINE} ${lineText(c.expected.split("\n").filter((l) => !OPTIONAL_DEV.test(l)).join(" ")).replace(/\.$/, "")} (${lineText(c.harness) || "developer"}).`;
+  let out = cases.map((c) => ({ ...c }));
+  // 1. a harness the steps do not need
+  for (const c of out) {
+    const need = lineText(c.harness);
+    if (!need) continue;
+    const stepsNeed = harnessNeed({ steps: c.steps, preconditions: c.preconditions });
+    // reference material only a developer has (another client's screenshots, a baseline list) is not a confirmation:
+    // that case stays as it is (a missing input — see blockedOnReference)
+    // only a CONFIRMATION (the database, a lookup, logs, the console) of what the screen shows is cleared; real tooling
+    // (holding a response, a scheduler) stays, and so does data only a developer has (left to blockedOnReference)
+    // test data the tester can pick on the screen ("identify an eligible dropdown giving at least two matches") is
+    // not a developer's job: cleared, with what to pick in the notes
+    if (!stepsNeed && PICK_ONLY.test(need) && !TOOLING.test(need) && !REF_NEED.test(need)) {
+      log.push(`${c.id}: the tester can pick this test data on screen (${need.slice(0, 80)}) — harness cleared`);
+      c.harness = undefined;
+      c.scenario = bare(c.scenario);
+      c.qaComment = `Pick: ${need.replace(/^developer must (?:identify|prepare|supply|provide)(?: or \w+)?\s*/i, "").replace(/\.$/, "")}.${(c.qaComment ?? "").replace(/\bNeeds:[^.]*\.\s*/i, "") ? ` ${(c.qaComment ?? "").replace(/\bNeeds:[^.]*\.\s*/i, "").trim()}` : ""}`;
+      continue;
+    }
+    if (!stepsNeed && CONFIRM_ONLY.test(need) && !TOOLING.test(need) && !REFERENCE.test(need)) {
+      const line = lineOf(c);
+      log.push(`${c.id}: the steps need no developer (${need} only confirms what the screen shows) — harness cleared, kept as "${DEV_LINE}"`);
+      c.harness = undefined;
+      c.scenario = bare(c.scenario);
+      c.qaComment = (c.qaComment ?? "").replace(/\bNeeds:[^.]*\.\s*/i, "").trim() || undefined;
+      if (!c.expected.includes(DEV_LINE)) c.expected = `${c.expected}\n${line}`;
+    }
+  }
+  // 2. harness twins of a plain case in the same scenario
+  const drop = new Set<string>();
+  for (const h of out.filter((c) => c.harness)) {
+    const twin = out.find((p) => !p.harness && p.id !== h.id && p.scenarioId === h.scenarioId && !drop.has(p.id) && jaccard(plainWords(p.scenario), plainWords(h.scenario)) >= 0.6);
+    if (!twin) continue;
+    twin.expected = `${twin.expected}\n${lineOf(h)}`;
+    drop.add(h.id);
+    log.push(`${h.id}: the harness twin of ${twin.id} — its check kept on ${twin.id} as "${DEV_LINE}"`);
+  }
+  out = out.filter((c) => !drop.has(c.id));
+  // 3. title, harness and notes agree
+  const rejected: string[] = [];
+  for (const c of out) {
+    const need = lineText(c.harness);
+    if (need && !c.scenario.startsWith(HARNESS_TAG)) c.scenario = `${HARNESS_TAG} ${c.scenario}`;
+    if (!need && c.scenario.startsWith(HARNESS_TAG)) c.scenario = bare(c.scenario);
+    if (need && SAYS_NO_HARNESS.test(c.qaComment ?? "")) c.qaComment = (c.qaComment ?? "").split(/(?<=[.;])\s+/).filter((x) => !SAYS_NO_HARNESS.test(x)).join(" ").trim() || undefined;
+    const left = contradictions(c);
+    if (left.length) rejected.push(`${c.id}: ${left.join("; ")}`);
+  }
+  return { cases: out, log, rejected };
+}
+
+/**
+ * REFERENCE DATA NOBODY HAS (15 Dec, a client PRD: "unchanged field lists" and "the same as <another product>" spread a developer
+ * dependency over many cases). Cases whose harness asks for such data are grouped by the missing input; per input ONE
+ * case stays, marked BLOCKED (status "Blocked", title "BLOCKED: …", the input named), and the others lose the
+ * dependency — they check what the screen shows on its own. Each missing input becomes an open question.
+ */
+export function blockedOnReference<T extends { id: string; scenario: string; expected: string; qaComment?: string; harness?: string; status: string }>(cases: T[]): { cases: T[]; log: string[]; questions: string[] } {
+  const log: string[] = [];
+  const questions: string[] = [];
+  const GENERIC = new Set(["developer", "must", "supply", "provid", "identify", "prepar", "all", "four", "each", "the", "and", "for", "stat", "current", "configur"].map((w) => w));
+  const key = (need: string) => [...contentWords(need)].filter((w) => !GENERIC.has(w));
+  // a case the writer already titled "BLOCKED: …" is blocked (the cleanup sets every status to Suggested)
+  const out = cases.map((c) => (/^\s*BLOCKED:/i.test(c.scenario) ? { ...c, status: "Blocked" } : { ...c }));
+  const deps = out.filter((c) => c.harness && REF_NEED.test(c.harness) && !TOOLING.test(c.harness));
+  const clusters: Array<{ words: string[]; members: T[] }> = [];
+  for (const c of deps) {
+    const w = key(c.harness!);
+    const hit = clusters.find((k) => jaccard(k.words, w) >= 0.3);
+    if (hit) {
+      hit.members.push(c);
+      hit.words = [...new Set([...hit.words, ...w])];
+    } else clusters.push({ words: w, members: [c] });
+  }
+  const bare = (t: string) => t.replace(/^\s*(?:\[needs dev harness\]|BLOCKED:)\s*/i, "");
+  for (const k of clusters) {
+    const [rep, ...rest] = k.members;
+    const input = lineText(rep.harness).replace(/^developer must (?:identify and )?(?:supply|provide|share|identify)\s*/i, "").replace(/\.$/, "");
+    rep.status = "Blocked";
+    rep.scenario = `BLOCKED: ${bare(rep.scenario)}`;
+    rep.qaComment = `Missing input: ${input}.${(rep.qaComment ?? "").replace(/\bNeeds:[^.]*\.\s*/i, "").trim() ? ` ${(rep.qaComment ?? "").replace(/\bNeeds:[^.]*\.\s*/i, "").trim()}` : ""}`;
+    rep.harness = undefined;
+    questions.push(`Missing reference data: ${input} — the PRD gives no copy of it; ${rep.id} is blocked until it is provided.`);
+    log.push(`${rep.id}: BLOCKED until ${input.slice(0, 90)}${rest.length ? ` — ${rest.map((r) => r.id).join(", ")} no longer depend on it` : ""}`);
+    for (const r of rest) {
+      r.harness = undefined;
+      r.scenario = bare(r.scenario);
+      r.qaComment = `Checks what the screen shows; the comparison with ${input.slice(0, 80)} is ${rep.id} (blocked).${(r.qaComment ?? "").replace(/\bNeeds:[^.]*\.\s*/i, "").trim() ? ` ${(r.qaComment ?? "").replace(/\bNeeds:[^.]*\.\s*/i, "").trim()}` : ""}`;
+    }
+  }
+  return { cases: out, log, questions };
+}
+
+export function contradictions(c: { scenario?: string; harness?: string; qaComment?: string; expected?: string; steps?: string[] }): string[] {
+  const out: string[] = [];
+  const tagged = (c.scenario ?? "").startsWith(HARNESS_TAG);
+  const need = lineText(c.harness);
+  const notes = `${c.qaComment ?? ""} ${(c.expected ?? "").split("\n").filter((l) => !OPTIONAL_DEV.test(l)).join(" ")}`;
+  if (tagged && !need) out.push("titled [needs dev harness] but names nothing a developer must provide");
+  if (need && !tagged) out.push(`needs ${need} but the title is not tagged ${HARNESS_TAG}`);
+  if ((tagged || need) && SAYS_NO_HARNESS.test(notes)) out.push("says it needs a developer harness and, in its notes, that none is needed");
+  // "no database access … is needed" says the opposite: sentences that deny the need are left out
+  const asks = `${notes} ${(c.steps ?? []).join(" ")}`.split(/(?<=[.;])\s+/).filter((x) => !/\b(?:no|not|without|never)\b[^.;]{0,40}\b(?:database|db|query|harness|sql)\b|\b(?:database|db|harness)\b[^.;]{0,40}\b(?:is|are) not (?:needed|required)\b/i.test(x)).join(" ");
+  if (!tagged && !need && ASKS_DB.test(asks)) out.push("asks for database access but is not flagged as needing a developer");
+  return out;
 }
 
 /** The two sides a P2P case can sit on; a case that touches both is two cases (one login, one copy each). */
@@ -336,6 +481,38 @@ export function coverageOf(
   });
 }
 
+/**
+ * THE MAP FROM WHAT THE CASES DO (15 Dec, a client PRD: R3 / R68 / R69 read NOT COVERED although TC-01.x, TC-07.x and
+ * TC-08.x exercise them in their steps). A product rule no case claims is given to the case whose steps and expected
+ * result carry most of its meaning words (at least half, at least two); a rule about a role or access may also be met
+ * by the case's preconditions (benchmark PRD, finding 12: "Buyer can filter" is proved by a case run as the Buyer that filters).
+ * Returns the cases (sourceStep extended) and one log line per rule added.
+ */
+export function coverFromContent<T extends { id: string; steps: string[]; expected: string; preconditions?: string; sourceStep: string }>(rules: CoverRule[], cases: T[]): { cases: T[]; log: string[] } {
+  const log: string[] = [];
+  const out = cases.map((c) => ({ ...c }));
+  const claimed = (id: string) => out.some((c) => new RegExp(`\\b${id}\\b`).test(c.sourceStep.split("·")[0]));
+  for (const r of rules) {
+    if (isProcessRule(r) || claimed(r.id)) continue;
+    const rw = [...contentWords(r.text.replace(/\b(?:N?FR|REQ|BR)[-_ ]?\d+(?:\.\d+)?\b/gi, " ").replace(/\b[a-z]+[_-]\d+\b/gi, " "))];
+    if (rw.length < 2) continue;
+    const roleRule = r.kind === "role" || /\b(?:access|role|buyer|vendor|approver|admin|user without)\b/i.test(r.text);
+    let best: { c: T; s: number } | undefined;
+    for (const c of out) {
+      const cw = contentWords(`${c.steps.join(" ")} ${c.expected}${roleRule ? ` ${c.preconditions ?? ""}` : ""}`);
+      const hit = rw.filter((w) => cw.has(w)).length;
+      const sc = hit / rw.length;
+      if (hit >= 2 && sc >= 0.5 && (!best || sc > best.s)) best = { c, s: sc };
+    }
+    if (!best) continue;
+    const c = best.c;
+    const ids = [...new Set([...(c.sourceStep.split("·")[0].match(/\bR\d+\b/g) ?? []), r.id])];
+    c.sourceStep = `PRD ${ids.join(", ")}${c.sourceStep.includes("·") ? ` ·${c.sourceStep.split("·").slice(1).join("·")}` : ""}`;
+    log.push(`${r.id}: covered by ${c.id} (its steps and expected result exercise it — ${Math.round(best.s * 100)}% of its words)`);
+  }
+  return { cases: out, log };
+}
+
 // ── open questions ──────────────────────────────────────────────────────────
 
 /** "Section 2 R9: What maximum time…" and "In §2, what upper bound…" are one question: the first one stays. */
@@ -390,12 +567,12 @@ export function renumber<T extends { id: string; scenarioId?: string }>(cases: T
 export function formatIssues(c: { steps: string[]; preconditions?: string; expected?: string; testData?: string; scenario?: string; side?: string; prdRef?: string; harness?: string; client?: string }): string[] {
   const out: string[] = [];
   const n = c.steps.length;
-  if (n < 2 || n > 6) out.push(`${n} steps (keep 2-6)`);
+  if (n < 2 || n > 5) out.push(`${n} steps (keep 2-5)`);
   const pre = c.preconditions ?? "";
   if (pre.length > 220 || (pre.match(/[.;](\s|$)/g) ?? []).length > 2) out.push("preconditions longer than one line");
   if ((c.expected ?? "").length > 420) out.push("expected result longer than ~3 lines");
   const checks = checksIn(c.expected);
-  if (checks > 3) out.push(`${checks} checks in the expected result — split into cases of at most 3 related checks, so one failure points to one cause`);
+  if (checks > 4) out.push(`${checks} checks in the expected result — keep one component's related checks, at most 4, so one failure points to one cause`);
   if (sidesOf(c).length > 1) out.push("tests the vendor portal and the buyer side in one case — split it, one side (one login, one copy) per case");
   if (!lineText(c.prdRef)) out.push("no PRD reference (its own case id and/or section)");
   const all = `${c.steps.join(" ")} ${c.testData ?? ""} ${pre}`;
@@ -405,6 +582,166 @@ export function formatIssues(c: { steps: string[]; preconditions?: string; expec
   const need = harnessNeed(c);
   if (need && !c.harness && !(c.scenario ?? "").startsWith(HARNESS_TAG)) out.push(`needs dev tooling (${need}) — rewrite as a black-box check, or keep it with harness set`);
   return out;
+}
+
+// ── priority ────────────────────────────────────────────────────────────────
+
+/** P2 by nature: how a screen looks or holds up, not whether it works (15 Dec). */
+const COSMETIC = /\b(layout|alignment|aligned|overlap|truncat\w*|visual\w*|cosmetic|font|colou?r|spacing|scroll\w*|tooltip|placeholder text|long (?:text|names?|labels?)|rapid\w*|repeated(?:ly)? (?:click|open|switch)\w*|stabilit\w*|crash\w*|flicker\w*|performance|load time|responsive\w*)\b/i;
+const ACCESS = /\b(access|permission|role|unauthori[sz]ed|not allowed to (?:see|open|reach)|cannot (?:see|open|reach)|denied)\b/i;
+const BLOCKING = /\b(required|mandatory|validation|blocked|cannot (?:save|submit|proceed)|is refused|not saved)\b/i;
+const DATA_LOSS = /\b(data loss|lost|loses|deleted|overwrit\w*|not saved|disappear\w*|duplicat\w*|kept|retain\w*)\b/i;
+
+/**
+ * Priorities by what a case protects (15 Dec, a client PRD: 28 of 81 cases were P0 because every per-variant copy kept it):
+ *  P0 = the core flow working at all, a blocking validation, data loss, access control · P1 = secondary behaviour ·
+ *  P2 = cosmetic, edge, stability. Then, per scenario, the core happy-path case is never below its edge / negative /
+ *  boundary cases (benchmark PRD, finding 14); then at most ~25% P0 — the least important P0s go to P1, edge cases before core ones.
+ */
+export function settlePriorities<T extends { id: string; scenario: string; expected: string; type: string; priority: string; scenarioId?: string; harness?: string }>(cases: T[], cap = 0.25): { cases: T[]; log: string[] } {
+  const log: string[] = [];
+  const out = cases.map((c) => ({ ...c }));
+  const rank = (p: string) => ({ P0: 0, P1: 1, P2: 2 })[p as "P0"] ?? 1;
+  const set = (c: T, p: "P0" | "P1" | "P2", why: string) => {
+    if (c.priority === p) return;
+    log.push(`${c.id}: ${c.priority} → ${p} (${why})`);
+    c.priority = p;
+  };
+  const text = (c: T) => `${c.scenario} ${c.expected}`;
+  const edgeType = (c: T) => /^(Edge|Boundary|Negative|Performance)$/.test(c.type);
+  // 1. cosmetic / stability → P2; a harness case is never P0
+  for (const c of out) {
+    if (COSMETIC.test(c.scenario) && !ACCESS.test(text(c)) && !BLOCKING.test(text(c)) && c.priority !== "P2") set(c, "P2", "cosmetic, edge or stability");
+    if (c.harness && c.priority === "P0") set(c, "P1", "needs a developer harness");
+  }
+  // 2. per scenario: the core happy path is never below its edge cases
+  const groups = new Map<string, T[]>();
+  for (const c of out) groups.set(c.scenarioId ?? c.id, [...(groups.get(c.scenarioId ?? c.id) ?? []), c]);
+  const coreOf = (g: T[]) => g.find((c) => c.type === "Positive" && !c.harness);
+  for (const g of groups.values()) {
+    const core = coreOf(g);
+    if (!core) continue;
+    const top = g.filter((c) => c !== core && edgeType(c)).reduce((m, c) => Math.min(m, rank(c.priority)), 9);
+    if (top < rank(core.priority)) set(core, (["P0", "P1", "P2"] as const)[top], "the core case of its scenario is never below its edge cases");
+  }
+  // 3. at most `cap` of the suite P0: demote the least important first
+  const limit = Math.max(1, Math.floor(cap * out.length));
+  const score = (c: T): number => {
+    const t = text(c);
+    let s = { Security: 5, Negative: 4, Positive: 3, Integration: 3, Regression: 2, Boundary: 2, Edge: 1, Performance: 1, Observation: 0 }[c.type] ?? 2;
+    if (ACCESS.test(t)) s += 1.5;
+    if (BLOCKING.test(t)) s += 1;
+    if (DATA_LOSS.test(t)) s += 1;
+    return s;
+  };
+  // a core case scores at least what its group's edge cases score, so the edges go first
+  const eff = new Map<T, number>();
+  for (const g of groups.values()) {
+    const core = coreOf(g);
+    for (const c of g) eff.set(c, score(c));
+    if (core) eff.set(core, Math.max(score(core), ...g.filter((c) => c !== core && edgeType(c)).map((c) => score(c) + 0.1)));
+  }
+  const p0 = out.filter((c) => c.priority === "P0");
+  if (p0.length > limit) {
+    const order = [...p0].sort((a, b) => eff.get(a)! - eff.get(b)! || out.indexOf(b) - out.indexOf(a));
+    for (const c of order.slice(0, p0.length - limit)) set(c, "P1", `P0 kept to about ${Math.round(cap * 100)}% of the suite; this one protects less than the P0s kept`);
+  }
+  return { cases: out, log };
+}
+
+// ── the volume budget ───────────────────────────────────────────────────────
+
+/**
+ * How many distinct requirements a PRD states, for the case budget (15 Dec: at most 1.3× of them). A PRD that numbers
+ * its requirements (FR-01, NFR-02, REQ-7 …) is counted by those ids; otherwise its product rules are, at 0.6 each —
+ * the reader splits one requirement into about two rules (one per sentence).
+ */
+export function requirementCount(rules: CoverRule[]): { count: number; how: string } {
+  const product = rules.filter((r) => !isProcessRule(r));
+  const ids = new Set(product.map((r) => r.text.match(/^\s*\(?((?:N?FR|REQ|BR|UR|US|SR)[-_ ]?\d+(?:\.\d+)?)\b/i)?.[1]?.toUpperCase().replace(/[_ ]/g, "-")).filter(Boolean));
+  if (ids.size >= 3) return { count: ids.size, how: `${ids.size} numbered requirements` };
+  const n = Math.max(1, Math.ceil(product.length * 0.6));
+  return { count: n, how: `${product.length} product rules × 0.6` };
+}
+export const caseBudget = (rules: CoverRule[]) => Math.max(4, Math.ceil(1.3 * requirementCount(rules).count));
+
+// ── one case per check, not per variant ─────────────────────────────────────
+
+const toks = (t: string) => (t.toLowerCase().match(/[a-z0-9]+/g) ?? []);
+const jaccard = (a: string[], b: string[]) => {
+  const A = new Set(a), B = new Set(b);
+  const inter = [...A].filter((x) => B.has(x)).length;
+  return inter / (new Set([...A, ...B]).size || 1);
+};
+/** The words two titles do NOT share, when they share a prefix and a suffix: "Purchase form dropdowns filter" vs
+ *  "BOQ form dropdowns filter" → ["purchase", "boq"]. Undefined when they differ by more than a variant name. */
+function variantSpan(a: string, b: string): [string, string] | undefined {
+  const A = toks(a), B = toks(b);
+  let p = 0;
+  while (p < A.length && p < B.length && A[p] === B[p]) p++;
+  let q = 0;
+  while (q < A.length - p && q < B.length - p && A[A.length - 1 - q] === B[B.length - 1 - q]) q++;
+  const mA = A.slice(p, A.length - q), mB = B.slice(p, B.length - q);
+  if (!mA.length || !mB.length || mA.length > 4 || mB.length > 4 || p + q < 3) return undefined;
+  return [mA.join(" "), mB.join(" ")];
+}
+const without = (t: string, v: string) => toks(t).join(" ").replace(new RegExp(`\\b${v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "g"), " ").split(/\s+/).filter(Boolean);
+
+/**
+ * The same check written once per variant (15 Dec, a client PRD: "dropdowns filter partial text" × Purchase / BOQ /
+ * Amendment / General, each a P0) becomes ONE case: the first copy stays, its title loses the variant's name, its
+ * test data starts "Repeat for each: …", and it keeps the rules and PRD references of all the copies. Copies must sit
+ * in the same scenario, on the same side, of the same type, and match word for word once the variant's name is taken
+ * out of their title, steps and expected result. Returns the cases and one log line per merge.
+ */
+export function collapseVariants<T extends { id: string; scenario: string; steps: string[]; expected: string; testData: string; type: string; side?: string; scenarioId?: string; priority: string; sourceStep: string; prdRef?: string }>(cases: T[]): { cases: T[]; log: string[] } {
+  const log: string[] = [];
+  const gone = new Set<string>();
+  const out: T[] = [];
+  const rank = (p: string) => ({ P0: 0, P1: 1, P2: 2 })[p as "P0"] ?? 3;
+  for (let i = 0; i < cases.length; i++) {
+    const a = cases[i];
+    if (gone.has(a.id)) continue;
+    const variants: string[] = [];
+    let merged: T = a;
+    for (let j = i + 1; j < cases.length; j++) {
+      const b = cases[j];
+      if (gone.has(b.id) || b.scenarioId !== a.scenarioId || b.type !== a.type || (b.side ?? "") !== (a.side ?? "")) continue;
+      const span = variantSpan(a.scenario, b.scenario);
+      if (!span) continue;
+      const [va, vb] = span;
+      const body = (c: T, v: string) => without(`${c.steps.join(" ")} ${c.expected}`, v);
+      if (jaccard(body(a, va), body(b, vb)) < 0.8) continue;
+      if (!variants.length) variants.push(va);
+      if (!variants.includes(vb)) variants.push(vb);
+      gone.add(b.id);
+      const rules = new Set([...(merged.sourceStep.split("·")[0].match(/\bR\d+\b/g) ?? []), ...(b.sourceStep.split("·")[0].match(/\bR\d+\b/g) ?? [])]);
+      const tail = merged.sourceStep.includes("·") ? ` ·${merged.sourceStep.split("·").slice(1).join("·")}` : "";
+      const refs = [...new Set([...(merged.prdRef ?? "").split(/,\s*/), ...(b.prdRef ?? "").split(/,\s*/)].map((x) => x.trim()).filter(Boolean))];
+      merged = { ...merged, sourceStep: `PRD ${[...rules].join(", ") || "—"}${tail}`, prdRef: refs.join(", ") || merged.prdRef, priority: rank(b.priority) < rank(merged.priority) ? b.priority : merged.priority };
+      log.push(`${b.id}: the same check as ${a.id} for another variant ("${vb}") — merged into ${a.id}`);
+    }
+    if (variants.length) {
+      const label = (v: string) => a.scenario.match(new RegExp(`\\b${v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "\\s+")}\\b`, "i"))?.[0] ?? v;
+      const names = variants.map((v) => (cases.map((c) => c.scenario.match(new RegExp(`\\b${v.replace(/ /g, "\\s+")}\\b`, "i"))?.[0]).find(Boolean) ?? v).replace(/^(?:a|an|the)\s+/i, ""));
+      // the variant's name leaves the title ("Purchase form dropdowns …" → "Form dropdowns …", "in every BOQ dropdown"
+      // → "in every dropdown"); after a preposition with no noun following it becomes "each type" ("Switch back to BOQ
+      // without …" → "Switch back to each type without …")
+      const re = new RegExp(`(\\b\\w+\\b)?(\\s*)\\b${label(variants[0]).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b\\s*(\\w+)?`, "i");
+      const title = a.scenario
+        .replace(re, (_m, before = "", _sp, after = "") => {
+          const prep = /^(?:to|from|on|in|into|for|with|by|of|between)$/i.test(before);
+          const bare = !after || /^(?:without|and|then|while|after|before|again|or)$/i.test(after);
+          return `${before}${prep && bare ? " each type" : ""} ${after}`;
+        })
+        .replace(/\s{2,}/g, " ")
+        .trim();
+      const repeat = `Repeat for each: ${names.join(", ")}`;
+      merged = { ...merged, scenario: title ? title[0].toUpperCase() + title.slice(1) : a.scenario, testData: merged.testData.startsWith("Repeat for each:") ? merged.testData : `${repeat}\n${merged.testData}`.trim() };
+    }
+    out.push(merged);
+  }
+  return { cases: out, log };
 }
 
 // ── the document's text ─────────────────────────────────────────────────────

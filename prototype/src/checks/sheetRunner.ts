@@ -16,7 +16,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sheetCaseProse, sheetPrep, type SheetCase, compilePrepared } from "./sheetCases.js";
 import { compileTestCase, lintPlan } from "../agents/planner.js";
-import { saveTextPlan, storedTextPlan, textPlanIsFresh } from "./compiledUiText.js";
+import { saveTextPlan, storedTextPlan, testerHoldsThePoint, textPlanIsFresh } from "./compiledUiText.js";
 import { compileApiPlan, applyLineItemCount } from "../agents/apiPlanner.js";
 import { runApiPlan } from "./apiPlanRunner.js";
 import { apiResultInWords, API_CHECK_GUIDE, isServerError, wrongPlaceOnly, type HumanApiStep } from "./humanApi.js";
@@ -232,6 +232,16 @@ export function listSheetRuns(limit = 30): Array<Pick<SheetRun, "id" | "sheet" |
       for (const c of r.cases) counts[c.status] = (counts[c.status] ?? 0) + 1;
       return { id: r.id, sheet: r.sheet, startedAt: r.startedAt, endedAt: r.endedAt, status: r.status, total: r.total, counts };
     });
+}
+
+/**
+ * The verdict words when a failed step ran into Procol's own crash page (runPlan names it "Procol crashed — it
+ * showed its error page …"), else null. A crash page is the product failing, never an automation gap.
+ */
+export function crashWhy(detail: string, stepNo: number, words: string): string | null {
+  if (!/Procol crashed — it showed its error page/i.test(detail)) return null;
+  const rest = detail.replace(/^.*?Procol crashed — it showed its error page “Oops! Something Broke Down…” during \S+\.\s*/i, "").slice(0, 200);
+  return `At step ${stepNo} (${words}) Procol crashed: it showed its own error page “Oops! Something Broke Down…” instead of the screen.${rest ? ` ${rest}` : ""}`;
 }
 
 const SEV: Record<string, SheetBug["severity"]> = { critical: "Critical", high: "High", medium: "Medium", low: "Low" };
@@ -868,6 +878,9 @@ async function runUiCase(c: SheetCase, opts: { companyId: number; headed?: boole
   if (compiled.source === "fallback") return { ...base(c, "Not run", "The steps could not be turned into browser actions (the model gave no usable plan). Nothing was run in its place.", 0), startedFrom: sp?.why };
   if (compiled.coverage === "none" || !plan.steps.length)
     return { ...base(c, "Not run", `The automation has no step yet for: ${compiled.gaps.join("; ") || "what this case checks"}. Nothing was run in its place.`, 0), startedFrom: sp?.why };
+  // steps that only open the screen and hand the check to a person prove nothing of the case: say so, as above (15 Dec)
+  if (compiled.coverage === "partial" && testerHoldsThePoint(plan.steps))
+    return { ...base(c, "Not run", `The automation has no step yet for what this case checks: ${compiled.gaps.join("; ") || "its main point"}. Its steps would only open the screen and ask a person, so nothing was run in its place.`, 0), startedFrom: sp?.why };
   // Settings the plan needs (require_setting) that were not switched before the case (a fresh compile, or a
   // setting named in the case's words): switch them now, run, switch them back — the same path as Configs Needed.
   const applied = opts.applied ?? [];
@@ -1091,6 +1104,19 @@ async function runUiCase(c: SheetCase, opts: { companyId: number; headed?: boole
     } else if (/automation needs update|observation pass is not installed/.test(d)) {
       r.status = "Couldn't tell";
       r.why = `Step ${failedAt + 1} (${words}) could not be judged: ${d.slice(0, 200)}. The automation, not the product, fell short.`;
+    } else if (crashWhy(d, failedAt + 1, words)) {
+      // Procol replaced the screen with its own crash page: the product broke, as the UI oracle has said since
+      // 21 Oct. The sheet runner fell through to "automation gap, not a product bug" (ARG-NRRY8, 14 Dec).
+      r.status = "Fail";
+      r.why = crashWhy(d, failedAt + 1, words)!;
+      r.bug = {
+        title: `${c.title} — Procol crashed (“Oops! Something Broke Down…”) at ${words}`,
+        severity: "High",
+        whatHappened: r.why,
+        expected: c.expected,
+        where: f.evidence?.url,
+        shots: r.shots,
+      };
     } else if (/\blocator\.\w+: Timeout \d+ms exceeded|\bwaitFor: Timeout|strict mode violation|Target (page|context|browser) has been closed|page\.(goto|click|fill): Timeout/.test(d) && !f.evidence?.appSaid) {
       // the automation never reached the control (a Playwright timeout), so the screen was not judged: never a bug
       r.status = "Couldn't tell";

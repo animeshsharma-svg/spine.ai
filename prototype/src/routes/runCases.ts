@@ -181,6 +181,11 @@ export interface RunCase {
   side?: string;
   /** what a developer must provide before a manual tester can run it ("forcing a service outage"); "" = plain manual case */
   harness?: string;
+  /** the team's sheet columns (15 Dec): the screen, the control on it, who runs the case, one "Verify …" sentence */
+  page?: string;
+  component?: string;
+  user?: string;
+  description?: string;
   status: string;
   libraryId?: string;
   similarTo?: string;
@@ -463,6 +468,10 @@ function tidy(raw: any[], fromRun: boolean, backend?: RunBackend): RunCase[] {
         ...(lineText(c.knownRef) ? { knownRef: lineText(c.knownRef) } : {}),
         ...(lineText(c.side) ? { side: lineText(c.side) } : {}),
         ...(lineText(c.harness) ? { harness: lineText(c.harness) } : {}),
+        ...(lineText(c.page) ? { page: lineText(c.page) } : {}),
+        ...(lineText(c.component) ? { component: lineText(c.component) } : {}),
+        ...(lineText(c.user) ? { user: lineText(c.user) } : {}),
+        ...(lineText(c.description) ? { description: lineText(c.description) } : {}),
         status,
         libraryId,
         similarTo: libraryId ? undefined : similar(scenario),

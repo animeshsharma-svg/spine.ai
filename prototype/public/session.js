@@ -277,12 +277,15 @@
     if (!S.on || !S.open) return;
     let w = q$(".ss-working", el.narr);
     if (!w) {
-      w = node(`<div class="ss-working"><span class="ss-dot"></span><span class="ss-working-t"></span><span class="ss-clock"></span></div>`);
+      // a spinner and, under the words, WHY this part takes long (Aanya, 15 Dec; public/busy.js)
+      w = node(`<div class="ss-working" data-busy-own><span class="ss-dot busy-spin"></span><span class="ss-working-t"></span><span class="ss-clock"></span><span class="ss-working-why"></span></div>`);
       el.narr.appendChild(w);
     } else if (w !== el.narr.lastElementChild) {
       el.narr.appendChild(w);
     }
     q$(".ss-working-t", w).textContent = String(text ?? "").trim();
+    const why = q$(".ss-working-why", w);
+    if (why) why.textContent = window.Busy ? window.Busy.explain(text).why : "";
     tick();
   }
   function stopWorking() {

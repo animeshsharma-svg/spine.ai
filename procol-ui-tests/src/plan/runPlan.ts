@@ -340,6 +340,38 @@ export interface PlanResult {
   unverified?: boolean;
   /** The observation pass: what the runner saw on each screen it visited (observe.ts). */
   observations?: Observation[];
+  /** Why the run ended before its plan did (time limit, a crash, a thrown stop) — set only by cutShortResult. */
+  reason?: string;
+  endedEarly?: boolean;
+}
+
+/** What runPlan has done so far, kept outside it so a run cut off from outside can still say so. */
+interface LiveRun {
+  title: string;
+  results: StepResult[];
+  current?: { n: number; total: number; step: string; args?: Record<string, unknown>; started: number; doneBefore: number };
+}
+let liveRun: LiveRun | null = null;
+
+/**
+ * The result of a run that ended before runPlan returned: the steps it finished, the step it was on marked
+ * failed with `why`, and `why` as the reason. Pure, so it is unit-tested (scripts/cut-short-unit-tests.ts).
+ * Before this, a run cut off by the test's time limit or a throw saved no result at all, and Sessions and Argus
+ * showed it as "ended before any step, with no reason" (ARG-FT9LM, 14 Dec) although steps had run.
+ */
+export function cutShortResult(live: LiveRun | null, why: string, now = Date.now()): PlanResult | null {
+  if (!live) return null;
+  const steps = [...live.results];
+  const c = live.current;
+  if (c && steps.length === c.doneBefore) {
+    steps.push({ step: c.step, args: c.args, status: "failed", detail: `the run ended during step ${c.n} of ${c.total}: ${why}`, ms: now - c.started } as StepResult);
+  }
+  return { title: live.title, steps, passed: false, reason: why, endedEarly: true };
+}
+
+/** The current run's cut-short result (plan.spec.ts writes it when runPlan never returned). */
+export function partialPlanResult(why: string): PlanResult | null {
+  return cutShortResult(liveRun, why);
 }
 
 /** ask_tester parts handed to the explorer in this run (each gets its own evidence folder). */
@@ -3540,6 +3572,8 @@ async function runStep(s: RunState, step: PlanStep): Promise<string | undefined>
           // QA VENDORS ONLY, EVERY RUN (Animesh, 3 Dec 2026): "Invite Vendor" invites every vendor the product
           // suggests — 200+ real companies on PROCOL DEMO. On a QA-only run it is never pressed: the step is not done,
           // so the case stops here as blocked with this cause (nothing after it runs).
+          // Pressed (Aanya, 15 Dec 2026: "yes press invite vendor too"): a case about the "Invite Vendor" button presses
+          // it, and every vendor the product suggests is invited and emailed. Only a QA-only run still skips it.
           if (!allowRealVendors()) {
             s.notTested = `not tested — the case presses "Invite Vendor" (every vendor the product suggests), and runs use QA vendors only, so it was not pressed`;
             return `not pressed: "Invite Vendor" would invite every vendor the product suggests`;
@@ -3578,7 +3612,8 @@ async function runStep(s: RunState, step: PlanStep): Promise<string | undefined>
         // A COUNT THE CASE NAMES IS THE COUNT (6 Nov, plan-mw57y3sv: "invite 2 vendors" pressed Invite Vendor, 7
         // arrived, and the run's own participant check failed on its own doing). With no names, that many of the
         // product's suggestions are picked one by one; only when none can be does Invite Vendor take them all.
-        const want = !asked.length && a.count !== undefined && allowRealVendors() ? Number(a.count) : 0;
+        // nobody named and no count: a few (15 Dec), never the whole suggested list
+        const want = !asked.length && allowRealVendors() ? (a.count !== undefined ? Number(a.count) : CreateEventPage.REAL_INVITES) : 0;
         if (!added.length && want > 0) {
           const picked = await s.single.inviteSuggested(want).catch((e) => (console.log(`[single-stage] picking ${want} vendors one by one failed: ${(e as Error).message.split("\n")[0]}`), [] as string[]));
           if (picked.length) {
@@ -3587,9 +3622,9 @@ async function runStep(s: RunState, step: PlanStep): Promise<string | undefined>
               ? `invited the ${want} vendor${want === 1 ? "" : "s"} the case asked for: ${picked.join(", ")} (single-stage)`
               : `invited ${picked.length} of the ${want} vendors asked for (the product suggested no more): ${picked.join(", ")} (single-stage)`);
           }
-          console.log(`[single-stage] could not pick ${want} vendors one by one — pressing Invite Vendor, which takes every suggested vendor`);
         }
-        if (!added.length) await s.single.inviteVendor();
+        // never the whole suggested list (15 Dec): if a few could not be picked, the step is not done
+        if (!added.length) throw new Error(`not done: could not put ${want || "a few"} of the suggested vendors on the event one by one, and "Invite Vendor" would email every vendor the product suggests, so it was not pressed`);
         invitedVendors = allowRealVendors() ? added : added.filter((n) => isQaVendorName(n, qa));
         return swapNote(real) + (added.length ? `invited ${added.join(", ")} (single-stage)${pre}` : "invited every vendor the product suggested (single-stage)");
       }
@@ -3612,6 +3647,7 @@ async function runStep(s: RunState, step: PlanStep): Promise<string | undefined>
         // QA VENDORS ONLY, EVERY RUN (Animesh, 3 Dec 2026): "Invite Vendor" invites every vendor the product
         // suggests — 200+ real companies on PROCOL DEMO. On a QA-only run it is never pressed: the step is not done,
         // so the case stops here as blocked with this cause (nothing after it runs).
+        // Pressed (15 Dec: "yes press invite vendor too"); only a QA-only run still skips it.
         if (!allowRealVendors()) {
           s.notTested = `not tested — the case presses "Invite Vendor" (every vendor the product suggests), and runs use QA vendors only, so it was not pressed`;
           return `not pressed: "Invite Vendor" would invite every vendor the product suggests`;
@@ -4361,6 +4397,7 @@ export async function runPlan(page: Page, plan: TestPlan): Promise<PlanResult> {
 
   console.log(`[plan] ${plan.title} — ${plan.steps.length} step(s)${plan.context?.state ? ` on a ${plan.context.state} event built by API` : ""}`);
   const results: StepResult[] = [];
+  liveRun = { title: plan.title, results };
   const observations: Observation[] = [];
   const runId = process.env.QA_RUN_ID ?? `plan-${Date.now().toString(36)}`;
   installObserver(page, runId);
@@ -4442,6 +4479,7 @@ export async function runPlan(page: Page, plan: TestPlan): Promise<PlanResult> {
   for (let i = 0; i < plan.steps.length; i++) {
     const step = plan.steps[i];
     const started = Date.now();
+    liveRun.current = { n: i + 1, total: plan.steps.length, step: step.step, args: step.args, started, doneBefore: results.length };
     if (!failed && !stoppedBy) {
       const cmd = takeTold((t) => COMMAND.test(t))[0];
       if (cmd && /^\s*skip/i.test(cmd)) {

@@ -240,6 +240,9 @@ const widerAudience = (j: Journey): boolean => !!(j.audience || j.opts.alsoInvit
  * sign in bid (as many as the plan's bidders). Says who was invited and who
  * bids, because every invited vendor gets Procol's email.
  */
+/** Real vendors a built event invites when the case gives no number (15 Dec 2026). */
+const REAL_INVITES = 3;
+
 async function ensureEventVendors(j: Journey): Promise<void> {
   if (!j.opts.eventVendors || j.audience) return;
   const want = Math.max(1, j.plan.features.bidders ?? 1);
@@ -253,7 +256,9 @@ async function ensureEventVendors(j: Journey): Promise<void> {
     // A named number is honoured: "invite 3 vendors" went to all 195 suggested,
     // and the run still said it worked. The vendors who can sign in come first,
     // so the ones bidding are among those invited.
-    const cap = j.opts.inviteCount && j.opts.inviteCount > 0 ? Math.max(j.opts.inviteCount, bidders.length) : 0;
+    // No number asked: a few, not the whole list (Aanya, 15 Dec 2026: real vendors, "the ones the flow names + a
+    // few" — 160+ suggested vendors on PROCOL DEMO each got Procol's email). The bidders come first in the order.
+    const cap = Math.max(j.opts.inviteCount && j.opts.inviteCount > 0 ? j.opts.inviteCount : REAL_INVITES, bidders.length);
     const ordered = [...bidders.map((b) => b.v), ...suggested.filter((v) => !bidders.some((b) => b.v.uuid === v.uuid))];
     j.audience = (cap ? ordered.slice(0, cap) : ordered).map((v) => v.uuid);
     if (bidders.length) {

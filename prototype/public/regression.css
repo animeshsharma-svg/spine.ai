@@ -231,3 +231,39 @@ p.rg-flow-bad { padding-left: 12px; }
 #rg-root.rg-running .rg-rv-right:has(.rg-rv-side) img#rg-frame { flex: 1 1 50%; }
 .rg-rv-side { margin-top: 10px; display: flex; flex-direction: column; flex: 1 1 50%; min-height: 0; }
 .rg-rv-side img { width: 100%; flex: 1 1 auto; min-height: 0; object-fit: contain; object-position: top center; border: 1px solid var(--border-subtle); border-radius: 8px; background: #fff; }
+
+/* spinner + reason (busy.js): full in the browser pane, one line in the case row (the pane says why) */
+.rg-phase-pane { margin-top: 10px; }
+.rg-rv-wait .busy { background: transparent; padding: 6px 0 0; }
+.rg-rv-wait .busy small { display: none; }
+.rg-rv-empty + .rg-phase-pane .busy { margin-top: 0; }
+
+/* the prompt box: describe a journey, spine.ai ticks its steps and asks to run it (15 Dec) */
+.rg-chat { display: grid; gap: 12px; padding: 16px 16px 6px; }
+.rg-chat-box { display: flex; align-items: flex-end; gap: 10px; padding: 10px 10px 10px 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--card); box-shadow: var(--shadow-xs); transition: border-color .15s, box-shadow .15s; }
+.rg-chat-box:focus-within { border-color: var(--primary-border); box-shadow: 0 0 0 3px var(--primary-tint-2); }
+.rg-chat-box textarea { flex: 1; min-width: 0; min-height: 48px; max-height: 160px; resize: vertical; border: 0; outline: none; background: transparent; color: var(--text-strong); font: 400 15px/1.5 var(--font-sans); }
+.rg-chat-box textarea::placeholder { color: var(--text-2); }
+.rg-chat-box .pl-run { width: auto; height: 40px; flex: none; padding: 0 16px; font-size: 14px; }
+.rg-chat-hint { margin: -2px 4px 0; font-size: 13px; color: var(--text-2); }
+.rg-chat-log { display: grid; gap: 10px; }
+.rg-msg.me { justify-self: end; max-width: min(720px, 85%); padding: 9px 13px; border-radius: 14px 14px 4px 14px; background: var(--primary-tint-2); color: var(--text-strong); font-size: 14px; line-height: 1.5; }
+.rg-msg.bot { display: grid; gap: 10px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 14px; background: var(--card); font-size: 14px; line-height: 1.5; color: var(--text); }
+.rg-msg.bot p { margin: 0; }
+.rg-jq { color: var(--text-strong); font-weight: 600; }
+.rg-jstages { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.rg-jstages li { display: grid; grid-template-columns: 74px 1fr; gap: 12px; align-items: baseline; }
+.rg-jst { padding: 2px 6px; border-radius: 6px; background: var(--primary-tint-2); color: var(--primary-text); font: 600 11px/1.5 var(--font-mono); letter-spacing: .04em; text-transform: uppercase; text-align: center; }
+.rg-jexp { color: var(--text-2); font-size: 13px; }
+.rg-jexp b { color: var(--text-strong); }
+.rg-jnotes { padding: 8px 12px; border-radius: 10px; background: var(--tint-bg); font-size: 13px; color: var(--text-2); }
+.rg-jnotes b { display: block; margin-bottom: 2px; font-size: 11px; letter-spacing: .04em; text-transform: uppercase; color: var(--text-2); }
+.rg-jnotes ul { margin: 0; padding-left: 18px; }
+.rg-jdone { display: flex; gap: 8px; align-items: flex-start; padding: 8px 12px; border-radius: 10px; background: var(--ok-bg); color: var(--ok-text); font-size: 13.5px; }
+.rg-jdone .ico { width: 16px; height: 16px; flex: none; margin-top: 2px; }
+.rg-jhits { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 13.5px; }
+.rg-jhits li { display: flex; gap: 10px; align-items: baseline; min-width: 0; }
+.rg-jhits li span:not(.rg-pill) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rg-jacts { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.rg-jacts .pl-run { width: auto; height: 40px; padding: 0 18px; font-size: 14px; }
+@media (max-width: 600px) { .rg-chat-box { flex-direction: column; align-items: stretch; } .rg-jstages li { grid-template-columns: 1fr; gap: 2px; } .rg-jst { justify-self: start; } }

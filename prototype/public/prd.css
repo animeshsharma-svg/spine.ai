@@ -173,3 +173,50 @@
 .prd-field select, .prd-field input { height: 36px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--border-subtle); background: var(--card2); color: var(--text-strong); font: 500 13px/1 var(--font-sans); min-width: 180px; letter-spacing: 0; text-transform: none; }
 .prd-field-url input { min-width: 280px; }
 @media (max-width: 900px) { .prd-tile-cov { grid-column: span 1; } .prd-row { grid-template-columns: auto minmax(0, 1fr); } .prd-row .tag-v, .prd-st { display: none; } .prd-bar { position: static; } }
+
+/* ── Your test cases: the PRDs already written, as cards (prd.js recent(); 15 Dec) ───────────────────────── */
+.prd-lib { display: flex; flex-direction: column; gap: 14px; }
+.prd-lib-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.prd-lib-head h2 { margin: 0; font: 600 18px/1.3 var(--font-sans); color: var(--text-strong); display: flex; align-items: baseline; gap: 10px; }
+.prd-lib-n { font: 500 13px/1 var(--font-sans); color: var(--text-2); }
+.prd-lib-q { width: min(320px, 100%); height: 36px; box-sizing: border-box; padding: 0 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--card); color: var(--text-strong); font: 400 14px var(--font-sans); }
+.prd-lib-q:focus { outline: 2px solid var(--focus); outline-offset: 1px; }
+.prd-lib-none { margin: 0; color: var(--text-2); font-size: 14px; }
+.prd-lib-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: 14px; }
+.prd-card { box-sizing: border-box; display: flex; flex-direction: column; gap: 8px; padding: 18px 20px 16px; border-radius: 14px; border: 1px solid var(--border); background: var(--card); box-shadow: var(--shadow-xs); transition: border-color .15s, box-shadow .15s; min-width: 0; }
+.prd-card:hover { border-color: var(--primary-border); box-shadow: var(--shadow-md); }
+.prd-card-main { all: unset; box-sizing: border-box; cursor: pointer; display: flex; flex-direction: column; gap: 8px; flex: 1; min-width: 0; }
+.prd-card-main:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; border-radius: 8px; }
+.prd-card-top { display: flex; align-items: center; gap: 8px; font: 500 12.5px/1.2 var(--font-sans); color: var(--text-2); }
+.prd-card-av { width: 24px; height: 24px; border-radius: 7px; display: inline-grid; place-items: center; flex: none; background: var(--primary-tint-2); color: var(--primary-text); font: 700 10.5px/1 var(--font-sans); letter-spacing: .02em; }
+.prd-card-co { color: var(--text-strong); font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prd-card-when { margin-left: auto; white-space: nowrap; }
+.prd-card-title { font: 600 16px/1.35 var(--font-sans); color: var(--text-strong); text-wrap: pretty; }
+.prd-card-badge { align-self: flex-start; padding: 2px 8px; border-radius: 999px; background: var(--chip-bg); color: var(--text-2); font: 500 11.5px/1.5 var(--font-sans); }
+.prd-card-mod { font: 400 13px/1.45 var(--font-sans); color: var(--text-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 0; }
+.prd-card-stats { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: auto; padding-top: 4px; font: 400 13px/1.2 var(--font-sans); color: var(--text-2); }
+.prd-card-stats b { font: 600 15px/1 var(--font-sans); color: var(--text-strong); margin-right: 3px; font-variant-numeric: tabular-nums; }
+.prd-card-stats .tag-v { margin-left: auto; }
+.prd-card-bar { height: 4px; border-radius: 4px; background: var(--chip-bg); overflow: hidden; }
+.prd-card-bar i { display: block; height: 100%; background: var(--primary-fill); border-radius: 4px; }
+.prd-card-open { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; font: 600 13px/1.2 var(--font-sans); color: var(--primary-text); }
+.prd-card-open:focus-visible, .prd-card-del:focus-visible, .prd-card-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 6px; }
+.prd-card-open .ico { width: 14px; height: 14px; transition: transform .15s; }
+.prd-card-main:hover ~ .prd-card-foot .prd-card-open .ico, .prd-card-open:hover .ico { transform: translateX(2px); }
+@media (prefers-reduced-motion: reduce) { .prd-card, .prd-card-open .ico { transition: none; } }
+/* the card's foot: open on the left, delete on the right; delete asks once on the card (15 Dec) */
+.prd-card-foot { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 2px; min-height: 30px; }
+.prd-card-del { all: unset; cursor: pointer; margin-left: auto; display: inline-flex; align-items: center; gap: 5px; padding: 5px 9px; border-radius: 8px; font: 500 12.5px/1.2 var(--font-sans); color: var(--text-2); transition: color .15s, background-color .15s; }
+.prd-card-del .ico { width: 14px; height: 14px; }
+.prd-card-del:hover { color: var(--bad-text); background: var(--bad-bg); }
+.prd-card-del.yes { margin-left: 0; color: #fff; background: var(--bad-dot); font-weight: 600; }
+.prd-card-del.yes:hover { filter: brightness(.95); color: #fff; background: var(--bad-dot); }
+.prd-card-del:disabled { opacity: .6; cursor: default; }
+.prd-card-btn { all: unset; cursor: pointer; padding: 5px 9px; border-radius: 8px; border: 1px solid var(--border); font: 500 12.5px/1.2 var(--font-sans); color: var(--text-strong); background: var(--card); }
+.prd-card-ask { flex-basis: 100%; font: 500 13px/1.4 var(--font-sans); color: var(--bad-text); }
+.prd-card.asking { border-color: var(--bad-dot); }
+
+/* full width, left-aligned (Aanya, 15 Dec: "why do you make every page centre aligned") */
+.prd-col { max-width: none; margin: 0; padding-left: 8px; padding-right: 24px; }
+.prd-col.wide { max-width: none; margin: 0; }
+.prd-head { align-items: flex-start; text-align: left; }

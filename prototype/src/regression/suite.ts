@@ -27,7 +27,7 @@ import { FEATURE_TREE } from "../../config/featureTree.js";
 import { allCases, type CatalogCase } from "../checks/testCatalog.js";
 import { sheetCases, sheetPrep, stateFromWords, type SheetCase } from "../checks/sheetCases.js";
 import { loadCases as apiLibrary, type TestCaseRecord } from "../checks/caseLibrary.js";
-import { storedTextPlan } from "../checks/compiledUiText.js";
+import { storedTextPlan, testerHoldsThePoint } from "../checks/compiledUiText.js";
 import { routeFor } from "../checks/caseRouting.js";
 import type { UiState } from "../ui/uiSetup.js";
 
@@ -462,6 +462,8 @@ function storedRunnable(id: string, fallback: Runnable): Runnable {
   const sp = storedTextPlan(id);
   if (!sp || sp.meta.source === "fallback") return fallback;
   if (sp.meta.unbuilt) return "needs-step";
+  // a "partial" plan that only opens the screen and asks a person holds none of the case's point (15 Dec)
+  if (sp.meta.coverage === "partial" && testerHoldsThePoint(sp.plan?.steps ?? sp.meta.stepNames ?? [])) return "needs-step";
   return sp.meta.coverage === "full" ? "now" : sp.meta.coverage === "partial" ? "partly" : "needs-step";
 }
 

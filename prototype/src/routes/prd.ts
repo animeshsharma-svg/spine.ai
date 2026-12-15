@@ -69,12 +69,22 @@ import {
   sideName,
   COVERED_POS,
   isNegativeRule,
+  collapseVariants,
+  requirementCount,
+  caseBudget,
+  settlePriorities,
+  settleRunnability,
+  blockedOnReference,
+  coverFromContent,
 } from "../prd/caseText.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const DATA = join(here, "..", "..", "data");
 const PRD_DIR = join(DATA, "prd");
 const KNOWN_BUGS = join(here, "..", "..", "config", "knownBugs.json");
+
+/** The eval measures the writer's changes one at a time: PRD_EVAL_SKIP=priority,… leaves a later change out (scripts/prd-eval.ts). Unset in normal use. */
+const skip = (k: string) => (process.env.PRD_EVAL_SKIP ?? "").split(",").map((x) => x.trim()).includes(k);
 
 /** Whole text on one line — never cut (2 Dec). Prompt INPUTS may still be shortened with clip(). */
 const str = (v: unknown) => lineText(v);
@@ -178,7 +188,7 @@ export function textOf(fileName: string, bytes: Buffer): string {
 
 /** Tidy for the model: no blank runs, no page furniture. Over ~60k characters the rest is left out, and said so. */
 const MAX_PRD_CHARS = 60_000;
-function tidyText(raw: string): string {
+export function tidyText(raw: string): string {
   return raw
     .replace(/\r/g, "")
     .replace(/[ \t]+\n/g, "\n")
@@ -207,6 +217,7 @@ const SCENARIO_SYSTEM = [
   "STAY IN THE CHANGE'S SCOPE. Plan scenarios only for what this PRD adds or changes, plus AT MOST ONE compact regression scenario for \"other actions unchanged\". Never plan scenarios for other modules' features, other clients' own features, vendor sync, creating new test data in bulk, testing a developer's SQL query or its time-zone maths, or anything the PRD lists as out of scope / a separate fix — except a KNOWN item the PRD flags (one Bug-confirm scenario each, so it is tracked). Tenant / account isolation is ONE scenario on ONE other account.",
   "WHAT MUST BE PLANNED, when the PRD has it: every one of the PRD's own numbered cases (each realised by a scenario); every TRIGGER the PRD names as its own scenario (e.g. a timeout, a double-click / rapid repeated clicks on ONE page, two tabs racing, a stale page retried); the plain happy path; each blocked action and its exact message; the allowed-again paths (e.g. after a rejection, the latest version again); every status the PRD lists as eligible (one compact scenario that walks them as a table, not one scenario each); big-volume claims (e.g. a 45-line PO) with what must be true afterwards; the switch / flag OFF giving the old behaviour back (rollback) and one account without the switch unaffected; and the pass rule the PRD states for the data (e.g. a database rule) folded into the scenarios it judges.",
   'When the PRD says "A stays / B changes", plan ONE scenario that proves the contrast. Group scenarios by the PRD\'s own sections and its own case groups (e.g. "6.2 Vendor portal: upload from the PO"): 6-14 scenarios. A scenario may hold many small cases — its cases are split later, one side and at most ~3 checks each.',
+  skip("coverage") ? "" : "SCOPE RULES ARE CHECKED: a rule that says where the change applies (web only, not the mobile app), who it is for (a role, access) or what stays out of scope gets an explicit case that shows it — e.g. the mobile app still shows the old dropdown, a user without access cannot reach the screen. Never leave a scope rule out because it \"is out of scope\".",
   "KEEP THE EDGES the PRD implies: boundaries and exact compares (equal / one above / one below, 100 vs 100.00 vs 100.01), blank or missing values, concurrency and stale-result races (two quick saves, switching back and forth), deletion of a linked record, rollback / switch OFF, and the build or deployment gates the PRD names. Where the PRD accepts either of two outcomes, that is ONE scenario where both pass. A flag switched OFF then ON is ONE scenario on one pair of records.",
   "A scenario that a manual tester can only run with developer tooling (pausing processing mid-run, holding or replaying a backend response, forcing a service outage, reading network traffic or the database, changing configuration) is KEPT when it guards a real risk, with harness: \"<what a developer must provide>\"; plan it last.",
   "Respect the product's own constraints: never plan a scenario the PRD makes unreachable (a locked record cannot be edited → plan that the edit is BLOCKED, or leave it to the open questions). Never contradict another scenario.",
@@ -220,11 +231,14 @@ const SCENARIO_SYSTEM = [
 const CASE_RULES = [
   "THE QUALITY BAR, non-negotiable:",
   "- PROVE, don't confirm. The expected result asserts a concrete observable CONSEQUENCE — the exact UI message in quotes, the version count, the state, the database rule the PRD gives — never \"the status changes\", \"the action succeeds\".",
-  "- ONE CASE = AT MOST 3 RELATED CHECKS. The expected result is one crisp pass/fail statement of at most 3 related checks (a value, a status, a blocked action). A flow that checks more (pairing + a delete + three quantity changes + submit) is SEVERAL cases, in run order, each continuing from the last (\"Same invoice.\") — a single failure must point to a single cause.",
+  "- ONE CASE = ONE COMPONENT'S RELATED CHECKS. Combine the related checks of the SAME component (one dropdown, one field, one button, one screen section) into one case — at most 4, asserted together in one crisp expected result. Split only across components, across sides, or where one failing check would hide another (a later step cannot run). A flow over several components is several cases in run order, each continuing from the last (\"Same invoice.\").",
+  "- ONE CASE PER CHECK, NOT PER VARIANT. When the same check applies to several variants (request types, tabs, dropdowns, fields, roles, statuses), write ONE case and make the first line of testData \"Repeat for each: <variant 1>, <variant 2>, …\" — name the variants in steps and expected generically (\"the dropdown\", \"each request type\"). Write a variant as its own case ONLY when the PRD gives it a different expected behaviour.",
   "- ONE SIDE PER CASE. Never test the vendor portal and the buyer side (or two different logins / two copies of a record) in one case: a flow that crosses sides is split, one case per side, in run order. side: the one login / portal the case runs on (e.g. \"Vendor portal\", \"Buyer\").",
   "- THE PRD'S REAL DATA. Use the exact fixtures the PRD defines — its record numbers, line labels, item names, quantities, prices, codes and seeded records — e.g. \"PO 4500001234 (Released, v1, 13 lines)\", \"Line A 10 × ₹100, HSN 998311\". NEVER invent item names, numbers or values the PRD already gives, and never invent new ones it does not. Only where the PRD itself leaves a value open, use ONE short placeholder that names what to pick (<OTHER_VENDOR>: any other existing vendor) or describe it (\"any Released a client PO without an amendment\").",
-  "- RUNNABLE, OR FLAGGED. A step needing instrumentation a manual tester does not have — pausing a pipeline mid-run, holding or replaying a backend response, forcing a service outage, reading network traffic, the database or traces, changing configuration on UAT — is either (a) rewritten as a black-box check of what the screen shows (two quick saves instead of a held response), or (b) kept with harness: \"<what a developer must provide>\". Never present an un-runnable case as a plain case. A developer action BEFORE the case (switch a flag) is a PRECONDITION, not a harness. Where the PRD accepts either of two outcomes, write ONE case whose expected result names both as Pass.",
-  "- COMPACT, the team standard: preconditions = ONE line; steps = 2-6 short imperative steps (the screen, the control, the value), no \"Sign in\" step unless the role changes inside the case, no \"Record Pass/Fail\" or \"write it in Remarks\" step, never \"repeat TC-X\" or \"after AMD_003\" — inline it; expected = the consequence (exact messages in quotes, the value, the status, the blocked action), not a paragraph; testData = plain text lines (\"PO: 4500001234\"), never a JSON object.",
+  skip("runnability") ? "- RUNNABLE, OR FLAGGED. A step needing instrumentation a manual tester does not have — pausing a pipeline mid-run, holding or replaying a backend response, forcing a service outage, reading network traffic, the database or traces, changing configuration on UAT — is either (a) rewritten as a black-box check of what the screen shows (two quick saves instead of a held response), or (b) kept with harness: \"<what a developer must provide>\". Never present an un-runnable case as a plain case. A developer action BEFORE the case (switch a flag) is a PRECONDITION, not a harness. Where the PRD accepts either of two outcomes, write ONE case whose expected result names both as Pass." : "- RUNNABLE BY A MANUAL TESTER. Prove the behaviour with what the tester SEES — the list refreshes, the field shows the value, the message appears, the record's status — not with a database query, a trace or a held response. Set harness ONLY when no screen check can verify the result, and name exactly what a developer must provide (\"read-only access to the intake_requests table\", \"pausing the matching job\"). A database or log confirmation of something the screen already shows is NOT a harness: put it as the case's LAST expected line \"Dev check (optional): …\" — never a separate case. Never say in the notes that a case needs no harness while its harness is set, or the other way round. A developer action BEFORE the case (switch a flag) is a PRECONDITION, not a harness. Where the PRD accepts either of two outcomes, write ONE case whose expected result names both as Pass.",
+  skip("firststate") ? "" : "- FIRST STATE FIRST. Behaviour ON OPEN — where the focus is, the default value, the empty state, the first list shown — is tested on the FIRST open of a freshly loaded page (open the screen, open the control once, check), not only after another interaction such as switching from another dropdown; the after-switching case may follow it.",
+  skip("reference") ? "" : "- REFERENCE DATA THE PRD DOES NOT GIVE. When the PRD says something is \"unchanged\", \"as configured\" or \"the same as <another client>\" and gives no copy of it (the field list, the option values, the other client's screens), write ONE case for that comparison: its title starts \"BLOCKED: \", status \"Blocked\", qaComment \"Missing input: <exactly what is needed>\", and name the input in untestable. Every other case checks what the screen shows on its own (the fields appear, are searchable, keep their value) and never depends on that input — never spread the dependency over several cases.",
+  "- COMPACT, the team standard: preconditions = ONE line; steps = 2-5 short imperative steps (the screen, the control, the value), no \"Sign in\" step unless the role changes inside the case, no \"Record Pass/Fail\" or \"write it in Remarks\" step, never \"repeat TC-X\" or \"after AMD_003\" — inline it; expected = the consequence (exact messages in quotes, the value, the status, the blocked action), not a paragraph; testData = plain text lines (\"PO: 4500001234\"), never a JSON object.",
   "- A DATA RULE THE PRD GIVES (e.g. \"no two rows share parent_record_id unless one is Rejected (status 4)\") goes into the expected result of every case it judges, as a last line \"DB (dev check): …\" — the tester asks the developer to confirm it; it is never a step and never an open question.",
   "- ANOTHER ACCOUNT OR THE SWITCH OFF asserts the OLD behaviour the PRD describes (e.g. a stale-tab retry DOES create a second amendment and neither new message appears) — never \"matches a baseline the tester captures first\". Switch OFF then ON is ONE case on one PO pair.",
   "- CONTRAST. When the behaviour is \"A stays / B changes\" and both are seen from the SAME login, both go in ONE case, asserted side by side; seen from two logins, it is two cases.",
@@ -234,38 +248,39 @@ const CASE_RULES = [
   "- rules: ONLY the PRD rule ids whose outcome THIS case's expected result asserts — not rules it merely sets up or passes through, and never a process rule.",
   "- prdRef, ON EVERY CASE: the PRD's own case id(s) this case realises and its section (\"DM_008 · §6.2\", \"AMD_003, AMD_004 · §5\"); a case with no PRD case id gives the section (\"§8\").",
   "- KEEP THE EDGES: boundary / exact-compare, blank values, races and stale results, deletion of linked records, rollback and build gates are never dropped — each is made runnable and singular (or flagged with harness).",
-  "Each case: title (what the tester does and what it proves, at most 12 everyday words); side; preconditions; steps; testData; expected; priority P0 = core feature, data integrity, security; P1 = important; P2 = the rest (a harness case is never P0); type; layer \"UI\" or \"API\"; rules; prdRef; harness (\"\" when a manual tester can run it); qaComment (tags and assumptions, else \"\").",
-  'status: always "Suggested". Prefer a LIBRARY CASE\'s expected result when one fits and put its id in libraryId.',
+  `Each case: title (what the tester does and what it proves, at most 12 everyday words); ${skip("format") ? "" : "page (the screen, as the product names it: \"Create Intake Request\"); component (the control or section on it: \"Request Condition dropdown\"); user (who runs it: \"Buyer\", \"Vendor\", \"Approver\"); description (one sentence starting \"Verify\"); "}side; preconditions; steps; testData; expected; ${skip("priority") ? "priority P0 = core feature, data integrity, security; P1 = important; P2 = the rest (a harness case is never P0);" : "priority — P0 = the core flow working at all, a blocking validation, data loss, or access control; P1 = secondary behaviour; P2 = cosmetic, edge, stability (layout, long text, rapid clicking, crashes); a case covering several variants has ONE priority; at most about a quarter of the suite is P0; a harness case is never P0; a scenario's core happy-path case is never a lower priority than its edge cases;"} type; layer \"UI\" or \"API\"; rules; prdRef; harness (\"\" when a manual tester can run it); qaComment (tags and assumptions, else \"\").`,
+  'status: "Suggested" (or "Blocked" for the one case per missing reference input). Prefer a LIBRARY CASE\'s expected result when one fits and put its id in libraryId.',
 ].join("\n");
 
 const CASES_SYSTEM = [
   "You write the EXECUTABLE TEST CASES for ONE test scenario, for a QA tester with zero prior context, from a PRODUCT REQUIREMENTS DOCUMENT for Procol (a procure-to-pay platform). The PRD's numbered rules, its test data and its own cases are your only evidence. Optimise for PROVING behaviour, not confirming that an action happened.",
   CASE_RULES,
-  "As many cases as the scenario needs, usually 1-8: split rather than bundle — one side and at most 3 related checks each, in the order a tester runs them. Never two cases for the same check.",
+  "As FEW cases as prove the scenario (stay within the share you are given): one side and one component's related checks each, in the order a tester runs them. Never two cases for the same check — and the same check on another variant is the SAME check (one case, \"Repeat for each: …\").",
   'untestable: at most 2, only for a thing the PRD makes impossible to reach or judge (a contradiction, a control that may be missing from the build) — never write a case for it.',
-  'Return JSON only: {"cases":[{"title":"","side":"Vendor portal","preconditions":"","steps":["..."],"testData":"","expected":"","priority":"P1","type":"Negative","layer":"UI","rules":["R1"],"prdRef":"DM_008 · §6.2","knownRef":"","harness":"","qaComment":"","status":"Suggested","libraryId":""}],"untestable":["<what and why, with the PRD section>"]}',
+  'Return JSON only: {"cases":[{"title":"","page":"","component":"","user":"","description":"","side":"Vendor portal","preconditions":"","steps":["..."],"testData":"","expected":"","priority":"P1","type":"Negative","layer":"UI","rules":["R1"],"prdRef":"DM_008 · §6.2","knownRef":"","harness":"","qaComment":"","status":"Suggested","libraryId":""}],"untestable":["<what and why, with the PRD section>"]}',
 ].join("\n");
 
 const GAP_SYSTEM = [
   "You complete a QA suite written from a PRD for Procol (a procure-to-pay platform). The suite already has the cases listed; some of the PRD's own cases or rules are not realised yet. Write ONLY the cases that close the GAPS listed — one compact case per gap, or one case that closes several related gaps. Skip a gap an existing case already proves (say so in skipped). Never repeat an existing case.",
   "SKIP (list in skipped, write no case) a gap OUTSIDE THE CHANGE'S SCOPE even if the PRD mentions it: other actions beyond the one compact \"other actions unchanged\" case already in the suite (vendor sync, other modules, contract amendment unless the PRD's own cases test it), the developer's query, its columns or its status codes, how the switch is set in a console, a state the PRD says can never occur in the test account (e.g. \"a client POs have never been Cancelled\"). MISSING TEST DATA IS NEVER A REASON TO SKIP: describe the record (\"any Acknowledged PO of the PRD's client\", \"any Released PO on another client's account\"). Two distinct must-haves are never merged into one case: the switch OFF → old behaviour (one PO pair) is one case, pre-existing duplicates left untouched is another.",
+  skip("coverage") ? "" : "A SCOPE RULE in the gaps (where the change applies, who it is for, what stays unchanged) is NOT out of scope: write one case that checks it.",
   CASE_RULES,
   'Each case also names its scenario: a short everyday title for the thing it proves (cases closing the same kind of gap share one).',
   'A gap that is a CHECK ON CASES ALREADY THERE (a data rule such as "no two rows share parent_record_id unless …", a message, a count) is closed by adding one line to those cases\' expected result, not by a new case: put it in addToExpected.',
-  'Return JSON only: {"cases":[{"scenario":"","title":"","side":"","preconditions":"","steps":["..."],"testData":"","expected":"","priority":"P1","type":"Negative","layer":"UI","rules":["R1"],"prdRef":"AMD_004 · §5","knownRef":"","harness":"","qaComment":"","status":"Suggested"}],"addToExpected":[{"id":"TC-02.01","line":"DB (dev check): …","rules":["R71"]}],"skipped":["<gap> — <the case that already proves it, or why it is out of scope>"]}',
+  'Return JSON only: {"cases":[{"scenario":"","title":"","page":"","component":"","user":"","description":"","side":"","preconditions":"","steps":["..."],"testData":"","expected":"","priority":"P1","type":"Negative","layer":"UI","rules":["R1"],"prdRef":"AMD_004 · §5","knownRef":"","harness":"","qaComment":"","status":"Suggested"}],"addToExpected":[{"id":"TC-02.01","line":"DB (dev check): …","rules":["R71"]}],"skipped":["<gap> — <the case that already proves it, or why it is out of scope>"]}',
 ].join("\n");
 
 const REVIEW_SYSTEM = [
   "You are the senior QA engineer doing the SELF-REVIEW of a test suite written from a PRD for Procol (a procure-to-pay platform). You get the PRD's numbered rules, its test data, its own cases, the open questions already listed, every case in full, and the FORMAT PROBLEMS a checker found. Fix what fails the bar; change nothing else.",
-  "The bar: [ ] every expected result asserts a consequence (exact message in quotes, the value, the status, the blocked action), not \"it happened\"; [ ] AT MOST 3 related checks per case — a bundle is SPLIT; [ ] ONE side per case (vendor portal OR buyer; one login, one copy) — a two-sided case is SPLIT; [ ] a PRD reference (case id and/or section) on every case; [ ] runnable by a manual tester, or harness set and the case says what a developer must provide (pausing processing, holding a response, forcing an outage, reading network / DB, changing config) — never an un-runnable case presented as a plain one, never a harness case at P0; [ ] the PRD's own fixtures (item names, numbers, seeded records) — no invented data where the PRD gives its own, placeholders only where it leaves the value open; [ ] compact: one-line preconditions, 2-6 steps, no sign-in step unless the role changes, no Record/Remarks steps; [ ] each \"either outcome passes\" behaviour is ONE case; [ ] a case confirming a PRD known behaviour is tagged [known-behaviour] in qaComment and is NOT Bug-confirm; [ ] in the change's scope (REMOVE: vendor sync, other modules, other clients' features, contract amendment unless a PRD case tests it, the dev query / its status codes / timezone maths, states the PRD's data cannot reach; isolation is ONE case on ONE account; at most one \"other actions unchanged\" case); [ ] distinct must-haves are separate cases (switch OFF → old behaviour on one PO pair; pre-existing duplicates untouched); [ ] types right: Negative = blocked / error / nothing created, Edge = races, stale results, linked-record deletion, rollback, Regression = unrelated feature unchanged, Bug-confirm ONLY for a tracked bug id; [ ] no case contradicts the PRD or another case.",
-  "SIZE: no target. Split a case with more than 3 checks or two sides; merge only TRUE duplicates (same side, same checks). NEVER remove the edge cases (boundary / exact compare, blank values, races and stale results, deletion of linked records, rollback, build gates) — make each runnable and singular, or set harness. NEVER remove or merge away the only case that realises one of the PRD's own case ids or asserts a rule no other case asserts.",
-  "Every case with a FORMAT PROBLEM gets a rewrite or a split that fixes it (give the full new text). A split replaces the case with 2-6 cases in run order, each with its own side, steps, expected (≤3 checks) and the same prdRef.",
+  "The bar: [ ] every expected result asserts a consequence (exact message in quotes, the value, the status, the blocked action), not \"it happened\"; [ ] one component per case, at most 4 related checks — a case mixing components is SPLIT, two cases on the same component's related checks are MERGED; [ ] ONE side per case (vendor portal OR buyer; one login, one copy) — a two-sided case is SPLIT; [ ] a PRD reference (case id and/or section) on every case; [ ] runnable by a manual tester, or harness set and the case says what a developer must provide (pausing processing, holding a response, forcing an outage, reading network / DB, changing config) — never an un-runnable case presented as a plain one, never a harness case at P0; [ ] a screen check wherever one can prove it; a database or log confirmation is an optional last line \"Dev check (optional): …\", never a harness and never a separate case; a harness case that repeats a plain case is MERGED into it as that line; title, harness and notes never disagree; [ ] the PRD's own fixtures (item names, numbers, seeded records) — no invented data where the PRD gives its own, placeholders only where it leaves the value open; [ ] compact: one-line preconditions, 2-5 steps, no sign-in step unless the role changes, no Record/Remarks steps; [ ] each \"either outcome passes\" behaviour is ONE case; [ ] a case confirming a PRD known behaviour is tagged [known-behaviour] in qaComment and is NOT Bug-confirm; [ ] in the change's scope (REMOVE: vendor sync, other modules, other clients' features, contract amendment unless a PRD case tests it, the dev query / its status codes / timezone maths, states the PRD's data cannot reach; isolation is ONE case on ONE account; at most one \"other actions unchanged\" case); [ ] distinct must-haves are separate cases (switch OFF → old behaviour on one PO pair; pre-existing duplicates untouched); [ ] priorities: P0 only for the core flow, a blocking validation, data loss or access control (about a quarter of the suite at most), P1 secondary, P2 cosmetic / edge / stability; a core happy-path case never below its own edge cases; [ ] types right: Negative = blocked / error / nothing created, Edge = races, stale results, linked-record deletion, rollback, Regression = unrelated feature unchanged, Bug-confirm ONLY for a tracked bug id; [ ] no case contradicts the PRD or another case.",
+  "SIZE: keep the suite within the budget given. Split a case that mixes components or sides; merge TRUE duplicates (same side, same checks) — and cases that make the SAME check on different variants (request types, tabs, dropdowns, roles): merge them into one whose testData starts \"Repeat for each: <the variants>\", unless the PRD gives a variant a different expected behaviour. NEVER remove the edge cases (boundary / exact compare, blank values, races and stale results, deletion of linked records, rollback, build gates) — make each runnable and singular, or set harness. NEVER remove or merge away the only case that realises one of the PRD's own case ids or asserts a rule no other case asserts.",
+  "Every case with a FORMAT PROBLEM gets a rewrite or a split that fixes it (give the full new text). A split replaces the case with 2-6 cases in run order, each with its own side, steps, expected (one component, ≤4 checks) and the same prdRef.",
   "MISSING TEST DATA IS NEVER A REASON TO REMOVE A CASE: describe the record (\"any Acknowledged PO of the PRD's client\", \"any Released PO on another client's account\") and keep it; note what to prepare in qaComment.",
   "Actions: remove (a case out of scope, that contradicts the PRD or another case, or duplicates one — say which); rewrite (give the full new text for the fields you change); split (one case into several: give \"into\", the new cases in full); merge (TRUE duplicates only: keep one id, drop the others, give the merged title, steps, expected, type, prdRef).",
   "Plain words throughout: titles are short everyday sentences; expected results say what the screen, record or file shows.",
   "openQuestions: at most 6 NEW ones, only items that block a case from being written or judged, never one already listed (even in other words).",
   'Return JSON only: {"edits":[{"id":"TC-01.02","action":"remove","reason":""},{"id":"TC-03.01","action":"rewrite","reason":"","title":"","side":"","steps":["..."],"expected":"","type":"","qaComment":"","testData":"","preconditions":"","prdRef":"","knownRef":"","harness":""},{"id":"TC-04.02","action":"split","reason":"","into":[{"title":"","side":"","preconditions":"","steps":["..."],"testData":"","expected":"","type":"","priority":"P1","prdRef":"","knownRef":"","harness":"","qaComment":""}]},{"id":"TC-05.01","action":"merge","drop":["TC-06.01"],"reason":"","title":"","steps":["..."],"expected":"","type":"","prdRef":""}],"openQuestions":["<new ambiguous, contradictory or unreachable item, with the PRD section>"]}',
-].join("\n");
+].join("\n").replace(skip("priority") ? "[ ] priorities: P0 only for the core flow, a blocking validation, data loss or access control (about a quarter of the suite at most), P1 secondary, P2 cosmetic / edge / stability; a core happy-path case never below its own edge cases; " : "\u0000", "").replace(skip("runnability") ? " [ ] a screen check wherever one can prove it; a database or log confirmation is an optional last line \"Dev check (optional): …\", never a harness and never a separate case; a harness case that repeats a plain case is MERGED into it as that line; title, harness and notes never disagree;" : "\u0000", "");
 
 const parse = (raw: string) => {
   const j = raw.match(/\{[\s\S]*\}/)?.[0];
@@ -277,7 +292,7 @@ const parse = (raw: string) => {
 };
 
 /** The PRD's rules, numbered R1… across the document, with its own test data and cases. */
-async function structure(text: string): Promise<Pick<PrdDoc, "module" | "summary" | "features" | "known" | "openQuestions" | "readQuestions" | "testData" | "prdCases">> {
+export async function structure(text: string): Promise<Pick<PrdDoc, "module" | "summary" | "features" | "known" | "openQuestions" | "readQuestions" | "testData" | "prdCases">> {
   const raw = await chat(
     [
       { role: "system", content: STRUCTURE_SYSTEM },
@@ -346,7 +361,9 @@ function settle(prd: PrdDoc, c: RunCase, log: string[], final = false, mapped?: 
   const prdRef = ids.length ? `${ids.join(", ")}${section ? ` · §${section}` : ""}` : section ? `§${section}` : lineText(c.prdRef);
   // a rule counts only when the case asserts it (its title + expected result carry the rule's meaning words)
   const claimed = (mapped ?? rulesIn(c.sourceStep)).filter((id) => byId.has(id) && !isProcessRule(byId.get(id)!));
-  const scored = claimed.map((id) => ({ id, s: asserts(byId.get(id)!, c) }));
+  // the steps count too (15 Dec: keyboard-only use was proved in TC-08.x's steps and the map said NOT COVERED)
+  const seen = skip("coverage") ? c : { ...c, expected: `${c.expected} ${steps.join(" ")} ${cellText(c.preconditions)}` };
+  const scored = claimed.map((id) => ({ id, s: asserts(byId.get(id)!, seen) }));
   // only once the review has rewritten the case: a rule the first draft did not assert may be asserted after it.
   // With the mapper's answer (it reads meaning, not words) the word overlap is only a floor against nonsense; without
   // it, the words decide (2 Dec: "brings the count to four" never matched "the Versions list grows by one").
@@ -391,6 +408,7 @@ function settle(prd: PrdDoc, c: RunCase, log: string[], final = false, mapped?: 
 const MAP_SYSTEM = [
   "You map a QA suite to the PRD rules it PROVES. For each case, list ONLY the rule ids whose outcome the case's EXPECTED RESULT (or title) asserts — the tester would see that rule pass or fail by running this case. Not the rules a case merely sets up, passes through or mentions in its steps or preconditions. Same meaning counts even in other words (\"the count goes from three to four\" proves \"the Versions list grows by one\"). Never a process rule (how to test). A case may prove none.",
   'Return JSON only: {"map":{"TC-01.01":["R1","R8"],"TC-02.01":[]}}',
+  skip("coverage") ? "" : "ALSO COUNT a rule the case EXERCISES in its STEPS — the tester would see it hold or fail while doing them (\"select with the keyboard only\" exercises \"the dropdown is fully usable with the keyboard\"). A rule about a ROLE or ACCESS is exercised by a case whose preconditions use that role and whose steps do the action. A SCOPE rule (platform, role, out of scope) only by a case that checks the scope itself.",
 ].join("\n");
 
 /** Which rules each case really asserts, read for meaning by the model; undefined when it does not answer. */
@@ -398,7 +416,7 @@ async function mapRules(prd: PrdDoc, cases: RunCase[], ruleLines: string): Promi
   const raw = await chat(
     [
       { role: "system", content: MAP_SYSTEM },
-      { role: "user", content: `THE PRD'S RULES:\n${ruleLines}\n\nTHE CASES:\n${cases.map((c) => `${c.id}: ${c.scenario}\n  expected: ${c.expected}`).join("\n")}` },
+      { role: "user", content: `THE PRD'S RULES:\n${ruleLines}\n\nTHE CASES:\n${cases.map((c) => `${c.id}: ${c.scenario}${skip("coverage") ? "" : `\n  pre: ${c.preconditions}\n  steps: ${c.steps.join(" | ")}`}\n  expected: ${c.expected}`).join("\n")}` },
     ],
     { tier: "fast", temperature: 0, maxTokens: 3000, deadlineMs: 120_000 },
   );
@@ -412,13 +430,17 @@ async function mapRules(prd: PrdDoc, cases: RunCase[], ruleLines: string): Promi
 }
 
 /** Scenarios, then each one's cases, a gap pass for the PRD's own cases and rules, then the senior QA's self-review. */
-async function writeCases(prd: PrdDoc): Promise<{ cases: RunCase[]; note?: string; openQuestions: string[] }> {
+export async function writeCases(prd: PrdDoc): Promise<{ cases: RunCase[]; note?: string; openQuestions: string[] }> {
+  const log: string[] = [];
   const asked = prd.readQuestions ?? prd.openQuestions ?? [];
   const rules = prd.features.flatMap((f) => f.rules);
   const ruleLines = prd.features.map((f) => `## ${f.title}\n${f.rules.map((r) => `${r.id} (${r.kind}): ${r.text}`).join("\n")}`).join("\n\n");
+  // THE VOLUME BUDGET (15 Dec): at most 1.3× the PRD's distinct requirements, for the whole suite
+  const reqs = requirementCount(rules);
+  const budget = caseBudget(rules);
+  log.push(`case budget: ${budget} (1.3 × ${reqs.how})`);
   const lib = related(`${prd.module} ${prd.summary} ${rules.map((r) => r.text).join(" ")}`, 25);
   const bugs = knownBugsFor(prd.module, prd.text);
-  const log: string[] = [];
   const user = [
     `PRD: ${prd.name} · module ${prd.module}${prd.company ? ` · client ${prd.company}` : ""}`,
     `WHAT IT ADDS: ${prd.summary || "(no summary)"}`,
@@ -440,7 +462,7 @@ async function writeCases(prd: PrdDoc): Promise<{ cases: RunCase[]; note?: strin
     await chat(
       [
         { role: "system", content: SCENARIO_SYSTEM },
-        { role: "user", content: user },
+        { role: "user", content: `${user}\n\nCASE BUDGET: the whole suite is at most ${budget} cases (1.3 × ${reqs.how}). Plan scenarios that fit it: a scenario for one component's behaviour, its variants in one case.` },
       ],
       { tier: "reason", temperature: 0.2, maxTokens: 3500, deadlineMs: 120_000 },
     ),
@@ -463,6 +485,7 @@ async function writeCases(prd: PrdDoc): Promise<{ cases: RunCase[]; note?: strin
       rules: freezes.map((r) => r.id).slice(0, 12),
     });
   }
+  const share = Math.max(1, Math.round(budget / scenarios.length));
   const ids = new Set(rules.map((r) => r.id));
   const ruleIds = (v: unknown) => (Array.isArray(v) ? v.map((x) => String(x).toUpperCase().trim()).filter((x) => ids.has(x)) : []);
   const untestable: string[] = [];
@@ -472,7 +495,7 @@ async function writeCases(prd: PrdDoc): Promise<{ cases: RunCase[]; note?: strin
         { role: "system", content: CASES_SYSTEM },
         {
           role: "user",
-          content: `${user}\n\nTHE SCENARIO (${k + 1} of ${scenarios.length}): ${str(sc.title)}\nCategory: ${str(sc.category)}\nIt guards against: ${str(sc.covers)}\nIts rules: ${ruleIds(sc.rules).join(", ") || "(none named — choose the ones that fit)"}\nPRD reference: ${str(sc.prdRef) || "(choose)"}\nOTHER SCENARIOS (another writer covers them — do not write their cases): ${scenarios.filter((_: any, j: number) => j !== k).map((o: any) => str(o.title)).join(" | ")}`,
+          content: `${user}\n\nTHE SCENARIO (${k + 1} of ${scenarios.length}): ${str(sc.title)}\nCategory: ${str(sc.category)}\nIt guards against: ${str(sc.covers)}\nIts rules: ${ruleIds(sc.rules).join(", ") || "(none named — choose the ones that fit)"}\nPRD reference: ${str(sc.prdRef) || "(choose)"}\nOTHER SCENARIOS (another writer covers them — do not write their cases): ${scenarios.filter((_: any, j: number) => j !== k).map((o: any) => str(o.title)).join(" | ")}\nYOUR SHARE OF THE BUDGET: at most ${share} case${share === 1 ? "" : "s"} for this scenario (the suite's budget is ${budget}).`,
         },
       ],
       { tier, temperature: 0.2, maxTokens: 7000, deadlineMs: 150_000 },
@@ -496,7 +519,13 @@ async function writeCases(prd: PrdDoc): Promise<{ cases: RunCase[]; note?: strin
       return { sc: { ...sc, sourceStep: `PRD ${ruleIds(sc.rules).join(", ")}` }, cases };
     }),
   );
-  let cases = tidyScenarios(written, undefined, 10, 140).map((c) => settle(prd, { ...c, scenario: plain(c.scenario) }, log));
+  // no per-scenario cut here (benchmark PRD, finding 9, 15 Dec): a cap before collapseVariants silently dropped the last variants; the
+  // budget is asked of the writers and the review, and copies are merged next
+  let cases = tidyScenarios(written, undefined, 40, 200).map((c) => settle(prd, { ...c, scenario: plain(c.scenario) }, log));
+  // one case per check, not per variant (15 Dec): copies the writers still made are merged before the gap pass looks
+  const once = collapseVariants(cases);
+  cases = once.cases;
+  log.push(...once.log);
   const empty = written.filter((w) => !w.cases.length).length;
 
   // THE GAP PASS (2 Dec): every one of the PRD's own cases realised, every product rule asserted by some case.
@@ -557,7 +586,7 @@ async function writeCases(prd: PrdDoc): Promise<{ cases: RunCase[]; note?: strin
           const sc = { title, category: "Functional", covers: "", module: prd.module, feature, prdRef: cs[0]?.prdRef };
           return { sc: { ...sc, sourceStep: "" }, cases: cs.map((c: any) => withRules(c, [], feature, sc)) };
         });
-        const extra = tidyScenarios([...written.map((w) => ({ sc: w.sc, cases: [] })), ...more], undefined, 10, 140).map((c) => settle(prd, { ...c, scenario: plain(c.scenario) }, log));
+        const extra = tidyScenarios([...written.map((w) => ({ sc: w.sc, cases: [] })), ...more], undefined, 40, 200).map((c) => settle(prd, { ...c, scenario: plain(c.scenario) }, log));
         // the extra scenarios come after the planned ones (TS-ids past the planned count)
         cases = [...cases, ...extra];
         gapCount = extra.length;
@@ -585,6 +614,7 @@ async function writeCases(prd: PrdDoc): Promise<{ cases: RunCase[]; note?: strin
               `PRD: ${prd.name} · ${prd.module}\n\nITS RULES, BY SECTION:\n${ruleLines}\n\n${pdata}${pcases}` +
               `${prd.known?.length ? `KNOWN BEHAVIOUR (cite in knownRef):\n${prd.known.map((k, i) => `- K${i + 1}: ${k}`).join("\n")}\n\n` : ""}` +
               `OPEN QUESTIONS ALREADY LISTED (never repeat):\n${openQuestions.map((q) => `- ${q}`).join("\n") || "(none)"}\n\n` +
+              `SIZE: ${cases.length} cases against a budget of ${budget} (1.3 × ${reqs.how}).${cases.length > budget ? ` ${cases.length - budget} over: merge cases that make the same check on different variants or related checks of the same component, and remove cases no PRD rule needs — never the only case for a rule.` : ""}\n\n` +
               `FORMAT PROBLEMS (fix each with a rewrite):\n${problems.map((p) => `- ${p.id}: ${p.issues.join("; ")}`).join("\n") || "(none)"}\n\n` +
               `THE CASES (${cases.length}):\n${short(cases)}`,
           },
@@ -635,6 +665,10 @@ async function writeCases(prd: PrdDoc): Promise<{ cases: RunCase[]; note?: strin
           knownRef: lineText(x.knownRef) || c.knownRef,
           side: lineText(x.side) || undefined,
           harness: lineText(x.harness) || undefined,
+          ...(lineText(x.page) ? { page: lineText(x.page) } : {}),
+          ...(lineText(x.component) ? { component: lineText(x.component) } : {}),
+          ...(lineText(x.user) ? { user: lineText(x.user) } : {}),
+          ...(lineText(x.description) ? { description: lineText(x.description) } : {}),
         }));
         cases.splice(cases.indexOf(c), 1, ...parts);
         for (const p of parts) byId.set(p.id, p);
@@ -728,6 +762,10 @@ async function writeCases(prd: PrdDoc): Promise<{ cases: RunCase[]; note?: strin
       log.push(`${c.id}: ${d.rule.id} added as "DB (dev check)"`);
     }
   }
+  // … and again after the gap pass and the review, which can bring a per-variant copy back
+  const twice = collapseVariants(cases);
+  cases = twice.cases;
+  log.push(...twice.log);
   const mapped = await mapRules(prd, cases, ruleLines).catch((e) => {
     console.log(`[prd] the rule map did not run (${clip((e as Error).message, 120)}) — rules kept by word overlap`);
     return undefined;
@@ -742,6 +780,32 @@ async function writeCases(prd: PrdDoc): Promise<{ cases: RunCase[]; note?: strin
         if (named.length && named.every((id) => (c.prdRef ?? "").includes(id)) && !list.includes(r.id) && asserts(r, c) >= 0.2) mapped.set(c.id, [...list, r.id]);
       }
   cases = renumber(cases.map((c) => settle(prd, c, log, true, mapped?.get(c.id))));
+  // priorities by what each case protects, the core above its edges, P0 kept to ~25% (15 Dec)
+  // the coverage map from what the cases DO: a rule no case claims, exercised in some case's steps (15 Dec; benchmark PRD finding 12)
+  if (!skip("coverage")) {
+    const cov = coverFromContent(rules, cases);
+    cases = cov.cases;
+    log.push(...cov.log);
+  }
+  // runnable without developer help, no harness twins, title and notes agreeing (15 Dec; benchmark PRD finding 10)
+  if (!skip("runnability")) {
+    const run = settleRunnability(cases);
+    cases = renumber(run.cases);
+    log.push(...run.log);
+    if (run.rejected.length) log.push(`REJECTED, title and notes still disagree: ${run.rejected.join(" · ")}`);
+  }
+  // reference data nobody has: one BLOCKED case per missing input, the others free of it (15 Dec)
+  if (!skip("reference")) {
+    const ref = blockedOnReference(cases);
+    cases = ref.cases;
+    log.push(...ref.log);
+    openQuestions.push(...ref.questions);
+  }
+  if (!skip("priority")) {
+    const pri = settlePriorities(cases);
+    cases = pri.cases;
+    log.push(...pri.log);
+  }
   // a question that only restates a known-behaviour item is not open (2 Dec: "the Cancelled path cannot be exercised")
   const knownLines = new Set((prd.known ?? []).map(lineText));
   openQuestions = dedupeQuestions([...(prd.known ?? []), ...openQuestions]).filter((q) => !knownLines.has(q));
