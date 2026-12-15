@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import type { RouteHandler } from "./index.js";
 import { chat } from "../ai/llm.js";
 import { citeOf, type RunBackend } from "../model/backendRules.js";
+import { cellText, cleanSteps, lineText } from "../prd/caseText.js";
 
 /**
  * TEST CASES FROM A FINISHED RUN — the "Write test cases from this run" button
@@ -121,16 +122,20 @@ function fromPage(c: any, i: number): KeptCase | null {
     id: str(c.id, 12) || `TC-${String(i + 1).padStart(3, "0")}`,
     module: str(c.module, 60),
     feature: str(c.feature, 80),
-    scenario: str(c.scenario, 400),
-    preconditions: str(c.preconditions),
-    steps: (Array.isArray(c.steps) ? c.steps : []).map((s: unknown) => str(s, 300)).filter(Boolean).slice(0, 10),
-    testData: str(c.testData, 300),
-    expected: str(c.expected),
+    scenario: lineText(c.scenario),
+    preconditions: cellText(c.preconditions),
+    steps: cleanSteps(c.steps),
+    testData: cellText(c.testData),
+    expected: cellText(c.expected),
     priority: PRIORITIES.has(c.priority) ? c.priority : "P1",
     type: noteType(c, typeOf(c)),
-    ...(str(c.scenarioId) ? { scenarioId: str(c.scenarioId, 8), scenarioTitle: str(c.scenarioTitle, 240), scenarioCovers: str(c.scenarioCovers, 300), scenarioCategory: str(c.scenarioCategory, 40) } : {}),
+    ...(str(c.scenarioId) ? { scenarioId: str(c.scenarioId, 8), scenarioTitle: lineText(c.scenarioTitle), scenarioCovers: lineText(c.scenarioCovers), scenarioCategory: str(c.scenarioCategory, 40) } : {}),
     layer: c.layer === "API" ? "API" : "UI",
-    sourceStep: str(c.sourceStep, 120),
+    sourceStep: lineText(c.sourceStep),
+    ...(lineText(c.prdRef) ? { prdRef: lineText(c.prdRef) } : {}),
+    ...(lineText(c.knownRef) ? { knownRef: lineText(c.knownRef) } : {}),
+    ...(lineText(c.side) ? { side: lineText(c.side) } : {}),
+    ...(lineText(c.harness) ? { harness: lineText(c.harness) } : {}),
     status: str(c.status, 60) || "Suggested",
     libraryId: str(c.libraryId, 60) || undefined,
     similarTo: str(c.similarTo, 60) || undefined,
@@ -138,8 +143,8 @@ function fromPage(c: any, i: number): KeptCase | null {
     codeRef: str(c.codeRef, 200) || undefined,
     codeRule: str(c.codeRule, 300) || undefined,
     codeRev: str(c.codeRev, 20) || undefined,
-    qaComment: str(c.qaComment, 400) || undefined,
-    why: str(c.why, 400) || undefined,
+    qaComment: cellText(c.qaComment) || undefined,
+    why: cellText(c.why) || undefined,
     runId: safeId(c.runId) ?? null,
     testedAt: typeof c.testedAt === "string" && !Number.isNaN(Date.parse(c.testedAt)) ? c.testedAt : undefined,
     keep: c.keep !== false,
@@ -168,6 +173,19 @@ export interface RunCase {
   scenarioCovers?: string;
   scenarioCategory?: string;
   sourceStep: string;
+  /** the PRD's own case id(s) or section this case realises ("AMD_003, AMD_004 · §5"): the sheet's PRD Ref column */
+  prdRef?: string;
+  /** the PRD known-behaviour item(s) a case confirms: "K3" (PRD cases only; the case is tagged [known-behaviour]) */
+  knownRef?: string;
+  /** the one side the case runs on — one login, one copy ("Vendor portal", "Buyer") (PRD cases, 11 Dec) */
+  side?: string;
+  /** what a developer must provide before a manual tester can run it ("forcing a service outage"); "" = plain manual case */
+  harness?: string;
+  /** the team's sheet columns (15 Dec): the screen, the control on it, who runs the case, one "Verify …" sentence */
+  page?: string;
+  component?: string;
+  user?: string;
+  description?: string;
   status: string;
   libraryId?: string;
   similarTo?: string;
@@ -176,6 +194,46 @@ export interface RunCase {
   codeRef?: string;
   codeRule?: string;
   codeRev?: string;
+}
+
+// ── a test-sheet run's own cases, in the tab's shape ───────────────────────
+const SHEET_RUNS = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "data", "sheet-runs");
+const SHEET_TYPE: Array<[RegExp, CaseType]> = [[/negat/i, "Negative"], [/secur/i, "Security"], [/perform|speed/i, "Performance"], [/bound/i, "Boundary"], [/edge/i, "Edge"], [/regress/i, "Regression"], [/integr/i, "Integration"], [/ui|design|access/i, "Observation"]];
+/** The sheet run's cases with their verdicts; a set already built from it (with the tester's edits) is kept as it is. */
+function sheetRunSet(id: string, kept?: KeptSet): KeptSet | undefined {
+  if (kept?.source === "sheet") return kept;
+  const run = readJson(join(SHEET_RUNS, `${id}.json`));
+  if (!run || !Array.isArray(run.cases)) return undefined;
+  const modules: string[] = [];
+  const cases: KeptCase[] = run.cases.map((c: any) => {
+    const sc = c.case ?? {};
+    const mod = String(c.module || sc.module || "Cases");
+    if (!modules.includes(mod)) modules.push(mod);
+    const n = modules.indexOf(mod) + 1;
+    const t = String(sc.testType ?? "");
+    return {
+      id: String(c.id).slice(0, 12),
+      module: mod, feature: "",
+      scenario: String(c.title ?? sc.title ?? ""),
+      preconditions: String(sc.preconditions ?? ""),
+      steps: (Array.isArray(sc.steps) ? sc.steps : []).map(String).slice(0, 10),
+      testData: String(sc.testData ?? ""),
+      expected: String(sc.expected ?? ""),
+      priority: PRIORITIES.has(c.priority) ? c.priority : "P1",
+      type: SHEET_TYPE.find(([re]) => re.test(t))?.[1] ?? "Positive",
+      layer: c.layer === "ui" ? "UI" : "API",
+      scenarioId: `TS-${String(n).padStart(2, "0")}`, scenarioTitle: mod, scenarioCovers: "", scenarioCategory: "",
+      sourceStep: "", automated: "",
+      status: c.status === "Pass" ? "Pass" : c.status === "Fail" ? "Fail" : "Not tested",
+      why: String(c.bug ? `${c.bug.title} — ${c.why ?? ""}` : c.why ?? "").slice(0, 400),
+      qaComment: c.bug?.title ? String(c.bug.title).slice(0, 400) : undefined,
+      runId: id, testedAt: run.endedAt ?? run.startedAt, keep: true,
+    } as KeptCase;
+  });
+  const now = new Date().toISOString();
+  const set: KeptSet = { key: id, runIds: [id], ask: `test sheet: ${run.sheet} (${run.cases.length} cases)`, source: "sheet", note: "The cases of this test-sheet run with their verdicts.", createdAt: now, updatedAt: now, cases };
+  saveSet(set);
+  return set;
 }
 
 // ── the stored run, by the ids on the DONE box ─────────────────────────────
@@ -327,7 +385,7 @@ export function tidyScenarios(written: Array<{ sc: any; cases: any[] }>, backend
   const out: RunCase[] = [];
   written.forEach(({ sc, cases }, k) => {
     const sid = `TS-${String(k + 1).padStart(2, "0")}`;
-    const group = { scenarioId: sid, scenarioTitle: str(sc.title, 240), scenarioCovers: str(sc.covers, 300), scenarioCategory: str(sc.category, 40) };
+    const group = { scenarioId: sid, scenarioTitle: lineText(sc.title), scenarioCovers: lineText(sc.covers), scenarioCategory: str(sc.category, 40) };
     // Never "Pass" by default: only a case the model says this run walked carries the run's result.
     const mapped = tidy(cases.map((c: any) => ({ ...c, scenario: c.title ?? c.scenario, module: c.module || sc.module, feature: c.feature || sc.feature, sourceStep: c.sourceStep || sc.sourceStep })), false, backend).slice(0, perScenario);
     mapped.forEach((c, j) => out.push({ ...c, ...group, id: `TC-${String(k + 1).padStart(2, "0")}.${String(j + 1).padStart(2, "0")}` }));
@@ -387,7 +445,7 @@ function tidy(raw: any[], fromRun: boolean, backend?: RunBackend): RunCase[] {
     .map((c, i) => {
       const type = noteType(c, typeOf(c));
       const libraryId = ids.has(str(c.libraryId)) ? str(c.libraryId) : undefined;
-      const scenario = str(c.scenario, 240);
+      const scenario = lineText(c.scenario);
       const status = str(c.status, 60) || (type === "Positive" && fromRun ? "Pass" : "Suggested");
       const cite = c.codeAt ? { at: str(c.codeAt, 200), rule: str(c.codeRule, 300) } : citeOf(backend, str(c.codeRef, 20));
       return {
@@ -395,20 +453,30 @@ function tidy(raw: any[], fromRun: boolean, backend?: RunBackend): RunCase[] {
         module: str(c.module, 60),
         feature: str(c.feature, 80),
         scenario,
-        preconditions: str(c.preconditions),
-        steps: (Array.isArray(c.steps) ? c.steps : [c.steps]).map((s: unknown) => str(s, 300)).filter(Boolean).slice(0, 10),
-        testData: str(c.testData, 300),
+        preconditions: cellText(c.preconditions),
+        // whole steps, each without the number the model put in front (the export numbers them once — 2 Dec)
+        steps: cleanSteps(c.steps),
+        // an object or list as "Key: value" lines, never "[object Object]" (2 Dec)
+        testData: cellText(c.testData),
         // The code number is the cited line's, whatever the model typed (29 Oct: "code 96" for a line that returns 95).
-        expected: ((e) => { const n = cite?.rule.match(/^code (\d+)/)?.[1]; return n ? e.replace(/\bcode \d+\b/gi, `code ${n}`) : e; })(str(c.expected)),
+        expected: ((e) => { const n = cite?.rule.match(/^code (\d+)/)?.[1]; return n ? e.replace(/\bcode \d+\b/gi, `code ${n}`) : e; })(cellText(c.expected)),
         priority: PRIORITIES.has(c.priority) ? c.priority : "P1",
         type,
         layer: c.layer === "API" ? "API" : "UI",
-        sourceStep: str(c.sourceStep, 120),
+        sourceStep: lineText(c.sourceStep),
+        ...(lineText(c.prdRef) ? { prdRef: lineText(c.prdRef) } : {}),
+        ...(lineText(c.knownRef) ? { knownRef: lineText(c.knownRef) } : {}),
+        ...(lineText(c.side) ? { side: lineText(c.side) } : {}),
+        ...(lineText(c.harness) ? { harness: lineText(c.harness) } : {}),
+        ...(lineText(c.page) ? { page: lineText(c.page) } : {}),
+        ...(lineText(c.component) ? { component: lineText(c.component) } : {}),
+        ...(lineText(c.user) ? { user: lineText(c.user) } : {}),
+        ...(lineText(c.description) ? { description: lineText(c.description) } : {}),
         status,
         libraryId,
         similarTo: libraryId ? undefined : similar(scenario),
         automated: libraryId ? "Yes — library case" : status !== "Suggested" ? "Yes — this run's journey" : "Not yet",
-        ...(str(c.qaComment, 400) ? { qaComment: str(c.qaComment, 400) } : {}),
+        ...(cellText(c.qaComment) ? { qaComment: cellText(c.qaComment) } : {}),
         ...(cite ? { codeRef: cite.at, codeRule: cite.rule, codeRev: backend?.rev } : {}),
       } satisfies RunCase;
     });
@@ -485,6 +553,16 @@ export const handle: RouteHandler = async (ctx) => {
   const b = await ctx.body();
   const key = safeId(b?.key) ?? (Array.isArray(b?.runIds) ? safeId(b.runIds[0]) : undefined);
   const kept = key ? loadSet(key) : undefined;
+  // A test-sheet run (a guided session's Run step): its own cases ARE the set — never ask the model to write
+  // cases from its one-line title (10 Dec: the Jindal sheet run got 21 invented "saved run is labelled FAILED" cases).
+  const sheetId = [key, ...runIdsOf(b)].find((id) => id && /^sr-/.test(id)) ?? (key && existsSync(join(SHEET_RUNS, `${key}.json`)) ? key : undefined);
+  if (sheetId) {
+    const set = sheetRunSet(sheetId, kept);
+    if (set) {
+      ctx.json({ cases: set.cases, source: "sheet", note: set.note, key: set.key, savedAt: set.updatedAt });
+      return true;
+    }
+  }
   // Asked again: the set kept with this run, with what was done to it.
   if (kept && b?.fresh !== true) {
     console.log(`[run-cases] ${kept.cases.length} kept case(s) for ${key}`);

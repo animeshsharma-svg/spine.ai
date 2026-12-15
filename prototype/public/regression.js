@@ -42,7 +42,10 @@
     suite: null, cases: [], byKey: new Map(), byModule: new Map(), byFeature: new Map(), setup: new Map(),
     picked: new Set(), pinned: new Set(), open: new Set(), openF: new Set(),
     q: "", f: { layer: "", pri: "", run: "", stage: "" }, depth: "all",
+    mode: (() => { try { const m = localStorage.getItem("rg.mode"); return ["both", "api", "ui"].includes(m) ? m : "both"; } catch { return "both"; } })(),
     run: null, drawer: null, err: null, loading: false, rebuilding: false,
+    flow: null, flowNote: "",
+    chat: null, chatDraft: "",
   };
 
   const clientId = () => { const n = Number(q("#client")?.value); return n > 0 ? n : 198678; };
@@ -50,7 +53,7 @@
   // ── load ─────────────────────────────────────────────────────────────────
   async function load(force) {
     if (!root()) return;
-    if (S.suite && !force) { render(); return; }
+    if (S.suite && !force) { render(); rejoin(); return; }
     S.loading = true; S.err = null; render();
     try {
       const r = await fetch("/api/regression", { cache: "no-store" });
@@ -75,6 +78,35 @@
     } catch (e) { S.err = e.message; }
     S.loading = false;
     render();
+    rejoin();
+  }
+
+  /**
+   * A RUN STILL GOING WHEN THE PAGE OPENS (13 Dec): a reload used to lose the live view. The server keeps the run's
+   * events (GET /api/regression/live); they are read back through the same onRunEvent, then followed every 1.5 s.
+   */
+  let following = false;
+  async function rejoin() {
+    if (following || (S.run && !S.run.done)) return;
+    let j;
+    try { const r = await fetch("/api/regression/live", { cache: "no-store" }); if (!r.ok) return; j = await r.json(); } catch { return; }
+    if (!j.active || j.done) return;
+    following = true;
+    S.run = { lines: [], results: [], tally: {}, current: "", total: 0, doneCount: 0, done: false, error: null, bugs: [], plainBugs: [], block: "", blocks: [], asks: [], cases: [], rejoined: true, since: Date.now() };
+    S.runView = true;
+    let seen = 0;
+    const take = (k) => { for (const e of k.events || []) onRunEvent(e.type || "line", e); seen = k.total ?? seen; if (k.frame) onRunEvent("frame", { frame: k.frame }); if (k.side?.frame || k.side?.label) onRunEvent("frame", { pane: "side", ...k.side }); };
+    take(j);
+    render();
+    while (following) {
+      await new Promise((res) => setTimeout(res, 1500));
+      try {
+        const r = await fetch(`/api/regression/live?since=${seen}`, { cache: "no-store" });
+        const k = await r.json();
+        take(k);
+        if (!k.active || k.done) { S.run.done = true; S.run.current = ""; following = false; render(); }
+      } catch { /* the server is restarting: try again */ }
+    }
   }
 
   // ── the chain ────────────────────────────────────────────────────────────
@@ -136,7 +168,10 @@
     if (S.loading && !S.suite) { el.innerHTML = `<div class="pl-card pl-list"><p class="pl-msg">Reading the suite…</p></div>`; return; }
     if (S.err && !S.suite) { el.innerHTML = `<div class="pl-card pl-list"><p class="pl-msg">${h(S.err)} · <button type="button" data-act="retry">Retry</button></p></div>`; wire(el); return; }
     const picked = pickedCases();
-    el.innerHTML = `${listHtml()}${panelHtml(picked)}${S.drawer ? drawerHtml() : ""}`;
+    // THE RUN, SIDE BY SIDE (Aanya, 13 Dec): steps on the left, the browser on the right — like a Home session
+    if (S.run && S.runView) { el.classList.add("rg-running"); el.innerHTML = runViewHtml(S.run); wireRunView(el); return; }
+    el.classList.remove("rg-running");
+    el.innerHTML = `${listHtml()}${panelHtml(picked)}${S.drawer ? drawerHtml() : ""}${S.flow ? flowHtml() : ""}`;
     const ctx = q("#rg-ctx");
     if (ctx) ctx.innerHTML = `<span class="rg-ctx">The regression suite: ${fmt(S.suite.counts.total)} cases · ${fmt(S.suite.counts.ui)} UI · ${fmt(S.suite.counts.api)} API${S.suite.counts.split ? ` · ${fmt(S.suite.counts.split)} long flows cut into one case per stage` : ""} · <button type="button" class="pl-link" data-act="rebuild"${S.rebuilding ? " disabled" : ""}>${S.rebuilding ? "Reading the stores…" : "Read the stores again"}</button></span>`;
     wire(el);
@@ -187,6 +222,9 @@
     const seg = (name, opts) => `<span class="pl-seg rg-seg">${opts.map(([v, l]) => `<label><input type="radio" name="rg-${name}" value="${h(v)}"${f[name] === v ? " checked" : ""} /><span>${h(l)}</span></label>`).join("")}</span>`;
     return (
       `<div class="pl-card pl-list rg-list">` +
+        chatHtml() +
+        `<div class="rg-buildbar"><button type="button" class="pl-run rg-build" data-act="flow">+ Build your own flow</button><span class="rg-muted">PR → event → bids → award → PO, with your own numbers</span></div>` +
+        (S.flowNote ? `<p class="rg-flownote">${h(S.flowNote)}</p>` : "") +
         `<div class="pl-search">${icon("search")}<label class="sr-only" for="rg-q">Search cases</label><input type="search" id="rg-q" placeholder="Search ${fmt(s.counts.total)} cases by words or id" autocomplete="off" spellcheck="false" value="${h(S.q)}" /></div>` +
         `<div class="rg-filters">${seg("layer", [["", "UI + API"], ["ui", "UI"], ["api", "API"]])}${seg("pri", [["", "Any priority"], ["P0", "Critical"], ["P1", "High"], ["P2", "Medium"], ["P3", "Low"]])}${seg("run", [["", "Any"], ["now", "Runs now"], ["partly", "Part checked"], ["compile", "Compiles"], ["cant", "Can't run yet"]])}</div>` +
         `<div class="pl-groups">${parts.join("")}</div>` +
@@ -208,25 +246,42 @@
     );
   }
 
+  /** the stages a built flow (FLOW-…) goes through in its one browser: it is one case, so the track shows its span */
+  function flowSpan(c) {
+    if (!/^FLOW-/i.test(c.id)) return [];
+    const t = `${c.title}`.toLowerCase(), out = [0, 1];
+    if (/\bbids?\b/.test(t) && !/\b0 bids\b/.test(t)) out.push(2);
+    if (/award/.test(t)) out.push(3, 4);
+    if (/\bpo\b/.test(t)) out.push(5);
+    return out;
+  }
+  /** minutes a case takes: a built flow waits for bidding (10 min) and evaluation (10 min) to close before it awards */
+  function caseMins(c) {
+    if (c.layer === "api") return MIN.api;
+    const sp = flowSpan(c);
+    return sp.length ? 6 + (sp.includes(2) ? 4 : 0) + (sp.includes(4) ? 20 : 0) + (sp.includes(5) ? 4 : 0) : MIN.ui;
+  }
   function panelHtml(picked) {
     const s = S.suite;
     const mods = new Set(picked.map((c) => c.module));
     const byStage = s.stages.map((_, i) => picked.filter((c) => c.stage === i).length);
+    const span = new Set(picked.flatMap(flowSpan));
     const noEvent = picked.filter((c) => c.stage < 0).length;
     const ui = picked.filter((c) => c.layer === "ui").length, api = picked.length - ui;
     const cant = picked.filter((c) => CANT.has(c.runnable));
     const setups = pickedSetup();
     const setupCases = runSetup().length;
-    const mins = ui * MIN.ui + api * MIN.api + setupCases * MIN.ui;
+    const mins = picked.reduce((m, c) => m + caseMins(c), 0) + setupCases * MIN.ui;
     const est = mins < 60 ? `about ${Math.max(1, Math.round(mins))} min` : `about ${Math.floor(mins / 60)} h ${Math.round(mins % 60)} min`;
     const R = S.run;
-    const far = byStage.reduce((m, n, i) => (n ? i : m), -1);
+    const far = byStage.reduce((m, n, i) => (n || span.has(i) ? i : m), -1);
     return (
       `<aside class="pl-card pl-panel rg-panel" aria-labelledby="rg-run-title">` +
         `<section class="pl-sec pl-summary"><div class="pl-panel-head"><h2 class="pl-k" id="rg-run-title">Your run</h2><span class="pl-head-acts">${picked.length ? `<button type="button" class="pl-link" data-act="clear">Clear</button>` : ""}</span></div>` +
           `<div class="pl-big"><span class="pl-big-n">${fmt(picked.length)}</span><span class="pl-big-c">cases from ${plural(mods.size, "module")}${setups.length ? ` · ${plural(setups.length, "set-up event")} pulled in` : ""}</span></div>` +
-          `<ol class="pl-track">${s.stages.map((st, i) => `<li class="${byStage[i] ? "is-done" : ""}${i === far ? " is-far" : ""}"><span class="pl-dot"></span><span class="pl-stop">${h(st)}</span><span class="rg-stopn">${byStage[i] ? fmt(byStage[i]) : ""}</span></li>`).join("")}</ol>` +
+          `<ol class="pl-track">${s.stages.map((st, i) => `<li class="${byStage[i] || span.has(i) ? "is-done" : ""}${i === far ? " is-far" : ""}"><span class="pl-dot"></span><span class="pl-stop">${h(st)}</span><span class="rg-stopn">${byStage[i] ? fmt(byStage[i]) : ""}</span></li>`).join("")}</ol>` +
           (noEvent ? `<p class="pl-aside rg-aside">${fmt(noEvent)} of them need no event (set-up and admin work).</p>` : "") +
+          (span.size ? `<p class="pl-aside rg-aside">A built journey is one case: it goes ${[...span].sort().map((i) => s.stages[i]).join(" → ")} in one browser, on the same event.</p>` : "") +
         `</section>` +
         `<section class="pl-sec"><p class="pl-t">What is in it</p><div class="rg-kv"><span>UI cases</span><b>${fmt(ui)}</b><span>API cases</span><b>${fmt(api)}</b><span>Time to run</span><b>${picked.length ? est : "—"}</b></div>` +
           (setups.length ? `<p class="pl-t rg-t2">Set-up events it rests on</p><ul class="rg-setups">${setups.map((n) => `<li><span>${h(n.label)}</span>${n.caseId ? `<code>${h(n.caseId)}</code>` : `<span class="rg-muted">built by API</span>`}<button type="button" class="pl-link" data-unsetup="${h(n.id)}" title="Untick it and everything resting on it">untick</button></li>`).join("")}</ul>` : "") +
@@ -234,7 +289,9 @@
         `</section>` +
         `<section class="pl-sec"><p class="pl-t">Tick helpers use</p><span class="pl-seg">${[["all", "Every case"], ["p0p1", "Critical + High"], ["p0", "Critical only"]].map(([v, l]) => `<label><input type="radio" name="rg-depth" value="${v}"${S.depth === v ? " checked" : ""} /><span>${h(l)}</span></label>`).join("")}</span><p class="pl-aside rg-aside">Ticking a module or a feature ticks its cases of this depth; a ticked case always brings the set-up events it rests on, and never a case it does not depend on.</p></section>` +
         (R ? runHtml(R) : "") +
-        `<div class="pl-foot"><button type="button" class="pl-run" data-act="run"${!picked.length || (R && !R.done) ? " disabled" : ""}>${R && !R.done ? "Running…" : `Run ${fmt(picked.length)} case${picked.length === 1 ? "" : "s"}${setupCases ? ` + ${setupCases} set-up` : ""}`}</button></div>` +
+        // RUN API, BROWSER OR BOTH (Aanya, 14 Dec: "regression suite must be able to run api automation, ui automation, and both")
+        `<div class="pl-foot rg-foot"><span class="pl-seg rg-mode" role="radiogroup" aria-label="What to run">${[["both", `Both (${fmt(picked.length)})`], ["api", `API only (${fmt(api)})`], ["ui", `Browser only (${fmt(ui)})`]].map(([v, l]) => `<label><input type="radio" name="rg-mode" value="${v}"${(S.mode || "both") === v ? " checked" : ""}${R && !R.done ? " disabled" : ""}><span>${l}</span></label>`).join("")}</span>` +
+          `<button type="button" class="pl-run" data-act="run"${!modePicked(picked).length || (R && !R.done) ? " disabled" : ""}>${R && !R.done ? "Running…" : `Run ${fmt(modePicked(picked).length)} ${S.mode === "api" ? "API " : S.mode === "ui" ? "browser " : ""}case${modePicked(picked).length === 1 ? "" : "s"}${setupCases && S.mode !== "api" ? ` + ${setupCases} set-up` : ""}`}</button></div>` +
       `</aside>`
     );
   }
@@ -254,15 +311,81 @@
     render();
     await fetch("/api/regression/answer", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ask: id, value }) }).catch(() => {});
   }
+  // WHAT THE RUN IS DOING AND WHY IT TAKES LONG (Aanya, 15 Dec: "show a loading spinner and a valid reason"):
+  // the server's browser slot says "logging in", "step 3/9 — publish event"…; busy.js turns that into words + a reason.
+  let srvNow = null;
+  function phaseCard(R) {
+    if (!R || R.done) return "";
+    if (R.asks && R.asks.length) return window.Busy ? Busy.html({ what: "Waiting for your answer", why: "The question is on the left. The other cases keep going meanwhile.", small: true }) : "";
+    const cur = R.cases[R.cases.length - 1];
+    const fresh = cur && !cur.status && !cur.steps.length;
+    let o;
+    if (srvNow && srvNow.since && !/preparing case/.test(srvNow.what)) o = { what: srvNow.what, why: srvNow.why, since: srvNow.since };
+    else if (fresh || !R.cases.length) o = { what: "Turning the case into browser steps", why: "The AI reads the case and writes each click — 20–60 s the first time, instant when it was saved before. Then the browser signs in (about a minute).", since: R.caseSince || R.since };
+    else o = { what: R.step || "Running the steps", why: window.Busy ? Busy.explain(R.step || "").why : "" };
+    return window.Busy ? Busy.html(o) : `<p class="rg-muted">${h(o.what)}</p>`;
+  }
+  function paintPhase() {
+    const R = S.run;
+    root().querySelectorAll(".rg-phase").forEach((n) => {
+      const next = phaseCard(R);
+      if (n.dataset.sig !== next.replace(/data-busy-since="\d+">[^<]*</, "")) { n.dataset.sig = next.replace(/data-busy-since="\d+">[^<]*</, ""); n.innerHTML = next; }
+    });
+  }
+  if (window.Busy) Busy.onServer((srv) => { srvNow = srv; if (S.run && !S.run.done) paintPhase(); });
+  const stepWords = (name) => { const t = String(name || "").replace(/_/g, " ").trim(); return t ? t[0].toUpperCase() + t.slice(1) : ""; };
+  const MARK = { ok: "✓", bad: "✗", skip: "–", run: "…", wait: "" };
+  function runViewHtml(R) {
+    const tally = R.tally || {};
+    const pills = ["Pass", "Fail", "Partly checked", "Couldn't tell", "Not run"].filter((k) => tally[k]).map((k) => `<span class="rg-pill t-${k.replace(/[^a-z]/gi, "").toLowerCase()}">${tally[k]} ${h(k)}</span>`).join("");
+    const caseHtml = (c) =>
+      `<li class="rg-rv-case${c.status ? "" : " now"}"><div class="rg-rv-ch"><span class="rg-rv-n">${c.index || ""}</span><b>${h(c.title || c.id)}</b>${c.status ? `<span class="rg-pill t-${c.status.replace(/[^a-z]/gi, "").toLowerCase()}">${h(c.status)}</span>` : `<span class="rg-pill t-running">Running</span>`}</div>` +
+        (c.steps.length ? `<ol class="rg-rv-steps">${c.steps.map((st) => `<li class="s-${st.state}"><span class="rg-rv-m">${MARK[st.state] || ""}</span><span>${h(stepWords(st.name))}${st.read ? `<small>${h(st.read)}</small>` : ""}</span></li>`).join("")}</ol>` : (c.status ? "" : `<div class="rg-phase rg-rv-wait">${phaseCard(R)}</div>`)) +
+        (c.status && c.why ? `<p class="rg-rv-why">${h(c.why)}</p>` : "") +
+      `</li>`;
+    const left =
+      `<div class="rg-rv-left pl-card">` +
+        `<div class="rg-rv-top"><button type="button" class="pl-link" data-act="runview-back">← Back to the list</button><span class="rg-rv-title">${R.done ? (R.error && !R.cases.length ? "The run did not start" : "Run finished") : "Running"}${R.total ? ` · ${R.doneCount}/${R.total} cases` : ""}</span>${!R.done ? `<button type="button" class="pl-link rg-stop" data-act="stop"${R.stopping ? " disabled" : ""}>${R.stopping ? "Stopping…" : "Stop the run"}</button>` : ""}</div>` +
+        (R.error ? `<p class="pl-msg rg-bad">${h(R.error)}</p>` : "") +
+        (R.asks && R.asks.length && !R.done ? askHtml(R.asks[0], R.asks.length) : "") +
+        (R.block && !R.done ? `<p class="rg-block">${icon("pause")} ${h(R.block)}</p>` : "") +
+        (pills ? `<div class="rg-tally">${pills}</div>` : "") +
+        (R.cases.length ? `<ol class="rg-rv-cases">${R.cases.map(caseHtml).join("")}</ol>` : `<div class="rg-phase">${phaseCard(R)}</div>${R.lines.length ? `<p class="rg-muted">${h(R.lines[R.lines.length - 1])}</p>` : ""}`) +
+        (R.done && R.blocks && R.blocks.length ? `<p class="pl-t rg-t2">Why some did not run</p><ul class="rg-bugs">${R.blocks.map((b) => `<li><b>${h(b.count)} · ${h(b.title)}</b><span>${h(b.fix)}</span></li>`).join("")}</ul>` : "") +
+        (R.done && R.run ? `<div class="rg-acts"><a class="pl-link" href="${h(R.bugsLink)}">${icon("bug")} Bugs (${R.bugs.length})</a><a class="pl-link" href="${h(R.report)}" target="_blank" rel="noopener">${icon("file-text")} Report</a><a class="pl-link" href="${h(R.workbook)}">${icon("download")} Workbook</a></div>` : "") +
+      `</div>`;
+    const right =
+      `<div class="rg-rv-right pl-card"><div class="rg-rv-bar"><span class="rg-rv-live${R.done ? " off" : ""}">${R.done ? "LAST SCREEN" : "LIVE"}</span><span class="rg-muted">${h(R.current || "")}</span></div>` +
+        (R.frame ? `<img id="rg-frame" src="data:image/jpeg;base64,${R.frame}" alt="The browser the run is driving">` : `<div class="rg-rv-empty">${R.done ? "No picture from this run." : "The browser appears here as soon as the case opens it."}</div>`) +
+        (!R.done ? `<div class="rg-phase rg-phase-pane">${phaseCard(R)}</div>` : "") +
+        (R.step ? `<p class="rg-step">${h(R.step)}</p>` : "") +
+        (R.sideFrame ? `<div class="rg-rv-side"><div class="rg-rv-bar"><span class="rg-rv-live${R.sideState === "done" || R.done ? " off" : ""}">${R.sideState === "done" || R.done ? "DONE" : "LIVE"}</span><span class="rg-muted">${h(R.sideLabel || "Supplier portal")}</span></div><img id="rg-frame-side" src="data:image/jpeg;base64,${R.sideFrame}" alt="The supplier portal the run is driving"></div>` : "") +
+      `</div>`;
+    return `<div class="rg-rv">${left}${right}</div>`;
+  }
+  /** Stop the run (POST /api/sheets/stop stops the one run going); the case in hand ends "Not run — stopped" */
+  async function stopRun() {
+    if (!S.run || S.run.done) return;
+    S.run.stopping = true; render();
+    try { await fetch("/api/sheets/stop", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }); } catch {}
+  }
+  function wireStop(el) { el.querySelectorAll("[data-act=stop]").forEach((b) => b.addEventListener("click", () => stopRun())); }
+  function wireRunView(el) {
+    wireStop(el);
+    el.querySelector("[data-act=runview-back]")?.addEventListener("click", () => { S.runView = false; render(); });
+    el.querySelectorAll("[data-ask]").forEach((b) => b.addEventListener("click", () => answerAsk(b.dataset.ask, b.dataset.v)));
+    el.querySelector("[data-askform]")?.addEventListener("submit", (e) => { e.preventDefault(); const v = e.target.querySelector("input").value.trim(); if (v) answerAsk(e.target.dataset.askform, v); });
+  }
   function runHtml(R) {
     const tally = R.tally || {};
     const pills = ["Pass", "Fail", "Partly checked", "Couldn't tell", "Not run"].filter((k) => tally[k]).map((k) => `<span class="rg-pill t-${k.replace(/[^a-z]/gi, "").toLowerCase()}">${tally[k]} ${h(k)}</span>`).join("");
     return (
-      `<section class="pl-sec rg-run"><p class="pl-t">${R.done ? "Last run" : "Running"}${R.total ? ` · ${R.doneCount}/${R.total}` : ""}</p>` +
+      `<section class="pl-sec rg-run"><p class="pl-t">${R.done ? "Last run" : "Running"}${R.total ? ` · ${R.doneCount}/${R.total}` : ""} <button type="button" class="pl-link" data-act="runview-open">${R.done ? "Open the run" : "Watch it"}</button> ${!R.done ? `<button type="button" class="pl-link rg-stop" data-act="stop"${R.stopping ? " disabled" : ""}>${R.stopping ? "Stopping…" : "Stop the run"}</button>` : ""}</p>` +
         (R.error ? `<p class="pl-msg rg-bad">${h(R.error)}</p>` : "") +
         (R.asks && R.asks.length && !R.done ? askHtml(R.asks[0], R.asks.length) : "") +
         (R.block && !R.done ? `<p class="rg-block">${icon("pause")} ${h(R.block)}</p>` : "") +
         (R.current ? `<p class="rg-cur">${icon("loader")} ${h(R.current)}</p>` : "") +
+        (!R.done ? `<div class="rg-live">${R.frame ? `<img id="rg-frame" src="data:image/jpeg;base64,${R.frame}" alt="The browser the run is driving">` : `<div class="rg-phase">${phaseCard(R)}</div>`}${R.step ? `<p class="rg-step">${h(R.step)}</p>` : ""}</div>` : "") +
         (R.lines.length ? `<ul class="rg-lines">${R.lines.slice(-4).map((l) => `<li>${h(l)}</li>`).join("")}</ul>` : "") +
         (pills ? `<div class="rg-tally">${pills}</div>` : "") +
         (R.results.length ? `<ol class="rg-results">${R.results.slice(-12).map((r) => `<li><span class="rg-pill t-${r.status.replace(/[^a-z]/gi, "").toLowerCase()}">${h(r.status)}</span><code>${h(r.id)}</code><span>${h(r.why)}</span></li>`).join("")}</ol>` : "") +
@@ -293,13 +416,444 @@
     );
   }
 
+  // ── build your own flow ──────────────────────────────────────────────────
+  // Aanya, 13 Dec: a new user wants PR → event → vendors bid → award → PO with their own numbers (line items,
+  // vendors invited, who bids and at what price) on this page — with a first choice to take the suggested
+  // setup instead of answering each question. The flow is saved as a case (POST /api/sheets/add, sheet
+  // "your-own-flows"), the suite is read again (POST /api/regression/rebuild) and the case is ticked.
+  // QA vendors only (Animesh, 3 Dec): the vendors are the QA_Platform ones, added by name, never "Invite Vendor".
+  const QA_VENDORS = ["QA_Platform Vendor 1 1790820862139", "QA_Platform Vendor 2 1790821112465", "QA_Platform Vendor 3 1790821112465", "QA_Platform Vendor 4 1790821112465"];
+  const vShort = (i) => `QA_Platform Vendor ${i + 1}`;
+  const MAX_BIDDERS = 2; // the start-state builder makes one or two bidding vendors for now
+  const flowDefaults = () => ({
+    way: "pr", lines: 2, qty: "10", award: true, po: true, name: "", pr: "", real: [],
+    vendors: QA_VENDORS.map((_, i) => ({ on: i < 2, bid: i < 2, price: i === 0 ? "100" : i === 1 ? "90" : "" })),
+  });
+  const bidders = (f) => f.vendors.map((v, i) => ({ ...v, i })).filter((v) => v.on && v.bid);
+  const invited = (f) => f.vendors.map((v, i) => ({ ...v, i })).filter((v) => v.on);
+  const num = (s) => /^\d+(\.\d+)?$/.test(String(s).trim()) && Number(s) > 0;
+  // REAL VENDORS (Aanya + Animesh, 13 Dec): a flow from a chosen PR may also INVITE a few real vendors mapped to that
+  // PR's products, ticked by name. They never bid (the run never signs in as a real vendor); the server checks each
+  // one against the mapping when the flow is saved, and the run stops if anyone else is on the published event.
+  const REAL_MAX = 5;
+  const flowPrs = { state: "idle", prs: [], why: "" };
+  const flowMapped = {}; // pr id → { state, vendors, why }
+  async function loadFlowPrs() {
+    // the list belongs to one company: switching company reads it again
+    if (flowPrs.c !== clientId()) { flowPrs.state = "idle"; flowPrs.prs = []; flowPrs.c = clientId(); }
+    if (flowPrs.state !== "idle") return;
+    flowPrs.state = "loading";
+    try {
+      const r = await fetch(`/api/flow/prs?c=${encodeURIComponent(clientId())}`);
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.why || (r.status === 404 ? "The server has not loaded this part yet — restart the server once (no run going)." : `status ${r.status}`));
+      flowPrs.prs = j.prs || []; flowPrs.state = "ok";
+    } catch (e) { flowPrs.state = "error"; flowPrs.why = e.message; }
+    if (S.flow) render();
+  }
+  async function loadFlowMapped(pr) {
+    if (!pr || flowMapped[pr]) return;
+    flowMapped[pr] = { state: "loading", vendors: [] };
+    try {
+      const r = await fetch(`/api/flow/vendors?c=${encodeURIComponent(clientId())}&pr=${encodeURIComponent(pr)}`);
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.why || `status ${r.status}`);
+      flowMapped[pr] = { state: "ok", vendors: j.vendors || [] };
+    } catch (e) { flowMapped[pr] = { state: "error", vendors: [], why: e.message }; }
+    if (S.flow) render();
+  }
+  const prOf = (f) => (f.way === "pr" && f.pr ? flowPrs.prs.find((p) => String(p.id) === String(f.pr)) : null);
+  const realOf = (f) => (prOf(f) ? f.real : []);
+  const allInvited = (f) => [...invited(f).map((v) => vShort(v.i)), ...realOf(f)];
+  function flowProblems(f) {
+    const out = [];
+    if (!(Number.isInteger(Number(f.lines)) && f.lines >= 1 && f.lines <= 10)) out.push("Line items: a whole number from 1 to 10.");
+    if (f.way === "create" && !num(f.qty)) out.push("Quantity: a number above 0.");
+    if (!invited(f).length) out.push("Invite at least one QA vendor.");
+    const b = bidders(f);
+    if (b.length > MAX_BIDDERS) out.push(`At most ${MAX_BIDDERS} vendors can bid for now.`);
+    for (const v of b) if (!num(v.price)) out.push(`${vShort(v.i)}: type a price above 0.`);
+    if (f.award && !b.length) out.push("An award needs at least one bid.");
+    if (f.po && !f.award) out.push("A PO needs the award first.");
+    const pr = prOf(f);
+    if (pr && f.lines > pr.openLines) out.push(`PR ${pr.prNo} has ${pr.openLines} open line${pr.openLines === 1 ? "" : "s"} — pick ${pr.openLines} or fewer.`);
+    if (realOf(f).length > REAL_MAX) out.push(`At most ${REAL_MAX} real vendors.`);
+    return out;
+  }
+  /** The lowest price wins; a tie names both (the case then checks what Procol does on a tie). */
+  function l1(f) {
+    const b = bidders(f);
+    if (!b.length) return null;
+    const low = Math.min(...b.map((v) => Number(v.price)));
+    return { low, who: b.filter((v) => Number(v.price) === low) };
+  }
+  function flowLine(f) {
+    const b = bidders(f), w = l1(f);
+    const items = f.way === "pr" ? `${f.lines} of its line${f.lines === 1 ? "" : "s"}` : `${f.lines} line item${f.lines === 1 ? "" : "s"}, quantity ${f.qty} each`;
+    const pr = prOf(f);
+    return `${f.way === "pr" ? (pr ? `From PR ${pr.prNo}: an` : "From a purchase request: an") : "An"} RFQ with ${items}, sent to ${allInvited(f).join(", ")}${realOf(f).length ? ` (${realOf(f).length} real, invite only)` : ""}. ` +
+      (b.length ? `${b.map((v) => `${vShort(v.i)} bids ${v.price}`).join(", ")} on each line. ` : "No bids. ") +
+      (f.award && w ? `Award to L1 (${w.who.map((v) => vShort(v.i)).join(" / ")}). ` : "") + (f.po ? "Generate the PO." : "");
+  }
+  function flowCase(f) {
+    const b = bidders(f), w = l1(f), inv = invited(f);
+    const id = `FLOW-${Date.now().toString(36).toUpperCase().slice(-6)}`;
+    const lines = `${f.lines} line${f.lines === 1 ? "" : "s"}`;
+    const steps = ["Log in to Procol (buyer side) with the buyer user"];
+    if (f.way === "pr") {
+      steps.push('From the left menu click "Purchase Requisitions". The PR list opens on the "Open" tab');
+      const pr = prOf(f);
+      steps.push(pr ? `Find PR "${pr.prNo}" on the "Open" tab and tick ${f.lines} of its open line${f.lines === 1 ? "" : "s"}` : `Tick ${f.lines} open material PR line${f.lines === 1 ? "" : "s"}`);
+      steps.push("Purchase Items > Start New Project > Single Stage > RFQ > RFQ template");
+    } else {
+      steps.push("Create a new single stage RFQ event with the RFQ template");
+      steps.push(`Add ${lines}: products from the company's product list, quantity ${f.qty} each`);
+    }
+    const real = realOf(f);
+    steps.push(`Scroll to "Participants". Search and add by name: ${[...inv.map((v) => QA_VENDORS[v.i]), ...real].join(", ")}. Do not press "Invite Vendor"`);
+    steps.push("Schedule: Duration 10 Mins, evaluation 10 Mins; Save Schedule");
+    steps.push("Publish the event");
+    for (const v of b) steps.push(`Log in to the vendor portal as ${QA_VENDORS[v.i]}, open the event and quote ${v.price} per unit on every line; submit the bid`);
+    if (f.award) {
+      steps.push("After bidding closes, log in as the buyer and open the event's Master QCS");
+      steps.push("Award the whole quantity of every line to the L1 vendor and submit the award proposal; approve it if an approval is asked");
+    }
+    if (f.po) steps.push("Open the PO form for the awarded vendor, fill the required fields and generate the PO; open it in Purchase Orders");
+    const exp = [`The event is published with ${allInvited(f).join(", ")} as its only participants`];
+    if (b.length) exp.push(`${b.map((v) => `${vShort(v.i)}'s bid shows ${v.price} per unit on every line`).join("; ")}`);
+    if (f.award && w) exp.push(w.who.length === 1 ? `Master QCS ranks ${vShort(w.who[0].i)} L1 on every line (${w.low} per unit), and the award gives ${vShort(w.who[0].i)} the whole quantity at ${w.low}` : `${w.who.map((v) => vShort(v.i)).join(" and ")} tie at ${w.low}; Master QCS shows the tie and the award goes to one of them at ${w.low}`);
+    if (f.po && w) exp.push(`One PO is generated for the awarded vendor with ${lines} at ${w.low} per unit${f.way === "create" ? `, quantity ${f.qty} each, total ${w.low * Number(f.qty) * f.lines}` : ""}`);
+    if (f.way === "pr" && f.po) exp.push("The PR lines move from Open to In Progress and then to Ordered");
+    return {
+      id, module: "Purchase Requisitions to PO", scenario: "Own flow, built on the regression page",
+      title: f.name.trim() || `Own flow: ${f.way === "pr" ? "PR → " : ""}RFQ (${lines}) → ${b.length} bid${b.length === 1 ? "" : "s"}${f.award ? " → award L1" : ""}${f.po ? " → PO" : ""}`,
+      role: "Buyer (event owner); QA vendors", portal: "Buyer portal",
+      preconditions: (f.way === "pr" ? (prOf(f) ? `PR ${prOf(f).prNo} on PROCOL DEMO has at least ${lines} open. ` : `PROCOL DEMO has an open material PR with at least ${lines} open. `) : "") +
+        (real.length ? `Only QA vendors bid. Real vendors invited, ticked by the tester (mapped to the PR's products): ${real.join(", ")}; no other real vendor.` : `Only QA vendors take part (names start with "QA_Platform"); never invite a real supplier.`),
+      ...(real.length ? { realVendors: real } : {}), ...(prOf(f) ? { flowPr: prOf(f).id } : {}),
+      configs: "None",
+      testData: [f.way === "create" ? `Quantity ${f.qty} on each line` : "", ...b.map((v) => `${QA_VENDORS[v.i]}: ${v.price} per unit on every line`)].filter(Boolean).join("; ") || "-",
+      steps, expected: exp.join(". ") + ".", priority: "P1", testType: "Positive",
+    };
+  }
+  function prPickHtml(f) {
+    if (flowPrs.state === "loading" || flowPrs.state === "idle") return `<p class="rg-muted rg-flow-hint">Reading the open purchase requests…</p>`;
+    if (flowPrs.state === "error") return `<p class="rg-flow-bad">Could not list the purchase requests: ${h(flowPrs.why)} The run can still pick one itself.</p>`;
+    const opt = (p) => `<option value="${p.id}"${String(f.pr) === String(p.id) ? " selected" : ""}>PR ${h(p.prNo)} · ${p.openLines} open line${p.openLines === 1 ? "" : "s"} · ${h(p.products.slice(0, 2).join(", "))}${p.products.length > 2 ? "…" : ""} · ${p.mapped ? `${p.mapped} real vendor${p.mapped === 1 ? "" : "s"} mapped` : "no real vendor mapped"}</option>`;
+    return `<label class="rg-flow-f"><span>Which purchase request <small class="rg-muted">pick one to invite real vendors</small></span><select name="pr"><option value=""${f.pr ? "" : " selected"}>Any open PR (the run picks one)</option>${flowPrs.prs.map(opt).join("")}</select></label>`;
+  }
+  function realPickHtml(f) {
+    const pr = prOf(f);
+    if (!pr) return "";
+    const m = flowMapped[pr.id];
+    let inner;
+    if (!m || m.state === "loading") inner = `<p class="rg-muted">Reading the vendors mapped to this PR's products…</p>`;
+    else if (m.state === "error") inner = `<p class="rg-flow-bad">${h(m.why)}</p>`;
+    else if (!m.vendors.length) inner = `<p class="rg-muted">No real vendor is mapped to this PR's products. The QA vendors above take part.</p>`;
+    else inner = `<div class="rg-flow-real">${m.vendors.map((v) => { const on = f.real.includes(v.name); const full = !on && f.real.length >= REAL_MAX; return `<label class="rg-flow-c${full ? " is-off" : ""}"><input type="checkbox" data-real="${h(v.name)}"${on ? " checked" : ""}${full ? " disabled" : ""}> ${h(v.name)}${v.code ? ` <small class="rg-muted">${h(v.code)}</small>` : ""}</label>`; }).join("")}</div>`;
+    return `<div class="rg-flow-f"><span>Real vendors mapped to this PR <small class="rg-muted">invite only, they never bid · up to ${REAL_MAX} · ${f.real.length} ticked</small></span>` +
+      `<p class="rg-muted rg-flow-warn">Each one gets Procol's invitation email for this test event, every time the flow runs.</p>${inner}</div>`;
+  }
+  function flowHtml() {
+    const F = S.flow, f = F.f;
+    const head = `<div class="rg-flow-h"><b>Build your own flow</b><button type="button" class="pl-link" data-act="flow-close">Close</button></div>`;
+    let body = "";
+    if (F.mode === "start") {
+      body =
+        `<p class="rg-flow-q">How do you want to set it up?</p><p class="rg-muted">Here is the setup spine.ai suggests.</p>` +
+        `<div class="rg-flow-sug"><span>spine.ai suggests</span>${h(flowLine(f))}</div>` +
+        `<div class="rg-flow-opts">` +
+          `<button type="button" class="rg-flow-opt is-rec" data-flow="suggested"><b>1</b><span>Use the suggested setup <em>Recommended</em><small>Skip the questions. Check the steps, then add it.</small></span></button>` +
+          `<button type="button" class="rg-flow-opt" data-flow="myself"><b>2</b><span>Set it up myself<small>Pick where to start, the items, the vendors and their prices.</small></span></button>` +
+        `</div>`;
+    } else if (F.mode === "form") {
+      const bad = F.showBad ? flowProblems(f) : [];
+      body =
+        `<form class="rg-flow-form" novalidate>` +
+          `<label class="rg-flow-f"><span>Where the event starts</span><select name="way"><option value="pr"${f.way === "pr" ? " selected" : ""}>From an open purchase request</option><option value="create"${f.way === "create" ? " selected" : ""}>A new event (no purchase request)</option></select></label>` +
+          (f.way === "pr" ? prPickHtml(f) : "") +
+          `<div class="rg-flow-row"><label class="rg-flow-f"><span>Line items</span><input name="lines" inputmode="numeric" value="${h(f.lines)}"></label>` +
+          (f.way === "create" ? `<label class="rg-flow-f"><span>Quantity on each line</span><input name="qty" inputmode="decimal" value="${h(f.qty)}"></label>` : `<p class="rg-muted rg-flow-hint">Quantities come from the purchase request's lines.</p>`) +
+          `</div>` +
+          `<div class="rg-flow-f"><span>Vendors <small class="rg-muted">QA vendors only · up to ${MAX_BIDDERS} can bid</small></span>` +
+            `<table class="rg-flow-v"><thead><tr><th>Invite</th><th>Vendor</th><th>Bids?</th><th>Price per unit</th></tr></thead><tbody>` +
+            f.vendors.map((v, i) => `<tr><td><input type="checkbox" data-v="on" data-i="${i}"${v.on ? " checked" : ""}></td><td>${h(vShort(i))}</td><td><input type="checkbox" data-v="bid" data-i="${i}"${v.bid && v.on ? " checked" : ""}${v.on ? "" : " disabled"}></td><td><input class="rg-flow-price" data-v="price" data-i="${i}" inputmode="decimal" value="${h(v.price)}" placeholder="${v.bid && v.on ? "e.g. 100" : "—"}"${v.bid && v.on ? "" : " disabled"}></td></tr>`).join("") +
+            `</tbody></table></div>` +
+          (f.way === "pr" ? realPickHtml(f) : "") +
+          `<div class="rg-flow-f"><span>After the bids</span><label class="rg-flow-c"><input type="checkbox" name="award"${f.award ? " checked" : ""}> Award to L1 (the lowest price)</label><label class="rg-flow-c"><input type="checkbox" name="po"${f.po ? " checked" : ""}> Generate the PO for the awarded vendor</label></div>` +
+          `<label class="rg-flow-f"><span>Name <small class="rg-muted">optional</small></span><input name="name" value="${h(f.name)}" placeholder="Leave empty for a name made from the flow"></label>` +
+          (bad.length ? `<ul class="rg-flow-bad">${bad.map((p) => `<li>${h(p)}</li>`).join("")}</ul>` : "") +
+          `<div class="rg-flow-acts"><button type="submit" class="pl-run">Show me the steps →</button></div>` +
+        `</form>`;
+    } else if (F.mode === "review") {
+      const c = F.case;
+      body =
+        `<p class="rg-flow-q">Here is what the run will do</p><div class="rg-flow-sug"><span>In one line</span>${h(flowLine(f))}</div>` +
+        `<ol class="rg-flow-steps">${c.steps.map((s) => `<li>${h(s)}</li>`).join("")}</ol>` +
+        `<p class="rg-flow-exp"><b>It passes when:</b> ${h(c.expected)}</p>` +
+        `<div class="rg-flow-acts"><button type="button" class="pl-run" data-flow="save">Add to the suite and tick it</button><button type="button" class="pl-link" data-flow="edit">Change it</button></div>`;
+    } else if (F.mode === "saving") {
+      body = `<p class="pl-msg">Adding it to the suite and reading the suite again…</p>`;
+    } else if (F.mode === "error") {
+      body = `<p class="rg-flow-bad">${h(F.err)}</p><div class="rg-flow-acts"><button type="button" class="pl-link" data-flow="edit">Back</button></div>`;
+    }
+    return `<div class="rg-flow-bg" data-act="flow-close"></div><div class="rg-flow" role="dialog" aria-label="Build your own flow">${head}${body}</div>`;
+  }
+  function readFlowForm(form) {
+    const f = S.flow.f, fd = new FormData(form);
+    f.way = String(fd.get("way") || "pr");
+    f.lines = Number(String(fd.get("lines") || "").trim()) || 0;
+    if (fd.has("qty")) f.qty = String(fd.get("qty") || "").trim();
+    f.award = fd.has("award"); f.po = fd.has("po");
+    f.name = String(fd.get("name") || "");
+    const pr = String(fd.get("pr") || "");
+    const samePr = pr === String(f.pr || "");
+    if (!samePr) f.real = []; // ticks belong to one PR's mapping
+    f.pr = f.way === "pr" ? pr : "";
+    if (samePr && form.querySelector("[data-real]")) f.real = [...form.querySelectorAll("[data-real]:checked")].map((x) => x.dataset.real).slice(0, REAL_MAX);
+    form.querySelectorAll("[data-v]").forEach((x) => {
+      const v = f.vendors[Number(x.dataset.i)];
+      if (x.dataset.v === "on") v.on = x.checked;
+      else if (x.dataset.v === "bid") v.bid = x.checked;
+      else v.price = x.value.trim();
+    });
+    for (const v of f.vendors) if (!v.on) v.bid = false;
+    if (f.po) f.award = true;
+  }
+  /** save a flow case to the "your-own-flows" sheet, read the suite again, and return its keys (one per stage) */
+  async function addFlowToSuite(c) {
+    const r = await fetch("/api/sheets/add", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ cases: [c], sheet: "your-own-flows", companyId: clientId() }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.why || `the case was not saved (${r.status})`);
+    await fetch("/api/regression/rebuild", { method: "POST" });
+    await load(true);
+    const keys = S.cases.filter((x) => x.id === c.id || x.key === c.id || String(x.key).startsWith(`${c.id}·`) || String(x.key).startsWith(`${c.id}@`)).map((x) => x.key);
+    if (!keys.length) throw new Error(`Saved as ${c.id}, but the suite did not list it. Press "Read the stores again" at the top.`);
+    return keys;
+  }
+  async function saveFlow() {
+    const c = S.flow.case;
+    S.flow.mode = "saving"; render();
+    try {
+      const keys = await addFlowToSuite(c);
+      for (const k of keys) tick(k);
+      sweep();
+      S.flow = null; S.chat = null;
+      S.q = c.id;
+      S.flowNote = `Your flow is in the suite as ${c.id}${keys.length > 1 ? ` (${keys.length} parts, one per stage)` : ""} and is ticked. Press Run on the right.`;
+    } catch (e) { S.flow.mode = "error"; S.flow.err = e.message; }
+    render();
+  }
+  function wireFlow(el) {
+    el.querySelector("[data-act=flow]")?.addEventListener("click", () => { S.flow = { mode: "start", f: flowDefaults() }; render(); });
+    if (!S.flow) return;
+    loadFlowPrs();
+    if (prOf(S.flow.f)) loadFlowMapped(S.flow.f.pr);
+    el.querySelectorAll("[data-act=flow-close]").forEach((b) => b.addEventListener("click", () => { S.flow = null; render(); }));
+    el.querySelectorAll("[data-flow]").forEach((b) => b.addEventListener("click", () => {
+      const a = b.dataset.flow;
+      if (a === "suggested") { S.flow.case = flowCase(S.flow.f); S.flow.mode = "review"; }
+      else if (a === "myself" || a === "edit") { S.flow.mode = "form"; S.flow.showBad = false; }
+      else if (a === "save") return saveFlow();
+      render();
+    }));
+    const form = el.querySelector(".rg-flow-form");
+    if (form) {
+      // ticking Invite / Bids switches the row's other boxes on or off; the way changes the quantity field
+      form.addEventListener("change", (e) => {
+        if (!e.target.matches("[data-v=on], [data-v=bid], [name=way], [name=po], [name=award], [name=pr], [data-real]")) return;
+        // no award, no PO (reading the form would otherwise put the award back for a ticked PO)
+        if (e.target.name === "award" && !e.target.checked) { const p = form.querySelector("[name=po]"); if (p) p.checked = false; }
+        readFlowForm(form);
+        render();
+      });
+      form.addEventListener("submit", (e) => {
+        e.preventDefault();
+        readFlowForm(form);
+        if (flowProblems(S.flow.f).length) { S.flow.showBad = true; render(); return; }
+        S.flow.case = flowCase(S.flow.f); S.flow.mode = "review"; render();
+      });
+    }
+  }
+
+
+  // ── the prompt box ───────────────────────────────────────────────────────
+  // Aanya, 15 Dec: type the journey in plain words ("make an event from a PR → 2 line items → Vendor 1 bids 100,
+  // Vendor 2 bids 90 → award L1 → PO"); spine.ai lays the journey out, ticks its steps in the suite, then asks to run
+  // it. The words become the "Build your own flow" setup (journeyPrompt.js, rules, no model), so the case, the parts
+  // per stage and the run are the builder's own. Words that are not a journey search the suite instead.
+  const JP = () => window.spineJourneyPrompt;
+  const EXAMPLE = "Make an event from a PR with 2 line items, Vendor 1 bids 100 and Vendor 2 bids 90, award L1 and make the PO";
+  async function ensurePrs() {
+    loadFlowPrs();
+    for (let i = 0; i < 40 && flowPrs.state === "loading"; i++) await new Promise((r) => setTimeout(r, 250));
+  }
+  function journeyStages(f) {
+    const pr = prOf(f), b = bidders(f), w = l1(f);
+    const ln = `${f.lines} line${f.lines === 1 ? "" : "s"}`;
+    const out = [[ "Draft", f.way === "pr" ? `${pr ? `PR ${pr.prNo}` : "An open purchase request"}: tick ${ln}, Purchase Items → single-stage RFQ` : `A new single-stage RFQ with ${ln}, quantity ${f.qty} each` ]];
+    out.push(["Publish", `Add ${invited(f).map((v) => vShort(v.i)).join(", ")} by name, set the schedule, publish`]);
+    if (b.length) out.push(["Bid", b.map((v) => `${vShort(v.i)} bids ${v.price}`).join(" · ")]);
+    if (f.award && w) out.push(["Award", w.who.length === 1 ? `Award L1 — ${vShort(w.who[0].i)} at ${w.low}` : `${w.who.map((v) => vShort(v.i)).join(" and ")} tie at ${w.low}; award one of them`]);
+    if (f.po && w) out.push(["PO", `Generate the PO for the awarded vendor at ${w.low} per unit`]);
+    return out;
+  }
+  const STOP = new Set("that this with from have when then into what which their there about after before every each case cases check checks should would could make made test tests user users page screen click open shows show".split(" "));
+  function searchSuite(text) {
+    const words = [...new Set(String(text).toLowerCase().match(/[a-z]{4,}/g) || [])].filter((w) => !STOP.has(w));
+    if (!words.length) return [];
+    const need = Math.max(1, Math.min(3, Math.ceil(words.length / 2)));
+    const PR = { P0: 0, P1: 1, P2: 2, P3: 3 };
+    return S.cases.map((c) => { const t = `${c.title} ${c.id}`.toLowerCase(); return { c, n: words.filter((w) => t.includes(w)).length }; })
+      .filter((x) => x.n >= need && !CANT.has(x.c.runnable))
+      .sort((a, b) => b.n - a.n || PR[a.c.priority] - PR[b.c.priority]).slice(0, 8).map((x) => x.c);
+  }
+  async function planFromPrompt(text) {
+    text = String(text || "").trim();
+    if (!text) return;
+    S.chatDraft = "";
+    if (!JP()) { S.chat = { text, phase: "error", err: "The prompt reader did not load — press Cmd+Shift+R once." }; return render(); }
+    const p = JP().parseJourney(text);
+    if (!p.journey) {
+      const hits = searchSuite(text);
+      S.chat = { text, phase: "search", hits: hits.map((c) => c.key) };
+      return render();
+    }
+    S.chat = { text, phase: "reading" }; render();
+    await ensurePrs();
+    const f = flowDefaults(), notes = [...p.notes];
+    f.way = p.f.way; f.lines = p.f.lines; f.qty = p.f.qty; f.award = p.f.award; f.po = p.f.po; f.real = [];
+    f.vendors.forEach((v, i) => { const b = p.f.bids.find((x) => x.i === i); v.on = p.f.invite.includes(i); v.bid = !!b; v.price = b ? b.price : ""; });
+    if (p.f.prNo && f.way === "pr") {
+      const pr = flowPrs.prs.find((x) => String(x.prNo) === p.f.prNo);
+      if (pr) f.pr = String(pr.id);
+      else notes.push(`PR ${p.f.prNo} is not among the open purchase requests I can read on this company — the run picks an open one.`);
+    }
+    // the flow needs the QA_Platform vendors (set up on PROCOL DEMO) and, from a PR, an open PR on this company
+    const company = q("#client")?.selectedOptions?.[0]?.textContent?.trim() || `company ${clientId()}`;
+    if (f.way === "pr" && flowPrs.state === "ok" && !flowPrs.prs.length) {
+      S.chat = { text, phase: "nopr", company };
+      return render();
+    }
+    if (clientId() !== 198678) notes.push(`Runs on ${company}. The QA_Platform vendors are set up on PROCOL DEMO; on another company the invite may not find them.`);
+    const pr = prOf(f);
+    if (pr && f.lines > pr.openLines) { notes.push(`PR ${pr.prNo} has ${pr.openLines} open line${pr.openLines === 1 ? "" : "s"} — using ${pr.openLines}.`); f.lines = pr.openLines; }
+    const bad = flowProblems(f);
+    if (bad.length) { S.chat = { text, phase: "error", err: `I could not make a runnable journey from that: ${bad.join(" ")}` }; return render(); }
+    S.chat = { text, phase: "plan", f, notes, case: flowCase(f) };
+    render();
+  }
+  async function tickJourney() {
+    const ch = S.chat;
+    const before = pickedCases().length;
+    ch.phase = "saving"; render();
+    try {
+      const keys = await addFlowToSuite(ch.case);
+      S.picked.clear(); S.pinned.clear();
+      for (const k of keys) tick(k);
+      sweep();
+      S.q = ch.case.id; S.flowNote = "";
+      Object.assign(ch, { phase: "ticked", keys, cleared: before });
+    } catch (e) { Object.assign(ch, { phase: "error", err: e.message }); }
+    render();
+  }
+  function tickHits() {
+    const ch = S.chat, before = pickedCases().length;
+    S.picked.clear(); S.pinned.clear();
+    for (const k of ch.hits) tick(k);
+    sweep();
+    S.q = "";
+    for (const k of ch.hits) { const c = S.byKey.get(k); if (c) { S.open.add(c.module); S.openF.add(`${c.module}|${c.feature}`); } }
+    Object.assign(ch, { phase: "ticked", keys: ch.hits, cleared: before, search: true });
+    render();
+  }
+  function runJourney() {
+    S.mode = "both"; try { localStorage.setItem("rg.mode", "both"); } catch {}
+    S.chat.phase = "running";
+    startRun({});
+  }
+  function chatHtml() {
+    const ch = S.chat;
+    const box =
+      `<form class="rg-chat-box" data-chat="form"><label class="sr-only" for="rg-prompt">Describe a journey to test</label>` +
+        `<textarea id="rg-prompt" rows="2" placeholder="Describe a journey to test — e.g. ${h(EXAMPLE)}" spellcheck="false">${h(S.chatDraft)}</textarea>` +
+        `<button type="submit" class="pl-run"${ch && (ch.phase === "reading" || ch.phase === "saving") ? " disabled" : ""}>Plan it ${icon("arrow-right")}</button></form>`;
+    const hint = ch ? "" : `<p class="rg-chat-hint">spine.ai lays out the journey, ticks its steps below, then asks before it runs. <button type="button" class="pl-link" data-chat="example">Try the example</button></p>`;
+    if (!ch) return `<section class="rg-chat" aria-label="Describe a journey">${box}${hint}</section>`;
+    const me = `<div class="rg-msg me">${h(ch.text)}</div>`;
+    let bot = "";
+    const company = q("#client")?.selectedOptions?.[0]?.textContent?.trim() || "this company";
+    if (ch.phase === "reading") bot = `<p class="pl-msg">Reading the journey and the open purchase requests…</p>`;
+    else if (ch.phase === "error") bot = `<p class="rg-flow-bad">${h(ch.err)}</p>`;
+    else if (ch.phase === "nopr") bot = `<p class="rg-jq">${h(ch.company)} has no open purchase request, so a journey from a PR cannot start here.</p>` +
+      `<p class="rg-muted">PROCOL DEMO has open PRs and the QA_Platform vendors set up for this. Or start from a new event instead of a PR.</p>` +
+      `<div class="rg-jacts">${clientId() !== 198678 && q('#client option[value="198678"]') ? `<button type="button" class="pl-run" data-chat="todemo">Switch to PROCOL DEMO and plan again</button>` : ""}<button type="button" class="pl-link" data-chat="newevent">Use a new event instead</button></div>`;
+    else if (ch.phase === "search") {
+      const hits = ch.hits.map((k) => S.byKey.get(k)).filter(Boolean);
+      bot = hits.length
+        ? `<p class="rg-jq">That is not a PR → event → bid → award → PO journey, so I looked through the suite. ${plural(hits.length, "case")} match:</p>` +
+          `<ul class="rg-jhits">${hits.map((c) => `<li><code class="rg-id">${h(c.id)}</code><span>${h(c.title)}</span><span class="rg-pill ${c.layer}">${c.layer.toUpperCase()}</span></li>`).join("")}</ul>` +
+          `<div class="rg-jacts"><button type="button" class="pl-run" data-chat="tickhits">Tick these ${hits.length}</button></div>`
+        : `<p class="rg-jq">That is not a PR → event → bid → award → PO journey, and no runnable case in the suite matches those words. Name the steps (PR, line items, who bids, award, PO), or search the list below.</p>`;
+    } else {
+      const f = ch.f, st = ch.f ? journeyStages(f) : [];
+      const card = ch.f
+        ? `<p class="rg-jq">Here is the journey I will test:</p>` +
+          `<ol class="rg-jstages">${st.map(([k, v]) => `<li><span class="rg-jst">${h(k)}</span><span>${h(v)}</span></li>`).join("")}</ol>` +
+          `<p class="rg-jexp"><b>It passes when:</b> ${h(ch.case.expected)}</p>` +
+          (ch.notes.length ? `<div class="rg-jnotes"><b>I assumed</b><ul>${ch.notes.map((n) => `<li>${h(n)}</li>`).join("")}</ul></div>` : "")
+        : "";
+      if (ch.phase === "plan") bot = card + `<div class="rg-jacts"><button type="button" class="pl-run" data-chat="tick">Tick its steps in the suite</button><button type="button" class="pl-link" data-chat="change">Change it</button></div>`;
+      else if (ch.phase === "saving") bot = card + `<p class="pl-msg">Adding the journey to the suite and ticking its steps…</p>`;
+      else if (ch.phase === "ticked" || ch.phase === "running") {
+        const parts = ch.keys.map((k) => S.byKey.get(k)).filter(Boolean);
+        const stages = [...new Set(parts.map((c) => stageWord(c.stage)))];
+        const mins = parts.reduce((m, c) => m + caseMins(c), 0);
+        const done = ch.search
+          ? `Ticked ${plural(parts.length, "case")}${stages.length ? ` (${stages.join(", ")})` : ""} — open below and counted in Your run.`
+          : `Ticked ${h(ch.case.id)} — the whole journey as one case, ${journeyStages(ch.f).map(([k]) => k).join(" → ")}, run in one browser on the same event. It is listed below and lit on the track in Your run.`;
+        bot = card + `<p class="rg-jdone">${icon("check")} ${done}${ch.cleared ? ` Your ${plural(ch.cleared, "earlier tick")} ${ch.cleared === 1 ? "was" : "were"} cleared so only this runs.` : ""}</p>` +
+          (ch.phase === "running"
+            ? `<p class="pl-msg">${S.run?.done ? "The run finished." : "Running — the run screen shows each step."} <button type="button" class="pl-link" data-chat="openrun">${S.run?.done ? "Open the run" : "Watch it"}</button>${S.run && !S.run.done ? ` <button type="button" class="pl-link rg-stop" data-act="stop"${S.run.stopping ? " disabled" : ""}>${S.run.stopping ? "Stopping…" : "Stop the run"}</button>` : ""}</p>`
+            : `<p class="rg-jq">Run the ${ch.search ? "cases" : "journey"} now? ${parts.some((c) => c.layer !== "api") ? "It runs in the browser" : "It runs through the API"} on ${h(company)}, about ${Math.max(1, Math.round(mins))} min${!ch.search && flowSpan(parts[0] || {}).includes(4) ? " (bidding and evaluation each stay open 10 min before the award)" : ""}.</p>` +
+              `<div class="rg-jacts"><button type="button" class="pl-run" data-chat="run"${S.run && !S.run.done ? " disabled" : ""}>${S.run && !S.run.done ? "A run is going" : `Run the ${ch.search ? "cases" : "journey"}`}</button><button type="button" class="pl-link" data-chat="later">Not now</button></div>`);
+      }
+    }
+    return `<section class="rg-chat" aria-label="Describe a journey">${box}<div class="rg-chat-log" aria-live="polite">${me}<div class="rg-msg bot">${bot}</div></div></section>`;
+  }
+  function wireChat(el) {
+    const form = el.querySelector("[data-chat=form]");
+    if (!form) return;
+    const ta = form.querySelector("textarea");
+    ta.addEventListener("input", () => { S.chatDraft = ta.value; });
+    ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); planFromPrompt(ta.value); } });
+    form.addEventListener("submit", (e) => { e.preventDefault(); planFromPrompt(ta.value); });
+    el.querySelector("[data-chat=example]")?.addEventListener("click", () => planFromPrompt(EXAMPLE));
+    el.querySelector("[data-chat=tick]")?.addEventListener("click", () => tickJourney());
+    el.querySelector("[data-chat=tickhits]")?.addEventListener("click", () => tickHits());
+    el.querySelector("[data-chat=change]")?.addEventListener("click", () => { S.flow = { mode: "form", f: S.chat.f }; render(); });
+    el.querySelector("[data-chat=run]")?.addEventListener("click", () => runJourney());
+    el.querySelector("[data-chat=todemo]")?.addEventListener("click", () => {
+      const sel = q("#client"), text = S.chat.text;
+      sel.value = "198678"; sel.dispatchEvent(new Event("change", { bubbles: true }));
+      setTimeout(() => planFromPrompt(text), 300);
+    });
+    el.querySelector("[data-chat=newevent]")?.addEventListener("click", () => planFromPrompt(`${S.chat.text} — a new event without a PR`));
+    el.querySelector("[data-chat=openrun]")?.addEventListener("click", () => { S.runView = true; render(); });
+    el.querySelector("[data-chat=later]")?.addEventListener("click", () => { S.chat = null; render(); });
+  }
+
   // ── the run ──────────────────────────────────────────────────────────────
   // The run starts at once. What a case lacks (a setting, a start it cannot build, a step it does not know) is
   // asked when that case comes up — one question at a time, while the other cases go on.
+  /** the ticked cases the chosen mode runs: both, the API ones, or the browser ones */
+  function modePicked(picked) { const m = S.mode || "both"; return m === "both" ? picked : picked.filter((c) => (m === "api" ? c.layer === "api" : c.layer !== "api")); }
   async function startRun(choice) {
-    const keys = [...pickedCases().map((c) => c.key), ...runSetup().map((n) => n.id)];
+    // API only needs no set-up events (those are built for the browser cases that open them)
+    const keys = [...modePicked(pickedCases()).map((c) => c.key), ...((S.mode || "both") === "api" ? [] : runSetup().map((n) => n.id))];
     if (!keys.length) return;
-    S.run = { lines: [], results: [], tally: {}, current: "", total: 0, doneCount: 0, done: false, error: null, bugs: [], plainBugs: [], block: "", blocks: [], asks: [] };
+    S.run = { lines: [], results: [], tally: {}, current: "", total: 0, doneCount: 0, done: false, error: null, bugs: [], plainBugs: [], block: "", blocks: [], asks: [], cases: [], since: Date.now() };
+    S.runView = true;
     render();
     try {
       const r = await fetch("/api/regression/run", { method: "POST", headers: { "content-type": "application/json", accept: "text/event-stream" }, body: JSON.stringify({ keys, companyId: clientId(), switchSettings: !!choice?.switchSettings, leaveOut: choice?.leaveOut || [] }) });
@@ -325,10 +879,44 @@
   }
   function onRunEvent(type, d) {
     const R = S.run;
+    // THE BROWSER, LIVE (Aanya, 13 Dec: "why dont i see the browser running?"): the run already streamed its pictures;
+    // this page dropped them. Swapped in place — a full render per picture would make the page jump.
+    // THE SUPPLIER'S BROWSER, under the buyer's (14 Dec, as on Home): pane "side" pictures and its caption
+    if (type === "frame" && d && d.pane === "side") {
+      if (d.label) R.sideLabel = d.label;
+      if (d.state) R.sideState = d.state;
+      if (d.frame) {
+        R.sideFrame = d.frame;
+        const img = root().querySelector("#rg-frame-side");
+        if (img) { img.src = `data:image/jpeg;base64,${d.frame}`; return; }
+      }
+      render(); return;
+    }
+    if (type === "frame" && d && d.frame) {
+      R.frame = d.frame;
+      const img = root().querySelector("#rg-frame");
+      if (img) { img.src = `data:image/jpeg;base64,${d.frame}`; return; }
+      render(); return;
+    }
+    // each browser step as it ends, so the panel moves while a case runs
+    if (type === "step" && d) { R.step = `Step ${d.n} of ${d.total} ${d.outcome === "failed" ? "failed" : d.outcome === "skipped" ? "skipped" : "done"}${d.read ? ` — ${String(d.read).slice(0, 120)}` : ""}`; }
     if (type === "order") { R.total = d.total; R.lines.push(d.note); }
-    else if (type === "case-start") { R.current = `${d.index ? `${d.index} of ${d.total} — ` : ""}${d.title || d.id || ""}`; R.total = d.total || R.total; }
-    else if (type === "line") { if (d.line) R.lines.push(d.line); }
-    else if (type === "case-done") { const c = d.result || d; R.results.push({ id: c.id, status: c.status, why: String(c.why || "").slice(0, 160) }); R.tally[c.status] = (R.tally[c.status] || 0) + 1; R.doneCount++; R.current = ""; }
+    else if (type === "case-start") { R.caseSince = Date.now(); R.cases.push({ id: d.id, title: d.title, index: d.index, total: d.total, status: "", why: "", steps: [] }); R.step = ""; R.current = `${d.index ? `${d.index} of ${d.total} — ` : ""}${d.title || d.id || ""}`; R.total = d.total || R.total; }
+    else if (type === "line") {
+      if (d.line) R.lines.push(d.line);
+      const cur = R.cases[R.cases.length - 1];
+      const pl = cur && String(d.line || "").match(/^Plan: \d+ steps — (.+)$/);
+      if (pl) cur.steps = pl[1].split(" → ").map((name, i) => ({ n: i + 1, name: name.trim(), state: "wait", read: "" }));
+      const sl = cur && String(d.line || "").match(/^(\d+)\/(\d+) (\S+) (✓|✗|⊘|—)\s*(.*)$/);
+      if (sl) {
+        const n = Number(sl[1]);
+        let st = cur.steps.find((x) => x.n === n);
+        if (!st) { st = { n, name: sl[3], state: "wait", read: "" }; cur.steps.push(st); cur.steps.sort((a, b) => a.n - b.n); }
+        st.name = sl[3]; st.state = sl[4] === "✓" ? "ok" : sl[4] === "✗" ? "bad" : "skip"; st.read = sl[5].trim().slice(0, 200);
+        const next = cur.steps.find((x) => x.n === n + 1); if (next && next.state === "wait") next.state = "run";
+      }
+    }
+    else if (type === "case-done") { const c = d.result || d; const rc = R.cases.find((x) => x.id === c.id); if (rc) { rc.status = c.status; rc.why = String(c.why || ""); for (const st of rc.steps) if (st.state === "run") st.state = "wait"; } R.results.push({ id: c.id, status: c.status, why: String(c.why || "").slice(0, 160) }); R.tally[c.status] = (R.tally[c.status] || 0) + 1; R.doneCount++; R.current = ""; }
     else if (type === "block") { R.block = d.say || ""; }
     // a test case got stuck on something I can tell it: one question at a time, the run goes on meanwhile
     else if (type === "ask" && d.ask) { const i = R.asks.findIndex((x) => x.id === d.ask.id); if (i >= 0) R.asks[i] = d.ask; else R.asks.push(d.ask); }
@@ -359,11 +947,15 @@
   // ── wiring ───────────────────────────────────────────────────────────────
   function wire(el) {
     el.querySelector("[data-act=retry]")?.addEventListener("click", () => load(true));
+    wireFlow(el);
+    wireChat(el);
+    wireStop(el);
     document.querySelector("#rg-ctx [data-act=rebuild]")?.addEventListener("click", async () => { S.rebuilding = true; render(); await fetch("/api/regression/rebuild", { method: "POST" }).catch(() => {}); S.rebuilding = false; await load(true); });
     const qel = el.querySelector("#rg-q");
     if (qel) { let t; qel.addEventListener("input", () => { clearTimeout(t); t = setTimeout(() => { S.q = qel.value.trim(); render(); const n = root().querySelector("#rg-q"); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 200); }); }
     for (const name of ["layer", "pri", "run"]) el.querySelectorAll(`input[name="rg-${name}"]`).forEach((r) => r.addEventListener("change", () => { S.f[name] = r.value; render(); }));
     el.querySelectorAll('input[name="rg-depth"]').forEach((r) => r.addEventListener("change", () => { S.depth = r.value; render(); }));
+    el.querySelectorAll('input[name="rg-mode"]').forEach((r) => r.addEventListener("change", () => { S.mode = r.value; try { localStorage.setItem("rg.mode", r.value); } catch {} render(); }));
     el.querySelectorAll("[data-toggle]").forEach((b) => b.addEventListener("click", (e) => { if (e.target.closest("input")) return; const id = b.dataset.toggle; if (S.open.has(id)) S.open.delete(id); else S.open.add(id); render(); }));
     el.querySelectorAll("[data-ftoggle]").forEach((b) => b.addEventListener("click", () => { const id = b.dataset.ftoggle; if (S.openF.has(id)) S.openF.delete(id); else S.openF.add(id); render(); }));
     el.querySelectorAll("input[data-key]").forEach((cb) => cb.addEventListener("change", () => { if (cb.checked) tick(cb.dataset.key); else untick(cb.dataset.key); render(); }));
@@ -378,6 +970,7 @@
     el.querySelector("[data-act=run]")?.addEventListener("click", () => startRun({}));
     el.querySelectorAll("[data-ask]").forEach((b) => b.addEventListener("click", () => answerAsk(b.dataset.ask, b.dataset.v)));
     el.querySelector("[data-askform]")?.addEventListener("submit", (e) => { e.preventDefault(); const v = e.target.querySelector("input").value.trim(); if (v) answerAsk(e.target.dataset.askform, v); });
+    el.querySelector("[data-act=runview-open]")?.addEventListener("click", () => { S.runView = true; render(); });
   }
 
   function route() { if (/^#\/(regression|run-tests)\b/.test(location.hash)) load(false); }

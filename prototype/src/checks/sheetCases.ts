@@ -59,6 +59,11 @@ export interface SheetCase {
   prdRef?: string;
   /** set by the runner for one run: what must be true to pass, from the PRD (caseUnderstanding.ts) */
   oracle?: string;
+  /** a "Build your own flow" case (FLOW-…, sheet your-own-flows): the real vendors mapped to its PR the tester ticked
+   *  to invite (Aanya + Animesh, 13 Dec 2026) — checked against the mapping when saved, never signed in as */
+  realVendors?: string[];
+  /** …and the PR they were checked against */
+  flowPr?: number;
 }
 export interface SheetInfo { id: string; name: string; file: string; importedAt: string; count: number; skipped: number }
 interface Store { sheets: SheetInfo[]; cases: SheetCase[] }

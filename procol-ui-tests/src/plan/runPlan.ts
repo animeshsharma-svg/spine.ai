@@ -1,5 +1,5 @@
 import { Download, Page, expect, test, type Locator } from "@playwright/test";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { EventsPage } from "../pages/EventsPage.js";
@@ -30,7 +30,7 @@ import { probeControls } from "./probe.js";
 import { extendTime, readEnd, clockDiff, shownAt } from "./eventTime.js";
 import { appRuleFor, recoveryFor, recoveryWith, type AppRule } from "../oracle/appRules.js";
 import type { Target } from "./generic/find.js";
-import { qaVendorNames, qaVendorLogins, vendorLogins, isQaVendorName, allowRealVendors } from "../db/qaVendors.js";
+import { qaVendorNames, qaVendorLogins, vendorLogins, isQaVendorName, allowRealVendors, isAllowedRealVendor, sameVendorName } from "../db/qaVendors.js";
 import { runExpectationStep } from "./expectations.js";
 import { runQcsAudienceStep } from "./qcsAudienceSteps.js";
 import { installObserver, observe, shareObserver, type Observation, type ScreenRecord } from "./observe.js";
@@ -70,6 +70,17 @@ let biddersUsed: string[] = [];
 /** The rows ("<name>-<email>") the buyer entered a surrogate bid for in this plan — not portal bidders. */
 let surrogateFor: string[] = [];
 const QA_EMAIL = /^qa_[a-z0-9_.-]+@example\.(com|org|net)$/i;
+
+/** The company's default template when a plan names none (config/default-templates.json) — see the file for why. */
+function defaultTemplateFor(): string | undefined {
+  try {
+    const j = JSON.parse(readFileSync(new URL("../../config/default-templates.json", import.meta.url), "utf8"));
+    const t = j[String(Number(process.env.COMPANY_ID) || "")];
+    return typeof t === "string" && t.trim() ? t.trim() : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 /**
  * Who the vendor portal is signed in as: a vendor that is ON the event.
@@ -329,6 +340,38 @@ export interface PlanResult {
   unverified?: boolean;
   /** The observation pass: what the runner saw on each screen it visited (observe.ts). */
   observations?: Observation[];
+  /** Why the run ended before its plan did (time limit, a crash, a thrown stop) — set only by cutShortResult. */
+  reason?: string;
+  endedEarly?: boolean;
+}
+
+/** What runPlan has done so far, kept outside it so a run cut off from outside can still say so. */
+interface LiveRun {
+  title: string;
+  results: StepResult[];
+  current?: { n: number; total: number; step: string; args?: Record<string, unknown>; started: number; doneBefore: number };
+}
+let liveRun: LiveRun | null = null;
+
+/**
+ * The result of a run that ended before runPlan returned: the steps it finished, the step it was on marked
+ * failed with `why`, and `why` as the reason. Pure, so it is unit-tested (scripts/cut-short-unit-tests.ts).
+ * Before this, a run cut off by the test's time limit or a throw saved no result at all, and Sessions and Argus
+ * showed it as "ended before any step, with no reason" (ARG-FT9LM, 14 Dec) although steps had run.
+ */
+export function cutShortResult(live: LiveRun | null, why: string, now = Date.now()): PlanResult | null {
+  if (!live) return null;
+  const steps = [...live.results];
+  const c = live.current;
+  if (c && steps.length === c.doneBefore) {
+    steps.push({ step: c.step, args: c.args, status: "failed", detail: `the run ended during step ${c.n} of ${c.total}: ${why}`, ms: now - c.started } as StepResult);
+  }
+  return { title: live.title, steps, passed: false, reason: why, endedEarly: true };
+}
+
+/** The current run's cut-short result (plan.spec.ts writes it when runPlan never returned). */
+export function partialPlanResult(why: string): PlanResult | null {
+  return cutShortResult(liveRun, why);
 }
 
 /** ask_tester parts handed to the explorer in this run (each gets its own evidence folder). */
@@ -722,8 +765,10 @@ async function auditPublishedAudience(s: RunState): Promise<void> {
   const all = await invitedVendorNames(s.title).catch(() => null);
   if (!all?.length) return;
   const qa = await qaVendorNames();
-  const others = all.filter((v) => !isQaVendorName(v, qa));
-  console.log(`[plan] on the published event: ${all.length} vendor(s), ${others.length} not a QA test vendor`);
+  // the real vendors the tester ticked for this flow are expected on it (13 Dec); anyone else still stops the case
+  const others = all.filter((v) => !isQaVendorName(v, qa) && !isAllowedRealVendor(v));
+  const ticked = all.filter((v) => !isQaVendorName(v, qa) && isAllowedRealVendor(v));
+  console.log(`[plan] on the published event: ${all.length} vendor(s), ${others.length} not a QA test vendor${ticked.length ? ` and not one the tester ticked (${ticked.length} ticked: ${ticked.join(", ")})` : ""}`);
   if (others.length) throw new Error(`published, but ${others.length} of the ${all.length} vendor(s) on the event are not QA test vendors (${others.slice(0, 4).join(", ")}${others.length > 4 ? ", …" : ""}) — the run stops here; tell the team, this event invited real vendors of the test company`);
 }
 
@@ -1527,6 +1572,15 @@ async function runStep(s: RunState, step: PlanStep): Promise<string | undefined>
       s.notTested = `not tested — the case presses "${pressed.trim()}" (every vendor the product suggests), and runs use QA vendors only, so it was not pressed`;
       return `not pressed: "${pressed.trim()}" would invite every vendor the product suggests`;
     }
+  }
+  // A ROW COUNT ON A CREATE SCREEN MADE FROM A PR (14 Dec, plan-mxnjgcb0): the planner wrote expect_table{rows:2} for
+  // "2 line items", but Procol lists a service line with its sub-rows (PR 0180000281: 2 lines, 3 rows), so the check
+  // failed on a correct screen. When the count is the PR lines this run ticked, it is read as "at least that many rows";
+  // the line count itself is proved by expect_pr_items and the Purchase Cart.
+  if (step.step === "expect_table" && s.prItems && /\/orders\/(quick-create|create)|\/project\//.test(s.page.url())
+    && Number(a.rows ?? a.count) === s.prItems && !a.row && !a.cells && !a.eachRow) {
+    const g = await runGenericStep(s, { ...step, args: { ...a, rows: undefined, count: undefined, min: s.prItems } }, (inner) => runStep(s, inner));
+    if (g) return `${g.detail} — ${s.prItems} PR line(s) ticked; Procol may list a service line with sub-rows, so rows are counted as at least ${s.prItems}`;
   }
   const generic = await runGenericStep(s, step, (inner) => runStep(s, inner));
   if (generic) {
@@ -2604,7 +2658,7 @@ async function runStep(s: RunState, step: PlanStep): Promise<string | undefined>
         s.templateName = chosen;
         return `template: ${chosen} (single-stage)`;
       }
-      const chosen = await s.create.selectTemplate(a.name ? String(a.name) : undefined);
+      const chosen = await s.create.selectTemplate(a.name ? String(a.name) : defaultTemplateFor());
       s.templateName = chosen;
       // Later steps need the sheet schema, and it only comes from the template
       // response — so capture it here rather than re-deriving it.
@@ -2612,6 +2666,12 @@ async function runStep(s: RunState, step: PlanStep): Promise<string | undefined>
       return `template: ${chosen}`;
     }
     case "add_line_items": {
+      // AN EVENT MADE FROM A PR KEEPS THE PR'S LINES (14 Dec, plan-mxnjgcb0/mxnjv72g): the planner's own rule is "never
+      // add_line_items for it", yet the model wrote add_line_items{count:1} after a PR → RFQ; the Items panel never
+      // opened and the run stopped twice on a step the case never asked for. With no product named it is not done.
+      if (s.prNo && s.prItems && a.product === undefined && a.search === undefined && a.products === undefined && a.name === undefined && a.quantity === undefined) {
+        return `not needed: this event was made from PR ${s.prNo} and already holds its ${s.prItems} line item(s) — the case names no product to add`;
+      }
       if (await isSingleStageScreen(s)) {
         // A single-stage RFP's template is a questionnaire: there is no price sheet to type a
         // product into (21 Oct, A13 stopped here). Say so and go on — the questionnaire and the
@@ -3483,6 +3543,13 @@ async function runStep(s: RunState, step: PlanStep): Promise<string | undefined>
       return `Procol holds ${last.vendor}'s bid: ${last.price ?? "no price"}${last.lines > 1 ? ` on each of ${last.lines} lines` : ""}${money}`;
     }
     case "invite_vendor": {
+      // AN INVITE WITH NO NAMES, IN A PLAN THAT LATER CHECKS OR BIDS AS NAMED VENDORS (14 Dec, FLOW-M3WWET: a saved plan
+      // had invite_vendor{} while steps 15–20 expected and bid as QA_Platform Vendor 1 and 2 — only the vendor Procol
+      // pre-filled got on, four runs in a row): the vendors the plan itself names later are the ones to invite.
+      if (!(Array.isArray(a.vendors) && a.vendors.length) && !(Array.isArray(a.names) && a.names.length) && !a.vendor && !a.all) {
+        const later = [...new Set((s.planSteps ?? []).filter((x) => /^(expect_participant|place_bid|vendor_bid)$/.test(x.step) && x.args?.vendor && !/^\d+$/.test(String(x.args.vendor))).map((x) => String(x.args!.vendor)))];
+        if (later.length) { a.vendors = later; console.log(`[plan] invite_vendor had no names — inviting the vendors the plan checks later: ${later.join(", ")}`); }
+      }
       if (await isSingleStageScreen(s)) {
         // The invite rule (spine/animesh, 21 Oct): a vendor the case names is searched for;
         // otherwise the product's own Invite Vendor takes everyone it suggests. On a QA-only run
@@ -3495,8 +3562,9 @@ async function runStep(s: RunState, step: PlanStep): Promise<string | undefined>
         // that sees one more vendor than the case invited says where it came from.
         const before = (await s.create.participantNames().catch(() => [] as string[])).filter((v) => !asked.some((n) => isQaVendorName(v, [n])));
         const pre = before.length ? ` — already on the event before this step (added by the product with the line items): ${before.join(", ")}` : "";
-        const names = allowRealVendors() ? asked : asked.filter((n) => isQaVendorName(n, qa));
-        const real = allowRealVendors() ? [] : asked.filter((n) => !isQaVendorName(n, qa));
+        // …and the real vendors the tester ticked for this flow (SPINE_ALLOWED_VENDORS, 13 Dec): invited by name too
+        const names = allowRealVendors() ? asked : asked.filter((n) => isQaVendorName(n, qa) || isAllowedRealVendor(n));
+        const real = allowRealVendors() ? [] : asked.filter((n) => !isQaVendorName(n, qa) && !isAllowedRealVendor(n));
         // all:true — the case is the "Invite Vendor" half of an invite pair (the tester, 20 Nov 2026: every invite is
         // tested both ways). The product's own button is pressed even on a QA-only run, because pressing it IS the
         // case; the bidders it then names are added by search (QA vendors only), so the bidding stays on QA vendors.
@@ -3504,6 +3572,8 @@ async function runStep(s: RunState, step: PlanStep): Promise<string | undefined>
           // QA VENDORS ONLY, EVERY RUN (Animesh, 3 Dec 2026): "Invite Vendor" invites every vendor the product
           // suggests — 200+ real companies on PROCOL DEMO. On a QA-only run it is never pressed: the step is not done,
           // so the case stops here as blocked with this cause (nothing after it runs).
+          // Pressed (Aanya, 15 Dec 2026: "yes press invite vendor too"): a case about the "Invite Vendor" button presses
+          // it, and every vendor the product suggests is invited and emailed. Only a QA-only run still skips it.
           if (!allowRealVendors()) {
             s.notTested = `not tested — the case presses "Invite Vendor" (every vendor the product suggests), and runs use QA vendors only, so it was not pressed`;
             return `not pressed: "Invite Vendor" would invite every vendor the product suggests`;
@@ -3522,6 +3592,10 @@ async function runStep(s: RunState, step: PlanStep): Promise<string | undefined>
           if (await s.single.addParticipant(n)) added.push(n);
           else console.log(`[single-stage] no vendor matched "${n}" in the participants search`);
         }
+        // A NAMED VENDOR THAT DID NOT GET ON IS THE RUN'S FAILURE, NOT THE APP'S (14 Dec, FLOW-M3WWET: Vendor 2 missed the
+        // search, the event went out with Vendor 1 alone, and a later participant check filed it as a Procol bug)
+        const missed = names.filter((n) => !added.includes(n));
+        if (added.length && missed.length) throw new Error(`not done: ${missed.join(", ")} did not come up in the participants search (added ${added.join(", ")}); not published with fewer vendors than the case names`);
         // QA-ONLY NEVER FALLS THROUGH TO "Invite Vendor" (19 Nov 2026: the guided-session walk on PROCOL DEMO with
         // SPINE_QA_VENDORS_ONLY=1 published four single-stage events to every vendor the product suggests — a dropped
         // name or none at all reached the button below; the multi-stage path already adds the QA vendors instead).
@@ -3538,7 +3612,8 @@ async function runStep(s: RunState, step: PlanStep): Promise<string | undefined>
         // A COUNT THE CASE NAMES IS THE COUNT (6 Nov, plan-mw57y3sv: "invite 2 vendors" pressed Invite Vendor, 7
         // arrived, and the run's own participant check failed on its own doing). With no names, that many of the
         // product's suggestions are picked one by one; only when none can be does Invite Vendor take them all.
-        const want = !asked.length && a.count !== undefined && allowRealVendors() ? Number(a.count) : 0;
+        // nobody named and no count: a few (15 Dec), never the whole suggested list
+        const want = !asked.length && allowRealVendors() ? (a.count !== undefined ? Number(a.count) : CreateEventPage.REAL_INVITES) : 0;
         if (!added.length && want > 0) {
           const picked = await s.single.inviteSuggested(want).catch((e) => (console.log(`[single-stage] picking ${want} vendors one by one failed: ${(e as Error).message.split("\n")[0]}`), [] as string[]));
           if (picked.length) {
@@ -3547,13 +3622,15 @@ async function runStep(s: RunState, step: PlanStep): Promise<string | undefined>
               ? `invited the ${want} vendor${want === 1 ? "" : "s"} the case asked for: ${picked.join(", ")} (single-stage)`
               : `invited ${picked.length} of the ${want} vendors asked for (the product suggested no more): ${picked.join(", ")} (single-stage)`);
           }
-          console.log(`[single-stage] could not pick ${want} vendors one by one — pressing Invite Vendor, which takes every suggested vendor`);
         }
-        if (!added.length) await s.single.inviteVendor();
+        // never the whole suggested list (15 Dec): if a few could not be picked, the step is not done
+        if (!added.length) throw new Error(`not done: could not put ${want || "a few"} of the suggested vendors on the event one by one, and "Invite Vendor" would email every vendor the product suggests, so it was not pressed`);
         invitedVendors = allowRealVendors() ? added : added.filter((n) => isQaVendorName(n, qa));
         return swapNote(real) + (added.length ? `invited ${added.join(", ")} (single-stage)${pre}` : "invited every vendor the product suggested (single-stage)");
       }
-      const asked = Array.isArray(a.vendors) ? (a.vendors as unknown[]).map(String) : vendorNames();
+      // names: the planner writes invite_vendor{names:[…]} as often as {vendors:[…]} — this path read only `vendors`, so
+      // named vendors were dropped and the event kept whatever Procol pre-filled (14 Dec, FLOW-M3WWET: Vendor 2 never invited)
+      const asked = Array.isArray(a.vendors) ? (a.vendors as unknown[]).map(String) : Array.isArray(a.names) ? (a.names as unknown[]).map(String) : a.vendor ? [String(a.vendor)] : vendorNames();
       const min = a.count !== undefined ? Number(a.count) : vendorCount();
       // A real supplier named in the plan is swapped for the client's QA test
       // vendors (real suppliers are never invited): the run goes on, and says so.
@@ -3561,8 +3638,8 @@ async function runStep(s: RunState, step: PlanStep): Promise<string | undefined>
       let real: string[] = [];
       if (!allowRealVendors() && asked.length) {
         const qa = await qaVendorNames();
-        real = asked.filter((n) => !isQaVendorName(n, qa));
-        names = asked.filter((n) => isQaVendorName(n, qa));
+        real = asked.filter((n) => !isQaVendorName(n, qa) && !isAllowedRealVendor(n));
+        names = asked.filter((n) => isQaVendorName(n, qa) || isAllowedRealVendor(n));
       }
       // all:true — the "Invite Vendor" half of an invite pair (20 Nov 2026), on the multi-stage screen: the product's
       // own button, then the named bidders by search (QA vendors only).
@@ -3570,6 +3647,7 @@ async function runStep(s: RunState, step: PlanStep): Promise<string | undefined>
         // QA VENDORS ONLY, EVERY RUN (Animesh, 3 Dec 2026): "Invite Vendor" invites every vendor the product
         // suggests — 200+ real companies on PROCOL DEMO. On a QA-only run it is never pressed: the step is not done,
         // so the case stops here as blocked with this cause (nothing after it runs).
+        // Pressed (15 Dec: "yes press invite vendor too"); only a QA-only run still skips it.
         if (!allowRealVendors()) {
           s.notTested = `not tested — the case presses "Invite Vendor" (every vendor the product suggests), and runs use QA vendors only, so it was not pressed`;
           return `not pressed: "Invite Vendor" would invite every vendor the product suggests`;
@@ -3588,7 +3666,7 @@ async function runStep(s: RunState, step: PlanStep): Promise<string | undefined>
       const invited = await s.create.inviteVendors({ names, count: min, exact });
       // A named vendor the search did not know never reached the round (the invite fell back to
       // the product's suggested list): a later check on that vendor has nothing to find.
-      for (const nm of names) if (!invited.some((x) => x.toLowerCase() === nm.toLowerCase()) && !s.unmatchedVendors.includes(nm)) s.unmatchedVendors.push(nm);
+      for (const nm of names) if (!invited.some((x) => sameVendorName(x, nm)) && !s.unmatchedVendors.includes(nm)) s.unmatchedVendors.push(nm);
       if (s.create.leftCreateScreen()) {
         const id = s.page.url().match(/\/project\/([^/?#]+)/)?.[1];
         if (id) s.projectId = s.projectId ?? id;
@@ -3596,6 +3674,10 @@ async function runStep(s: RunState, step: PlanStep): Promise<string | undefined>
         return `you published the event yourself (project ${id ?? "?"}) while vendors were being added`;
       }
       const present = await s.create.participantNames();
+      // a vendor the case NAMES that is not on the event stops the case here, as the run's own failure (14 Dec,
+      // FLOW-M3WWET: Vendor 2 never got on, the event was published anyway, and a later check filed a Procol bug)
+      const missedNamed = names.filter((nm) => !invited.some((x) => sameVendorName(x, nm)) && !present.some((x) => sameVendorName(x, nm)));
+      if (missedNamed.length) throw new Error(`not done: ${missedNamed.join(", ")} could not be added in the participants search (on the event: ${present.join(", ") || "nobody"}); not published with fewer vendors than the case names`);
       invitedVendors = present.length ? present : invited;
       invitedFromDb = false;
       // The chips show four names and "+193": the count reads the "+N" too.
@@ -3906,6 +3988,9 @@ async function runStep(s: RunState, step: PlanStep): Promise<string | undefined>
       const done = await explore(s.page, { goal, runId: gapRun, companyId: Number(process.env.COMPANY_ID) || null, askFirst: false });
       if (done.byHand) s.didByHand = true;
       if (done.passed) return `done on screen: ${goal}${done.proof ? ` — the screen shows “${mask(done.proof)}”` : ""}`;
+      // The explorer made the check and the app failed it: that is the case's verdict (a bug), not a part
+      // the run could not do — never ask the tester "how should I do it?" here (10 Dec, Jindal R_112 demo).
+      if (done.checkFailed) throw new Error(`the app does not meet the check: ${mask(done.reason ?? "the check failed")}`);
       return askForPart(s, `${goal} (I tried on screen and stopped: ${mask(done.reason ?? "it stopped")})`, { learnAs: goal, triedOnScreen: true });
     }
     case "ask_tester":
@@ -3964,7 +4049,8 @@ async function prStep(s: RunState, name: string, a: Record<string, unknown>): Pr
     case "pr_tab": {
       const tab = String(a.tab ?? "Open");
       const t = page.getByRole("tab", { name: new RegExp(`^\\s*${tab}\\b`, "i") }).or(page.getByText(new RegExp(`^\\s*${tab}\\s*$`, "i")));
-      expect(await visibleNow(t), `no “${tab}” tab on Purchase Requisitions`).toBe(true);
+      // the list can take a minute to draw on a slow console (13 Dec: the run read the spinner and said "no Open tab")
+      expect(await visibleNow(t, 60_000), `no “${tab}” tab on Purchase Requisitions (waited a minute for the list)`).toBe(true);
       await t.first().click();
       await page.waitForLoadState("networkidle", { timeout: 8_000 }).catch(() => {});
       const count = (await page.getByRole("tab", { name: new RegExp(`^\\s*${tab}\\b`, "i") }).first().innerText().catch(() => "")).replace(/\D+/g, " ").trim();
@@ -3973,9 +4059,12 @@ async function prStep(s: RunState, name: string, a: Record<string, unknown>): Pr
     case "select_pr": {
       const rows = page.locator("tbody tr, .ant-table-row").filter({ has: page.locator("input[type='checkbox']") });
       expect(await visibleNow(rows, 20_000), "no PR rows with a tick-box on this tab").toBe(true);
+      // the rows are there before their PR numbers: a slow list draws grey placeholders first (14 Dec, the run read the
+      // skeleton and said "the most one PR has here is 0") — wait for a real PR link in a row, up to a minute
+      await page.locator('tr[data-row-key] a[href*="/purchase-requisitions/"]').first().waitFor({ state: "visible", timeout: 60_000 }).catch(() => {});
       // Each row of the list is ONE line item, drawn twice: the frozen columns (tick-box, PR NO) in one
       // table and the rest in another, joined by data-row-key. Read them as one line per key.
-      const lines = await page.evaluate(() => {
+      const readLines = () => page.evaluate(() => {
         const byKey = new Map<string, { key: string; pr: string; text: string }>();
         document.querySelectorAll("tr[data-row-key]").forEach((tr) => {
           const key = tr.getAttribute("data-row-key") ?? "";
@@ -3988,6 +4077,7 @@ async function prStep(s: RunState, name: string, a: Record<string, unknown>): Pr
         });
         return [...byKey.values()].filter((l) => l.key);
       });
+      let lines = await readLines();
       /**
        * "A PR with N line items" (Aanya, 27 Oct): a PR NO on at least N rows of this tab; all N of its
        * rows ticked. Material rows are preferred: a service row ("2 Services") becomes several line
@@ -3998,7 +4088,26 @@ async function prStep(s: RunState, name: string, a: Record<string, unknown>): Pr
         const groups = new Map<string, typeof lines>();
         for (const l of lines) if (l.pr) groups.set(l.pr, [...(groups.get(l.pr) ?? []), l]);
         const service = (l: (typeof lines)[number]) => /\bservices?\b/i.test(l.text) || /(^|\s)S(\s|$)/.test(l.text.slice(0, 40));
-        const fits = [...groups].filter(([, ls]) => ls.length >= want);
+        // PRs to pass over: named in the step (avoid:[…]) — e.g. one whose Start New Project crashes Procol (14 Dec, PR
+        // 0150000342: "Oops! Something Broke Down…" four runs in a row while other PRs went through)
+        const avoid = new Set((Array.isArray(a.avoid) ? a.avoid : []).map(String));
+        const usable = ([pr, ls]: [string, typeof lines]) => ls.length >= want && !avoid.has(pr);
+        let fits = [...groups].filter(usable);
+        // NOT ON THIS PAGE: the next pages (14 Dec — the runs that night used up page 1's two-line PRs, and the case
+        // stopped with 1,400 open PRs behind it). Up to 5 more pages, then the reason as before.
+        for (let pg = 2; !fits.length && pg <= 6; pg++) {
+          const next = page.locator(".ant-pagination-next:not(.ant-pagination-disabled)").first();
+          if (!(await next.isVisible().catch(() => false))) break;
+          const before = lines.map((l) => l.key).join(",");
+          await next.click({ timeout: 10_000 }).catch(() => {});
+          await page.waitForFunction((b) => [...document.querySelectorAll("tr[data-row-key]")].map((t) => t.getAttribute("data-row-key")).join(",") !== b, before, { timeout: 30_000 }).catch(() => {});
+          await page.locator('tr[data-row-key] a[href*="/purchase-requisitions/"]').first().waitFor({ state: "visible", timeout: 60_000 }).catch(() => {});
+          lines = await readLines();
+          groups.clear();
+          for (const l of lines) if (l.pr) groups.set(l.pr, [...(groups.get(l.pr) ?? []), l]);
+          fits = [...groups].filter(usable);
+          if (fits.length) console.log(`[plan] a PR with ${want} open lines was on page ${pg} of the Open tab`);
+        }
         const pick = fits.find(([, ls]) => !ls.slice(0, want).some(service)) ?? fits[0];
         if (!pick) {
           const most = Math.max(0, ...[...groups.values()].map((ls) => ls.length));
@@ -4288,6 +4397,7 @@ export async function runPlan(page: Page, plan: TestPlan): Promise<PlanResult> {
 
   console.log(`[plan] ${plan.title} — ${plan.steps.length} step(s)${plan.context?.state ? ` on a ${plan.context.state} event built by API` : ""}`);
   const results: StepResult[] = [];
+  liveRun = { title: plan.title, results };
   const observations: Observation[] = [];
   const runId = process.env.QA_RUN_ID ?? `plan-${Date.now().toString(36)}`;
   installObserver(page, runId);
@@ -4369,6 +4479,7 @@ export async function runPlan(page: Page, plan: TestPlan): Promise<PlanResult> {
   for (let i = 0; i < plan.steps.length; i++) {
     const step = plan.steps[i];
     const started = Date.now();
+    liveRun.current = { n: i + 1, total: plan.steps.length, step: step.step, args: step.args, started, doneBefore: results.length };
     if (!failed && !stoppedBy) {
       const cmd = takeTold((t) => COMMAND.test(t))[0];
       if (cmd && /^\s*skip/i.test(cmd)) {
@@ -4622,7 +4733,8 @@ export async function runPlan(page: Page, plan: TestPlan): Promise<PlanResult> {
       // test — the run does it there, and carries on with the steps after it.
       // Only an action is finished as told: a failed check is the case's result — a bug, never a step to
       // talk past — and so is a step a negative case expected to be refused.
-      const isCheck = STEP_CATALOG.find((d) => d.name === step.step)?.assertion || BLOCK_ASSERTION_STEPS.has(step.step);
+      // …and an on-screen part whose check the app failed (do_on_screen → "the app does not meet the check").
+      const isCheck = STEP_CATALOG.find((d) => d.name === step.step)?.assertion || BLOCK_ASSERTION_STEPS.has(step.step) || /^the app does not meet the check/i.test(failText);
       const resumed = markedFailed || isCheck || s.noHold ? null : await continueAsTold(s, i, plan.steps.length, step.step, failText, shot);
       s.noHold = false;
       if (resumed && "tried" in resumed) results[failedAt].detail = `${results[failedAt].detail} — then, as you said, ${resumed.tried}`;

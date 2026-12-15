@@ -277,12 +277,15 @@
     if (!S.on || !S.open) return;
     let w = q$(".ss-working", el.narr);
     if (!w) {
-      w = node(`<div class="ss-working"><span class="ss-dot"></span><span class="ss-working-t"></span><span class="ss-clock"></span></div>`);
+      // a spinner and, under the words, WHY this part takes long (Aanya, 15 Dec; public/busy.js)
+      w = node(`<div class="ss-working" data-busy-own><span class="ss-dot busy-spin"></span><span class="ss-working-t"></span><span class="ss-clock"></span><span class="ss-working-why"></span></div>`);
       el.narr.appendChild(w);
     } else if (w !== el.narr.lastElementChild) {
       el.narr.appendChild(w);
     }
     q$(".ss-working-t", w).textContent = String(text ?? "").trim();
+    const why = q$(".ss-working-why", w);
+    if (why) why.textContent = window.Busy ? window.Busy.explain(text).why : "";
     tick();
   }
   function stopWorking() {
@@ -1379,7 +1382,8 @@
     const ui = S.turn.ended["Browser part"];
     const rank = { bad: 3, stop: 3, skip: 2, ok: 1 };
     const worst = [api, ui].sort((a, b) => (rank[b.tone] || 0) - (rank[a.tone] || 0))[0];
-    const word = (p) => (p.tone === "ok" ? "worked" : p.tone === "skip" ? "was only partly tested" : "failed");
+    // A part whose checks the app failed FOUND BUGS — the run worked; "failed" is kept for a part that could not run.
+    const word = (p) => (p.tone === "ok" ? "worked" : p.tone === "skip" ? "was only partly tested" : /^bug found|api checks? failed/i.test(String(p.title || p.lines?.[0] || "")) ? "found bugs" : "failed");
     const title =
       api.tone === "ok" && ui.tone === "ok"
         ? "Both parts worked."
@@ -1500,7 +1504,7 @@
     // "part": steps the tester did by hand in the browser — grey, "Partly tested", never a green pass.
     const tone = cls === "ok" ? "ok" : cls === "skip" || cls === "part" ? "skip" : "bad";
     // A run the explorer worked out has its run id: its bugs can be opened from here.
-    end({ via: "browser", tone, key: "UI", title: lines[0] || title || "", lines: lines.slice(1), links: runId && tone === "bad" ? bugLinks(runId) : [], tag: cls === "part" ? "Partly tested" : "", html });
+    end({ via: "browser", tone, key: "UI", title: lines[0] || title || "", lines: lines.slice(1), links: runId && tone === "bad" ? bugLinks(runId) : [], tag: cls === "part" ? "Partly tested" : /^bug found/i.test(lines[0] || "") ? "Bug found" : "", html });
   }
 
   /**

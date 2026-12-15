@@ -232,7 +232,7 @@
         ${r.end?.report ? `<a class="btn primary" href="${esc(r.end.report)}" target="_blank" rel="noopener">Open the report</a><a class="btn" href="${esc(r.end.export)}">Download the results sheet</a>` : ""}</div>
       ${r.end?.error ? `<p class="sht-msg bad">${esc(r.end.error)}</p>` : ""}
       <div class="sht-runbody">
-        <div class="sht-live">${r.frame ? `<img id="sht-frame" src="data:image/jpeg;base64,${r.frame}" alt="The browser the run is driving">` : `<p class="sht-hint">The browser picture appears here while a browser case runs.</p>`}
+        <div class="sht-live">${r.frame ? `<img id="sht-frame" src="data:image/jpeg;base64,${r.frame}" alt="The browser the run is driving">` : `<p class="sht-hint">The browser picture appears here while a browser case runs.</p><div data-busy-live data-fallback="Turning the case into browser steps"></div>`}
           ${r.current ? `<p><b>${esc(r.current.id)}</b> — ${esc(r.current.title)}</p><ul class="sht-lines">${r.lines.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>` : ""}</div>
         <ol class="sht-done">${r.done.map((c) => `<li><span class="pill ${PILL[c.status]}">${esc(c.status)}</span> <b>${esc(c.id)}</b> ${esc(c.title)}<small>${esc(c.why)}</small></li>`).join("")}</ol>
       </div>`;

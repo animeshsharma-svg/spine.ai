@@ -3,7 +3,7 @@ import { shareObserver } from "../observe.js";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { spotlightMark } from "../spotlight.js";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CONFIG, NAV } from "../../config.js";
@@ -72,8 +72,22 @@ const here = dirname(fileURLToPath(import.meta.url));
 const FIXTURES = join(here, "fixtures");
 const UPLOADS = join(here, "..", "..", "..", "uploads");
 
-/** Known QA tenants a plan may switch to (PROCOL DEMO, Demo Account 2, GMMCO) + env. */
-const ALLOWED_COMPANIES = new Set<number>([198678, 32461, 47053, ...String(process.env.UI_ALLOWED_COMPANIES ?? "").split(",").map(Number).filter((x) => x > 0)]);
+/** The clients the tester approved (prototype/config/qa-workspaces.json), read once. */
+function approvedCompanies(): number[] {
+  try {
+    const j = JSON.parse(readFileSync(join(here, "..", "..", "..", "..", "prototype", "config", "qa-workspaces.json"), "utf8"));
+    return (j.approved ?? []).map((a: { companyId?: unknown }) => Number(a.companyId)).filter((x: number) => x > 0);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Tenants a plan may switch to: PROCOL DEMO, Demo Account 2, GMMCO, every approved client, + env. The approved list
+ * was missing (15 Dec: KFIN 34020's whole document-match sheet stopped at DM_005 step 1 "not one of the known QA
+ * tenants", and every case after it waited for an invoice DM_005 never made).
+ */
+const ALLOWED_COMPANIES = new Set<number>([198678, 32461, 47053, ...approvedCompanies(), ...String(process.env.UI_ALLOWED_COMPANIES ?? "").split(",").map(Number).filter((x) => x > 0)]);
 
 /** Reads of an element that may have been re-rendered away wait this long, not Playwright's default 30s. */
 const Q = { timeout: 2_500 } as const;
@@ -2320,6 +2334,8 @@ async function execute(
 
     case "switch_company": {
       const id = Number(a.companyId ?? a.company);
+      // already this company (the run signed in as it): nothing to switch — a second sign-in only risks the session
+      if (id && id === Number(process.env.COMPANY_ID)) return { detail: `already signed in as company ${id} — nothing to switch` };
       if (!ALLOWED_COMPANIES.has(id)) throw new Error(`switch_company: ${a.companyId ?? a.company} is not one of the known QA tenants (${[...ALLOWED_COMPANIES].join(", ")})`);
       const { loginAsCompany } = await import("../../db/dbLogin.js");
       await loginAsCompany(page, id);

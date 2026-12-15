@@ -118,5 +118,152 @@
 .rg-ask { border: 1px solid var(--primary-border-2, var(--border)); border-radius: 10px; padding: 12px; margin: 8px 0; background: var(--primary-tint, transparent); }
 .rg-ask .rg-q { margin: 0 0 4px; }
 .rg-askform { display: flex; gap: 8px; margin: 10px 0 2px; }
-.rg-askform input { flex: 1; min-width: 0; border: 1px solid var(--input-border); border-radius: 8px; background: var(--page); color: var(--text-strong); font: 400 13px/1.5 var(--font-sans); padding: 7px 10px; }
+.rg-askform { align-items: stretch; }
+.rg-askform input { flex: 1; min-width: 0; height: 38px; box-sizing: border-box; border: 1px solid var(--input-border); border-radius: 8px; background: var(--page); color: var(--text-strong); font: 400 13px/1.5 var(--font-sans); padding: 7px 10px; }
+/* .pl-run is width:100% for the big Run button; here it must only be as wide as its word, or it squeezes the box */
+.rg-askform .pl-run { width: auto; flex: none; padding: 0 18px; }
 .rg-ask .rg-acts { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.rg-ask .rg-acts .pl-run { width: auto; padding: 0 16px; }
+
+/* build your own flow (13 Dec) */
+.rg-buildbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 14px 16px 4px; }
+.rg-build { width: auto; padding: 8px 14px; }
+.rg-buildbar .rg-muted { font-size: 13px; }
+.rg-flownote { margin: 8px 16px 0; padding: 8px 12px; border-radius: 8px; background: var(--ok-bg); color: var(--ok-text); font-size: 13px; }
+.rg-flow-bg { position: fixed; inset: 0; background: rgba(0, 0, 0, .32); z-index: 60; }
+.rg-flow {
+  position: fixed; z-index: 61; top: 6vh; left: 50%; transform: translateX(-50%);
+  width: min(640px, calc(100vw - 32px)); max-height: 88vh; overflow: auto;
+  background: var(--card); color: var(--text); border: 1px solid var(--border); border-radius: 14px;
+  padding: 18px 20px 20px; box-shadow: 0 18px 50px rgba(0, 0, 0, .25); font: 14px/1.45 var(--font-sans);
+}
+.rg-flow-h { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; font-size: 16px; color: var(--text-strong); }
+.rg-flow-q { margin: 0 0 4px; font-weight: 600; color: var(--text-strong); }
+.rg-flow-sug { margin: 10px 0 14px; padding: 10px 12px; border-radius: 10px; background: var(--tint-bg); }
+.rg-flow-sug span { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--text-2); margin-bottom: 4px; }
+.rg-flow-opts { display: grid; gap: 8px; }
+.rg-flow-opt {
+  display: flex; gap: 12px; align-items: flex-start; text-align: left; cursor: pointer;
+  padding: 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); color: var(--text); font: inherit;
+}
+.rg-flow-opt:hover { border-color: var(--primary-text); }
+.rg-flow-opt.is-rec { border-color: var(--primary-text); }
+.rg-flow-opt b { flex: 0 0 22px; height: 22px; display: grid; place-items: center; border-radius: 6px; background: var(--tint-bg); font-size: 12px; }
+.rg-flow-opt span { display: flex; flex-direction: column; gap: 2px; font-weight: 600; color: var(--text-strong); }
+.rg-flow-opt em { font-style: normal; font-weight: 500; font-size: 11px; color: var(--primary-text); margin-left: 6px; }
+.rg-flow-opt small { font-weight: 400; color: var(--text-2); font-size: 13px; }
+.rg-flow-form { display: grid; gap: 14px; }
+.rg-flow-f { display: grid; gap: 6px; }
+.rg-flow-f > span { font-weight: 600; color: var(--text-strong); font-size: 13px; }
+.rg-flow-f input:not([type=checkbox]), .rg-flow-f select { font: inherit; padding: 7px 9px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); color: var(--text); }
+.rg-flow-row { display: flex; gap: 12px; flex-wrap: wrap; align-items: end; }
+.rg-flow-row .rg-flow-f { flex: 1 1 160px; }
+.rg-flow-hint { flex: 1 1 200px; margin: 0; font-size: 13px; }
+.rg-flow-v { width: 100%; border-collapse: collapse; font-size: 13px; }
+.rg-flow-v th { text-align: left; font-weight: 500; color: var(--text-2); padding: 4px 6px; }
+.rg-flow-v td { padding: 4px 6px; border-top: 1px solid var(--border-subtle); }
+.rg-flow-price { width: 110px; }
+.rg-flow-c { display: flex; gap: 8px; align-items: center; }
+.rg-flow-bad { margin: 0; padding: 8px 12px 8px 28px; border-radius: 8px; background: var(--warn-bg); color: var(--warn-text); font-size: 13px; }
+p.rg-flow-bad { padding-left: 12px; }
+.rg-flow-steps { margin: 6px 0 10px; padding-left: 22px; display: grid; gap: 4px; }
+.rg-flow-exp { margin: 0 0 14px; font-size: 13px; }
+.rg-flow-acts { display: flex; gap: 12px; align-items: center; }
+.rg-flow-acts .pl-run { width: auto; padding: 9px 16px; }
+/* real vendors mapped to the chosen PR (13 Dec) */
+.rg-flow-real { display: grid; gap: 4px; max-height: 180px; overflow-y: auto; padding: 6px 8px; border: 1px solid var(--border-subtle); border-radius: 8px; }
+.rg-flow-real .is-off { opacity: .5; }
+.rg-flow-warn { margin: 0; font-size: 12px; }
+/* the browser the run drives, live (13 Dec) */
+.rg-live { margin: 8px 0; }
+.rg-live img { display: block; width: 100%; border: 1px solid var(--border-subtle); border-radius: 8px; background: #fff; }
+.rg-step { margin: 6px 0 0; font-size: 12px; color: var(--text-2); }
+/* THE RUN, SIDE BY SIDE (13 Dec): journey steps left, the live browser right — like a Home session */
+#rg-root.rg-running { display: block; }
+.rg-rv { display: grid; grid-template-columns: minmax(320px, 1fr) minmax(0, 1.6fr); gap: 16px; align-items: start; }
+.rg-rv-left { padding: 16px; max-height: calc(100vh - 140px); overflow-y: auto; }
+.rg-rv-right { padding: 12px; position: sticky; top: 12px; }
+.rg-rv-right img { display: block; width: 100%; border: 1px solid var(--border-subtle); border-radius: 8px; background: #fff; }
+.rg-rv-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; }
+.rg-rv-title { font-weight: 600; color: var(--text-strong); }
+.rg-rv-cases { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.rg-rv-ch { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.rg-rv-n { font: 600 12px var(--mono, monospace); color: var(--text-2); }
+.rg-rv-steps { list-style: none; margin: 8px 0 0; padding: 0 0 0 4px; display: grid; gap: 4px; font-size: 13px; }
+.rg-rv-steps li { display: grid; grid-template-columns: 18px 1fr; gap: 6px; color: var(--text-2); }
+.rg-rv-steps li small { display: block; color: var(--text-2); opacity: .85; }
+.rg-rv-steps .s-ok { color: var(--text); } .rg-rv-steps .s-ok .rg-rv-m { color: #2f8a4e; }
+.rg-rv-steps .s-bad { color: #b3261e; } .rg-rv-steps .s-run { color: var(--text-strong); font-weight: 600; }
+.rg-rv-why, .rg-rv-wait { margin: 6px 0 0; font-size: 13px; }
+.rg-rv-bar { display: flex; gap: 10px; align-items: center; margin-bottom: 8px; font-size: 13px; }
+.rg-rv-live { font: 600 11px var(--mono, monospace); letter-spacing: .08em; color: #b3261e; }
+.rg-rv-live.off { color: var(--text-2); }
+.rg-rv-empty { display: grid; place-items: center; text-align: center; min-height: 360px; border: 1px dashed var(--border); border-radius: 8px; color: var(--text-2); padding: 24px; }
+@media (max-width: 900px) { .rg-rv { grid-template-columns: 1fr; } .rg-rv-right { position: static; } }
+/* run API / browser / both (14 Dec) */
+.rg-foot { display: grid; gap: 8px; }
+.rg-mode { display: flex; flex-wrap: wrap; }
+.rg-mode label span { font-size: 12px; }
+/* run view alignment (14 Dec): number | title | status on one row; steps start under the title, marks in one column */
+.rg-rv-ch { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; align-items: baseline; column-gap: 8px; }
+.rg-rv-ch b { font-size: 15px; line-height: 1.35; }
+.rg-rv-ch .rg-pill { justify-self: end; white-space: nowrap; }
+.rg-pill.t-running { background: color-mix(in srgb, #2f6fdb 12%, transparent); color: #2f6fdb; }
+.rg-rv-steps { margin: 10px 0 0 30px; padding: 0; gap: 2px; }
+.rg-rv-steps li { grid-template-columns: 18px minmax(0, 1fr); column-gap: 8px; align-items: start; padding: 3px 0; line-height: 1.4; }
+.rg-rv-m { display: inline-block; width: 18px; text-align: center; line-height: 1.4; font-weight: 600; }
+.rg-rv-steps li small { margin-top: 1px; line-height: 1.35; }
+.rg-rv-steps .s-wait { color: var(--text-2); opacity: .75; }
+.rg-rv-why, .rg-rv-wait { margin-left: 30px; }
+.rg-rv-top { padding-bottom: 10px; border-bottom: 1px solid var(--border-subtle); }
+.rg-rv-cases { margin-top: 12px; }
+/* THE RUN USES THE WHOLE PAGE (Aanya, 14 Dec: "cover the whole page, the text and the screen"): no 1180/1600 px cap
+   while a run is on screen; steps take a third, the browser the rest, both as tall as the window */
+#view-regression:has(#rg-root.rg-running) { max-width: none; width: 100%; padding: 16px 20px 20px; }
+#view-regression:has(#rg-root.rg-running) .plan-head { margin-bottom: 10px; }
+#rg-root.rg-running .rg-rv { grid-template-columns: minmax(340px, 1fr) minmax(0, 2.4fr); gap: 16px; height: calc(100vh - 110px); }
+#rg-root.rg-running .rg-rv-left { max-height: none; height: 100%; overflow-y: auto; }
+#rg-root.rg-running .rg-rv-right { position: static; height: 100%; display: flex; flex-direction: column; }
+#rg-root.rg-running .rg-rv-right img { flex: 1 1 auto; min-height: 0; width: 100%; height: 100%; object-fit: contain; object-position: top center; }
+#rg-root.rg-running .rg-rv-empty { flex: 1 1 auto; }
+@media (max-width: 900px) { #rg-root.rg-running .rg-rv { height: auto; } #rg-root.rg-running .rg-rv-left { height: auto; } }
+/* the supplier portal under the buyer's browser (14 Dec) */
+#rg-root.rg-running .rg-rv-right:has(.rg-rv-side) img#rg-frame { flex: 1 1 50%; }
+.rg-rv-side { margin-top: 10px; display: flex; flex-direction: column; flex: 1 1 50%; min-height: 0; }
+.rg-rv-side img { width: 100%; flex: 1 1 auto; min-height: 0; object-fit: contain; object-position: top center; border: 1px solid var(--border-subtle); border-radius: 8px; background: #fff; }
+
+/* spinner + reason (busy.js): full in the browser pane, one line in the case row (the pane says why) */
+.rg-phase-pane { margin-top: 10px; }
+.rg-rv-wait .busy { background: transparent; padding: 6px 0 0; }
+.rg-rv-wait .busy small { display: none; }
+.rg-rv-empty + .rg-phase-pane .busy { margin-top: 0; }
+
+/* the prompt box: describe a journey, spine.ai ticks its steps and asks to run it (15 Dec) */
+.rg-chat { display: grid; gap: 12px; padding: 16px 16px 6px; }
+.rg-chat-box { display: flex; align-items: flex-end; gap: 10px; padding: 10px 10px 10px 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--card); box-shadow: var(--shadow-xs); transition: border-color .15s, box-shadow .15s; }
+.rg-chat-box:focus-within { border-color: var(--primary-border); box-shadow: 0 0 0 3px var(--primary-tint-2); }
+.rg-chat-box textarea { flex: 1; min-width: 0; min-height: 48px; max-height: 160px; resize: vertical; border: 0; outline: none; background: transparent; color: var(--text-strong); font: 400 15px/1.5 var(--font-sans); }
+.rg-chat-box textarea::placeholder { color: var(--text-2); }
+.rg-chat-box .pl-run { width: auto; height: 40px; flex: none; padding: 0 16px; font-size: 14px; }
+.rg-chat-hint { margin: -2px 4px 0; font-size: 13px; color: var(--text-2); }
+.rg-chat-log { display: grid; gap: 10px; }
+.rg-msg.me { justify-self: end; max-width: min(720px, 85%); padding: 9px 13px; border-radius: 14px 14px 4px 14px; background: var(--primary-tint-2); color: var(--text-strong); font-size: 14px; line-height: 1.5; }
+.rg-msg.bot { display: grid; gap: 10px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 14px; background: var(--card); font-size: 14px; line-height: 1.5; color: var(--text); }
+.rg-msg.bot p { margin: 0; }
+.rg-jq { color: var(--text-strong); font-weight: 600; }
+.rg-jstages { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.rg-jstages li { display: grid; grid-template-columns: 74px 1fr; gap: 12px; align-items: baseline; }
+.rg-jst { padding: 2px 6px; border-radius: 6px; background: var(--primary-tint-2); color: var(--primary-text); font: 600 11px/1.5 var(--font-mono); letter-spacing: .04em; text-transform: uppercase; text-align: center; }
+.rg-jexp { color: var(--text-2); font-size: 13px; }
+.rg-jexp b { color: var(--text-strong); }
+.rg-jnotes { padding: 8px 12px; border-radius: 10px; background: var(--tint-bg); font-size: 13px; color: var(--text-2); }
+.rg-jnotes b { display: block; margin-bottom: 2px; font-size: 11px; letter-spacing: .04em; text-transform: uppercase; color: var(--text-2); }
+.rg-jnotes ul { margin: 0; padding-left: 18px; }
+.rg-jdone { display: flex; gap: 8px; align-items: flex-start; padding: 8px 12px; border-radius: 10px; background: var(--ok-bg); color: var(--ok-text); font-size: 13.5px; }
+.rg-jdone .ico { width: 16px; height: 16px; flex: none; margin-top: 2px; }
+.rg-jhits { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 13.5px; }
+.rg-jhits li { display: flex; gap: 10px; align-items: baseline; min-width: 0; }
+.rg-jhits li span:not(.rg-pill) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rg-jacts { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.rg-jacts .pl-run { width: auto; height: 40px; padding: 0 18px; font-size: 14px; }
+@media (max-width: 600px) { .rg-chat-box { flex-direction: column; align-items: stretch; } .rg-jstages li { grid-template-columns: 1fr; gap: 2px; } .rg-jst { justify-self: start; } }

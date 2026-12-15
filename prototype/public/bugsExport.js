@@ -21,14 +21,25 @@
   "use strict";
 
   // ── never export a secret ────────────────────────────────────────────────
+  /** A value as text: an object or list as "Key: value" lines (prdSheet.js), never "[object Object]" (2 Dec). */
+  function asText(v) {
+    if (v && typeof v === "object") return window.spinePrdSheet?.cellText ? window.spinePrdSheet.cellText(v) : JSON.stringify(v);
+    return String(v ?? "");
+  }
   function scrub(text) {
-    return String(text ?? "")
+    return asText(text)
       // a token after its header or key: authorization / access-token / bearer
       .replace(/\b(authorization|access[-_]token|bearer|api[-_]?key|secret)(["']?\s*[:=]\s*["']?|\s+)(?!\$)([A-Za-z0-9._~+/=-]{12,})/gi, "$1$2[redacted]")
-      // a one-time code next to the word for it
-      .replace(/\b(otp|one[- ]time code|verification code|code)(["']?\s*[:=]?\s*["']?)(\d{4,8})\b/gi, (_, w, sep, d) => `${w}${sep}${"•".repeat(d.length)}`)
-      // a phone number: keep the last four digits only
-      .replace(/(?<![\d.])(\+?91[\s/-]?)?([6-9]\d{5}|1234\d{2})(\d{4})(?![\d.])/g, (_, cc, head, tail) => `${cc ?? ""}${"•".repeat(head.length)}${tail}`);
+      // a one-time code next to the word for it — not an HSN / SAC / item / postal code (11 Dec: the a client sheet's
+      // "HSN Code 998311" came out as "HSN Code ••••••")
+      .replace(/(?<!\b(?:hsn|sac|tax|item|product|material|postal|pin|zip|country|currency|gl|cost|vendor|po)\s*)\b(otp|one[- ]time code|verification code|code)(["']?\s*[:=]?\s*["']?)(\d{4,8})\b/gi, (_, w, sep, d) => `${w}${sep}${"•".repeat(d.length)}`)
+      // a phone number: keep the last four digits only. Only a number that reads as a phone — after +91, after the
+      // word for it, or a 1234… test login — since a ten-digit PO number like 4500001234 is not one (2 Dec: the
+      // a client sheet's real PO numbers came out as ••••••0117).
+      .replace(
+        /(\b(?:phone|mobile|mob\.?|contact|whatsapp|login|sign[- ]?in|tel)(?:\s*(?:no\.?|number|num|#))?\s*[:=–-]?\s*)?(?<![\d.])(\+?91[\s/-]?)?([6-9]\d{5}|1234\d{2})(\d{4})(?![\d.])/gi,
+        (m, kw, cc, head, tail) => (kw || cc || head.startsWith("1234") ? `${kw ?? ""}${cc ?? ""}${"•".repeat(head.length)}${tail}` : m),
+      );
   }
 
   // ── a tiny zip writer (stored, no compression) ───────────────────────────
@@ -206,11 +217,13 @@
     `<dxfs count="${TONE_NAMES.length}">${TONE_NAMES.map((t) => `<dxf><font><b/><color rgb="${TONES[t][1]}"/></font><fill><patternFill patternType="solid"><fgColor rgb="${TONES[t][0]}"/><bgColor rgb="${TONES[t][0]}"/></patternFill></fill></dxf>`).join("")}</dxfs>` +
     `</styleSheet>`;
 
+  /** Excel holds at most 32,767 characters in a cell: past that the cell says so, it is never cut silently. */
+  const fitCell = (t) => (t.length <= 32000 ? t : `${t.slice(0, 31900)} … [the rest is over Excel's 32,767-character cell limit]`);
   /** A worksheet: the header, one row per item, frozen header and first column, filters, dropdowns, chip colours. */
   function sheetXml(rows, columns = COLUMNS) {
     const spec = (c) => c[3] ?? {};
     const text = (ref, v, style) =>
-      `<c r="${ref}" t="inlineStr" s="${style}"><is><t xml:space="preserve">${xml(scrub(v).slice(0, 32000))}</t></is></c>`;
+      `<c r="${ref}" t="inlineStr" s="${style}"><is><t xml:space="preserve">${xml(fitCell(scrub(v)))}</t></is></c>`;
     const link = (ref, url, label) =>
       url
         ? `<c r="${ref}" t="str" s="${XF.link}"><f>${xml(`HYPERLINK("${String(url).replace(/"/g, '""')}","${String(label).replace(/"/g, '""')}")`)}</f><v>${xml(label)}</v></c>`

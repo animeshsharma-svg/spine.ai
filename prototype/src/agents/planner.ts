@@ -555,8 +555,11 @@ export function lintPlan(plan: TestPlan, testCase = ""): { plan: TestPlan; repai
   // runner has no step for (20 Nov, INV-001N: the invite never happened and the case read Partly checked). It is
   // invite_vendor with those names — and "exactly one / only" in the same goal is the participant count.
   const byName = /\b(?:search(?:es)? for|add(?:s)?)\b[^.]*\bby name\b/i.test(testCase);
-  const named = [...new Set([...testCase.matchAll(/\bVendor [A-E]\b(?![\w/-])/g)].map((m) => m[0]))];
-  if (byName && named.length && !steps.some((st) => st.step === "invite_vendor" && Array.isArray(st.args?.vendors) && (st.args!.vendors as unknown[]).length)) {
+  // …and the client's QA vendors by their full names ("QA_Platform Vendor 2 1790821112465", 14 Dec: a built flow names
+  // them so, and the invite went out with none of them)
+  const named = [...new Set([...testCase.matchAll(/\bQA_Platform Vendor \d+(?: \d{10,})?|\bVendor [A-E]\b(?![\w/-])/g)].map((m) => m[0]))];
+  const hasNames = (st: PlanStep) => ["vendors", "names"].some((k) => Array.isArray(st.args?.[k]) && (st.args![k] as unknown[]).length);
+  if (byName && named.length && !steps.some((st) => st.step === "invite_vendor" && hasNames(st))) {
     const at = steps.findIndex((st) => st.step === "do_on_screen" && /\bby name\b|\bsearch for\b[^.]*\bvendor|\badd\b[^.]*\bvendor/i.test(String(st.args?.goal ?? "")));
     const invite: PlanStep = { step: "invite_vendor", args: { vendors: named, count: named.length } };
     const counted = at >= 0 && /\b(exactly (one|1|\d+)|only|sole)\b/i.test(String(steps[at].args?.goal ?? "")) ? [{ step: "expect_participant_count", args: { count: named.length } } as PlanStep] : [];

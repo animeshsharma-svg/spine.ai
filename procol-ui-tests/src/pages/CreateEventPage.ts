@@ -2,7 +2,7 @@ import { Page, Locator } from "@playwright/test";
 import { BasePage } from "./BasePage.js";
 import { recordStuck } from "../oracle/stuck.js";
 import { TIMEOUTS } from "../config.js";
-import { qaVendorNames, isQaVendorName, allowRealVendors, NoQaVendorError, vendorLogins } from "../db/qaVendors.js";
+import { qaVendorNames, isQaVendorName, allowRealVendors, NoQaVendorError, vendorLogins, sameVendorName } from "../db/qaVendors.js";
 import { failedVendorEmails, learnedVendorLogins } from "../support/learnedStore.js";
 import { InlineSheet, WidgetConfig } from "../helpers/inlineSheet.js";
 import { forEachSequential } from "../helpers/data.js";
@@ -1008,7 +1008,10 @@ export class CreateEventPage extends BasePage {
         .first()
         .scrollIntoViewIfNeeded({ timeout: TIMEOUTS.SHORT })
         .catch(() => {});
-      await this.clickIfPresent(this.selectTemplatesButtonCandidates(), {
+      // A template Procol already set shows as a button carrying ITS name ("test4567 ▾"), not "Select Templates" —
+      // to pick another one, that button opens the list (14 Dec: a named template on DEMO's PR screen never opened)
+      const current = already ? [p.getByRole("button", { name: new RegExp(already.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").slice(0, 40), "i") }).first()] : [];
+      await this.clickIfPresent([...current, ...this.selectTemplatesButtonCandidates()], {
         label: "open-templates",
         force: attempt >= 1,
         timeout: TIMEOUTS.SHORT,
@@ -1079,6 +1082,14 @@ export class CreateEventPage extends BasePage {
     }
     const chosen = names[index] ?? "(unnamed)";
     await rows.nth(index).click({ timeout: TIMEOUTS.MEDIUM });
+    // Switching from a template Procol already set asks "Do you really want to change the template?" — confirm it, or
+    // the old template stays and the open dialog blocks everything after (14 Dec, FLOW-M3WWET: Publish not clickable)
+    const confirm = this.page.locator(".ant-modal-confirm, .ant-modal, .ant-popover").filter({ hasText: /change the template/i }).getByRole("button", { name: /^\s*(yes|ok|confirm|change)\s*$/i }).first();
+    if (await confirm.waitFor({ state: "visible", timeout: 4_000 }).then(() => true).catch(() => false)) {
+      await confirm.click({ timeout: TIMEOUTS.MEDIUM }).catch(() => {});
+      console.log("[template] confirmed the template change");
+      await this.waitForSpinnerHidden();
+    }
     await this.waitForSpinnerHidden();
 
     // Applied means EITHER the trigger stopped offering a choice OR the sheet
@@ -1803,15 +1814,29 @@ export class CreateEventPage extends BasePage {
     const p = this.page;
     const region = this.participantsRegion();
     await this.dismissDistractions();
+    // 14 Dec (FLOW-M3WWET): the "Schedule Event" drawer stayed open after Save Schedule and covered the Participants
+    // box, so neither vendor could be searched. Close a drawer that is still open first (its schedule is saved).
+    const drawer = p.locator(".ant-drawer-open, .ant-drawer.ant-drawer-open").filter({ hasText: /schedule event/i });
+    if (await drawer.first().isVisible().catch(() => false)) {
+      await p.keyboard.press("Escape").catch(() => {});
+      if (await drawer.first().isVisible().catch(() => false)) await drawer.locator(".ant-drawer-close").first().click({ timeout: 3_000 }).catch(() => {});
+      await drawer.first().waitFor({ state: "hidden", timeout: 5_000 }).catch(() => {});
+      console.log("[create-event] closed the Schedule Event panel that covered Participants");
+    }
+    // The participants select itself: its "Search vendors you want to add" hint is in the page even when vendors are
+    // already in the box (then it is hidden, so a text click finds nothing — the reason the search never opened).
+    const box = p.locator(".ant-select").filter({ hasText: /search vendors you want to add/i }).last();
+    const boxed = (await box.count().catch(() => 0)) > 0;
     await this.clickIfPresent(
       [
+        ...(boxed ? [box.locator(".ant-select-selection, .ant-select-selector").first()] : []),
         region.getByText(/search vendors you want to add/i),
         p.getByText(/search vendors you want to add/i),
         region.locator(".ant-select-selection"),
       ],
       { label: "open-participants", timeout: TIMEOUTS.SHORT },
     );
-    const search = region.locator("input.ant-select-search__field:not([disabled]), input:not([disabled])").first();
+    const search = (boxed ? box : region).locator("input.ant-select-search__field:not([disabled]), input:not([disabled])").first();
     await search.waitFor({ state: "visible", timeout: TIMEOUTS.SHORT }).catch(() => {});
     if (!(await search.count())) return false;
     await search.fill(name).catch(() => {});
@@ -1876,6 +1901,15 @@ export class CreateEventPage extends BasePage {
         return [];
       }
     }
+    // REAL VENDORS, A FEW (Aanya, 15 Dec 2026: "real vendors must be invited, the ones mapped to the template and
+    // the product, and one of them will login and place bid — no more QA vendors"; "the ones the flow names + a
+    // few"). Procol's pre-fill (160–250 vendors on PROCOL DEMO, each emailed on publish) is cleared; the named
+    // vendors go on, then mapped vendors this run can sign in as, up to the count asked or REAL_INVITES.
+    if (allowRealVendors()) {
+      // a count the case states with nobody named is exact; otherwise the named ones plus a few, at least REAL_INVITES
+      const total = opts.exact && opts.count ? opts.count : Math.max(asked.length, opts.count || 0, CreateEventPage.REAL_INVITES);
+      return this.inviteNamedAndMapped(asked, total);
+    }
     const invited: string[] = [];
     for (const name of asked) {
       const ok = await this.addParticipantByName(name);
@@ -1924,7 +1958,13 @@ export class CreateEventPage extends BasePage {
    * client's vendors with a login on file (vendorLogins), minus logins that
    * failed before. Who bids is then chosen from exactly these.
    */
-  private async inviteExactly(n: number): Promise<string[]> {
+  /** How many real vendors a run invites when the case names fewer and gives no count (15 Dec: "about 3"). */
+  static readonly REAL_INVITES = 3;
+  /** At least this many of them must be vendors the run can sign in as, so a two-bid flow has its bidders. */
+  static readonly REAL_BIDDERS = 2;
+
+  /** Empty Procol's pre-filled participants (its Clear, else chip by chip). */
+  private async clearSuggested(): Promise<void> {
     await this.dismissDistractions();
     await this.waitForParticipants(3_000);
     const before = await this.participantCount();
@@ -1938,6 +1978,56 @@ export class CreateEventPage extends BasePage {
       left = await this.participantCount();
       console.log(`[create-event] cleared the ${before} vendor(s) Procol suggested${left ? ` — ${left} could not be removed` : ""}`);
     }
+  }
+
+  /** This client's vendors this run can sign in to the vendor portal as (learned logins first), minus failed ones. */
+  private async signInVendors(): Promise<Array<{ name: string; email: string }>> {
+    const cid = Number(process.env.COMPANY_ID) || null;
+    const failed = failedVendorEmails(cid);
+    return [...learnedVendorLogins(cid).map((v) => ({ name: v.name, email: v.email })), ...(await vendorLogins())].filter(
+      (v, i, all) => !failed.has(v.email.toLowerCase()) && all.findIndex((x) => x.name.trim().toLowerCase() === v.name.trim().toLowerCase()) === i,
+    );
+  }
+
+  /**
+   * THE NAMED VENDORS, THEN MAPPED ONES THE RUN CAN BID AS (15 Dec 2026). The vendors Procol pre-fills are the ones
+   * it maps to the product and template: their names are read before the list is cleared and preferred for the
+   * top-up. Ends with `total` vendors on the event (more if the case named more), at least REAL_BIDDERS of whom can
+   * sign in, so the bid steps have someone to bid as. Kept as the exact invite, so a late pre-fill is undone
+   * before publish (keepExactInvite).
+   */
+  private async inviteNamedAndMapped(named: string[], total: number): Promise<string[]> {
+    const mapped = (await this.participantNames().catch(() => [] as string[])).filter((n) => n && !/^\+\s*\d+/.test(n.trim()));
+    await this.clearSuggested();
+    const logins = await this.signInVendors();
+    const canBid = (n: string) => logins.some((v) => sameVendorName(v.name, n));
+    const added: string[] = [];
+    for (const name of named) {
+      if (this.leftCreateScreen()) return added;
+      if (await this.addParticipantByName(name)) added.push(name);
+      else console.log(`[create-event] no vendor matched "${name}" in the participants search`);
+    }
+    const isMapped = (n: string) => mapped.some((m) => sameVendorName(m, n));
+    const pool = [...logins.filter((v) => isMapped(v.name)), ...logins.filter((v) => !isMapped(v.name))];
+    for (const v of pool) {
+      const bidders = added.filter(canBid).length;
+      if (added.length >= total && bidders >= Math.min(CreateEventPage.REAL_BIDDERS, total)) break;
+      if (added.some((a) => sameVendorName(a, v.name))) continue;
+      if (this.leftCreateScreen()) return added;
+      if (await this.addParticipantByName(v.name)) {
+        added.push(v.name);
+        console.log(`[create-event] invited ${v.name} — ${isMapped(v.name) ? "mapped to this product, " : ""}a vendor this run can sign in as`);
+      }
+    }
+    if (!added.length) throw new Error("no real vendor could be put on the event: none of the named vendors was found, and none of this client's vendors with a login could be added");
+    const bidders = added.filter(canBid);
+    console.log(`[create-event] the event goes to ${added.length} real vendor(s): ${added.join(", ")} — ${bidders.length} can sign in to bid${mapped.length ? ` (Procol had pre-filled ${mapped.length}+ mapped vendors; cleared)` : ""}`);
+    this.exactInvite = added;
+    return added;
+  }
+
+  private async inviteExactly(n: number): Promise<string[]> {
+    await this.clearSuggested();
     const cid = Number(process.env.COMPANY_ID) || null;
     const failed = failedVendorEmails(cid);
     const known = [...learnedVendorLogins(cid).map((v) => ({ name: v.name, email: v.email })), ...(await vendorLogins())].filter(

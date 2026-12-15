@@ -44,7 +44,7 @@
     ["Module", (c) => [c.module, c.feature].filter(Boolean).join(" › "), 18, { center: true }],
     ["Test case", (c) => c.scenario, 44, { tint: true }],
     ["Preconditions", (c) => c.preconditions, 26, {}],
-    ["Steps", (c) => c.steps.map((s, i) => `${i + 1}. ${s}`).join("\n"), 52, {}],
+    ["Steps", (c) => window.spinePrdSheet.numberSteps(c.steps), 52, {}],
     ["Expected result", (c) => c.expected, 40, {}],
     ["Priority", (c) => c.priority, 9, { chips: PRIORITY_CHIPS, list: Object.keys(PRIORITY_CHIPS) }],
     ["Type", (c) => c.type, 11, { chips: TYPE_CHIPS, list: Object.keys(TYPE_CHIPS) }],
@@ -519,7 +519,7 @@
   function caseText(c) {
     const out = [`${String(c.scenario || "").replace(/[.\s]+$/, "")}.`];
     if (c.preconditions) out.push(`Preconditions: ${c.preconditions}`);
-    if (c.steps?.length) out.push(`Steps: ${c.steps.map((st, i) => `${i + 1}. ${st}`).join(" ")}`);
+    if (c.steps?.length) out.push(`Steps: ${window.spinePrdSheet.numberSteps(c.steps).replace(/\n/g, " ")}`);
     if (c.testData) out.push(`Test data: ${c.testData}`);
     if (c.expected) out.push(`Expected result: ${String(c.expected).replace(/\s*\(to confirm\)\s*$/i, "")}`);
     return out.join("\n");

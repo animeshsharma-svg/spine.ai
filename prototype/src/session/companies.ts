@@ -9,6 +9,7 @@
 import pg from "pg";
 import "../executor.js"; // loads the API suite's .env (DATABASE_URL) as every other reader of Procol's database does
 import { listProfiles } from "./environment.js";
+import { TOKEN_CLIENTS } from "../../config/tokenClients.js";
 
 export interface CompanyHit { id: number; name: string; /** used before: its settings are saved */ saved: boolean; profileId?: string; vendors?: number | null; users?: number; /** it has created events: a company that buys */ buys?: boolean }
 
@@ -16,7 +17,7 @@ let pool: pg.Pool | null = null;
 async function read<T = any>(sql: string, params: unknown[] = []): Promise<T[]> {
   if (!/^\s*(select|with)\b/i.test(sql)) throw new Error("read-only: only SELECT / WITH");
   if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is not set");
-  pool ??= new pg.Pool({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false }, max: 2, statement_timeout: 8000 });
+  pool ??= new pg.Pool({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false }, max: 2, statement_timeout: 8000, connectionTimeoutMillis: 5000 });
   return (await pool.query(sql, params)).rows as T[];
 }
 
@@ -29,6 +30,13 @@ export async function searchCompanies(q: string, limit = 8): Promise<{ hits: Com
     if (p.kind !== "uat" || seen.has(p.companyId)) continue;
     seen.add(p.companyId);
     saved.push({ id: p.companyId, name: p.companyName ?? p.label ?? `Company ${p.companyId}`, saved: true, profileId: p.id, vendors: p.snapshot?.vendors?.count ?? null });
+  }
+  // accounts on their own deployment (config/tokenClients.ts: Decathlon, Jindal Redesign…) are not in UAT's
+  // company table, so they are offered from the config — picking one signs in through its own login (10 Dec)
+  for (const c of TOKEN_CLIENTS) {
+    if (c.hidden || seen.has(c.id)) continue;
+    seen.add(c.id);
+    saved.unshift({ id: c.id, name: c.name, saved: false, buys: true });
   }
   const fits = (h: CompanyHit) => !text || h.name.toLowerCase().includes(text.toLowerCase()) || String(h.id).startsWith(text);
   const hits = saved.filter(fits);
