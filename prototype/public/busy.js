@@ -186,7 +186,8 @@
     const show = mine || server;
     const key = show ? show.what : "";
     // a screen already shows its own card: don't say it twice
-    const own = [...document.querySelectorAll(".busy, [data-busy-own]")].some((n) => !n.closest(".busy-pill") && n.offsetParent !== null);
+    // Home shows each step's progress in its own words: the toast would describe another step (15 Dec demo)
+    const own = /^#\/home|^#?$/.test(location.hash) || [...document.querySelectorAll(".busy, [data-busy-own]")].some((n) => !n.closest(".busy-pill") && n.offsetParent !== null);
     if (!show || own || key === hiddenFor) { if (pill) pill.hidden = true; return; }
     if (!pill) {
       pill = document.createElement("div");

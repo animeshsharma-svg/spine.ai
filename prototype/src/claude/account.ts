@@ -68,3 +68,8 @@ export function switchToNextAccount(why: string): string | null {
   return null;
 }
 export const accountsFileExists = () => existsSync(LIST);
+/** extra thinking for every claude spine starts: SPINE_CLAUDE_EFFORT=low|medium|high|xhigh|max (unset = Claude's default) */
+export function effortArgs(): string[] {
+  const e = String(process.env.SPINE_CLAUDE_EFFORT ?? "").trim();
+  return /^(low|medium|high|xhigh|max)$/.test(e) ? ["--effort", e] : [];
+}

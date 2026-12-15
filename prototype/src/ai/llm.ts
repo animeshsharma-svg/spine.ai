@@ -19,7 +19,7 @@
 import { spawn } from "node:child_process";
 import { tmpdir } from "node:os";
 import { AI } from "../../config/settings.js";
-import { accountSignedIn, claudeEnv, LIMIT_RE, switchToNextAccount } from "../claude/account.js";
+import { accountSignedIn, claudeEnv, effortArgs, LIMIT_RE, switchToNextAccount } from "../claude/account.js";
 
 /**
  * CLAUDE AS THE FALLBACK (16 Dec 2026, the user: "dont fallback to groq use claude"). When this Mac's Claude Code is
@@ -38,7 +38,7 @@ async function claudeChat(messages: ChatMessage[], opts: ChatOptions, again = tr
   const convo = messages.filter((m) => m.role !== "system");
   const prompt = convo.length === 1 ? convo[0].content : convo.map((m) => `${m.role === "user" ? "USER" : "ASSISTANT"}:\n${m.content}`).join("\n\n");
   const model = claudeModel(opts.tier);
-  const args = ["-p", "--output-format", "json", "--model", model, "--max-turns", "1", "--permission-mode", "dontAsk", "--strict-mcp-config",
+  const args = ["-p", "--output-format", "json", "--model", model, ...effortArgs(), "--max-turns", "1", "--permission-mode", "dontAsk", "--strict-mcp-config",
     "--disallowedTools", "Bash", "Edit", "Write", "Read", "Glob", "Grep", "WebFetch", "WebSearch", "NotebookEdit", "Task", "Agent",
     ...(system ? ["--system-prompt", system] : [])];
   const env = claudeEnv(); // the Claude plan, the active account (claude/account.ts)

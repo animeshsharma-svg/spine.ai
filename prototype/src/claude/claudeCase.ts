@@ -13,7 +13,7 @@
  * - Its JSON result becomes the runner's own case result (status, why, steps with outcomes, a bug when it found one).
  * Switch off with SPINE_EXECUTOR=builtin; when Claude Code is not installed or not signed in, the built-in runner runs.
  */
-import { accountSignedIn, activeAccount, claudeEnv, LIMIT_RE, switchToNextAccount } from "./account.js";
+import { accountSignedIn, activeAccount, claudeEnv, effortArgs, LIMIT_RE, switchToNextAccount } from "./account.js";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -196,7 +196,7 @@ export async function runCaseWithAgent(c: SheetCase, o: { companyId: number; vis
   const mcpFile = join(chrome.dir, "mcp.json");
   writeFileSync(mcpFile, JSON.stringify(mcp), { mode: 0o600 });
   const args = ["-p", `Run this Procol test case now and return the result JSON.\n\n${caseText(c)}`,
-    "--output-format", "stream-json", "--verbose", "--json-schema", readFileSync(SCHEMA, "utf8"), "--model", o.model ?? process.env.SPINE_AGENT_MODEL ?? "claude-opus-5-5",
+    "--output-format", "stream-json", "--verbose", "--json-schema", readFileSync(SCHEMA, "utf8"), "--model", o.model ?? process.env.SPINE_AGENT_MODEL ?? "claude-opus-5-5", ...effortArgs(),
     "--max-turns", "60", "--permission-mode", "dontAsk", "--allowedTools", "mcp__procol", "mcp__spine", "mcp__browser", "Read", "Grep", "Glob",
     "--disallowedTools", "Bash", "Write", "Edit", "NotebookEdit", "WebFetch", "WebSearch", "--mcp-config", mcpFile, "--strict-mcp-config",
     "--append-system-prompt", rules(o.companyId, run, !!o.visible, signedIn), "--add-dir", RCA];
