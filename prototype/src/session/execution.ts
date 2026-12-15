@@ -27,7 +27,8 @@ function frozenSheet(s: Session): string | null {
 }
 
 function pick(cases: SheetCase[], scope: Scope, sections?: string[]): { now: SheetCase[]; later: SheetCase[] } {
-  if (scope === "p0p1") return { now: cases.filter((c) => /^P[01]$/.test(c.priority)), later: cases.filter((c) => !/^P[01]$/.test(c.priority)) };
+  // "most important" = P0 / P1 in the team's sheets, Critical / High in written cases (16 Dec: 114 offered, 0 ran)
+  if (scope === "p0p1") { const top = (c: SheetCase) => /^(P[01]|critical|high)$/i.test(String(c.priority ?? "").trim()); return { now: cases.filter(top), later: cases.filter((c) => !top(c)) }; }
   if (scope === "sections" && sections?.length) { const want = new Set(sections.map((x) => x.toLowerCase())); return { now: cases.filter((c) => want.has(c.scenario.split(" — ")[0].toLowerCase())), later: [] }; }
   return { now: cases, later: [] };
 }
