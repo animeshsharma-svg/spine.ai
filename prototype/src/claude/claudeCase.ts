@@ -125,6 +125,7 @@ function rules(company: number, run: string, visible: boolean, signedIn: boolean
 Company: ${company}. Run name: ${run} (call procol run_start with it once if it has no baseline yet).
 Browser: the "browser" tools drive a Chrome that spine shows to the tester live${visible ? " (they are also watching its window)" : ""}. ${signedIn ? "It is ALREADY signed in to the company's buyer console and open on its home page — start the steps right away; sign in again (procol browser_signin, then browser_set_storage_state) only if a page shows the login screen or you need the vendor portal." : "Sign in first: procol browser_signin for the company's buyer, then browser_set_storage_state with the file it names, then open the page."} Never type a code or password.
 Work fast: start on the steps at once; read the procol-execute skill only if you get stuck.
+TIME BOX: about ${Number(process.env.SPINE_CASE_TIMEOUT_MIN) || 25} minutes for this case, then it is stopped. Never read spine's source code or study how spine's tools work inside — use them as they are. At most 3 minutes on the start state: if spine cannot build exactly what the case asks (more bidders, a rare state), build the nearest state it can (or use one on screen), run every written step that can run on it, and give the verdict with what you saw; say what was different.
 1. Read the case. Decide its lane: ui (what the screen shows), api (a rule behind the screen), both.
 2. Build the start state with spine_build_state or the procol tools — only records this run makes, above the run's baseline.
 3. People: use the company's EXISTING vendors and team users — no separate QA team or QA vendors are needed. Pick the vendors and users the company already has (the ones its events usually invite, the team members its approval flows name). Vendor-side steps: sign in only a vendor that procol browser_signin can sign in; if a named vendor cannot be signed in, say so and use one that can.
@@ -205,7 +206,7 @@ export async function runCaseWithAgent(c: SheetCase, o: { companyId: number; vis
   let stopped = false;
   const stopAll = () => { stopped = true; try { child.kill("SIGTERM"); } catch { /* gone */ } };
   setStop(stopAll);
-  const killer = setTimeout(() => { line(`» Stopping: the case took longer than ${o.timeoutMin ?? 25} minutes.`); stopAll(); }, (o.timeoutMin ?? 25) * 60_000);
+  const killer = setTimeout(() => { line(`» Stopping: the case took longer than ${o.timeoutMin ?? (Number(process.env.SPINE_CASE_TIMEOUT_MIN) || 25)} minutes.`); stopAll(); }, (o.timeoutMin ?? (Number(process.env.SPINE_CASE_TIMEOUT_MIN) || 25)) * 60_000);
   let pending = "", last: any = null, err = "";
   const stream: string[] = [];
   child.stdout.on("data", (b) => {
