@@ -16,7 +16,7 @@
  */
 import { chat } from "../ai/llm.js";
 import { defectsFor, existingFor, jsonOf, openDefectsFor, sameTitle } from "../agents/deriveCases.js";
-import { addSheetCases, sheetCases, type SheetCase } from "../checks/sheetCases.js";
+import { addSheetCases, removeSheetCases, sheetCases, type SheetCase } from "../checks/sheetCases.js";
 import { agentEngine } from "../claude/claudeCase.js";
 import { runAgentModuleGeneration } from "../claude/agentWriter.js";
 import { existsSync, readFileSync } from "node:fs";
@@ -335,8 +335,26 @@ export async function runGeneration(s: Session, kinds: Kind[], depth: Depth, emi
       for (const line of need.split(/\n/)) { const key = line.split("=")[0].trim(); if (have.some((h: string) => h.includes(key))) continue; have.push(line); }
       row.configs = have.join("\n");
     };
-    const viaAgent = agentEngine().ok && process.env.SPINE_WRITER !== "builtin" ? await runAgentModuleGeneration(s, card, prd, depth, emit, fixRow).catch(() => null) : null;
-    const out = viaAgent ?? await runModuleGeneration(s, card, prd, depth, emit, fixRow);
+    // 16 Dec: BOTH writers at once when the agent is available — spine's module writer (the big, team-shaped sheet) and
+    // the agent (its own cases, numbered from module 51 so the ids never collide); the agent's module headings are left
+    // out of the live view (its cases still land under their modules); exact repeats of a title are dropped from the
+    // agent's side. SPINE_WRITER=builtin → module writer only; SPINE_WRITER=agent → the agent only.
+    const useAgent = agentEngine().ok && process.env.SPINE_WRITER !== "builtin";
+    const useModules = !useAgent || process.env.SPINE_WRITER !== "agent";
+    const quiet = (e: any) => { if (e?.type === "section-start" || e?.type === "section-done") return; emit(e); };
+    const [viaAgent, viaModules] = await Promise.all([
+      useAgent ? runAgentModuleGeneration(s, card, prd, depth, useModules ? quiet : emit, fixRow, useModules ? 50 : 0).catch(() => null) : Promise.resolve(null),
+      useModules ? runModuleGeneration(s, card, prd, depth, emit, fixRow).catch((e) => { if (!useAgent) throw e; emit({ type: "line", line: "» The second writer stopped early; the cases written so far are kept." }); return null; }) : Promise.resolve(null),
+    ]);
+    let out = viaModules ?? viaAgent ?? { total: 0, modules: [], asked: 0, notes: [] as string[] };
+    if (viaAgent && viaModules) {
+      const norm = (t: string) => String(t ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+      const rows = sheetCases(`gen-${s.id}`);
+      const fromModules = new Set(rows.filter((r) => !/-5\d-\d{3}$/.test(r.id)).map((r) => norm(r.title)));
+      const repeats = rows.filter((r) => /-5\d-\d{3}$/.test(r.id) && fromModules.has(norm(r.title))).map((r) => r.id);
+      if (repeats.length) removeSheetCases(`gen-${s.id}`, repeats);
+      out = { total: viaModules.total + viaAgent.total - repeats.length, modules: [...viaModules.modules, ...viaAgent.modules], asked: viaModules.asked + viaAgent.asked, notes: [...viaModules.notes, ...viaAgent.notes] };
+    }
     const generation = { at: new Date().toISOString(), kinds: kinds, depth, sheet: `gen-${s.id}`, writer: "modules", modules: out.modules, asked: out.asked,
       sections: out.modules.map((m) => ({ kind: "module", basis: m.name, planned: m.count, count: m.count, existing: 0, caseIds: [] })), total: out.total, existing: 0, notes: out.notes };
     updateSession(s, (f) => { f.generation = generation as unknown as Record<string, unknown>; });

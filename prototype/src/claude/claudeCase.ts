@@ -43,7 +43,7 @@ export function agentEngine(): { ok: boolean; why: string } {
 }
 
 type Verdict = "Pass" | "Fail" | "Partly checked" | "Couldn't tell" | "Not run";
-const VERDICT: Record<string, Verdict> = { Pass: "Pass", Fail: "Fail", Observation: "Partly checked", "Couldn't Tell": "Couldn't tell", Blocked: "Not run", "Not Run": "Not run" };
+const VERDICT: Record<string, Verdict> = { Pass: "Pass", Fail: "Fail", Observation: "Partly checked", "Couldn't Tell": "Couldn't tell", Blocked: "Couldn't tell", "Not Run": "Not run" };
 const tick = () => new Date().toTimeString().slice(0, 8);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 

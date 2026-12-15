@@ -19,7 +19,7 @@ const RCA = resolve(PROTO, "..");
 const BRAIN = join(RCA, ".claude", "skills", "prd-brain");
 const read = (p: string, max = 50_000) => { try { return readFileSync(p, "utf8").slice(0, max); } catch { return ""; } };
 const clean = (v: unknown) => String(v ?? "").replace(/\s+/g, " ").trim();
-const TARGET: Record<string, number> = { quick: 15, standard: 30, deep: 50 };
+const TARGET: Record<string, number> = { quick: 20, standard: 40, deep: 60 };
 
 const SCHEMA = {
   type: "object", required: ["modules"],
@@ -51,7 +51,7 @@ const SCHEMA = {
 };
 
 export async function runAgentModuleGeneration(
-  s: Session, card: any, prd: string, depth: string, emit: (e: any) => void, fix?: (row: any) => void,
+  s: Session, card: any, prd: string, depth: string, emit: (e: any) => void, fix?: (row: any) => void, codeFrom = 0,
 ): Promise<{ total: number; modules: Array<{ name: string; code: string; count: number }>; asked: number; notes: string[] } | null> {
   const env: any = (s as any).env ?? {};
   const target = TARGET[depth] ?? 30;
@@ -108,7 +108,7 @@ Your final answer is ONLY the JSON object of the schema.`;
   const seen = new Set<string>();
   for (const [mi, m] of mods.entries()) {
     const name = clean(m.name) || `${mi + 1}. Module`;
-    const code = String(mi + 1).padStart(2, "0");
+    const code = String(codeFrom + mi + 1).padStart(2, "0");
     const cases = (Array.isArray(m.cases) ? m.cases : []);
     emit({ type: "section-start", kind: "module", basis: name, planned: cases.length, label: name.replace(/^\d+\.\s*/, ""), how: "" });
     const written: any[] = [];

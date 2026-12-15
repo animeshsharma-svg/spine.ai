@@ -150,7 +150,8 @@
       } else if (lastSheets.length) {
         // a regression / sheet run between cases: the next case is being turned into steps
         const s = lastSheets[0];
-        server = { what: `Regression run — preparing case ${Math.min(s.done + 1, s.total)} of ${s.total}`, why: "The AI turns the next case into browser steps (20–60 s the first time, instant when saved), then the browser signs in.", since: Date.now() - (s.minutes || 0) * 60_000, who: s.sheet };
+        // 16 Dec: with the execution agent there is no separate browser run between cases — the agent is working the case
+        server = { what: `Test run — case ${Math.min(s.done + 1, s.total)} of ${s.total}`, why: "Each case is run step by step in a signed-in browser; what it does and sees shows on the run's page as it happens.", since: Date.now() - (s.minutes || 0) * 60_000, who: s.sheet };
       } else server = null;
       if (server && lastSheets.length && run) server.who = `${lastSheets[0].sheet} · ${lastSheets[0].done}/${lastSheets[0].total} cases done`;
     } catch {
