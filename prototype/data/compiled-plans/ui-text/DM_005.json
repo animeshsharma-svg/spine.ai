@@ -1,0 +1,178 @@
+{
+ "meta": {
+  "caseId": "DM_005",
+  "title": "INV-OK from the PO pairs every line and matches.",
+  "group": "DM_005",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T06:59:28.123Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Verify that no alert icon appears next to Matching Status; the catalog provides no established identifier for this icon."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "resolved: “Locate the designated Test PO in the supplier portal and confirm it is released, acknowledged, and has no non-cancelled ” — switch_portal / vendor_open_event open the supplier portal as the invited QA vendor in a second browser",
+   "can only test part of this — no step for: Verify that no alert icon appears next to Matching Status; the catalog provides no established identifier for this icon."
+  ],
+  "source": "llm",
+  "steps": 16,
+  "stepNames": [
+   "switch_portal",
+   "click",
+   "ask_tester",
+   "remember",
+   "click",
+   "upload",
+   "click",
+   "wait",
+   "press",
+   "click",
+   "click",
+   "expect_remembered",
+   "expect_table",
+   "expect_table",
+   "expect_table",
+   "expect_value"
+  ],
+  "ms": 34429
+ },
+ "plan": {
+  "title": "DM_005 — INV-OK invoice matching",
+  "steps": [
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "vendor",
+     "vendor": "Internal Procol Vendor"
+    },
+    "note": "The explicit test actions require the supplier portal, despite the case's Buyer role heading."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Purchase Order"
+    },
+    "note": "Open the supplier's purchase-order area."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Open the designated Test PO in the supplier portal, confirm it is released and acknowledged, and cancel any earlier non-cancelled invoices."
+    },
+    "note": "No supplier PO domain step can identify this unnamed PO or establish these preconditions."
+   },
+   {
+    "step": "remember",
+    "args": {
+     "key": "testPoNumber",
+     "label": "PO Number"
+    },
+    "note": "Retain the actual PO number for the linkage assertion; this field label is unconfirmed."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Upload Invoice"
+    },
+    "note": "Open the upload drawer using the case's stated control."
+   },
+   {
+    "step": "upload",
+    "args": {
+     "file": "uploads/INV-OK.pdf"
+    },
+    "note": "Attach the supplied three-line invoice."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Save",
+     "within": "dialog"
+    },
+    "note": "Save the upload drawer."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 60
+    },
+    "note": "Allow invoice processing to complete for the requested interval."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh the supplier page after processing."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "tab",
+     "name": "Invoice"
+    },
+    "note": "Open the PO's invoice list."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "INV-OK"
+    },
+    "note": "Attempt to open the uploaded invoice; its displayed identifier is not established."
+   },
+   {
+    "step": "expect_remembered",
+    "args": {
+     "key": "testPoNumber",
+     "label": "Linked PO",
+     "contains": true
+    },
+    "note": "Check that the invoice links to the actual Test PO."
+   },
+   {
+    "step": "expect_table",
+    "args": {
+     "rows": 3,
+     "row": "1",
+     "cells": {
+      "PO Line Item": "PO Line A",
+      "Matching Status": "Matched"
+     }
+    },
+    "note": "Check the first pairing and the exact invoice line count."
+   },
+   {
+    "step": "expect_table",
+    "args": {
+     "row": "2",
+     "cells": {
+      "PO Line Item": "PO Line B",
+      "Matching Status": "Matched"
+     }
+    },
+    "note": "Check the second pairing and matching result."
+   },
+   {
+    "step": "expect_table",
+    "args": {
+     "row": "3",
+     "cells": {
+      "PO Line Item": "PO Line C",
+      "Matching Status": "Matched"
+     }
+    },
+    "note": "Check the third pairing and matching result."
+   },
+   {
+    "step": "expect_value",
+    "args": {
+     "label": "Matching Status",
+     "value": "Matched"
+    },
+    "note": "Check the invoice header's matching status; this does not verify the missing alert-icon assertion."
+   }
+  ]
+ }
+}

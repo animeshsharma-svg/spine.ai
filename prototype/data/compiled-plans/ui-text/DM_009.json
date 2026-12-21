@@ -1,0 +1,116 @@
+{
+ "meta": {
+  "caseId": "DM_009",
+  "title": "A different unit price is a warning mismatch.",
+  "sig": "046bb413efc9",
+  "group": "DM_009",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:24:47.452Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Identify which existing Draft vendor invoice on the Test PO to use; the case requires the tester to choose it."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: Identify which existing Draft vendor invoice on the Test PO to use; the case requires the tester to choose it."
+  ],
+  "source": "llm",
+  "steps": 10,
+  "stepNames": [
+   "switch_portal",
+   "click",
+   "ask_tester",
+   "do_on_screen",
+   "wait",
+   "press",
+   "expect_table",
+   "expect_table",
+   "do_on_screen",
+   "expect_text"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "DM_009 — Unit price mismatch warning",
+  "steps": [
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "vendor"
+    },
+    "note": "Use the vendor portal without changing the already signed-in buyer's company."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoices"
+    },
+    "note": "Open the vendor's invoices."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Identify the Draft vendor invoice on the Test PO to use."
+    },
+    "note": "Obtain the invoice identity explicitly requested by the case, without asking for a company or login."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the tester-selected draft invoice, set Line A Quantity Invoiced to 10 and save, then set Line B Unit Price to 210 and save; stop on the invoice showing the saved values."
+    },
+    "note": "Edit the existing invoice using its actual on-screen editing and save controls."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 10
+    },
+    "note": "Allow matching to update."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh the invoice after the specified wait."
+   },
+   {
+    "step": "expect_table",
+    "args": {
+     "row": "Line A",
+     "cells": {
+      "Matching Status": "Matched"
+     }
+    },
+    "note": "Assert that correcting Line A's quantity restores its matched status."
+   },
+   {
+    "step": "expect_table",
+    "args": {
+     "row": "Line B",
+     "cells": {
+      "Matching Status": "Mismatched"
+     }
+    },
+    "note": "Assert that Line B's changed unit price produces a mismatch."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Click the alert icon next to the invoice header Matching Status, open the Match with PO drawer, and verify that the Unit Price 210 vs PO 200 row is marked as a warning; leave the drawer open."
+    },
+    "note": "Observe the mismatch severity directly, including an icon-based warning marking."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Unit Price 210 vs PO 200",
+     "within": "Match with PO"
+    },
+    "note": "Assert that the open matching drawer identifies the exact invoice and PO unit-price difference."
+   }
+  ]
+ }
+}

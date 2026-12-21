@@ -1,0 +1,85 @@
+{
+ "meta": {
+  "caseId": "DM_025",
+  "title": "A price warning does not block Validate.",
+  "group": "DM_025",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:01:23.007Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Identify which existing invoice is the KFIN copy carried forward from DM_024 and released in DM_023."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: Identify which existing invoice is the KFIN copy carried forward from DM_024 and released in DM_023."
+  ],
+  "source": "llm",
+  "steps": 7,
+  "stepNames": [
+   "click",
+   "ask_tester",
+   "do_on_screen",
+   "expect_text",
+   "click",
+   "expect_text",
+   "expect_text"
+  ],
+  "ms": 39492
+ },
+ "plan": {
+  "title": "DM_025 Price warning permits invoice validation",
+  "steps": [
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoices"
+    },
+    "note": "Open Invoices from the left menu in the already signed-in buyer session."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Identify the Received KFIN invoice copy carried forward from DM_024 and released in DM_023."
+    },
+    "note": "The case explicitly requires the tester to identify the invoice; its identifier is not supplied."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the invoice identified by the tester and verify that Line B has a price warning; stop on the invoice detail screen."
+    },
+    "note": "Use the specified invoice rather than substitute an unrelated Received invoice."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Received"
+    },
+    "note": "Confirm the invoice's required starting status."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Validate Invoice"
+    },
+    "note": "Validate the invoice despite its price warning."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Validated"
+    },
+    "note": "Assert that validation was not blocked."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Mismatched",
+     "within": "Matching Status"
+    },
+    "note": "Assert that the header's Matching Status remains Mismatched after validation."
+   }
+  ]
+ }
+}

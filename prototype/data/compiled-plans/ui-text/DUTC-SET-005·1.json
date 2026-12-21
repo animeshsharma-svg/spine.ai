@@ -1,0 +1,80 @@
+{
+ "meta": {
+  "caseId": "DUTC-SET-005·1",
+  "title": "Prepare QA Dutch Auction Live with the one-hour schedule — 1 of 2: Build the event",
+  "sig": "4eae897ef076",
+  "group": "DUTC-SET-005·1",
+  "sheet": "regression",
+  "compiledAt": "2026-12-17T08:55:29.255Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Build and save a separate unpublished draft while obeying the instruction to open the existing live event and not create or rebuild an event.",
+   "Enter Product B's Total Amount as 'INR server error': this conflicts with the test data's INR 550 and supplies no valid expected amount."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "moved open_event to the front — the steps after it act on that event's page",
+   "moved open_event to the front — the steps after it act on that event's page",
+   "can only test part of this — no step for: Build and save a separate unpublished draft while obeying the instruction to open the existing live event and not create or rebuild an event.; Enter Product B's Total Amount as 'INR server error': this conflicts with the test data's INR 550 and supplies no valid expected amount."
+  ],
+  "source": "llm",
+  "steps": 6,
+  "stepNames": [
+   "open_event",
+   "require_setting",
+   "do_on_screen",
+   "open_events_list",
+   "filter_events",
+   "expect_event_status"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "Verify QA Dutch Auction Live against draft requirements",
+  "steps": [
+   {
+    "step": "open_event",
+    "args": {
+     "title": "QA Dutch Auction Live"
+    },
+    "note": "Open the named existing event without creating another event or rebuilding bids."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "is_allowed_to_create_dutch_auction",
+     "value": "On"
+    },
+    "note": "Apply the explicitly required Allow dutch auction configuration."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Inspect the existing event without editing it and verify its saved Dutch auction configuration, Product A quantity 10, quantity available 10, price INR 100 and total INR 1,000, Product B quantity 5, quantity available 5, price INR 110 and total INR 550, gross total INR 1,550 with no additional charges, populated delivery locations, the three named invited QA vendors with QA_Platform Vendor 4 uninvited, the saved one-hour schedule, and the additional term 'Deliver the test products to the selected test location.'; stop on the event's Overview."
+    },
+    "note": "Check the prepared saved contents using the consistent numeric test data; do not replace the live event with a newly built draft."
+   },
+   {
+    "step": "open_events_list",
+    "args": {},
+    "note": "Return to the list to check the expected unpublished draft status."
+   },
+   {
+    "step": "filter_events",
+    "args": {
+     "tab": "Drafts"
+    },
+    "note": "An event satisfying the expected result must be in Drafts, not merely accessible as a live project."
+   },
+   {
+    "step": "expect_event_status",
+    "args": {
+     "title": "QA Dutch Auction Live",
+     "status": "Draft"
+    },
+    "note": "Assert the actual subject of the expected result; the supplied live starting state should expose the contradiction rather than pass as a draft."
+   }
+  ]
+ }
+}

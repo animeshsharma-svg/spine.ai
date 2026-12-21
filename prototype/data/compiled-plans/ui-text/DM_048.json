@@ -1,0 +1,98 @@
+{
+ "meta": {
+  "caseId": "DM_048",
+  "title": "Setting the item back re-pairs to the PO line.",
+  "group": "DM_048",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:03:21.065Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Identify and open the Draft vendor invoice created by DM_005 after DM_047, then restore Line A Item to the unspecified item on Test PO Line A and save.",
+   "Unconfirmed region label: header, used to distinguish the invoice header's Matched status from Line A's status."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: Identify and open the Draft vendor invoice created by DM_005 after DM_047, then restore Line A Item to the unspecified item on Test PO Line A and save.; Unconfirmed region label: header, used to distinguish the invoice header's Matched status from Line A's status."
+  ],
+  "source": "llm",
+  "steps": 8,
+  "stepNames": [
+   "switch_portal",
+   "click",
+   "ask_tester",
+   "wait",
+   "press",
+   "expect_table",
+   "expect_text",
+   "expect_text"
+  ],
+  "ms": 23397
+ },
+ "plan": {
+  "title": "DM_048 Restore invoice item pairing",
+  "steps": [
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "vendor"
+    },
+    "note": "Continue in the supplier portal without changing the already signed-in buyer's company."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoices"
+    },
+    "note": "Open the vendor invoice list."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Choose and open the Draft vendor invoice from DM_005 after DM_047, restore Line A Item to the item on Test PO Line A, and save."
+    },
+    "note": "The case supplies neither the invoice identity nor the original PO item value; no invoice-specific catalog step resolves them."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 10
+    },
+    "note": "Allow the saved item change to trigger re-pairing."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh the invoice to check persisted pairing and matching results."
+   },
+   {
+    "step": "expect_table",
+    "args": {
+     "row": "Line A",
+     "cells": {
+      "PO Line Item": "PO Line A"
+     }
+    },
+    "note": "Assert that Line A is paired back to the intended PO line."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Matched",
+     "within": "Line A"
+    },
+    "note": "Assert that the restored invoice line reads Matched."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Matched",
+     "within": "header"
+    },
+    "note": "Check the invoice-level status separately; the header region locator remains unconfirmed."
+   }
+  ]
+ }
+}

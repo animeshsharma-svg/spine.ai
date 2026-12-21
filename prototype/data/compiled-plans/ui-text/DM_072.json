@@ -1,0 +1,164 @@
+{
+ "meta": {
+  "caseId": "DM_072",
+  "title": "Cancelling the 700 KFIN copy frees 700; blocked invoice turns Matched.",
+  "group": "DM_072",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:06:07.707Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Tester selection of the KFIN 700-quantity invoice copy and the KFIN Draft 1-quantity invoice from DM_071."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: Tester selection of the KFIN 700-quantity invoice copy and the KFIN Draft 1-quantity invoice from DM_071."
+  ],
+  "source": "llm",
+  "steps": 17,
+  "stepNames": [
+   "click",
+   "ask_tester",
+   "do_on_screen",
+   "click",
+   "do_on_screen",
+   "wait",
+   "do_on_screen",
+   "click",
+   "do_on_screen",
+   "wait",
+   "do_on_screen",
+   "expect_text",
+   "click",
+   "expect_text",
+   "click",
+   "do_on_screen",
+   "expect_text"
+  ],
+  "ms": 55607
+ },
+ "plan": {
+  "title": "DM_072 — Cancel invoice restores KFIN quantity",
+  "steps": [
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoices"
+    },
+    "note": "Open invoices in the already authenticated buyer session without changing company."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Identify the KFIN 700-quantity invoice copy and the KFIN Draft 1-quantity invoice from DM_071 on PO-RQ."
+    },
+    "note": "Ask once for both invoice selections required by the case."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the tester-identified KFIN copy of the 700-quantity invoice on PO-RQ; stop on its invoice detail screen."
+    },
+    "note": "Use the existing invoice rather than creating substitute data."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Cancel Invoice"
+    },
+    "note": "Cancel the invoice that reserves 700 units."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Complete any confirmation required for the selected invoice cancellation; stop on that invoice's detail screen after cancellation completes."
+    },
+    "note": "Handle the cancellation confirmation without guessing its controls."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 10
+    },
+    "note": "Allow cancellation and quantity reconciliation to propagate."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Refresh the current invoice page and wait until its detail screen has finished loading."
+    },
+    "note": "Perform the refresh explicitly required by the case."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoices"
+    },
+    "note": "Return to the invoice list."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the tester-identified KFIN Draft 1-quantity invoice from DM_071 on PO-RQ; stop on its invoice detail screen."
+    },
+    "note": "Inspect the previously blocked invoice."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 10
+    },
+    "note": "Allow the blocked invoice's matching state to update."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Refresh the current Draft 1-quantity invoice page and wait until its detail screen has finished loading."
+    },
+    "note": "Read the reconciled state before submission."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Matched"
+    },
+    "note": "Assert that cancellation unblocked matching before Submit Invoice."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Submit Invoice"
+    },
+    "note": "Submit the now-matched 1-quantity invoice."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Submitted"
+    },
+    "note": "Assert submission succeeded."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Purchase Order"
+    },
+    "note": "Open purchase orders to verify the resulting remaining quantity."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open KFIN PO-RQ and locate Line A in its line-item screen; verify that its Remaining Quantity reads 699 and stop with that line visible."
+    },
+    "note": "Check the specific PO line affected by cancellation and the subsequent 1-unit submission."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Remaining Quantity"
+    },
+    "note": "Confirm the final screen exposes the quantity field checked in the preceding step."
+   }
+  ]
+ }
+}

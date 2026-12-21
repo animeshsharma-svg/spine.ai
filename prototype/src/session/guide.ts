@@ -28,7 +28,7 @@ import { runUnderstanding, type Understanding } from "./understanding.js";
 import { acceptSanity, forAPerson, leadIn, runSanity, type SanityResult } from "./sanity.js";
 import { runGeneration, type Depth, type Kind } from "./generation.js";
 import { approve } from "./review.js";
-import { report, rerunCase, runExecution } from "./execution.js";
+import { report, rerunCase, runExecution, stopBriefs } from "./execution.js";
 import { answerQuestion as answerOnScreen, askAndWait, questionsOf, isOpen, type SessionQuestion } from "./questions.js";
 import { followUp, runInterview, settleInterview } from "./interview.js";
 import { knowledgeFor, knowledgeText, touchedBy } from "./skill.js";
@@ -42,6 +42,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { writeExploreAnswer } from "../ui/uiFlowRunner.js";
 import { restorePendingSettings } from "../checks/companySettings.js";
+import { waitMs } from "../checks/unattended.js";
 
 const GUIDE_SHEET_PY = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "test-cases", "guide_sheet.py");
 
@@ -515,7 +516,7 @@ function resetAfterReading(s: Session): void {
  * the working note it will test from, and says so on screen. When it knows too little it says that instead.
  */
 const BRIEF_MAX = 500;
-async function workingNote(brief: string): Promise<string> {
+export async function workingNote(brief: string): Promise<string> {
   const notes = knowledgeFor(brief);
   const about = notes.filter((k) => !k.always);
   const words = new Set(brief.toLowerCase().replace(/[^a-z0-9]+/g, " ").split(" ").filter((w) => w.length > 3));
@@ -533,9 +534,14 @@ two sentences
 ## Users
 - who does what
 ## Behaviour
-numbered statements, each something a person can see on a screen; in the order the work happens; 8 to 20 of them
+numbered statements, each something a person can see on a screen; in the order the work happens; 4 to 12 of them.
+The FIRST statements are THE ASK itself, step by step, start to end (e.g. create → fill → submit → release), with the
+values the ask gives (names, counts) — that path is what is being tested. After it, add a check ONLY when the ask or
+the team's notes state that Procol behaves that way. A rule you only guess from a test-case title ("leaving without
+saving leaves nothing behind", "refuses a negative price", "the tax line shows a value") is NOT a behaviour: put it
+under Not sure as a question. Never state an expected result the material above does not give.
 ## Not sure
-- what you would have to ask (limits, messages, who is allowed) — never invent these` },
+- what you would have to ask (limits, messages, who is allowed, the guessed rules above) — never invent these` },
     { role: "user", content: `THE ASK: ${brief}\n\nWHAT THE TEAM KNOWS\n${knowledgeText(notes)}${titles.length ? `\n\nTEST CASES THE TEAM ALREADY HAS ABOUT IT (titles)\n${titles.map((x) => `- ${x}`).join("\n")}` : ""}` },
   ], { tier: "reason", temperature: 0.2, maxTokens: 3000 }).catch(() => "");
   if (!/^#\s+\S/m.test(raw) || raw.length < 300) throw new Error("I could not put together what I know about this just now. Try again, or give me the document.");
@@ -552,6 +558,8 @@ export async function runRead(s: Session, body0: IntakeInput, say: Say): Promise
     say({ type: "phase", phase: "read", text: "Putting together what I know about it" });
     body = { ...body0, prd: { text: await workingNote(brief) } };
   }
+  // a typed prompt is one journey: the quick check's one-browser-per-flow try-out is skipped for it (runAuto)
+  updateSession(s, (f) => { f.guide = { ...((f.guide as any) ?? {}), fromPrompt: !!brief }; });
   say({ type: "phase", phase: "read", text: brief ? "Finding the flows and the rules" : "Reading the document" });
   const problems: string[] = [];
   const r = await runIntake(s, body, (e: any) => {
@@ -568,7 +576,7 @@ export async function runRead(s: Session, body0: IntakeInput, say: Say): Promise
   const company = s.env?.companyName ?? "the company";
   const settingsRead = (s.env as any)?.snapshot?.settings?.count ?? (s.env as any)?.snapshot?.settings?.total;
   const beats = [
-    `Reading all ${words.toLocaleString("en-IN")} words of the document`,
+    brief ? `Reading the ${words.toLocaleString("en-IN")}-word brief I wrote from your prompt` : `Reading all ${words.toLocaleString("en-IN")} words of the document`,
     "Picking out each flow: what a person does, step by step",
     "Picking out the rules: limits, refusals, and who may do what",
     `Comparing it with ${company}'s own settings${settingsRead ? ` (${settingsRead} read)` : ""}`,
@@ -583,7 +591,7 @@ export async function runRead(s: Session, body0: IntakeInput, say: Say): Promise
     if (e.type === "error") failed = String(e.why ?? "");
     else if (e.type === "line" && /^Part \d+ of \d+/.test(e.line)) say({ type: "phase", phase: "read", text: `Reading the document (${String(e.line).match(/^Part \d+ of \d+/)![0].toLowerCase()})` });
     else if (e.type === "line" && /^Grounding/.test(e.line)) say({ type: "phase", phase: "read", text: "Checking it against the company's settings" });
-  }, { askOpen: false });
+  }, { askOpen: false, ...(brief ? { onlyAsk: brief } : {}) });
   try {
     await readOnce();
     // one quiet second try before ever showing a failure (the model can time out once on a long document)
@@ -657,7 +665,7 @@ function runnerAsk(ask: Record<string, unknown>, step: "sanity" | "run", say: Sa
   const options = (Array.isArray(ask.options) ? ask.options : []).map((o: any) => ({ value: String(o?.id ?? ""), label: soften(String(o?.label ?? "")), means: "" })).filter((o) => o.value && o.label && o.value !== "self");
   // the run's own notes for the engineer (the row it read, the page's address) are not part of the question
   const tidy = (x: string) => /^Type the steps and any login/i.test(x.trim()) ? "Type the steps for me, or skip it." : soften(x.replace(/\s*\(row [^)]*\)/gi, "").replace(/\s*\(tried [^)]*\)/gi, "").replace(/\b(Step \d+ of \d+) \([a-z_ ]+\)/i, "$1").replace(/\s+within \d+ ?s\b/gi, "").replace(/\s*I'?m keeping this browser on that screen\.?/gi, "").replace(/,? or do it yourself in the browser/gi, "").replace(/\s*I'?m on \/\S+\.?/gi, "").replace(/https?:\/\/\S+/g, "the page").replace(/\s*\(?\/[\w-]+(?:\/[\w-]+)+(?:\?\S*)?\)?/g, ""));
-  say({ type: "ask", question: { qid, step, source: "runner", kind: "text", text: tidy(String(ask.question ?? "")), why: tidy(String(ask.detail ?? "")), options, suggested: "", blocking: true, deadlineAt: new Date(Date.now() + RUN_ASK_MS).toISOString(), ifNoAnswer: "" } satisfies PlainQuestion });
+  say({ type: "ask", question: { qid, step, source: "runner", kind: "text", text: tidy(String(ask.question ?? "")), why: tidy(String(ask.detail ?? "")), options, suggested: "", blocking: true, deadlineAt: new Date(Date.now() + waitMs(RUN_ASK_MS)).toISOString(), ifNoAnswer: "" } satisfies PlainQuestion });
 }
 /** The tester's answer to a run's question: an option's id when one was pressed, else what was typed. */
 export function answerRunner(qid: string, answer: string | undefined, isOption: boolean): boolean {
@@ -672,6 +680,7 @@ const stopping = new Set<string>();
 /** Stop what the browser is doing for this session. `skip` during the quick check means: go on to writing the cases. */
 export function stopNow(s: Session, skip: boolean): boolean {
   (skip ? skipping : stopping).add(s.id);
+  if (!skip) stopBriefs(s.id);
   const id = activeSheetRun();
   return id ? stopSheetRun(id) : false;
 }
@@ -715,7 +724,12 @@ export async function runAuto(s: Session, b: { flowIds?: string[]; depth?: Depth
   // a run that was cut short (a restart) may have left a setting switched: put it back before anything runs
   if (canRun) await restorePendingSettings().catch(() => undefined);
   // ── the quick check ──
-  if (!b.skipCheck && canRun) {
+  // A TYPED PROMPT SKIPS IT (17 Dec 2026, KFIN PO demo: "make a PO … submit … release" became 4 flows, each tried in a
+  // browser of its own — sign-in and click-planning four times before a single test case). The Run step does the
+  // journey end to end; the try-out stays for documents, where flows are separate.
+  const fromPrompt = !!((loadSession(s.id) ?? s).guide as any)?.fromPrompt;
+  if (fromPrompt && !b.skipCheck && canRun) say({ type: "note", text: "Your prompt is one journey, so I skip trying each part on its own and go straight to the test cases. The run does it end to end." });
+  if (!b.skipCheck && canRun && !fromPrompt) {
     say({ type: "phase", phase: "check", text: `Trying ${kept.length === 1 ? "the flow" : `each of the ${kept.length} flows`} once` });
     let failed = "";
     await runSanity(s, [...want], (e: any) => {
@@ -788,7 +802,10 @@ export async function runAuto(s: Session, b: { flowIds?: string[]; depth?: Depth
 }
 
 /** Step 6. The cases as they stand are frozen (once, or again after an edit) and run. */
-export async function runGo(s: Session, b: { scope?: string }, say: Say): Promise<void> {
+export async function runGo(s: Session, b: { scope?: string; brief?: boolean; from?: string }, say: Say): Promise<void> {
+  // "ask before each case" (session/caseBrief.ts): on when the run is started with brief, and stays on for the session;
+  // from: the case to carry on from (the sheet's own id, DM_005) after a stop
+  if (typeof b?.brief === "boolean" || b?.from) updateSession(s, (f) => { f.guide = { ...((f.guide as any) ?? {}), ...(typeof b?.brief === "boolean" ? { briefEachCase: b.brief } : {}), briefFrom: b?.from ? String(b.from) : undefined }; });
   const fresh = loadSession(s.id) ?? s;
   if (!sheetCases(genSheet(fresh)).length) throw new Error("There are no test cases to run yet.");
   if (fresh.env?.kind !== "uat") throw new Error("I can only run test cases on Procol's UAT. Pick a UAT company at the top to run these.");

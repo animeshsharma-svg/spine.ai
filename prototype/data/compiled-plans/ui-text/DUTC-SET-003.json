@@ -1,0 +1,84 @@
+{
+ "meta": {
+  "caseId": "DUTC-SET-003",
+  "title": "Prepare the products and vendor mappings for the Dutch auction",
+  "sig": "db858a1017cd",
+  "group": "DUTC-SET",
+  "sheet": "gen-s-mxramnxdzmzx",
+  "compiledAt": "2026-12-17T08:50:20.149Z",
+  "tier": "fast",
+  "coverage": "none",
+  "gaps": [
+   "Reliably identify and prepare the intended approved test product A, test product B, Delivery location and pricing template: their actual record names or identifiers are not supplied.",
+   "Verify the intended saved mappings of product A to QA_Platform Vendor 1 and QA_Platform Vendor 2, product B to QA_Platform Vendor 2 and QA_Platform Vendor 3, and exclusion of QA_Platform Vendor 4 without identifying those product records.",
+   "Confirm the approved template's two-product calculation of INR 1,000 plus INR 550, Gross Total INR 1,550 and no additional charges on the fixed prepared auction, which has only one line item.",
+   "Prepare and verify the intended reusable default Terms & Conditions and delivery clause without identifying the approved reusable configuration.",
+   "Confirm required Dutch auction creation fields and valid values for both future events: the prepared state is an existing auction, and opening or rebuilding its creation configuration is not available in this state."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "the case adds QA_Platform Vendor 1, QA_Platform Vendor 2, QA_Platform Vendor 3, QA_Platform Vendor 4 by name — invite_vendor with those names",
+   "the case adds QA_Platform Vendor 1, QA_Platform Vendor 2, QA_Platform Vendor 3, QA_Platform Vendor 4 by name — invite_vendor with those names",
+   "cannot test this case yet — no step can observe: Reliably identify and prepare the intended approved test product A, test product B, Delivery location and pricing template: their actual record names or identifiers are not supplied.; Verify the intended saved mappings of product A to QA_Platform Vendor 1 and QA_Platform Vendor 2, product B to QA_Platform Vendor 2 and QA_Platform Vendor 3, and exclusion of QA_Platform Vendor 4 without identifying those product records.; Confirm the approved template's two-product calculation of INR 1,000 plus INR 550, Gross Total INR 1,550 and no additional charges on the fixed prepared auction, which has only one line item.; Prepare and verify the intended reusable default Terms & Conditions and delivery clause without identifying the approved reusable configuration.; Confirm required Dutch auction creation fields and valid values for both future events: the prepared state is an existing auction, and opening or rebuilding its creation configuration is not available in this state."
+  ],
+  "source": "llm",
+  "steps": 5,
+  "stepNames": [
+   "open_prepared",
+   "go_to",
+   "capture_screen",
+   "expect_visible",
+   "invite_vendor"
+  ],
+  "state": "dutch",
+  "screen": "summary",
+  "ms": 0
+ },
+ "plan": {
+  "title": "Dutch auction reusable test-data setup",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "summary"
+    },
+    "note": "Start on the existing auction as required by the prepared-state contract; this does not verify reusable setup."
+   },
+   {
+    "step": "go_to",
+    "args": {
+     "screen": "path",
+     "path": "/products"
+    },
+    "note": "Reach the buyer's product-admin list without changing company or requesting another login."
+   },
+   {
+    "step": "capture_screen",
+    "args": {
+     "label": "dutch-setup-product-records"
+    },
+    "note": "Record available product records for resolving the unspecified approved test-product identities."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "role": "button",
+     "name": "Create Product"
+    },
+    "note": "Assert only that the product-admin screen is reachable; this is not an assertion of the requested mappings or setup readiness."
+   },
+   {
+    "step": "invite_vendor",
+    "args": {
+     "vendors": [
+      "QA_Platform Vendor 1",
+      "QA_Platform Vendor 2",
+      "QA_Platform Vendor 3",
+      "QA_Platform Vendor 4"
+     ],
+     "count": 4
+    }
+   }
+  ]
+ }
+}

@@ -1,0 +1,269 @@
+{
+ "meta": {
+  "caseId": "SAN-004",
+  "title": "Check draft visibility as QA_Platform Vendor 1",
+  "sig": "41f2931c3635",
+  "group": "SAN",
+  "sheet": "session-s-mxnkd2rc7kjp",
+  "compiledAt": "2026-12-14T18:16:09.222Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "added compose_stages(rfq) — the screen defaults to an Auction stage, so this test would have run against the wrong stage",
+   "starts from the PR one step at a time (Purchase Requisitions → Open → tick a PR → Purchase Items → Start New Project → rfq); dropped 11 step(s) that would open a blank event or replace the PR's items",
+   "added add_line_items before save_draft — Save as draft stays disabled at Items 0",
+   "added compose_stages(rfq) — the screen defaults to an Auction stage, so this test would have run against the wrong stage",
+   "starts from the PR one step at a time (Purchase Requisitions → Open → tick a PR → Purchase Items → Start New Project → rfq); dropped 11 step(s) that would open a blank event or replace the PR's items",
+   "added add_line_items before save_draft — Save as draft stays disabled at Items 0"
+  ],
+  "source": "llm",
+  "steps": 32,
+  "stepNames": [
+   "open_purchase_requisitions",
+   "pr_tab",
+   "select_pr",
+   "purchase_items",
+   "choose_stages",
+   "expect_pr_items",
+   "select_template",
+   "fill_sheet",
+   "require_setting",
+   "require_setting",
+   "expect_stages",
+   "expect_template_selected",
+   "set_title",
+   "invite_vendor",
+   "expect_text",
+   "expect_text",
+   "add_line_items",
+   "save_draft",
+   "expect_no_error",
+   "open_events_list",
+   "filter_events",
+   "expect_event_in_list",
+   "expect_event_status",
+   "open_event",
+   "expect_value",
+   "expect_stages",
+   "expect_template_selected",
+   "expect_text",
+   "expect_text",
+   "switch_portal",
+   "do_on_screen",
+   "expect_text"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "SAN-004 Vendor cannot see saved RFQ draft",
+  "steps": [
+   {
+    "step": "open_purchase_requisitions"
+   },
+   {
+    "step": "pr_tab",
+    "args": {
+     "tab": "Open"
+    }
+   },
+   {
+    "step": "select_pr",
+    "args": {
+     "items": 2
+    }
+   },
+   {
+    "step": "purchase_items"
+   },
+   {
+    "step": "choose_stages",
+    "args": {
+     "stages": [
+      "rfq"
+     ]
+    }
+   },
+   {
+    "step": "expect_pr_items"
+   },
+   {
+    "step": "select_template"
+   },
+   {
+    "step": "fill_sheet"
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "lock_vendors_addition_in_event_creation",
+     "value": "Off"
+    },
+    "note": "Allow vendor invitation during draft creation."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "default_event_type",
+     "value": "rfq"
+    },
+    "note": "Use the required default RFQ route."
+   },
+   {
+    "step": "expect_stages",
+    "args": {
+     "stages": [
+      "rfq"
+     ]
+    },
+    "note": "Verify the create screen contains only RFQ."
+   },
+   {
+    "step": "expect_template_selected",
+    "args": {
+     "name": "Buy Template"
+    },
+    "note": "Verify the template selection."
+   },
+   {
+    "step": "set_title",
+    "args": {
+     "title": "SAN-004 RFQ draft visibility"
+    },
+    "note": "Give this test's draft a recognizable title for the visibility check."
+   },
+   {
+    "step": "invite_vendor",
+    "args": {
+     "vendors": [
+      "QA_Platform Vendor 1",
+      "QA_Platform Vendor 2"
+     ]
+    },
+    "note": "Invite both vendors by their specified names."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "QA_Platform Vendor 1"
+    },
+    "note": "Verify the first named vendor appears in Participants."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "QA_Platform Vendor 2"
+    },
+    "note": "Verify the second named vendor appears in Participants."
+   },
+   {
+    "step": "add_line_items",
+    "args": {
+     "count": 1
+    }
+   },
+   {
+    "step": "save_draft",
+    "args": {},
+    "note": "Save without publishing."
+   },
+   {
+    "step": "expect_no_error",
+    "args": {},
+    "note": "Check that saving was not refused."
+   },
+   {
+    "step": "open_events_list",
+    "args": {},
+    "note": "Return to Events to locate the saved draft."
+   },
+   {
+    "step": "filter_events",
+    "args": {
+     "tab": "Drafts"
+    },
+    "note": "Show saved drafts."
+   },
+   {
+    "step": "expect_event_in_list",
+    "args": {},
+    "note": "Verify this plan's draft exists in the buyer's list."
+   },
+   {
+    "step": "expect_event_status",
+    "args": {
+     "status": "Draft"
+    },
+    "note": "Confirm it remains a draft."
+   },
+   {
+    "step": "open_event",
+    "args": {},
+    "note": "Reopen this plan's saved draft."
+   },
+   {
+    "step": "expect_value",
+    "args": {
+     "label": "Enter the title of the project",
+     "value": "SAN-004 RFQ draft visibility"
+    },
+    "note": "Verify the title persisted."
+   },
+   {
+    "step": "expect_stages",
+    "args": {
+     "stages": [
+      "rfq"
+     ]
+    },
+    "note": "Verify RFQ persisted."
+   },
+   {
+    "step": "expect_template_selected",
+    "args": {
+     "name": "Buy Template"
+    },
+    "note": "Verify Buy Template persisted."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "QA_Platform Vendor 1"
+    },
+    "note": "Verify the first vendor persisted in the draft."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "QA_Platform Vendor 2"
+    },
+    "note": "Verify the second vendor persisted in the draft."
+   },
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "vendor",
+     "vendor": "QA_Platform Vendor 1"
+    },
+    "note": "Use the specified vendor's own supplier session."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the supplier portal's event list, wait for it to load, and search for the saved draft titled SAN-004 RFQ draft visibility; leave the resulting event list visible."
+    },
+    "note": "Check the actual vendor list rather than attempting to open an invisible draft."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "SAN-004 RFQ draft visibility",
+     "present": false,
+     "within": "list"
+    },
+    "note": "Assert that no matching draft is visible in the supplier event list."
+   }
+  ]
+ }
+}

@@ -37,7 +37,7 @@ config({ path: join(here, "..", ".env") });
 process.env.SLINGRING_FAST_TIMEOUT_MS ??= "45000";
 
 import { allCases, caseAsProse, type CatalogCase } from "../src/checks/testCatalog.js";
-import { sheetCaseById, sheetCaseProse, sheetPrep } from "../src/checks/sheetCases.js";
+import { asCatalogCase, sheetCaseById, sheetCaseProse, sheetCases, sheetPrep } from "../src/checks/sheetCases.js";
 import { VALUE_KEYS } from "../src/agents/screenModel.js";
 import { compileTestCase } from "../src/agents/planner.js";
 import { saveTextPlan, storedTextPlan, textPlanIsFresh, textPlanCounts, type TextPlanMeta } from "../src/checks/compiledUiText.js";
@@ -56,6 +56,8 @@ const LIMIT = Number(arg("limit")) || Infinity;
 const REDO = new Set((arg("redo") ?? "").split(",").map((s) => s.trim()).filter(Boolean));
 const GROUPS = (arg("groups") ?? "").split(",").map((s) => s.trim().toUpperCase()).filter(Boolean);
 const IDS = (arg("ids") ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+/** --sheet <id>: only that uploaded sheet's cases, read from it (17 Dec: DM_ ids sit in three KFIN sheets) */
+const SHEET = arg("sheet");
 const STALE = flag("stale");
 const OUT_DIR = join(here, "..", "data", "night");
 const PROGRESS = join(OUT_DIR, "compile-progress.json");
@@ -75,7 +77,7 @@ const rank = (c: CatalogCase) => {
 };
 const isText = (c: CatalogCase) => c.layer === "ui" && c.verdict !== "manual" && !/^UI-/.test(c.group);
 
-let pick = allCases().filter(isText);
+let pick = SHEET ? sheetCases(SHEET).map(asCatalogCase).filter(isText) : allCases().filter(isText);
 if (IDS.length) pick = pick.filter((c) => IDS.includes(c.id));
 if (GROUPS.length) pick = pick.filter((c) => GROUPS.includes(prefix(c)) || GROUPS.includes(c.group.toUpperCase()));
 pick.sort((a, b) => rank(a) - rank(b) || a.id.localeCompare(b.id));
@@ -102,7 +104,7 @@ if (DRY) {
 // ── one compile ──────────────────────────────────────────────────────────────
 async function compileOne(c: CatalogCase): Promise<TextPlanMeta> {
   const t0 = Date.now();
-  const sheet = sheetCaseById(c.id);
+  const sheet = sheetCaseById(c.id, SHEET);
   const sp = sheet ? sheetPrep(sheet) : null;
   const prose = sheet ? sheetCaseProse(sheet) : caseAsProse(c);
   const prepared = sp?.prepared && !sp.unbuilt

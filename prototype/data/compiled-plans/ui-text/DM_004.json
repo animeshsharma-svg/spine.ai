@@ -1,0 +1,94 @@
+{
+ "meta": {
+  "caseId": "DM_004",
+  "title": "Same as DM_003 using the seeded invoice.",
+  "group": "DM_004",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T06:59:10.222Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The tester must identify the Matched invoice and the Received invoice with Matching Status Mismatched at run time."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: The tester must identify the Matched invoice and the Received invoice with Matching Status Mismatched at run time."
+  ],
+  "source": "llm",
+  "steps": 8,
+  "stepNames": [
+   "click",
+   "ask_tester",
+   "do_on_screen",
+   "expect_value",
+   "click",
+   "do_on_screen",
+   "expect_text",
+   "expect_table"
+  ],
+  "ms": 16529
+ },
+ "plan": {
+  "title": "DM_004 — Invoice matching alerts and PO drawer",
+  "steps": [
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoices"
+    },
+    "note": "Open Invoices in the already signed-in buyer session."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Provide both KFIN invoice references: one with Matching Status Matched and one in Received with Matching Status Mismatched."
+    },
+    "note": "Collect both runtime invoice selections in one request."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the tester-identified Matched invoice and verify there is no alert icon next to the Matching Status header; stop on that invoice."
+    },
+    "note": "Inspect the header icon directly without guessing an icon selector."
+   },
+   {
+    "step": "expect_value",
+    "args": {
+     "label": "Matching Status",
+     "value": "Matched"
+    },
+    "note": "Confirm the absence check was performed on a matched invoice."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoices"
+    },
+    "note": "Return to the Invoices list."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the tester-identified Received invoice with Matching Status Mismatched, verify an alert icon is shown next to the Matching Status header, and click that icon; stop with the Match with PO drawer open."
+    },
+    "note": "Check the mismatched alert and exercise its actual on-screen control."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Match with PO"
+    },
+    "note": "Assert the requested drawer opened."
+   },
+   {
+    "step": "expect_table",
+    "args": {
+     "within": "Match with PO",
+     "min": 1
+    },
+    "note": "Assert the drawer contains at least one data row."
+   }
+  ]
+ }
+}

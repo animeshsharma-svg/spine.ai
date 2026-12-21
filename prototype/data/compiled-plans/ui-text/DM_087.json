@@ -1,0 +1,60 @@
+{
+ "meta": {
+  "caseId": "DM_087",
+  "title": "A Submitted invoice has no Re-match with PO; editing is closed.",
+  "group": "DM_087",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:07:31.772Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The tester must identify which Submitted KFIN invoice created by DM_030 to use at runtime."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: The tester must identify which Submitted KFIN invoice created by DM_030 to use at runtime."
+  ],
+  "source": "llm",
+  "steps": 4,
+  "stepNames": [
+   "click",
+   "ask_tester",
+   "do_on_screen",
+   "expect_text"
+  ],
+  "ms": 26083
+ },
+ "plan": {
+  "title": "DM_087 — Submitted invoice blocks re-matching",
+  "steps": [
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoices"
+    },
+    "note": "Open Invoices from the left menu in the already signed-in buyer session."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Identify the Submitted KFIN invoice created by DM_030 to use for this test."
+    },
+    "note": "Obtain only the invoice choice required by the test data."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the tester-selected KFIN invoice and verify its status is Submitted and editing is closed. Assert that no Re-match with PO button is available; if this build shows one, record the invoice values, click it, assert the error 'Invoice in status Submitted cannot be re-matched', and verify the invoice values and PO pairing remain unchanged. Stop on the invoice detail screen."
+    },
+    "note": "Check the actual invoice controls and both permitted build-specific outcomes, including unchanged data after a refused re-match."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Submitted"
+    },
+    "note": "Confirm the invoice remains Submitted after inspection or the refused action."
+   }
+  ]
+ }
+}

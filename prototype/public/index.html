@@ -25,6 +25,8 @@
     <link rel="stylesheet" href="/journeyBuilder.css" />
     <link rel="stylesheet" href="/runCases.css" />
     <link rel="stylesheet" href="/prd.css" />
+    <link rel="stylesheet" href="/workflows.css" />
+    <link rel="stylesheet" href="/planCard.css" />
     <link rel="stylesheet" href="/session-guided.css" />
     <link rel="stylesheet" href="/guide.css" />
     <link rel="stylesheet" href="/liveControl.css" />
@@ -224,6 +226,7 @@
               <a class="nav-item" href="#/regression" data-view="regression" data-also="plan" title="Regression suite"><span class="nav-ico"><svg class="ico" aria-hidden="true"><use href="#i-list"/></svg></span><span class="nav-label">Regression suite</span></a>
               <a class="nav-item" href="#/agents" data-view="agents" title="Agent runs"><span class="nav-ico"><svg class="ico" aria-hidden="true"><use href="#i-list-checks"/></svg></span><span class="nav-label">Agent runs</span></a>
               <a class="nav-item" href="#/sheets" data-view="sheets" title="Test sheets"><span class="nav-ico"><svg class="ico" aria-hidden="true"><use href="#i-list-checks"/></svg></span><span class="nav-label">Test sheets</span></a>
+              <a class="nav-item" href="#/workflows" data-view="workflows" title="Client workflows → map → test cases → run"><span class="nav-ico"><svg class="ico" aria-hidden="true"><use href="#i-map"/></svg></span><span class="nav-label">Workflows</span></a>
               <!-- Product questions (30 Nov): the team confirms what Procol does, one tap at a time; spine reads the answers first -->
               <a class="nav-item" href="#/questions" data-view="questions" title="Product questions"><span class="nav-ico"><svg class="ico" aria-hidden="true"><use href="#i-book-open"/></svg></span><span class="nav-label">Product questions</span></a>
               <!-- The guided testing session lives on Home now (public/guide.js); its own page (#/s, session-guided.js) is retired. -->
@@ -272,6 +275,8 @@
               <!-- Browser runs read the screen the way Playwright's test agents do (procol-ui-tests/src/explore/ariaView.ts).
                    Machine-wide, for runs started after the click (home.js initPwView, /api/explore-view). -->
               <button type="button" class="nav-item sb-pwview" id="sb-pwview" role="switch" aria-checked="false" aria-label="Playwright view"><span class="nav-ico" aria-hidden="true"><svg class="ico"><use href="#i-compass"/></svg></span><span class="nav-label">Playwright view</span><span class="sb-switch" aria-hidden="true"><span class="sb-knob"></span></span></button>
+              <!-- Unattended runs (19 Dec 2026): no run waits for a person; questions are listed in the report (src/checks/unattended.ts, home.js initUnattended). -->
+              <button type="button" class="nav-item sb-unattended" id="sb-unattended" role="switch" aria-checked="true" aria-label="Unattended runs"><span class="nav-ico" aria-hidden="true"><svg class="ico"><use href="#i-bot"/></svg></span><span class="nav-label">Unattended runs</span><span class="sb-switch" aria-hidden="true"><span class="sb-knob"></span></span></button>
             </div>
           </div>
         </div>
@@ -1111,6 +1116,12 @@
                 </div>
               </div>
               <div class="ss-pane ss-requests" data-pane="requests" role="tabpanel" hidden>
+                <!-- Export the requests (session.js; Aanya, 19 Nov, restored 15 Dec): the list as JSON always; for Postman once the API run is saved. -->
+                <div class="ss-req-tools" id="ss-req-tools" hidden>
+                  <span>Export</span>
+                  <button type="button" class="ss-req-export" id="ss-req-export-json" title="Every request in this list — method, path, body sent, status, reply — as one JSON file"><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg>Requests (JSON)</button>
+                  <button type="button" class="ss-req-export" id="ss-req-export-run" hidden title="Built from this run's own record: one sign-in per role, ids captured from the replies; fill the environment's keys, phone and codes"><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg>Postman</button>
+                </div>
                 <ol class="ss-req-list" id="ss-req-list"></ol>
                 <p class="ss-empty" id="ss-req-empty">Each API request appears here as it is sent — open one to see what was sent and what came back.</p>
               </div>
@@ -1628,11 +1639,20 @@
           <div id="pq-root"></div>
         </section>
 
+        <!-- ── Client workflows (public/workflows.js, src/workflows/workflows.ts, 19 Dec 2026) ── -->
+        <section class="view" id="view-workflows" data-view="workflows">
+          <header class="view-head">
+            <h1>Workflows</h1>
+            <p>Give a new client's workflows — flowcharts, documents or your own words. The platform maps them, asks you what is unclear, writes the test cases and runs them.</p>
+          </header>
+          <div class="view-body" id="wf-root"><div class="loading">Loading…</div></div>
+        </section>
+
         <!-- ── Test sheets (public/sheets.js) ───────────────────────────── -->
         <section class="view" id="view-sheets" data-view="sheets">
           <header class="view-head">
             <h1>Test sheets</h1>
-            <p>The team's manual test cases, run as written: tick cases and spine.ai builds what each one starts from, follows the steps, and reports every case and bug with screenshots.</p>
+            <p>Run the team's test cases as written, and get every result and bug back with screenshots.</p>
           </header>
           <div class="view-body" id="sht-root"><div class="loading">Loading…</div></div>
         </section>
@@ -1709,6 +1729,8 @@
     <script src="/screens.js"></script>
     <script src="/singleCase.js"></script>
     <script src="/sheets.js"></script>
+    <script src="/workflows.js"></script>
+    <script src="/planCard.js"></script>
     <script src="/agentRuns.js"></script>
     <script src="/agentBench.js"></script>
     <script src="/agentLive.js"></script>

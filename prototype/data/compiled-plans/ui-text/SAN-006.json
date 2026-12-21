@@ -1,0 +1,65 @@
+{
+ "meta": {
+  "caseId": "SAN-006",
+  "title": "Buyer checks both quotes",
+  "sig": "3b5b59be32be",
+  "group": "SAN",
+  "sheet": "session-s-mxlss86eppv5",
+  "compiledAt": "2026-12-13T12:45:50.831Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "open_event → open_prepared(responses) — the case starts from an awarded event, which the run's pick never finds among live events; the API builds it",
+   "open_event → open_prepared(responses) — the case starts from an awarded event, which the run's pick never finds among live events; the API builds it"
+  ],
+  "source": "llm",
+  "steps": 4,
+  "stepNames": [
+   "open_prepared",
+   "go_to",
+   "do_on_screen",
+   "expect_responses"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "SAN-006 — Buyer checks both RFQ quotes",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "responses"
+    },
+    "note": "the API builds the awarded event this case starts from"
+   },
+   {
+    "step": "go_to",
+    "args": {
+     "screen": "responses"
+    },
+    "note": "Open the buyer’s Responses view."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "In the buyer's RFQ Responses grid, verify both PR lines are shown and each line shows a quote of 100 from QA_Platform Vendor 1 and 90 from QA_Platform Vendor 2; stop on Responses with those values visible."
+    },
+    "note": "Check each line’s vendor quote, without confusing unit quotes with calculated totals."
+   },
+   {
+    "step": "expect_responses",
+    "args": {
+     "count": 2,
+     "vendors": [
+      "QA_Platform Vendor 1",
+      "QA_Platform Vendor 2"
+     ],
+     "stage": "rfq"
+    },
+    "note": "Assert the RFQ Responses view contains both submitted vendor response columns."
+   }
+  ]
+ }
+}

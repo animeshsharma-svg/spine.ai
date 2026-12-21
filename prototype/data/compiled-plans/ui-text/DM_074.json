@@ -1,0 +1,129 @@
+{
+ "meta": {
+  "caseId": "DM_074",
+  "title": "Two 400 Submits (299 left) -> one Submitted, one refused.",
+  "group": "DM_074",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:06:07.437Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Determine the appropriate invoice PDF or manual creation method without tester guidance; the case supplies only quantities.",
+   "Guarantee that submissions in two different browser tabs occur within one second."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: Determine the appropriate invoice PDF or manual creation method without tester guidance; the case supplies only quantities.; Guarantee that submissions in two different browser tabs occur within one second."
+  ],
+  "source": "llm",
+  "steps": 12,
+  "stepNames": [
+   "click",
+   "ask_tester",
+   "do_on_screen",
+   "click",
+   "switch_tab",
+   "attempt",
+   "wait",
+   "press",
+   "expect_text",
+   "expect_text",
+   "do_on_screen",
+   "expect_text"
+  ],
+  "ms": 27967
+ },
+ "plan": {
+  "title": "DM_074 — Competing 400-quantity invoice submits",
+  "steps": [
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoices"
+    },
+    "note": "Open invoices in the already signed-in buyer session."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Identify the two existing KFIN Draft 400-quantity invoices on PO-RQ and clarify which PDF or manual invoice creation method applies."
+    },
+    "note": "Combine the case's invoice-selection questions into one request without asking for a login or company."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the identified first invoice in the current tab and the second in a second browser tab; verify both are Draft and Matched, each has 400 on Line A of PO-RQ with 699 remaining, and finish with the first invoice active."
+    },
+    "note": "Use the existing invoices rather than inventing an upload file or creating replacements."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Submit Invoice"
+    },
+    "note": "Submit the first 400-quantity invoice."
+   },
+   {
+    "step": "switch_tab",
+    "args": {},
+    "note": "Continue in the second invoice tab immediately; the catalog cannot enforce the one-second interval."
+   },
+   {
+    "step": "attempt",
+    "args": {
+     "step": "click",
+     "args": {
+      "role": "button",
+      "name": "Submit Invoice"
+     },
+     "expect": "refused"
+    },
+    "note": "Require positive evidence that the second submission is refused because only 299 remains."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 10
+    },
+    "note": "Allow the refused invoice's matching status to update."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh the second invoice."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Draft"
+    },
+    "note": "Assert that the refused invoice was not submitted."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Mismatched"
+    },
+    "note": "Assert the delayed mismatch outcome."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Return to the first invoice's browser tab and refresh its detail page."
+    },
+    "note": "Return to the identified first invoice without guessing a tab title or URL."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Submitted"
+    },
+    "note": "Assert that the first invoice successfully consumed 400 of the original 699 remaining."
+   }
+  ]
+ }
+}

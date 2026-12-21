@@ -16,7 +16,9 @@
  */
 import { chat } from "../ai/llm.js";
 import { defectsFor, existingFor, jsonOf, openDefectsFor, sameTitle } from "../agents/deriveCases.js";
-import { addSheetCases, sheetCases, type SheetCase } from "../checks/sheetCases.js";
+import { addSheetCases, removeSheetCases, sheetCases, type SheetCase } from "../checks/sheetCases.js";
+import { feedbackFor, judge, promptBlock, sameCase, sayApplied, type Feedback } from "../learn/caseFeedback.js";
+import { reviewScope } from "./review.js";
 import { agentEngine } from "../claude/claudeCase.js";
 import { runAgentModuleGeneration } from "../claude/agentWriter.js";
 import { existsSync, readFileSync } from "node:fs";
@@ -318,7 +320,13 @@ export async function runGeneration(s: Session, kinds: Kind[], depth: Depth, emi
   const keptFlows = card0.flows.filter((f) => !f.skip);
   const live = new Set(keptFlows.map((f) => f.feature));
   const dropped = new Set(card0.flows.filter((f) => f.skip && !live.has(f.feature)).map((f) => f.feature));
-  const card: Understanding = { ...card0, flows: keptFlows, rules: card0.rules.filter((r) => !r.feature || !dropped.has(r.feature)) };
+  // what the tester rejected, added and reworded the last time this feature was written (learn/caseFeedback.ts):
+  // told to the writers as something the tester said, then enforced on the sheet once written (applyReviewToSheet)
+  const { scope, module: reviewModule } = reviewScope(s);
+  const review = feedbackFor(scope, reviewModule);
+  const reviewText = promptBlock(review);
+  const card: Understanding = { ...card0, flows: keptFlows, rules: card0.rules.filter((r) => !r.feature || !dropped.has(r.feature)), ...(reviewText ? { said: [...(card0.said ?? []), reviewText], reviewFeedback: reviewText } : {}) } as Understanding;
+  if (review.own.length) emit({ type: "line", line: `Using your earlier review of “${card0.title}”: ${review.own.filter((x) => x.kind === "rejected").length} rejected, ${review.own.filter((x) => x.kind === "added").length} added, ${review.own.filter((x) => x.kind === "edited").length} reworded.` });
   if (!card.flows.length) { emit({ type: "error", why: "Every flow was left out in your answers, so there is nothing to write cases from; reopen the requirement or sanity step and keep at least one." }); return s; }
   if (card.flows.length < card0.flows.length) emit({ type: "line", line: `${card0.flows.length - card.flows.length} flow(s) left out as you chose: ${card0.flows.filter((f) => f.skip).map((f) => f.name).join("; ")}.` });
   // THE TEAM'S WAY (30 Nov 2026): numbered modules in flow order, about 120 cases at Standard, the team's 14 columns, one
@@ -337,6 +345,8 @@ export async function runGeneration(s: Session, kinds: Kind[], depth: Depth, emi
     };
     const viaAgent = agentEngine().ok && process.env.SPINE_WRITER !== "builtin" ? await runAgentModuleGeneration(s, card, prd, depth, emit, fixRow).catch(() => null) : null;
     const out = viaAgent ?? await runModuleGeneration(s, card, prd, depth, emit, fixRow);
+    const applied = applyReviewToSheet(s, review);
+    if (applied.said) { emit({ type: "line", line: applied.said }); out.notes.push(applied.said); out.total += applied.net; }
     const generation = { at: new Date().toISOString(), kinds: kinds, depth, sheet: `gen-${s.id}`, writer: "modules", modules: out.modules, asked: out.asked,
       sections: out.modules.map((m) => ({ kind: "module", basis: m.name, planned: m.count, count: m.count, existing: 0, caseIds: [] })), total: out.total, existing: 0, notes: out.notes };
     updateSession(s, (f) => { f.generation = generation as unknown as Record<string, unknown>; });
@@ -459,6 +469,9 @@ export async function runGeneration(s: Session, kinds: Kind[], depth: Depth, emi
     }
   }
   if (written.length) addSheetCases(written.map(({ kind: _k, existing, ...c }) => ({ ...c, status: "", twin: existing, reference: `generated for session ${s.id}; ${c.source}` })), sheet);
+  const applied = applyReviewToSheet(s, review);
+  if (applied.said) { emit({ type: "line", line: applied.said }); notes.push(applied.said); }
+  if (applied.net) written.splice(0, written.length, ...written.filter((w) => sheetCases(sheet).some((x) => x.id === w.id)));
   const generation: Generation = { at: new Date().toISOString(), kinds: picked, depth, sheet, sections, total: written.length, existing: written.filter((w) => w.existing).length, notes };
   updateSession(s, (f) => { f.generation = generation as unknown as Record<string, unknown>; });
   emit({ type: "line", line: `${written.length} case(s) written in ${sections.filter((x) => x.count).length} section(s); ${generation.existing} already in the catalog.` });
@@ -509,3 +522,50 @@ onAnswer("cases", (s, q) => {
   }
   return where ? `The expected result of “${id}” is now your answer; it can pass or fail on the next run.` : `“${id}” is no longer on the sheet (dropped or renamed), so nothing changed.`;
 });
+
+
+/**
+ * The tester's earlier review, made sure of on the written sheet (the writers were told it; a model may still
+ * ignore it): a case they rejected is taken out, one repeating a case they added is taken out, one they reworded
+ * takes their words, and every case they added that the sheet does not have is put back. Uploaded rows are theirs
+ * and are never touched. The sheet keeps its order.
+ */
+export function applyReviewToSheet(s: Session, review: Feedback): { said: string; net: number } {
+  if (!review.own.length) return { said: "", net: 0 };
+  const sheet = `gen-${s.id}`;
+  const rows = sheetCases(sheet);
+  const theirs = (r: SheetCase) => /^(uploaded|added by the tester)/i.test(r.scenario ?? "") || /^added by the tester/i.test(r.source ?? "");
+  const left: string[] = [];
+  let reworded = 0, dupes = 0;
+  const keep: SheetCase[] = [];
+  for (const r of rows) {
+    if (theirs(r)) { keep.push(r); continue; }
+    const j = judge(review, r.title);
+    if (j.rejected) { left.push(r.title); continue; }
+    if (j.repeatsAdded) { dupes++; continue; }
+    if (j.edited?.now?.title && r.title !== j.edited.now.title) { reworded++; keep.push({ ...r, title: j.edited.now.title, expected: j.edited.now.expected || r.expected }); continue; }
+    keep.push(r);
+  }
+  let n = rows.reduce((m, r) => Math.max(m, Number(/^GEN-(\d+)$/i.exec(r.id)?.[1] ?? 0)), 0);
+  // added cases the sheet lacks, and reworded ones the write brought back in neither wording, in the tester's words
+  const back = [
+    ...review.own.filter((x) => x.kind === "added" && x.case && !keep.some((k) => sameCase(k.title, x.title))),
+    ...review.own.filter((x) => x.kind === "edited" && x.case && x.now?.title && !keep.some((k) => k.title === x.now!.title)).map((x) => ({ ...x, title: x.now!.title, expected: x.now!.expected, case: { ...(x.case as object), expected: x.now!.expected } })),
+  ];
+  for (const a of back) {
+    const c = a.case as any;
+    n++;
+    keep.push({
+      ...c, id: `GEN-${String(n).padStart(3, "0")}`, sheet, title: a.title, expected: String(c.expected ?? a.expected ?? ""),
+      steps: Array.isArray(c.steps) ? c.steps.map(String) : [], preconditions: String(c.preconditions ?? ""), testData: String(c.testData ?? "-"),
+      module: String(c.module ?? ""), role: String(c.role ?? ""), portal: String(c.portal ?? ""), priority: String(c.priority ?? "P1"), testType: String(c.testType ?? "Positive"),
+      scenario: "added by the tester", source: "added by the tester", why: "You wrote this case at an earlier review; it is kept as you wrote it.", status: "",
+    } as SheetCase);
+  }
+  const changed = left.length || dupes || reworded || back.length;
+  if (changed) {
+    removeSheetCases(sheet, rows.map((r) => r.id));
+    addSheetCases(keep.map(({ sheet: _s, ...r }) => r), sheet);
+  }
+  return { said: sayApplied(left, reworded, back.length, dupes), net: back.length - left.length - dupes };
+}

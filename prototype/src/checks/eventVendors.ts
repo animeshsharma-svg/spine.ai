@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { PROCOL_TEST } from "../executor.js";
+import { encodeId } from "./procolIds.js";
 
 /**
  * THE VENDORS PROCOL ITSELF INVITES TO AN EVENT, AND WHICH OF THEM BID.
@@ -71,4 +72,36 @@ export async function vendorLoginsByName(companyId: number): Promise<Map<string,
     if (k && !out.has(k)) out.set(k, r.email);
   }
   return out;
+}
+
+/** One vendor company of this client, with ITS OWN login (null when it has no active user). */
+export interface ClientVendor {
+  id: number;
+  uuid: string;
+  name: string;
+  email: string | null;
+}
+
+/**
+ * This client's vendors with these names, each company with its own login (read-only). "Search and add by name"
+ * on the create screen searches every vendor the client deals with, not only Procol's suggestion for the
+ * product. Matching by company, not by name: 15 Dec, PROCOL DEMO has six companies called m3m/M3M; the
+ * suggestion offered one (mapping not active) and the name-keyed login belonged to another, so the bid was
+ * refused "You are not allowed to view this event".
+ */
+export async function clientVendorsNamed(companyId: number, names: string[]): Promise<ClientVendor[]> {
+  const wanted = [...new Set(names.map((n) => n.trim().toLowerCase()).filter(Boolean))];
+  if (!wanted.length) return [];
+  const { query } = await imp("db/pool.ts");
+  const rows: Array<{ id: number; name: string; email: string | null }> = await query(
+    `select c.id, c.name,
+            (select u.email from user_company_mappings m join users u on u.id = m.user_id and u.status = 1 and coalesce(u.email, '') <> ''
+              where m.company_id = c.id and m.status = 1 order by u.email_verified desc nulls last, u.id limit 1) as email
+       from companies c
+       join buyer_seller_company_mappings b on b.dealing_with_company_id = c.id and b.client_company_id = $1 and b.status = 1
+      where c.status = 1 and lower(trim(c.name)) = any($2::text[])
+      order by c.id`,
+    [companyId, wanted],
+  );
+  return rows.map((r) => ({ id: Number(r.id), uuid: encodeId(Number(r.id)), name: String(r.name).trim(), email: r.email ?? null }));
 }

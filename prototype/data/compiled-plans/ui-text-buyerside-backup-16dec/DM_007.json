@@ -1,0 +1,54 @@
+{
+ "meta": {
+  "caseId": "DM_007",
+  "title": "Qty equal to the PO line is allowed.",
+  "sig": "34236af9c21c",
+  "group": "DM_007",
+  "sheet": "kfin-document-match-testcases-v3",
+  "compiledAt": "2026-12-14T19:18:47.917Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Automatically provision the specified UAT backend and SEC preview frontend with KFIN 34020, Internal Procol Vendor 59551, and the DM_005 invoice whose Line A PO quantity is 10."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: Automatically provision the specified UAT backend and SEC preview frontend with KFIN 34020, Internal Procol Vendor 59551, and the DM_005 invoice whose Line A PO quantity is 10."
+  ],
+  "source": "llm",
+  "steps": 3,
+  "stepNames": [
+   "ask_tester",
+   "do_on_screen",
+   "expect_text"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "DM_007 — Invoice quantity equals PO quantity",
+  "steps": [
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Provide the specified UAT and SEC preview buyer session with KFIN 34020, Internal Procol Vendor 59551, and the DM_005 invoice whose Line A PO quantity is 10."
+    },
+    "note": "The catalog cannot provision this environment or invoice fixture."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the DM_005 invoice, change Line A Quantity Invoiced to 10, and commit the edit; stop on the invoice showing Line A's matching result."
+    },
+    "note": "Perform the invoice edit in the buyer session rather than using unrelated procurement-event steps."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Matched",
+     "within": "Line A"
+    },
+    "note": "Assert that an invoiced quantity equal to the PO quantity is allowed and matched."
+   }
+  ]
+ }
+}

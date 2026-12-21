@@ -1,0 +1,93 @@
+{
+ "meta": {
+  "caseId": "DM_054",
+  "title": "A blank Ship-To is checked using Bill-To's value.",
+  "group": "DM_054",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:03:58.827Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The tester must identify which DM_050 KFIN Draft invoice on the Test PO to use."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: The tester must identify which DM_050 KFIN Draft invoice on the Test PO to use."
+  ],
+  "source": "llm",
+  "steps": 8,
+  "stepNames": [
+   "click",
+   "ask_tester",
+   "do_on_screen",
+   "wait",
+   "press",
+   "expect_value",
+   "do_on_screen",
+   "expect_text"
+  ],
+  "ms": 37762
+ },
+ "plan": {
+  "title": "DM_054 Blank Ship-To GSTIN fallback",
+  "steps": [
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoices"
+    },
+    "note": "Open Invoices in the already signed-in buyer portal."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Identify and open the DM_050 KFIN Draft invoice on the Test PO with Bill-To and Ship-To GSTIN filled."
+    },
+    "note": "Use the prerequisite invoice the tester selects rather than guessing an invoice identifier."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On the selected draft invoice, set Bill To GSTIN to 24AAOCS0785M1ZR if blank and save; confirm it holds that value, then clear Ship To GSTIN and save, stopping on the saved invoice."
+    },
+    "note": "Apply the two edits in the requested order using the invoice's actual editing and saving controls."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 10
+    },
+    "note": "Allow the invoice matching check to complete."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh the invoice page to inspect the persisted result."
+   },
+   {
+    "step": "expect_value",
+    "args": {
+     "label": "Bill To GSTIN",
+     "value": "24AAOCS0785M1ZR"
+    },
+    "note": "Verify the fallback GSTIN persisted."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On the refreshed invoice, verify Ship To GSTIN remains blank, the invoice header reads Matched, no alert icon is shown, and no GSTIN issue is reported; stop on that invoice."
+    },
+    "note": "Check the fallback outcome and icon absence using the invoice's actual header and validation display."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Matched"
+    },
+    "note": "Assert the expected matching status remains visible after refresh."
+   }
+  ]
+ }
+}

@@ -1,7 +1,7 @@
 import { Page } from "@playwright/test";
 import { BasePage } from "./BasePage.js";
 import { controlHeld, released } from "../support/liveControl.js";
-import { askTester, SAYS_STOP } from "../explore/ask.js";
+import { askTester, noteSecrets, SAYS_STOP } from "../explore/ask.js";
 import { recordStuck } from "../oracle/stuck.js";
 import { CONFIG, TIMEOUTS, NAV } from "../config.js";
 import { cacheProcolAssets } from "../support/assetCache.js";
@@ -46,6 +46,13 @@ export class VendorPortalPage extends BasePage {
     // the portal's build files from disk after the first run, and room for a slow UAT (14 Dec: the vendor browser
     // timed out at 60 s loading the portal, the same slowness the buyer console had)
     await cacheProcolAssets(this.page.context());
+    // a company whose vendor side must talk to a given backend (KFIN Document Match: SEC, 16 Dec 2026)
+    const vendorApi = (CONFIG as { vendorApiUrl?: string }).vendorApiUrl;
+    if (vendorApi) {
+      await this.page.addInitScript(({ api }: { api: string }) => {
+        try { localStorage.setItem("procol_current_selected_api", api); } catch { /* ignore */ }
+      }, { api: vendorApi });
+    }
     await this.page.goto(`${CONFIG.vendorUrl.replace(/\/$/, "")}/login`, { ...NAV, timeout: Math.max(NAV.timeout, 150_000) });
     await this.page.waitForLoadState("domcontentloaded").catch(() => {});
     await this.pause(1500);
@@ -75,13 +82,10 @@ export class VendorPortalPage extends BasePage {
    * came from, never the code.
    */
   async login(email = CONFIG.vendorEmail, otp?: string): Promise<string> {
+    // 16 Dec 2026 (Aanya, KFIN Document Match: "i will type the vendor code when it asks"): a vendor no UAT code
+    // works for (internal_procol_vendor_kfin@gmail.com belongs to an unverified company no buyer deals with) is not
+    // a dead end — the portal emails the real code, and the tester types it in the run's question card.
     const codes = await this.codesFor(email, otp);
-    if (!codes.length) {
-      throw new Error(
-        `vendor login: no one-time code for ${email} — UAT accepts the inviting buyer's uat_login_otp, ` +
-          `and none could be read (is DATABASE_URL set, and does the buyer have one?)`,
-      );
-    }
     // The portal's login form renders well after its URL loads on this
     // environment. Wait for either face of it — the email box or the
     // "continue with email" switch — before the 10s fill budget starts, the
@@ -104,20 +108,66 @@ export class VendorPortalPage extends BasePage {
       { label: "vendor-email", timeout: TIMEOUTS.MEDIUM },
     );
     await this.click(
-      [this.page.getByRole("button", { name: /send otp/i }), this.page.getByRole("button", { name: /continue|next/i })],
+      // 16 Dec: the portal's button now reads "Send Verification Code"; /continue/ alone used to press
+      // "Continue with Mobile Number" beside it, and the code box never came
+      [this.page.getByRole("button", { name: /send (otp|verification code|code)/i }), this.page.getByRole("button", { name: /^(continue|next)$/i })],
       { label: "send-otp" },
     );
     const otpField = await this.expect(
-      [this.page.getByRole("textbox", { name: /otp/i }), this.page.getByPlaceholder(/otp/i), this.page.locator('input[type="password"]')],
+      [this.page.locator('input[name="otp"]'), this.page.getByRole("textbox", { name: /otp/i }), this.page.getByPlaceholder(/otp|digit code|verification code/i), this.page.locator('input[type="password"]')],
       { label: "vendor-otp", timeout: TIMEOUTS.LONG },
     );
     // Try each code the backend would accept, moving on only when the portal
     // says the code was wrong; anything else is the real failure and is
     // reported as it is.
     let refused = "";
+    const tryCode = async (code: string): Promise<"in" | string> => {
+      await otpField.fill(code);
+      await this.click([this.page.getByRole("button", { name: /^(log ?in|verify|verify (code|& continue|and continue)|submit)$/i }), this.page.locator('button[type="submit"]')], {
+        label: "vendor-login",
+      });
+      const outcome = await Promise.race([
+        this.page
+          .waitForURL((url) => !url.pathname.includes("/login"), { timeout: TIMEOUTS.LONG })
+          .then(() => "in" as const),
+        this.errorToastText(TIMEOUTS.LONG).then((t) => (t ? t : "")),
+      ]).catch(() => "");
+      return outcome ?? "";
+    };
+    const askForCode = async (): Promise<string> => {
+      for (let round = 0; round < 3; round++) {
+        const a = await askTester({
+          kind: "question",
+          question: round === 0
+            ? `What is the vendor's login code? The portal just emailed it to ${email}.`
+            : `That code did not work${refused ? ` (the portal said "${refused}")` : ""}. What is the code in the newest email to ${email}?`,
+          detail: "Type the code from the email. It is used once to sign in and never shown in the report.",
+          options: [{ id: "stop", label: "Stop — leave this case Not checked" }],
+        }, 15 * 60_000);
+        if (!a || a.option === "stop" || SAYS_STOP.test(a.text ?? "")) break;
+        const digits = String(a.text ?? "").match(/\b\d{4,8}\b/)?.[0];
+        if (!digits) continue;
+        noteSecrets(`code ${digits}`);
+        const r = await tryCode(digits);
+        if (r === "in") {
+          await this.dismissDistractions();
+          return "the code you typed from the vendor's email";
+        }
+        refused = r;
+      }
+      return "";
+    };
+    if (!codes.length) {
+      console.log(`[vendor] no UAT code is accepted for ${email} — asking the tester for the code the portal emailed`);
+      const how = await askForCode();
+      if (how) return how;
+      throw new Error(`vendor login did not complete for ${email}: no code was typed${refused ? ` (the portal said "${refused}")` : ""}`);
+    }
     for (const [i, code] of codes.entries()) {
       await otpField.fill(code.otp);
-      await this.click([this.page.getByRole("button", { name: /^log ?in$/i }), this.page.locator('button[type="submit"]')], {
+      // 16 Dec (FLOW-SA0141, step 15): the new portal's button reads "Verify and continue" — this loop still looked for
+      // "Log in" only, so every database code stopped here ("no candidate was clickable") and the vendor was marked failed
+      await this.click([this.page.getByRole("button", { name: /^(log ?in|verify|verify (code|& continue|and continue)|submit)$/i }), this.page.locator('button[type="submit"]')], {
         label: "vendor-login",
       });
       const outcome = await Promise.race([
@@ -134,6 +184,11 @@ export class VendorPortalPage extends BasePage {
       const wrongCode = /invalid|incorrect|wrong|expired|otp/i.test(refused);
       if (!wrongCode || i === codes.length - 1) break;
       console.log(`[vendor] ${code.source} was refused for ${email} — trying the next code`);
+    }
+    if (!refused || /invalid|incorrect|wrong|expired|otp/i.test(refused)) {
+      console.log(`[vendor] the UAT codes were refused for ${email} — asking the tester for the code the portal emailed`);
+      const how = await askForCode();
+      if (how) return how;
     }
     throw new Error(
       `vendor login did not complete for ${email}: ` +

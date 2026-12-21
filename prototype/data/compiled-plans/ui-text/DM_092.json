@@ -1,0 +1,220 @@
+{
+ "meta": {
+  "caseId": "DM_092",
+  "title": "Both lines fully invoiced shows Fully Invoiced.",
+  "group": "DM_092",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:08:15.075Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The case does not identify an invoice PDF, and the catalog cannot determine which PDF is appropriate or establish a manual invoice-creation alternative.",
+   "The newly uploaded invoice has no supplied visible identifier, so opening that specific invoice cannot be reliably targeted.",
+   "unconfirmed label \"Invoice Status\" in an absence check (expect_visible) — a name the product does not use is always absent, so this proves nothing until the label is confirmed"
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "coverage partial: unconfirmed label \"Invoice Status\" in an absence check (expect_visible) — a name the product does not use is always absent, so this proves nothing until the label is confirmed",
+   "can only test part of this — no step for: The case does not identify an invoice PDF, and the catalog cannot determine which PDF is appropriate or establish a manual invoice-creation alternative.; The newly uploaded invoice has no supplied visible identifier, so opening that specific invoice cannot be reliably targeted."
+  ],
+  "source": "llm",
+  "steps": 23,
+  "stepNames": [
+   "switch_portal",
+   "click",
+   "click",
+   "expect_visible",
+   "click",
+   "ask_tester",
+   "wait",
+   "press",
+   "click",
+   "fill",
+   "click",
+   "wait",
+   "press",
+   "expect_value",
+   "click",
+   "switch_portal",
+   "click",
+   "click",
+   "click",
+   "expect_text",
+   "click",
+   "click",
+   "expect_text"
+  ],
+  "ms": 42541
+ },
+ "plan": {
+  "title": "DM_092 — Both PO lines fully invoiced",
+  "steps": [
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "vendor"
+    },
+    "note": "Use the configured supplier session without changing the already signed-in buyer company."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Purchase Order"
+    },
+    "note": "Open the vendor's purchase-order list."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "PO-IS"
+    },
+    "note": "Open the existing PO whose Line A is already fully invoiced."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "text": "Invoice Status",
+     "visible": false
+    },
+    "note": "Check the vendor-side absence required by the case."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Upload Invoice"
+    },
+    "note": "Reach the invoice-upload drawer."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Upload the appropriate invoice PDF and save the drawer, then identify the newly created invoice so it can be opened."
+    },
+    "note": "The case supplies neither the PDF nor a reliable identifier for the resulting invoice."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 60
+    },
+    "note": "Allow the uploaded invoice to process."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh the vendor page."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoice"
+    },
+    "note": "Open the invoice tab; continue with the invoice identified through tester assistance."
+   },
+   {
+    "step": "fill",
+    "args": {
+     "label": "Quantity Invoiced",
+     "value": "500",
+     "within": "Line B"
+    },
+    "note": "Set the remaining line's invoiced quantity on the identified invoice."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Save"
+    },
+    "note": "Save the invoice quantity."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 10
+    },
+    "note": "Allow the saved quantity to propagate."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh before releasing the invoice."
+   },
+   {
+    "step": "expect_value",
+    "args": {
+     "label": "Quantity Invoiced",
+     "value": "500"
+    },
+    "note": "Verify the saved quantity persisted before release."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Release Invoice"
+    },
+    "note": "Release the invoice to the buyer."
+   },
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "buyer"
+    },
+    "note": "Return to the existing QA buyer session."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Purchase Order"
+    },
+    "note": "Open the buyer's purchase-order list."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "PO-IS"
+    },
+    "note": "Open the corresponding buyer PO."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoice"
+    },
+    "note": "Inspect receipt of the released invoice."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Received"
+    },
+    "note": "Wait for visible evidence that the buyer copy was received."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Purchase Order"
+    },
+    "note": "Return to the purchase-order list after receipt."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "PO-IS"
+    },
+    "note": "Reopen the PO to read its updated invoice status."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Fully Invoiced",
+     "within": "Invoice Status"
+    },
+    "note": "Assert the actual subject: the buyer PO's Invoice Status is Fully Invoiced."
+   }
+  ]
+ }
+}

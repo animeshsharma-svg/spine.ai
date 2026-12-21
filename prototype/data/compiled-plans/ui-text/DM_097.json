@@ -1,0 +1,122 @@
+{
+ "meta": {
+  "caseId": "DM_097",
+  "title": "Submitting a partial GRN moves the invoice to Partially Received.",
+  "group": "DM_097",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:08:35.995Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The tester must identify which KFIN invoice on PO-GRN to use.",
+   "unconfirmed label \"Submit to HOD\" in an absence check (expect_visible) — a name the product does not use is always absent, so this proves nothing until the label is confirmed"
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "coverage partial: unconfirmed label \"Submit to HOD\" in an absence check (expect_visible) — a name the product does not use is always absent, so this proves nothing until the label is confirmed",
+   "can only test part of this — no step for: The tester must identify which KFIN invoice on PO-GRN to use."
+  ],
+  "source": "llm",
+  "steps": 11,
+  "stepNames": [
+   "click",
+   "do_on_screen",
+   "click",
+   "wait",
+   "press",
+   "click",
+   "ask_tester",
+   "do_on_screen",
+   "expect_text",
+   "expect_visible",
+   "expect_text"
+  ],
+  "ms": 33707
+ },
+ "plan": {
+  "title": "DM_097 Partial GRN updates invoice status",
+  "steps": [
+   {
+    "step": "click",
+    "args": {
+     "text": "Purchase Order"
+    },
+    "note": "Use the already signed-in buyer session."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open PO-GRN, open its Goods Receipt Note tab, and open the existing draft GRN-1 from DM_096; stop on GRN-1 showing Submit GRN."
+    },
+    "note": "Reach the prerequisite draft without creating another GRN."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Submit GRN"
+    },
+    "note": "Submit the partial receipt."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 30
+    },
+    "note": "Allow the invoice status update to propagate."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh the page as specified."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoices"
+    },
+    "note": "Open the invoice list."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Identify which KFIN invoice on PO-GRN to use and open it."
+    },
+    "note": "The case explicitly requires the tester to choose the invoice."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On the selected PO-GRN invoice, verify that GRN Status is Partially Received, Line A has 6 received out of 10 and Line B has 0 received out of 5; leave the invoice open showing these values."
+    },
+    "note": "Check the status field and line-level quantities without guessing their layout."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Partially Received"
+    },
+    "note": "Assert the expected invoice status is visible."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "role": "button",
+     "name": "Submit to HOD",
+     "visible": false
+    },
+    "note": "Assert the invoice does not offer Submit to HOD."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "GRN-1",
+     "within": "Linked GRN"
+    },
+    "note": "Assert the invoice links the submitted GRN."
+   }
+  ]
+ }
+}

@@ -1,0 +1,286 @@
+{
+ "meta": {
+  "caseId": "FLOW-O8R5WD",
+  "title": "test-team",
+  "sig": "7a2e66e4d566",
+  "group": "FLOW-O8R5WD",
+  "sheet": "your-own-flows",
+  "compiledAt": "2026-12-15T05:09:45.339Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "the case adds QA_Platform Vendor 1 1790820862139, QA_Platform Vendor 2 1790821112465, QA_Platform Vendor 1, QA_Platform Vendor 2 by name — invite_vendor with those names and the participant count",
+   "added compose_stages(rfq) — the screen defaults to an Auction stage, so this test would have run against the wrong stage",
+   "starts from the PR one step at a time (Purchase Requisitions → Open → tick a PR → Purchase Items → Start New Project → rfq); dropped 13 step(s) that would open a blank event or replace the PR's items",
+   "invite_vendor now names QA_Platform Vendor 1 1790820862139, QA_Platform Vendor 2 1790821112465 — a later step expects that vendor on the event",
+   "added set_schedule(3 min) before publish — close_event needs a short window to wait out",
+   "the case adds QA_Platform Vendor 1 1790820862139, QA_Platform Vendor 2 1790821112465, QA_Platform Vendor 1, QA_Platform Vendor 2 by name — invite_vendor with those names and the participant count",
+   "added compose_stages(rfq) — the screen defaults to an Auction stage, so this test would have run against the wrong stage",
+   "starts from the PR one step at a time (Purchase Requisitions → Open → tick a PR → Purchase Items → Start New Project → rfq); dropped 13 step(s) that would open a blank event or replace the PR's items",
+   "invite_vendor now names QA_Platform Vendor 1 1790820862139, QA_Platform Vendor 2 1790821112465 — a later step expects that vendor on the event",
+   "added set_schedule(3 min) before publish — close_event needs a short window to wait out"
+  ],
+  "source": "llm",
+  "steps": 34,
+  "stepNames": [
+   "open_purchase_requisitions",
+   "pr_tab",
+   "select_pr",
+   "purchase_items",
+   "choose_stages",
+   "expect_pr_items",
+   "select_template",
+   "fill_sheet",
+   "set_title",
+   "invite_vendor",
+   "expect_participant_count",
+   "expect_visible",
+   "set_schedule",
+   "publish",
+   "expect_published",
+   "open_participants",
+   "expect_participant_count",
+   "expect_participant",
+   "expect_participant",
+   "expect_text",
+   "open_event",
+   "place_bid",
+   "expect_bid_submitted",
+   "place_bid",
+   "expect_bid_submitted",
+   "close_event",
+   "open_master_qcs",
+   "expect_qcs_vendors",
+   "expect_qcs_ranks",
+   "award_event",
+   "expect_awarded",
+   "do_on_screen",
+   "expect_text",
+   "expect_text"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "PR to PO with two QA vendors and L1 award",
+  "steps": [
+   {
+    "step": "open_purchase_requisitions"
+   },
+   {
+    "step": "pr_tab",
+    "args": {
+     "tab": "Open"
+    }
+   },
+   {
+    "step": "select_pr",
+    "args": {
+     "items": 2
+    }
+   },
+   {
+    "step": "purchase_items"
+   },
+   {
+    "step": "choose_stages",
+    "args": {
+     "stages": [
+      "rfq"
+     ]
+    }
+   },
+   {
+    "step": "expect_pr_items"
+   },
+   {
+    "step": "select_template"
+   },
+   {
+    "step": "fill_sheet"
+   },
+   {
+    "step": "set_title",
+    "args": {},
+    "note": "Give the event a unique title for subsequent navigation."
+   },
+   {
+    "step": "invite_vendor",
+    "args": {
+     "vendors": [
+      "QA_Platform Vendor 1 1790820862139",
+      "QA_Platform Vendor 2 1790821112465",
+      "QA_Platform Vendor 1",
+      "QA_Platform Vendor 2"
+     ],
+     "count": 4,
+     "names": [
+      "QA_Platform Vendor 1 1790820862139",
+      "QA_Platform Vendor 2 1790821112465"
+     ]
+    }
+   },
+   {
+    "step": "expect_participant_count",
+    "args": {
+     "count": 4
+    }
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "text": "10 Mins"
+    },
+    "note": "Check that the requested bidding duration is displayed."
+   },
+   {
+    "step": "set_schedule",
+    "args": {
+     "minutes": 3
+    }
+   },
+   {
+    "step": "publish",
+    "args": {},
+    "note": "Publish the completed requisition-based RFQ."
+   },
+   {
+    "step": "expect_published",
+    "args": {},
+    "note": "Verify that a real project page was created."
+   },
+   {
+    "step": "open_participants",
+    "args": {},
+    "note": "Inspect the published round's actual audience."
+   },
+   {
+    "step": "expect_participant_count",
+    "args": {
+     "count": 2
+    },
+    "note": "Prove that no additional or real suppliers participate."
+   },
+   {
+    "step": "expect_participant",
+    "args": {
+     "vendor": "QA_Platform Vendor 1 1790820862139",
+     "selected": true
+    },
+    "note": "Verify the first named QA vendor is on the round."
+   },
+   {
+    "step": "expect_participant",
+    "args": {
+     "vendor": "QA_Platform Vendor 2 1790821112465",
+     "selected": true
+    },
+    "note": "Verify the second named QA vendor is on the round."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "In Progress"
+    },
+    "note": "Confirm the transition check ends on the intended PR state."
+   },
+   {
+    "step": "open_event",
+    "args": {},
+    "note": "Return to this plan's published event."
+   },
+   {
+    "step": "place_bid",
+    "args": {
+     "vendor": "QA_Platform Vendor 1 1790820862139",
+     "price": 100
+    },
+    "note": "Submit the first vendor's own portal quote on every line."
+   },
+   {
+    "step": "expect_bid_submitted",
+    "args": {},
+    "note": "Verify that the first quote was accepted."
+   },
+   {
+    "step": "place_bid",
+    "args": {
+     "vendor": "QA_Platform Vendor 2 1790821112465",
+     "price": 90
+    },
+    "note": "Submit the second vendor's own portal quote on every line."
+   },
+   {
+    "step": "expect_bid_submitted",
+    "args": {},
+    "note": "Verify that the second quote was accepted."
+   },
+   {
+    "step": "close_event",
+    "args": {
+     "natural": true
+    },
+    "note": "Wait for bidding to close rather than force-ending it."
+   },
+   {
+    "step": "open_master_qcs",
+    "args": {
+     "vendors": [
+      "QA_Platform Vendor 1 1790820862139",
+      "QA_Platform Vendor 2 1790821112465"
+     ]
+    },
+    "note": "Open the buyer's comparison grid with both bidders."
+   },
+   {
+    "step": "expect_qcs_vendors",
+    "args": {
+     "count": 2
+    },
+    "note": "Verify that exactly the two responding vendors appear."
+   },
+   {
+    "step": "expect_qcs_ranks",
+    "args": {
+     "atLeast": 2,
+     "order": "lowest"
+    },
+    "note": "Independently verify that every line's ranks follow its bid amounts."
+   },
+   {
+    "step": "award_event",
+    "args": {
+     "vendor": "QA_Platform Vendor 2 1790821112465"
+    },
+    "note": "Allocate the whole quantity of every line to the L1 vendor and submit the proposal."
+   },
+   {
+    "step": "expect_awarded",
+    "args": {},
+    "note": "Verify that the award proposal was created and submitted."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Verify the award allocation gives QA_Platform Vendor 2 1790821112465 the whole requested quantity of every line at 90 per unit; complete any requested approval, open that vendor's PO form, fill its required fields and generate the PO, then open it in Purchase Orders and verify exactly one PO for this award with exactly two lines, both at 90 per unit and with the awarded quantities."
+    },
+    "note": "Handle the requested custom PO form rather than substituting automatic PO creation."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "QA_Platform Vendor 2 1790821112465"
+    },
+    "note": "Confirm that the generated PO belongs to the awarded QA vendor."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Ordered"
+    },
+    "note": "Assert the final state required by the flow."
+   }
+  ]
+ }
+}

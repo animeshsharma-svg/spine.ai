@@ -1,0 +1,307 @@
+{
+ "meta": {
+  "caseId": "FLOW-OI8DXW",
+  "title": "Own flow: RFQ (2 lines) → 2 bids → award L1 → PO",
+  "sig": "84752ac416c9",
+  "group": "FLOW-OI8DXW",
+  "sheet": "your-own-flows",
+  "compiledAt": "2026-12-15T09:34:56.640Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "unconfirmed label \"PO Line Item\" (expect_text) — not among the labels known from the app nor in the case"
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "added compose_stages(rfq) — the screen defaults to an Auction stage, so this test would have run against the wrong stage",
+   "moved open_create to the front — the steps before it had no create screen to act on",
+   "dropped the stage steps — the single-stage screen has no stage tabs; its type is set in the drawer",
+   "set_schedule now uses a 3-minute window — close_event waits for the window to lapse when the tenant offers no force-end",
+   "added invite_vendor — an event with no participants cannot be bid on",
+   "dropped expect_responses' participation figure — the invite takes every vendor Procol suggests, so participation is bidders / all invited, never bidders / bidders",
+   "added create_po + expect_po_items after the award — the case says a PO is generated",
+   "added compose_stages(rfq) — the screen defaults to an Auction stage, so this test would have run against the wrong stage",
+   "moved open_create to the front — the steps before it had no create screen to act on",
+   "dropped the stage steps — the single-stage screen has no stage tabs; its type is set in the drawer",
+   "set_schedule now uses a 3-minute window — close_event waits for the window to lapse when the tenant offers no force-end",
+   "added invite_vendor — an event with no participants cannot be bid on",
+   "dropped expect_responses' participation figure — the invite takes every vendor Procol suggests, so participation is bidders / all invited, never bidders / bidders",
+   "added create_po + expect_po_items after the award — the case says a PO is generated",
+   "coverage partial: unconfirmed label \"PO Line Item\" (expect_text) — not among the labels known from the app nor in the case",
+   "can only test part of this — a generic step relies on a label not yet confirmed from the app"
+  ],
+  "source": "llm",
+  "steps": 34,
+  "stepNames": [
+   "open_create",
+   "configure_single_stage",
+   "set_title",
+   "select_template",
+   "add_line_items",
+   "expect_line_items",
+   "fill_sheet",
+   "do_on_screen",
+   "set_schedule",
+   "do_on_screen",
+   "invite_vendor",
+   "publish",
+   "expect_published",
+   "open_participants",
+   "expect_participant",
+   "expect_participant",
+   "expect_participant",
+   "place_bid",
+   "expect_bid_submitted",
+   "place_bid",
+   "expect_bid_submitted",
+   "expect_responses",
+   "close_event",
+   "open_master_qcs",
+   "expect_qcs_vendors",
+   "do_on_screen",
+   "expect_qcs_amounts",
+   "expect_qcs_ranks",
+   "award_event",
+   "expect_awarded",
+   "create_po",
+   "expect_po_items",
+   "do_on_screen",
+   "expect_text"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "RFQ: two bids, L1 award and PO",
+  "steps": [
+   {
+    "step": "open_create",
+    "args": {
+     "path": "single-stage"
+    },
+    "note": "Start directly with Single Stage; the case does not create the event from a PR."
+   },
+   {
+    "step": "configure_single_stage",
+    "args": {
+     "eventType": "rfq",
+     "awarding": "lot"
+    },
+    "note": "Configure an RFQ whose entire lot goes to one vendor."
+   },
+   {
+    "step": "set_title",
+    "args": {},
+    "note": "Give the event a unique title for subsequent retrieval."
+   },
+   {
+    "step": "select_template",
+    "args": {},
+    "note": "Choose an offered RFQ template."
+   },
+   {
+    "step": "add_line_items",
+    "args": {
+     "count": 2,
+     "quantity": "10"
+    },
+    "note": "Select two company products with quantity 10 each."
+   },
+   {
+    "step": "expect_line_items",
+    "args": {
+     "count": 2
+    },
+    "note": "Confirm both lines were added."
+   },
+   {
+    "step": "fill_sheet",
+    "args": {},
+    "note": "Complete the buyer's required pricing-sheet fields."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On the RFQ create screen, open Participants, search and select Vendor999, m3m and AR by name without pressing Invite Vendor; finish with all three visibly selected."
+    },
+    "note": "Preserve the case's explicit participant-selection method rather than using invite_vendor."
+   },
+   {
+    "step": "set_schedule",
+    "args": {
+     "minutes": 3
+    },
+    "note": "Commit a ten-minute bidding window."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Reopen Schedule Event, retain the ten-minute bidding duration, set evaluation duration to ten minutes and press Save Schedule; verify the saved schedule contains both ten-minute durations."
+    },
+    "note": "The schedule step does not expose an evaluation-duration argument."
+   },
+   {
+    "step": "invite_vendor"
+   },
+   {
+    "step": "publish",
+    "args": {},
+    "note": "Publish the completed RFQ."
+   },
+   {
+    "step": "expect_published",
+    "args": {},
+    "note": "Confirm publication reached a real project page."
+   },
+   {
+    "step": "open_participants",
+    "args": {},
+    "note": "Inspect the published event's audience."
+   },
+   {
+    "step": "expect_participant",
+    "args": {
+     "vendor": "Vendor999",
+     "selected": true
+    },
+    "note": "Verify Vendor999 participates in this round."
+   },
+   {
+    "step": "expect_participant",
+    "args": {
+     "vendor": "m3m",
+     "selected": true
+    },
+    "note": "Verify m3m participates in this round."
+   },
+   {
+    "step": "expect_participant",
+    "args": {
+     "vendor": "AR",
+     "selected": true
+    },
+    "note": "Verify AR participates even though it will not bid."
+   },
+   {
+    "step": "place_bid",
+    "args": {
+     "vendor": "Vendor999",
+     "price": 100
+    },
+    "note": "Use Vendor999's own vendor login to quote 100 on both lines."
+   },
+   {
+    "step": "expect_bid_submitted",
+    "args": {},
+    "note": "Confirm Vendor999's quote was accepted."
+   },
+   {
+    "step": "place_bid",
+    "args": {
+     "vendor": "m3m",
+     "price": 90
+    },
+    "note": "Use m3m's own vendor login to quote 90 on both lines."
+   },
+   {
+    "step": "expect_bid_submitted",
+    "args": {},
+    "note": "Confirm m3m's quote was accepted."
+   },
+   {
+    "step": "expect_responses",
+    "args": {
+     "count": 2,
+     "direct": 2,
+     "surrogate": 0,
+     "vendors": [
+      "Vendor999",
+      "m3m"
+     ]
+    },
+    "note": "Verify the buyer received exactly the two direct vendor responses."
+   },
+   {
+    "step": "close_event",
+    "args": {
+     "natural": true
+    },
+    "note": "Wait for bidding to close naturally."
+   },
+   {
+    "step": "open_master_qcs",
+    "args": {
+     "vendors": [
+      "Vendor999",
+      "m3m"
+     ]
+    },
+    "note": "Open the buyer's comparison grid after bidding closes."
+   },
+   {
+    "step": "expect_qcs_vendors",
+    "args": {
+     "count": 2,
+     "vendors": [
+      "Vendor999",
+      "m3m"
+     ]
+    },
+    "note": "Confirm both bidding vendors have real named comparison columns."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Read both line items in Master QCS and verify each has quantity offered 10, Vendor999's RFQ rate 100 and m3m's RFQ rate 90; remain on Master QCS."
+    },
+    "note": "Check the stated rates and quantities on both lines, not only the first."
+   },
+   {
+    "step": "expect_qcs_amounts",
+    "args": {},
+    "note": "Check every line amount and vendor total against rate times quantity."
+   },
+   {
+    "step": "expect_qcs_ranks",
+    "args": {
+     "atLeast": 2,
+     "order": "lowest"
+    },
+    "note": "Verify ranking on every line follows the lower amounts, making m3m L1."
+   },
+   {
+    "step": "award_event",
+    "args": {
+     "vendor": "m3m"
+    },
+    "note": "Allocate every line's whole quantity to m3m and submit the award proposal."
+   },
+   {
+    "step": "expect_awarded",
+    "args": {},
+    "note": "Confirm the award proposal was created and submitted."
+   },
+   {
+    "step": "create_po",
+    "args": {}
+   },
+   {
+    "step": "expect_po_items",
+    "args": {}
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Verify the submitted award allocates both lines entirely to m3m at quantity 10 and unit rate 90 each; complete any requested approval as the buyer, open m3m's PO form, fill required fields and generate the PO, then open it in Purchase Orders and verify exactly one PO with two lines, quantity 10 and unit rate 90 on each, and total 1800."
+    },
+    "note": "Exercise the explicitly requested PO form and prove the award and generated PO values on screen."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "PO Line Item"
+    },
+    "note": "Confirm the final screen is the opened PO with its line-item section."
+   }
+  ]
+ }
+}

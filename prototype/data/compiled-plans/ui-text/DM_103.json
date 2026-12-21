@@ -1,0 +1,149 @@
+{
+ "meta": {
+  "caseId": "DM_103",
+  "title": "A GRN line with an item not on the invoice pairs to nothing.",
+  "group": "DM_103",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:09:10.009Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The tester must identify which KFIN invoice on PO-GRN to use."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: The tester must identify which KFIN invoice on PO-GRN to use."
+  ],
+  "source": "llm",
+  "steps": 14,
+  "stepNames": [
+   "click",
+   "click",
+   "go_to",
+   "click",
+   "fill_record_lines",
+   "do_on_screen",
+   "wait",
+   "press",
+   "do_on_screen",
+   "expect_table",
+   "click",
+   "ask_tester",
+   "do_on_screen",
+   "expect_text"
+  ],
+  "ms": 33031
+ },
+ "plan": {
+  "title": "DM_103: Unmatched GRN item",
+  "steps": [
+   {
+    "step": "click",
+    "args": {
+     "text": "Purchase Order"
+    },
+    "note": "Open Purchase Order in the already signed-in buyer session."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "PO-GRN"
+    },
+    "note": "Open the existing PO from DM_102."
+   },
+   {
+    "step": "go_to",
+    "args": {
+     "screen": "tab",
+     "name": "Goods Receipt Note"
+    },
+    "note": "Open the PO's GRNs."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "New"
+    },
+    "note": "Create GRN-4."
+   },
+   {
+    "step": "fill_record_lines",
+    "args": {
+     "count": 1,
+     "values": {
+      "Item": "Stapler",
+      "Quantity Received": "1"
+     }
+    },
+    "note": "Add the single item that is not on the invoice."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Save the new GRN with one Stapler line and Quantity Received 1; stop on the saved GRN."
+    },
+    "note": "Save through the GRN form's actual controls."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 30
+    },
+    "note": "Allow the requested processing interval."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh the page."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Click Submit GRN and complete its confirmation, then click Cancel GRN and complete its confirmation; stop on GRN-4 and verify the Stapler line's Invoice Line Item is blank."
+    },
+    "note": "Perform both GRN actions and directly check that no invoice line was paired."
+   },
+   {
+    "step": "expect_table",
+    "args": {
+     "row": "Stapler",
+     "cells": {
+      "Quantity Received": "1"
+     }
+    },
+    "note": "Confirm the unmatched-line check concerned the intended saved line."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoices"
+    },
+    "note": "Open the invoice list."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Identify which KFIN invoice on PO-GRN to use and open it."
+    },
+    "note": "Request the invoice selection specified by the case, not credentials or tenant details."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On the selected PO-GRN invoice, verify its GRN Status still reads Over Received; stop with that status visible."
+    },
+    "note": "Check the invoice's specific GRN Status field."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Over Received"
+    },
+    "note": "Assert the expected status remains visible."
+   }
+  ]
+ }
+}

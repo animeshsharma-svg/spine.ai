@@ -1,0 +1,61 @@
+{
+ "meta": {
+  "caseId": "DM_002",
+  "title": "Field read-only on a KFIN invoice.",
+  "sig": "a71c3e4c5c44",
+  "group": "DM_002",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T06:40:16.962Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The tester must identify which KFIN invoice with a filled Matching Status to use at run time."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: The tester must identify which KFIN invoice with a filled Matching Status to use at run time."
+  ],
+  "source": "llm",
+  "steps": 4,
+  "stepNames": [
+   "click",
+   "ask_tester",
+   "do_on_screen",
+   "expect_visible"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "DM_002 — Invoice Matching Status is read-only",
+  "steps": [
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoices"
+    },
+    "note": "Open Invoices from the left menu in the already signed-in buyer session."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Identify the KFIN invoice to use whose Matching Status is filled."
+    },
+    "note": "Obtain only the invoice choice explicitly requested by the test."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the invoice identified by the tester and confirm its header and Line 1 Matching Status values are filled. Record both values, click the header Matching Status field, and verify no editor or dropdown opens and both values remain unchanged; then click Line 1 Matching Status and verify again that no editor or dropdown opens and both values remain unchanged. Stop on the invoice showing the unchanged values."
+    },
+    "note": "Distinguish the header field from the line field using the actual invoice layout and directly check both read-only outcomes."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "text": "Matching Status"
+    },
+    "note": "Confirm the invoice's Matching Status remains visible on the final screen."
+   }
+  ]
+ }
+}

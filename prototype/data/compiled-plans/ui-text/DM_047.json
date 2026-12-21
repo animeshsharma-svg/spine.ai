@@ -1,0 +1,116 @@
+{
+ "meta": {
+  "caseId": "DM_047",
+  "title": "Editing a line's Item to a non-PO item clears the pair.",
+  "group": "DM_047",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:03:19.546Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The tester must identify which existing Draft vendor invoice on the Test PO to use."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: The tester must identify which existing Draft vendor invoice on the Test PO to use."
+  ],
+  "source": "llm",
+  "steps": 10,
+  "stepNames": [
+   "switch_portal",
+   "click",
+   "ask_tester",
+   "do_on_screen",
+   "wait",
+   "press",
+   "expect_table",
+   "expect_text",
+   "attempt",
+   "expect_text"
+  ],
+  "ms": 27449
+ },
+ "plan": {
+  "title": "DM_047 Non-PO item clears invoice pairing",
+  "steps": [
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "vendor"
+    },
+    "note": "Perform the invoice actions in the vendor portal, as the case specifies."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoices"
+    },
+    "note": "Open the vendor's invoices from the left menu."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Identify the Draft vendor invoice on the Test PO to use."
+    },
+    "note": "Obtain the invoice choice explicitly requested by the case."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the tester-selected Draft vendor invoice, confirm all lines are Matched, change Line A's Item to Stapler, and save; stop on the saved invoice and verify that Line A's PO Line Item is blank immediately after save."
+    },
+    "note": "Use the invoice screen's actual editing controls and directly verify that saving clears the pairing."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 10
+    },
+    "note": "Allow the delayed matching result to settle."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh the invoice page after the required wait."
+   },
+   {
+    "step": "expect_table",
+    "args": {
+     "row": "Stapler",
+     "cells": {
+      "Matching Status": "Item Not Found"
+     }
+    },
+    "note": "Check the changed line's delayed matching result."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Mismatched"
+    },
+    "note": "Assert that the invoice header reports the mismatch."
+   },
+   {
+    "step": "attempt",
+    "args": {
+     "step": "click",
+     "args": {
+      "role": "button",
+      "name": "Release Invoice"
+     },
+     "expect": "refused"
+    },
+    "note": "Require positive evidence that release is blocked."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Draft"
+    },
+    "note": "Verify that the refused release leaves the invoice in Draft status."
+   }
+  ]
+ }
+}

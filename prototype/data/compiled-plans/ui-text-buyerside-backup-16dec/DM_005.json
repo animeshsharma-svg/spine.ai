@@ -1,0 +1,61 @@
+{
+ "meta": {
+  "caseId": "DM_005",
+  "title": "INV-OK from the PO pairs every line and matches.",
+  "sig": "53d2c1e69379",
+  "group": "DM_005",
+  "sheet": "kfin-document-match-testcases-v3",
+  "compiledAt": "2026-12-14T19:12:34.709Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The catalog has no supplied INV-OK invoice fixture; the tester must provide the file."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: The catalog has no supplied INV-OK invoice fixture; the tester must provide the file."
+  ],
+  "source": "llm",
+  "steps": 4,
+  "stepNames": [
+   "switch_company",
+   "ask_tester",
+   "do_on_screen",
+   "expect_text"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "DM_005 — Invoice matches all PO lines",
+  "steps": [
+   {
+    "step": "switch_company",
+    "args": {
+     "companyId": 34020
+    },
+    "note": "Use the specified KFIN tenant; the runner must refuse if it is not an approved QA company."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Provide the INV-OK invoice file for the specified three-line PO."
+    },
+    "note": "Do not substitute a generic sample document for the matching invoice."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On the Buyer portal, open the released and acknowledged INR PO for Internal Procol Vendor 59551 with Line A 10x100, HSN 998311, CGST 9 and SGST 9; Line B 5x200; and Line C 2x1000. Record its PO number and line identities, choose Upload Invoice and upload the supplied INV-OK file. Wait approximately one minute and refresh, then verify that Linked PO is this PO, all three invoice lines pair with their corresponding PO Line Items, every line and the header are Matched, and no matching-status icon is displayed; stop on the invoice result screen proving these outcomes."
+    },
+    "note": "Execute the uncatalogued invoice flow and check the actual reconciliation outcome, not merely upload success."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Matched"
+    },
+    "note": "Assert the expected status remains visible on the result screen; this label is supplied by the case but is not confirmed in the catalog."
+   }
+  ]
+ }
+}

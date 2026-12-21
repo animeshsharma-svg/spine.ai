@@ -1,0 +1,306 @@
+{
+ "meta": {
+  "caseId": "FLOW-OO9ZXA",
+  "title": "Own flow: RFQ (1 line) → 1 bid → award L1 → PO",
+  "sig": "c4eaf9e9fb68",
+  "group": "FLOW-OO9ZXA",
+  "sheet": "your-own-flows",
+  "compiledAt": "2026-12-15T12:24:25.650Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "\"Open the PO form for the award to TestVendor96, fill every required fi…\" is the fill_required step (the mandatory boxes, valid values), not a part worked out on screen",
+   "added compose_stages(rfq) — the screen defaults to an Auction stage, so this test would have run against the wrong stage",
+   "moved open_create to the front — the steps before it had no create screen to act on",
+   "dropped the stage steps — the single-stage screen has no stage tabs; its type is set in the drawer",
+   "invite_vendor now names TestVendor96 — a later step expects that vendor on the event",
+   "set_schedule now uses a 3-minute window — close_event waits for the window to lapse when the tenant offers no force-end",
+   "set_schedule takes the case's own duration (10 min)",
+   "dropped the on-screen schedule step — set_schedule already saves the case's 10-minute window; the evaluation time keeps Procol's default (no step sets it yet)",
+   "added create_po + expect_po_items after the award — the case says a PO is generated",
+   "\"Open the PO form for the award to TestVendor96, fill every required fi…\" is the fill_required step (the mandatory boxes, valid values), not a part worked out on screen",
+   "added compose_stages(rfq) — the screen defaults to an Auction stage, so this test would have run against the wrong stage",
+   "moved open_create to the front — the steps before it had no create screen to act on",
+   "dropped the stage steps — the single-stage screen has no stage tabs; its type is set in the drawer",
+   "invite_vendor now names TestVendor96 — a later step expects that vendor on the event",
+   "set_schedule now uses a 3-minute window — close_event waits for the window to lapse when the tenant offers no force-end",
+   "set_schedule takes the case's own duration (10 min)",
+   "dropped the on-screen schedule step — set_schedule already saves the case's 10-minute window; the evaluation time keeps Procol's default (no step sets it yet)",
+   "added create_po + expect_po_items after the award — the case says a PO is generated"
+  ],
+  "source": "llm",
+  "steps": 32,
+  "stepNames": [
+   "open_create",
+   "configure_single_stage",
+   "set_title",
+   "select_template",
+   "add_line_items",
+   "expect_line_items",
+   "fill_sheet",
+   "invite_vendor",
+   "set_schedule",
+   "publish",
+   "expect_published",
+   "open_participants",
+   "expect_participant",
+   "expect_participant",
+   "expect_participant",
+   "place_bid",
+   "expect_bid_submitted",
+   "close_event",
+   "open_master_qcs",
+   "expect_qcs_vendors",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "award_event",
+   "expect_awarded",
+   "create_po",
+   "expect_po_items",
+   "do_on_screen",
+   "fill_required",
+   "expect_text",
+   "expect_table"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "Single-line RFQ to L1 award and PO",
+  "steps": [
+   {
+    "step": "open_create",
+    "args": {
+     "path": "single-stage"
+    },
+    "note": "Start Single Stage creation in the already signed-in buyer session."
+   },
+   {
+    "step": "configure_single_stage",
+    "args": {
+     "eventType": "rfq",
+     "awarding": "lot"
+    },
+    "note": "Configure an RFQ awarding the entire lot to one vendor."
+   },
+   {
+    "step": "set_title",
+    "args": {},
+    "note": "Give this run a unique event title."
+   },
+   {
+    "step": "select_template",
+    "args": {},
+    "note": "Choose an offered RFQ template."
+   },
+   {
+    "step": "add_line_items",
+    "args": {
+     "count": 1,
+     "quantity": "10"
+    },
+    "note": "Add one product from the company's list with quantity 10."
+   },
+   {
+    "step": "expect_line_items",
+    "args": {
+     "count": 1
+    },
+    "note": "Verify the event contains exactly one line."
+   },
+   {
+    "step": "fill_sheet",
+    "args": {},
+    "note": "Complete the buyer's pricing-sheet fields."
+   },
+   {
+    "step": "invite_vendor",
+    "args": {
+     "vendors": [
+      "TestVendor96",
+      "AMAZON SELLER SERVICES PVT LTD",
+      "asd"
+     ],
+     "names": [
+      "TestVendor96"
+     ]
+    },
+    "note": "Search and add only the named vendors without pressing Invite Vendor."
+   },
+   {
+    "step": "set_schedule",
+    "args": {
+     "minutes": 10
+    },
+    "note": "Commit a ten-minute bidding window."
+   },
+   {
+    "step": "publish",
+    "args": {},
+    "note": "Publish the RFQ, completing any remaining mandatory buyer fields."
+   },
+   {
+    "step": "expect_published",
+    "args": {},
+    "note": "Verify a real published project was created."
+   },
+   {
+    "step": "open_participants",
+    "args": {},
+    "note": "Inspect the published RFQ's audience."
+   },
+   {
+    "step": "expect_participant",
+    "args": {
+     "vendor": "TestVendor96",
+     "selected": true
+    },
+    "note": "Verify TestVendor96 is on the round."
+   },
+   {
+    "step": "expect_participant",
+    "args": {
+     "vendor": "AMAZON SELLER SERVICES PVT LTD",
+     "selected": true
+    },
+    "note": "Verify the second named vendor is on the round."
+   },
+   {
+    "step": "expect_participant",
+    "args": {
+     "vendor": "asd",
+     "selected": true
+    },
+    "note": "Verify the third named vendor is on the round."
+   },
+   {
+    "step": "place_bid",
+    "args": {
+     "vendor": "TestVendor96",
+     "price": 100
+    },
+    "note": "Sign into TestVendor96's own supplier portal and submit 100 per unit."
+   },
+   {
+    "step": "expect_bid_submitted",
+    "args": {},
+    "note": "Verify the vendor portal accepted the quote."
+   },
+   {
+    "step": "close_event",
+    "args": {
+     "natural": true
+    },
+    "note": "Wait for bidding to close rather than force-ending the RFQ."
+   },
+   {
+    "step": "open_master_qcs",
+    "args": {
+     "vendors": [
+      "TestVendor96"
+     ]
+    },
+    "note": "Open the buyer's comparison grid after bidding closes."
+   },
+   {
+    "step": "expect_qcs_vendors",
+    "args": {
+     "count": 1,
+     "vendors": [
+      "TestVendor96"
+     ]
+    },
+    "note": "Verify the sole response belongs to TestVendor96."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Qty Offer",
+     "vendor": "TestVendor96",
+     "number": 10
+    },
+    "note": "Verify the bid covers all ten units."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "RFQ Rate",
+     "vendor": "TestVendor96",
+     "number": 100
+    },
+    "note": "Verify the submitted unit price is 100."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank",
+     "vendor": "TestVendor96",
+     "number": 1
+    },
+    "note": "Verify TestVendor96 is L1."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "RFQ Amount",
+     "vendor": "TestVendor96",
+     "number": 1000
+    },
+    "note": "Verify the quoted line amount is 10 × 100."
+   },
+   {
+    "step": "award_event",
+    "args": {
+     "vendor": "lowest"
+    },
+    "note": "Award the entire line quantity to L1 and submit the award proposal."
+   },
+   {
+    "step": "expect_awarded",
+    "args": {},
+    "note": "Verify the award proposal was created and submitted."
+   },
+   {
+    "step": "create_po",
+    "args": {}
+   },
+   {
+    "step": "expect_po_items",
+    "args": {}
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Verify the submitted award allocates the single line to TestVendor96 with quantity 10, unit price 100 and total 1000; complete approval if requested, then stop on the approved award or its available PO creation action."
+    },
+    "note": "Check the actual award allocation and handle any approval required for PO creation."
+   },
+   {
+    "step": "fill_required",
+    "args": {}
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "TestVendor96"
+    },
+    "note": "Verify the opened PO identifies the awarded vendor."
+   },
+   {
+    "step": "expect_table",
+    "args": {
+     "rows": 1,
+     "eachRow": {
+      "PO Quantity": "10",
+      "Unit Price": "100",
+      "Total Amount": "1000"
+     }
+    },
+    "note": "Verify the generated PO has exactly one line with the expected quantity, rate and total."
+   }
+  ]
+ }
+}

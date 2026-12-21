@@ -1,0 +1,135 @@
+{
+ "meta": {
+  "caseId": "DM_042",
+  "title": "Another KFIN vendor's GSTIN sets that vendor -> must-fix.",
+  "group": "DM_042",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:02:57.761Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`"
+  ],
+  "source": "llm",
+  "steps": 13,
+  "stepNames": [
+   "click",
+   "do_on_screen",
+   "click",
+   "upload",
+   "do_on_screen",
+   "wait",
+   "do_on_screen",
+   "expect_text",
+   "do_on_screen",
+   "expect_text",
+   "press",
+   "attempt",
+   "expect_text"
+  ],
+  "ms": 40955
+ },
+ "plan": {
+  "title": "DM_042 — Other vendor GSTIN blocks invoice submission",
+  "steps": [
+   {
+    "step": "click",
+    "args": {
+     "text": "Purchase Order"
+    },
+    "note": "Open Purchase Orders in the already signed-in buyer session."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the KFIN Test PO, cancel any earlier non-cancelled invoices on this PO, and verify none remain; stop on the Test PO page."
+    },
+    "note": "Establish the required invoice-free starting state without creating another PO."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Upload Invoice"
+    },
+    "note": "Open the invoice upload drawer."
+   },
+   {
+    "step": "upload",
+    "args": {
+     "file": "uploads/INV-OTHER.pdf"
+    },
+    "note": "Upload the supplied invoice containing HOOZINC's GSTIN."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Save the invoice upload drawer and stop on the Test PO page after the drawer closes."
+    },
+    "note": "Commit the upload using the drawer's actual save control."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 60
+    },
+    "note": "Allow invoice processing the specified time."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Refresh the Test PO page, open its Invoice tab, and open the newly uploaded INV-OTHER invoice; verify its Vendor Name identifies HOOZINC and stop on the invoice detail page."
+    },
+    "note": "Inspect the processed invoice rather than an earlier invoice."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "HOOZINC"
+    },
+    "note": "Assert that the identified vendor is visible on the invoice."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Click the alert icon beside Matching Status to open Match with PO; verify the Vendor Name row compares HOOZINC against PO Internal Procol Vendor and marks that same row MUST FIX; leave the drawer open."
+    },
+    "note": "Check the specific vendor mismatch and its mandatory-fix classification."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "MUST FIX",
+     "within": "Match with PO"
+    },
+    "note": "Assert the mandatory-fix warning appears in the matching drawer."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Escape"
+    },
+    "note": "Close the matching drawer before attempting submission."
+   },
+   {
+    "step": "attempt",
+    "args": {
+     "step": "click",
+     "args": {
+      "role": "button",
+      "name": "Submit Invoice"
+     },
+     "expect": "refused"
+    },
+    "note": "Require positive evidence that the unresolved mismatch blocks submission."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Draft"
+    },
+    "note": "Assert that the refused invoice remains in Draft status."
+   }
+  ]
+ }
+}

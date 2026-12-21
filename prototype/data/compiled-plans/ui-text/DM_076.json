@@ -1,0 +1,169 @@
+{
+ "meta": {
+  "caseId": "DM_076",
+  "title": "Invoice bank details equal to the vendor master give no issue.",
+  "group": "DM_076",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:06:39.835Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "S9 Bank Name and Bank IFSC Code are not supplied; the account number alone cannot establish equality with the vendor master."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: S9 Bank Name and Bank IFSC Code are not supplied; the account number alone cannot establish equality with the vendor master."
+  ],
+  "source": "llm",
+  "steps": 17,
+  "stepNames": [
+   "do_on_screen",
+   "switch_portal",
+   "click",
+   "click",
+   "click",
+   "upload",
+   "click",
+   "wait",
+   "press",
+   "click",
+   "ask_tester",
+   "wait",
+   "press",
+   "expect_text",
+   "switch_portal",
+   "do_on_screen",
+   "expect_text"
+  ],
+  "ms": 57178
+ },
+ "plan": {
+  "title": "DM_076 — Matching invoice bank details",
+  "steps": [
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On the buyer portal, locate the Test PO associated with INV-OK and cancel any earlier non-cancelled invoices; stop on that PO showing no non-cancelled invoices."
+    },
+    "note": "Establish the required isolated starting state without requesting a company, login or PO id."
+   },
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "vendor"
+    },
+    "note": "Perform the upload in the supplier's separate session."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "link",
+     "name": "Purchase Order"
+    },
+    "note": "Open the vendor's purchase orders."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Test PO"
+    },
+    "note": "Open the specified PO; its actual displayed reference is unconfirmed."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Upload Invoice"
+    },
+    "note": "Open the invoice upload drawer named by the case."
+   },
+   {
+    "step": "upload",
+    "args": {
+     "file": "uploads/INV-OK.pdf"
+    },
+    "note": "Attach the required invoice fixture."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Save",
+     "within": "dialog"
+    },
+    "note": "Save the upload; this control's label is unconfirmed."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 60
+    },
+    "note": "Allow invoice extraction to finish."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh after the requested processing interval."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "tab",
+     "name": "Invoice"
+    },
+    "note": "Show the PO's invoices."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Provide the S9 Bank Name and IFSC, then open the newly uploaded invoice and save Bank Name, Bank Account Number 50100123456789, and Bank IFSC Code in that order using those S9 values."
+    },
+    "note": "The missing S9 values must not be guessed or replaced with unrelated bank details."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 10
+    },
+    "note": "Allow bank matching to update after the edits."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh the edited invoice."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Matched"
+    },
+    "note": "Assert the expected matching status in the vendor invoice view."
+   },
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "buyer"
+    },
+    "note": "Return to the case's buyer-side outcome check."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the newly uploaded INV-OK invoice on the Test PO in the buyer portal and verify its header reads Matched with no alert icon and no bank-details issue; stop on that invoice."
+    },
+    "note": "Inspect the header and bank issue indicators without inventing an alert-icon selector."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Matched"
+    },
+    "note": "End with an explicit assertion of the buyer-visible matching outcome."
+   }
+  ]
+ }
+}

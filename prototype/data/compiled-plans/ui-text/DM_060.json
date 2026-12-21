@@ -1,0 +1,145 @@
+{
+ "meta": {
+  "caseId": "DM_060",
+  "title": "A blank Extracted PO Number blocks Submit.",
+  "group": "DM_060",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:04:36.872Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Tester selection of the KFIN Draft invoice created by DM_058 on the Test PO.",
+   "unconfirmed label \"Match with PO\" in an absence check (expect_visible) — a name the product does not use is always absent, so this proves nothing until the label is confirmed"
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "dropped the question \"Choose and open the KFIN Draft invoice created by DM_058 on the Test PO with Ext\" — the browser is already signed in as the company's QA buyer and test values are the run's to make up",
+   "dropped the question \"Choose and open the KFIN Draft invoice created by DM_058 on the Test PO with Ext\" — the browser is already signed in as the company's QA buyer and test values are the run's to make up",
+   "coverage partial: unconfirmed label \"Match with PO\" in an absence check (expect_visible) — a name the product does not use is always absent, so this proves nothing until the label is confirmed",
+   "can only test part of this — no step for: Tester selection of the KFIN Draft invoice created by DM_058 on the Test PO."
+  ],
+  "source": "llm",
+  "steps": 13,
+  "stepNames": [
+   "click",
+   "expect_text",
+   "fill",
+   "do_on_screen",
+   "wait",
+   "press",
+   "expect_value",
+   "do_on_screen",
+   "expect_text",
+   "press",
+   "expect_visible",
+   "attempt",
+   "expect_text"
+  ],
+  "ms": 36248
+ },
+ "plan": {
+  "title": "DM_060 Blank extracted PO blocks invoice submission",
+  "steps": [
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoices"
+    },
+    "note": "Open Invoices in the current signed-in buyer session."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Draft"
+    },
+    "note": "Confirm the selected invoice starts in Draft."
+   },
+   {
+    "step": "fill",
+    "args": {
+     "label": "Extracted PO Number",
+     "value": ""
+    },
+    "note": "Clear the extracted PO number."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Save the invoice with Extracted PO Number cleared; stop on the saved invoice details."
+    },
+    "note": "Use the invoice's actual save control without guessing its label."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 10
+    },
+    "note": "Allow matching to update for the specified interval."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "F5"
+    },
+    "note": "Refresh the current invoice page."
+   },
+   {
+    "step": "expect_value",
+    "args": {
+     "label": "Extracted PO Number",
+     "value": ""
+    },
+    "note": "Check that the cleared value persists after refresh."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Click the alert icon next to Matching Status to open Match with PO, and verify its PO number row shows a blank extracted value against this invoice's Test PO number and is marked MUST FIX; leave the drawer open."
+    },
+    "note": "Observe the actual matching row and icon rather than inventing grid headers or an icon selector."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "MUST FIX",
+     "within": "Match with PO"
+    },
+    "note": "Assert the drawer exposes the blocking matching finding."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Escape"
+    },
+    "note": "Close the matching drawer."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "text": "Match with PO",
+     "visible": false
+    },
+    "note": "Confirm the drawer is closed before submitting."
+   },
+   {
+    "step": "attempt",
+    "args": {
+     "step": "click",
+     "args": {
+      "role": "button",
+      "name": "Submit Invoice"
+     },
+     "expect": "refused"
+    },
+    "note": "Require positive evidence that submission is blocked."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Draft"
+    },
+    "note": "Assert the invoice remains Draft after the refused submission."
+   }
+  ]
+ }
+}

@@ -1,0 +1,228 @@
+{
+ "meta": {
+  "caseId": "DM_053",
+  "title": "Vendor Release refused on a wrong Bill-To; fix carries to KFIN.",
+  "group": "DM_053",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:04:13.639Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Enter a valid different Bill To GSTIN: the case does not supply its value.",
+   "Reach the KFIN buyer company and verify its invoice copy has Bill To GSTIN and Ship To GSTIN equal to 24AAOCS0785M1ZR; no KFIN company id or copy URL is supplied."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: Enter a valid different Bill To GSTIN: the case does not supply its value.; Reach the KFIN buyer company and verify its invoice copy has Bill To GSTIN and Ship To GSTIN equal to 24AAOCS0785M1ZR; no KFIN company id or copy URL is supplied."
+  ],
+  "source": "llm",
+  "steps": 23,
+  "stepNames": [
+   "switch_portal",
+   "click",
+   "click",
+   "click",
+   "upload",
+   "click",
+   "wait",
+   "press",
+   "go_to",
+   "double_click",
+   "ask_tester",
+   "click",
+   "wait",
+   "press",
+   "attempt",
+   "expect_text",
+   "fill",
+   "click",
+   "wait",
+   "press",
+   "expect_value",
+   "click",
+   "expect_text"
+  ],
+  "ms": 54093
+ },
+ "plan": {
+  "title": "DM_053 Wrong Bill-To blocks invoice release",
+  "steps": [
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "vendor",
+     "vendor": "Internal Procol Vendor"
+    },
+    "note": "Use the specified supplier's own portal; the buyer is already signed in."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Purchase Order"
+    },
+    "note": "Open the supplier's purchase orders."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Test PO"
+    },
+    "note": "Attempt to open the prerequisite PO; its actual displayed identifier is not supplied."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Upload Invoice"
+    },
+    "note": "Start the invoice upload on the prerequisite PO."
+   },
+   {
+    "step": "upload",
+    "args": {
+     "file": "uploads/INV-OK.pdf"
+    },
+    "note": "Attach the case's supplied invoice."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Save"
+    },
+    "note": "Save the upload drawer; this button label needs confirmation."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 60
+    },
+    "note": "Allow invoice processing the requested time."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh after processing."
+   },
+   {
+    "step": "go_to",
+    "args": {
+     "screen": "tab",
+     "name": "Invoice"
+    },
+    "note": "Open the PO's invoice tab."
+   },
+   {
+    "step": "double_click",
+    "args": {
+     "role": "row",
+     "name": "INV-OK"
+    },
+    "note": "Attempt to open the uploaded invoice using the supplied file's identifying text."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Enter a valid different GSTIN in this invoice's Bill To GSTIN field."
+    },
+    "note": "The case explicitly asks which other GSTIN to use and supplies no value; do not invent one."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Save"
+    },
+    "note": "Save the wrong Bill-To value."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 10
+    },
+    "note": "Allow the requested persistence delay."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Reload the saved invoice before testing release."
+   },
+   {
+    "step": "attempt",
+    "args": {
+     "step": "click",
+     "args": {
+      "role": "button",
+      "name": "Release Invoice"
+     },
+     "expect": "refused"
+    },
+    "note": "Require positive evidence that the wrong Bill-To blocks release."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Draft"
+    },
+    "note": "Assert the refused release leaves the invoice in Draft."
+   },
+   {
+    "step": "fill",
+    "args": {
+     "label": "Bill To GSTIN",
+     "value": "24AAOCS0785M1ZR"
+    },
+    "note": "Correct Bill-To to the case's specified GSTIN."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Save"
+    },
+    "note": "Persist the correction."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 10
+    },
+    "note": "Allow the requested persistence delay."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh before retrying release."
+   },
+   {
+    "step": "expect_value",
+    "args": {
+     "label": "Bill To GSTIN",
+     "value": "24AAOCS0785M1ZR"
+    },
+    "note": "Check the correction survived refresh."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Release Invoice"
+    },
+    "note": "Retry release with the corrected Bill-To."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Need Acknowledgement"
+    },
+    "note": "Assert the second release succeeds; this does not prove propagation to the unavailable KFIN buyer copy."
+   }
+  ]
+ }
+}

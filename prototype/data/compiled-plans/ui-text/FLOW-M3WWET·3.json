@@ -1,0 +1,75 @@
+{
+ "meta": {
+  "caseId": "FLOW-M3WWET·3",
+  "title": "Own flow: PR → RFQ (2 lines) → 2 bids → award L1 → PO — 3 of 4: Award",
+  "sig": "4a0f1e1aeef8",
+  "group": "FLOW-M3WWET·3",
+  "sheet": "regression",
+  "compiledAt": "2026-12-13T17:50:04.492Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Award and verify both PR-derived lines: the fixed prepared event contains only one line item."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: Award and verify both PR-derived lines: the fixed prepared event contains only one line item."
+  ],
+  "source": "llm",
+  "steps": 6,
+  "stepNames": [
+   "open_prepared",
+   "expect_qcs_ranks",
+   "award_event",
+   "expect_awarded",
+   "do_on_screen",
+   "expect_awarded"
+  ],
+  "state": "closed_two_bids",
+  "screen": "master_qcs",
+  "ms": 0
+ },
+ "plan": {
+  "title": "Award all available lines to L1",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Open the prepared closed event's comparison grid as the event owner."
+   },
+   {
+    "step": "expect_qcs_ranks",
+    "args": {
+     "atLeast": 2
+    },
+    "note": "Verify that the lower quoted amount ranks L1 among the two bidders."
+   },
+   {
+    "step": "award_event",
+    "args": {
+     "vendor": "lowest"
+    },
+    "note": "Allocate the whole available line to L1 and create and submit the award proposal."
+   },
+   {
+    "step": "expect_awarded",
+    "args": {},
+    "note": "Assert that the award proposal was created and submitted."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Inspect the submitted award proposal and verify that L1 receives the full requested quantity of the available line; approve it if approval is requested from this buyer, and stop on the proposal showing its approval or final state."
+    },
+    "note": "Check the proposal's awarded quantity and handle approval only when requested."
+   },
+   {
+    "step": "expect_awarded",
+    "args": {},
+    "note": "Confirm the submitted award remains recorded after the proposal inspection and any requested approval."
+   }
+  ]
+ }
+}

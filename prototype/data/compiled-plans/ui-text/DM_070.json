@@ -1,0 +1,145 @@
+{
+ "meta": {
+  "caseId": "DM_070",
+  "title": "A 300 invoice (300 left) releases; remaining -> 0.",
+  "group": "DM_070",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:05:42.656Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The tester must identify and open the Draft 301-quantity vendor invoice created by DM_069 on PO-RQ.",
+   "Verify KFIN PO-RQ Line A Remaining Quantity is 0 once Received: no KFIN company identifier or supported cross-company receipt workflow is supplied."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "dropped expect_message with nothing to look for (empty name / label / text) — the model left the target blank",
+   "dropped expect_message with nothing to look for (empty name / label / text) — the model left the target blank",
+   "can only test part of this — no step for: The tester must identify and open the Draft 301-quantity vendor invoice created by DM_069 on PO-RQ.; Verify KFIN PO-RQ Line A Remaining Quantity is 0 once Received: no KFIN company identifier or supported cross-company receipt workflow is supplied."
+  ],
+  "source": "llm",
+  "steps": 13,
+  "stepNames": [
+   "switch_portal",
+   "click",
+   "ask_tester",
+   "fill",
+   "click",
+   "wait",
+   "press",
+   "expect_table",
+   "expect_text",
+   "click",
+   "click",
+   "click",
+   "expect_table"
+  ],
+  "ms": 37612
+ },
+ "plan": {
+  "title": "DM_070 — Release 300 invoice and exhaust remaining quantity",
+  "steps": [
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "vendor"
+    },
+    "note": "Use the supplier portal for the invoice actions; keep the already signed-in buyer session unchanged."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoices"
+    },
+    "note": "Open the vendor's invoice list."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Identify and open the Draft 301-quantity vendor invoice created by DM_069 on PO-RQ."
+    },
+    "note": "Use the required prerequisite invoice rather than guessing which draft to edit."
+   },
+   {
+    "step": "fill",
+    "args": {
+     "label": "Quantity Invoiced",
+     "value": "300",
+     "within": "Line A"
+    },
+    "note": "Change only Line A's invoiced quantity."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Save"
+    },
+    "note": "Persist the edit; this editor's Save label needs confirmation."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 10
+    },
+    "note": "Allow matching to update as requested."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh the invoice page."
+   },
+   {
+    "step": "expect_table",
+    "args": {
+     "row": "Line A",
+     "cells": {
+      "Quantity Invoiced": "300"
+     }
+    },
+    "note": "Verify the saved quantity survived refresh."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Matched",
+     "within": "Line A"
+    },
+    "note": "Assert Line A matched before release."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Release Invoice"
+    },
+    "note": "Release the corrected invoice."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Purchase Order"
+    },
+    "note": "Open purchase orders in the vendor portal."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "PO-RQ"
+    },
+    "note": "Open the purchase order associated with the invoice."
+   },
+   {
+    "step": "expect_table",
+    "args": {
+     "row": "Line A",
+     "cells": {
+      "Remaining Quantity": "0"
+     }
+    },
+    "note": "Assert the vendor's remaining quantity is exhausted; this does not prove the separate KFIN outcome."
+   }
+  ]
+ }
+}

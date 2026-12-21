@@ -1,0 +1,125 @@
+{
+ "meta": {
+  "caseId": "DM_027",
+  "title": "OCR list upload finds PO by printed number and matches.",
+  "sig": "cddd3e43d412",
+  "group": "DM_027",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:32:55.744Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`"
+  ],
+  "source": "llm",
+  "steps": 12,
+  "stepNames": [
+   "click",
+   "click",
+   "upload",
+   "do_on_screen",
+   "wait",
+   "press",
+   "do_on_screen",
+   "expect_text",
+   "expect_text",
+   "expect_text",
+   "expect_text",
+   "expect_text"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "DM_027 OCR invoice PO matching",
+  "steps": [
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoices"
+    },
+    "note": "Open Invoices from the left menu in the existing buyer session."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Upload OCR"
+    },
+    "note": "Open the OCR upload drawer."
+   },
+   {
+    "step": "upload",
+    "args": {
+     "file": "uploads/INV-OK.pdf"
+    },
+    "note": "Upload the supplied invoice containing the Test PO's printed number."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Save the OCR upload drawer containing INV-OK.pdf; stop on the Invoices list after the upload is accepted."
+    },
+    "note": "Use the drawer's actual save control without guessing its label."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 60
+    },
+    "note": "Allow the requested OCR processing interval."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh the invoice list after processing."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the new invoice at the top of the Invoices list and verify that Linked PO identifies the prerequisite KFIN Test PO whose number is printed on INV-OK.pdf, that its lines are PO Line A, B and C, and that the header and every line show Matched; stop on the invoice details."
+    },
+    "note": "Inspect the actual invoice linkage and matching results, not merely the upload outcome."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Draft"
+    },
+    "note": "Assert the new invoice's expected status."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Linked PO"
+    },
+    "note": "Assert the invoice exposes its PO linkage."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Matched",
+     "within": "PO Line A"
+    },
+    "note": "Assert Line A is matched."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Matched",
+     "within": "PO Line B"
+    },
+    "note": "Assert Line B is matched."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Matched",
+     "within": "PO Line C"
+    },
+    "note": "Assert Line C is matched."
+   }
+  ]
+ }
+}

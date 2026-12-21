@@ -1,0 +1,126 @@
+{
+ "meta": {
+  "caseId": "DM_066",
+  "title": "9.0 = 9 (no issue); 12 differs (must fix).",
+  "group": "DM_066",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:05:09.765Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Identify which KFIN Draft invoice on the Test PO from INV-OK, created by DM_038, to use."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: Identify which KFIN Draft invoice on the Test PO from INV-OK, created by DM_038, to use."
+  ],
+  "source": "llm",
+  "steps": 12,
+  "stepNames": [
+   "click",
+   "ask_tester",
+   "do_on_screen",
+   "wait",
+   "press",
+   "expect_text",
+   "do_on_screen",
+   "wait",
+   "press",
+   "do_on_screen",
+   "expect_text",
+   "expect_text"
+  ],
+  "ms": 36629
+ },
+ "plan": {
+  "title": "DM_066 — CGST numeric equivalence and mismatch",
+  "steps": [
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoices"
+    },
+    "note": "Open Invoices in the already authenticated buyer session."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Identify which KFIN Draft invoice on the Test PO from INV-OK, created by DM_038, to use and open it."
+    },
+    "note": "The case explicitly requires invoice selection by the tester; no invoice identifier is supplied."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On the selected draft invoice, set Line A CGST to 9.0 and save; stop on the saved invoice showing Line A."
+    },
+    "note": "Edit and save the invoice line using its actual on-screen controls."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 10
+    },
+    "note": "Allow matching to update after saving."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh the saved invoice."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Matched",
+     "within": "Line A"
+    },
+    "note": "Assert that 9.0 is treated as equivalent to PO 9 for Line A."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On the same draft invoice, set Line A CGST to 12 and save; stop on the saved invoice showing Line A."
+    },
+    "note": "Introduce the GST-rate mismatch without changing the PO."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 10
+    },
+    "note": "Allow matching to update for the changed GST rate."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh before inspecting the persisted matching issue."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Click the alert icon next to the invoice header Matching Status; stop with the Match with PO drawer open."
+    },
+    "note": "Use the actual alert control without guessing its accessible name."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Match with PO"
+    },
+    "note": "Assert that the matching drawer opened."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "MUST FIX",
+     "within": "CGST 12 vs PO 9"
+    },
+    "note": "Assert that the specific CGST mismatch is classified as MUST FIX."
+   }
+  ]
+ }
+}

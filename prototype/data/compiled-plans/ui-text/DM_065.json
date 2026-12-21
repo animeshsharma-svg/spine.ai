@@ -1,0 +1,188 @@
+{
+ "meta": {
+  "caseId": "DM_065",
+  "title": "A changed IGST rate blocks Submit.",
+  "group": "DM_065",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:05:05.044Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Identify the specific KFIN Draft invoice on the Test PO from INV-OK created by DM_038; the case supplies no invoice identifier and explicitly requires tester selection."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: Identify the specific KFIN Draft invoice on the Test PO from INV-OK created by DM_038; the case supplies no invoice identifier and explicitly requires tester selection."
+  ],
+  "source": "llm",
+  "steps": 19,
+  "stepNames": [
+   "click",
+   "ask_tester",
+   "expect_text",
+   "do_on_screen",
+   "wait",
+   "press",
+   "expect_text",
+   "do_on_screen",
+   "expect_visible",
+   "expect_text",
+   "expect_text",
+   "press",
+   "attempt",
+   "expect_text",
+   "do_on_screen",
+   "wait",
+   "press",
+   "do_on_screen",
+   "expect_text"
+  ],
+  "ms": 36831
+ },
+ "plan": {
+  "title": "DM_065 IGST mismatch blocks invoice submission",
+  "steps": [
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoices"
+    },
+    "note": "Open Invoices in the already signed-in buyer session."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Identify and open the KFIN Draft invoice on the Test PO from INV-OK created by DM_038."
+    },
+    "note": "Use the tester-selected existing invoice rather than creating or guessing one."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Draft"
+    },
+    "note": "Confirm the invoice starts in Draft status."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On the selected invoice, set Line A IGST to 18 and save; stop when the saved line shows IGST 18."
+    },
+    "note": "Edit the invoice line using its own controls, not the event pricing sheet."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 10
+    },
+    "note": "Allow matching to recalculate."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh to read the persisted matching result."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Mismatched",
+     "within": "Line A"
+    },
+    "note": "Assert the changed IGST makes Line A mismatched."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Click the alert icon next to the invoice header Matching Status; stop with the Match with PO drawer open."
+    },
+    "note": "Locate the alert icon without guessing its icon name."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "text": "Match with PO"
+    },
+    "note": "Confirm the matching drawer opened."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "IGST 18 vs PO 0",
+     "within": "Match with PO"
+    },
+    "note": "Assert the drawer reports the changed invoice rate against the PO rate."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "MUST FIX",
+     "within": "IGST 18 vs PO 0"
+    },
+    "note": "Assert the IGST discrepancy is mandatory to fix."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Escape"
+    },
+    "note": "Close the matching drawer before attempting submission."
+   },
+   {
+    "step": "attempt",
+    "args": {
+     "step": "click",
+     "args": {
+      "role": "button",
+      "name": "Submit Invoice"
+     },
+     "expect": "refused"
+    },
+    "note": "Require positive evidence that submission is blocked."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Draft"
+    },
+    "note": "Assert the refused submission leaves the invoice in Draft."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Clear Line A IGST and save the invoice; stop when the saved Line A IGST is empty."
+    },
+    "note": "Restore the original empty IGST without changing CGST or SGST."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 10
+    },
+    "note": "Allow matching to recalculate after clearing IGST."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh to inspect the persisted correction."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Inspect Line A and its matching details after refresh and verify that IGST remains empty and no GST issue remains; stop on the invoice with the matching details closed."
+    },
+    "note": "Check resolution of the GST issue without assuming the invoice has no unrelated mismatches."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Draft"
+    },
+    "note": "Confirm the correction was saved without submitting the invoice."
+   }
+  ]
+ }
+}

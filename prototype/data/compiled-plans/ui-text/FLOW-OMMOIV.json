@@ -1,0 +1,314 @@
+{
+ "meta": {
+  "caseId": "FLOW-OMMOIV",
+  "title": "Own flow: RFQ (2 lines) → 2 bids → award L1 → PO",
+  "sig": "7c0152009d1f",
+  "group": "FLOW-OMMOIV",
+  "sheet": "your-own-flows",
+  "compiledAt": "2026-12-15T12:13:21.269Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "\"As the current buyer, approve the m3m award if approval is requested, …\" is the fill_required step (the mandatory boxes, valid values), not a part worked out on screen",
+   "added compose_stages(rfq) — the screen defaults to an Auction stage, so this test would have run against the wrong stage",
+   "moved open_create to the front — the steps before it had no create screen to act on",
+   "dropped the stage steps — the single-stage screen has no stage tabs; its type is set in the drawer",
+   "invite_vendor now names Vendor999, m3m — a later step expects that vendor on the event",
+   "set_schedule now uses a 3-minute window — close_event waits for the window to lapse when the tenant offers no force-end",
+   "set_schedule takes the case's own duration (10 min)",
+   "dropped the on-screen schedule step — set_schedule already saves the case's 10-minute window; the evaluation time keeps Procol's default (no step sets it yet)",
+   "added create_po + expect_po_items after the award — the case says a PO is generated",
+   "\"As the current buyer, approve the m3m award if approval is requested, …\" is the fill_required step (the mandatory boxes, valid values), not a part worked out on screen",
+   "added compose_stages(rfq) — the screen defaults to an Auction stage, so this test would have run against the wrong stage",
+   "moved open_create to the front — the steps before it had no create screen to act on",
+   "dropped the stage steps — the single-stage screen has no stage tabs; its type is set in the drawer",
+   "invite_vendor now names Vendor999, m3m — a later step expects that vendor on the event",
+   "set_schedule now uses a 3-minute window — close_event waits for the window to lapse when the tenant offers no force-end",
+   "set_schedule takes the case's own duration (10 min)",
+   "dropped the on-screen schedule step — set_schedule already saves the case's 10-minute window; the evaluation time keeps Procol's default (no step sets it yet)",
+   "added create_po + expect_po_items after the award — the case says a PO is generated"
+  ],
+  "source": "llm",
+  "steps": 33,
+  "stepNames": [
+   "open_create",
+   "configure_single_stage",
+   "set_title",
+   "select_template",
+   "add_line_items",
+   "expect_line_items",
+   "fill_sheet",
+   "invite_vendor",
+   "set_schedule",
+   "publish",
+   "expect_published",
+   "open_participants",
+   "expect_participant",
+   "expect_participant",
+   "expect_participant",
+   "place_bid",
+   "expect_bid_submitted",
+   "place_bid",
+   "expect_bid_submitted",
+   "expect_responses",
+   "close_event",
+   "open_master_qcs",
+   "expect_qcs_ranks",
+   "expect_qcs_amounts",
+   "do_on_screen",
+   "expect_qcs_vendors",
+   "award_event",
+   "expect_awarded",
+   "create_po",
+   "expect_po_items",
+   "fill_required",
+   "expect_text",
+   "expect_table"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "RFQ two bids to L1 award and PO",
+  "steps": [
+   {
+    "step": "open_create",
+    "args": {
+     "path": "single-stage"
+    },
+    "note": "Use the already signed-in buyer session without changing company."
+   },
+   {
+    "step": "configure_single_stage",
+    "args": {
+     "eventType": "rfq",
+     "awarding": "lot"
+    },
+    "note": "Configure an RFQ awarding the entire lot to one vendor."
+   },
+   {
+    "step": "set_title",
+    "args": {
+     "title": "QA DPO Own RFQ to PO"
+    },
+    "note": "Name this run's event."
+   },
+   {
+    "step": "select_template",
+    "args": {},
+    "note": "Select an offered RFQ template."
+   },
+   {
+    "step": "add_line_items",
+    "args": {
+     "count": 2,
+     "quantity": "10"
+    },
+    "note": "Add two company products with quantity 10 each."
+   },
+   {
+    "step": "expect_line_items",
+    "args": {
+     "count": 2
+    },
+    "note": "Verify both lines were added."
+   },
+   {
+    "step": "fill_sheet",
+    "args": {},
+    "note": "Complete required pricing-sheet fields."
+   },
+   {
+    "step": "invite_vendor",
+    "args": {
+     "vendors": [
+      "Vendor999",
+      "m3m",
+      "Ansh Test 1"
+     ],
+     "names": [
+      "Vendor999",
+      "m3m"
+     ]
+    },
+    "note": "Search and add only the named vendors; do not press Invite Vendor."
+   },
+   {
+    "step": "set_schedule",
+    "args": {
+     "minutes": 10
+    },
+    "note": "Commit a ten-minute bidding window."
+   },
+   {
+    "step": "publish",
+    "args": {},
+    "note": "Publish, completing any remaining mandatory fields."
+   },
+   {
+    "step": "expect_published",
+    "args": {},
+    "note": "Verify publication reached a real project."
+   },
+   {
+    "step": "open_participants",
+    "args": {},
+    "note": "Inspect the published audience."
+   },
+   {
+    "step": "expect_participant",
+    "args": {
+     "vendor": "Vendor999",
+     "selected": true
+    },
+    "note": "Verify Vendor999 is on the round."
+   },
+   {
+    "step": "expect_participant",
+    "args": {
+     "vendor": "m3m",
+     "selected": true
+    },
+    "note": "Verify m3m is on the round."
+   },
+   {
+    "step": "expect_participant",
+    "args": {
+     "vendor": "Ansh Test 1",
+     "selected": true
+    },
+    "note": "Verify the third named participant is on the round."
+   },
+   {
+    "step": "place_bid",
+    "args": {
+     "vendor": "Vendor999",
+     "price": 100
+    },
+    "note": "Sign in as Vendor999 and quote 100 on every line."
+   },
+   {
+    "step": "expect_bid_submitted",
+    "args": {},
+    "note": "Verify Vendor999 submitted successfully."
+   },
+   {
+    "step": "place_bid",
+    "args": {
+     "vendor": "m3m",
+     "price": 90
+    },
+    "note": "Sign in as m3m and quote 90 on every line."
+   },
+   {
+    "step": "expect_bid_submitted",
+    "args": {},
+    "note": "Verify m3m submitted successfully."
+   },
+   {
+    "step": "expect_responses",
+    "args": {
+     "count": 2,
+     "direct": 2,
+     "vendors": [
+      "Vendor999",
+      "m3m"
+     ],
+     "participation": "2/3"
+    },
+    "note": "Verify the buyer sees both direct responses among three invitees."
+   },
+   {
+    "step": "close_event",
+    "args": {
+     "natural": true
+    },
+    "note": "Wait for bidding to close naturally."
+   },
+   {
+    "step": "open_master_qcs",
+    "args": {
+     "vendors": [
+      "Vendor999",
+      "m3m"
+     ]
+    },
+    "note": "Open the closed event's comparison grid."
+   },
+   {
+    "step": "expect_qcs_ranks",
+    "args": {
+     "atLeast": 2
+    },
+    "note": "Verify the lowest amount ranks first on every line."
+   },
+   {
+    "step": "expect_qcs_amounts",
+    "args": {},
+    "note": "Verify per-line amounts and vendor totals are arithmetically correct."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Inspect both line items on Master QCS and verify Vendor999 has quantity 10 and rate 100 on each, while m3m has quantity 10, rate 90 and Rank 1 on each; stop on Master QCS with both lines checked."
+    },
+    "note": "Check every line without inventing product names for cell selectors."
+   },
+   {
+    "step": "expect_qcs_vendors",
+    "args": {
+     "count": 2,
+     "vendors": [
+      "Vendor999",
+      "m3m"
+     ]
+    },
+    "note": "Confirm the comparison contains the two actual bidding companies."
+   },
+   {
+    "step": "award_event",
+    "args": {
+     "vendor": "lowest"
+    },
+    "note": "Allocate every line's whole quantity to L1 and submit the proposal."
+   },
+   {
+    "step": "expect_awarded",
+    "args": {},
+    "note": "Verify the award proposal was submitted."
+   },
+   {
+    "step": "create_po",
+    "args": {}
+   },
+   {
+    "step": "expect_po_items",
+    "args": {}
+   },
+   {
+    "step": "fill_required",
+    "args": {}
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "m3m"
+    },
+    "note": "Verify the generated PO is for the awarded vendor."
+   },
+   {
+    "step": "expect_table",
+    "args": {
+     "rows": 2,
+     "eachRow": {
+      "PO Quantity": "10",
+      "Unit Price": "90",
+      "Total Amount": "900"
+     }
+    },
+    "note": "Verify two PO lines each carry quantity 10 at 90, totaling 900 each and 1800 overall."
+   }
+  ]
+ }
+}

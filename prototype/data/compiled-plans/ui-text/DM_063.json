@@ -1,0 +1,56 @@
+{
+ "meta": {
+  "caseId": "DM_063",
+  "title": "Vendor Release refused on a wrong number; fix carries to KFIN.",
+  "group": "DM_063",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:05:12.100Z",
+  "tier": "fast",
+  "coverage": "none",
+  "gaps": [
+   "Identify the prepared Test PO and a different valid PO number without either number being supplied.",
+   "Autonomously perform the complete supplier invoice workflow and verify the corrected Extracted PO Number in the KFIN copy without a known Test PO identifier or a catalog-supported KFIN session."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "dropped the question \"Identify the prepared Test PO and another valid PO number, upload INV-OK.pdf, ve\" — the browser is already signed in as the company's QA buyer and test values are the run's to make up",
+   "dropped the question \"Identify the prepared Test PO and another valid PO number, upload INV-OK.pdf, ve\" — the browser is already signed in as the company's QA buyer and test values are the run's to make up",
+   "cannot test this case yet — no step can observe: Identify the prepared Test PO and a different valid PO number without either number being supplied.; Autonomously perform the complete supplier invoice workflow and verify the corrected Extracted PO Number in the KFIN copy without a known Test PO identifier or a catalog-supported KFIN session."
+  ],
+  "source": "llm",
+  "steps": 3,
+  "stepNames": [
+   "switch_portal",
+   "click",
+   "expect_text"
+  ],
+  "ms": 56832
+ },
+ "plan": {
+  "title": "DM_063 — Wrong invoice PO number blocks release",
+  "steps": [
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "vendor",
+     "vendor": "Internal Procol Vendor"
+    },
+    "note": "Use the supplier portal rather than the buyer's event console."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Purchase Order"
+    },
+    "note": "Reach the supplier's purchase orders using the case's menu label."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Need Acknowledgement"
+    },
+    "note": "Check the final invoice status if the requested workflow leaves the invoice visible; this alone does not prove the first refusal or corrected-number propagation."
+   }
+  ]
+ }
+}

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-03T17:00:59.128Z",
+  "generatedAt": "2026-12-16T18:30:21.370Z",
   "steps": [
     {
       "name": "open_events_list",
@@ -547,6 +547,15 @@
       }
     },
     {
+      "name": "fill_record_lines",
+      "purpose": "On an open record with a line grid (a Purchase Order's \"PO Line Item\" tab, any flexi record's lines): add lines with the grid's own New until there are `count`, then fill EVERY required (*) cell of every line — dropdowns picked, dates set to today, text and numbers typed — and check the record kept them. Use it for \"add N line items\" / \"fill the PO lines\" on a PO or other record instead of clicks or do_on_screen per cell; open the record (its list's New, or the record itself) first. fill_required on such a record fills the existing lines' required cells too.",
+      "args": {
+        "count": "how many lines the record should have (1-50); omit to fill only the lines already there",
+        "values": "optional — {\"<column>\": \"<value>\"} for a column the case names a value for (\"Item Name\": \"1.5 Ton AC\", \"Quantity\": \"5\"); a dropdown takes the option containing it. Every other required cell gets a valid value of its kind",
+        "tab": "optional — the lines tab's name when it is not \"… Line Item\""
+      }
+    },
+    {
       "name": "fill_questionnaires",
       "purpose": "Technical stages only: give every RFI section (the global Vendor Assessment and one per line item) a template and fill blank questions."
     },
@@ -904,7 +913,7 @@
       "purpose": "Attach a file to an upload control found by its label/text (opens the file chooser or fills the file input), then confirm the screen shows it. With no label, the screen's only file input. file:\"made\" sends the workbook make_upload_file just wrote.",
       "args": {
         "label": "the upload control's label or text (optional when the screen has one file input)",
-        "file": "\"made\" (the file make_upload_file wrote), a fixture (\"sample.pdf\" | \"sample.png\" | \"sample.csv\" | \"sample.txt\" — sample.pdf is the wrong-type file for an Excel-only upload), a path on the site under test (\"files/orders.csv\", fetched from it) or a URL"
+        "file": "\"made\" (the file make_upload_file wrote), a fixture (\"sample.pdf\" | \"sample.png\" | \"sample.csv\" | \"sample.txt\" — sample.pdf is the wrong-type file for an Excel-only upload), a path on the site under test (\"files/orders.csv\", fetched from it), a URL, or a file the tester gave for the cases — \"uploads/<name>\": \"uploads/INV-AC-PO69.pdf\", \"uploads/INV-BADGST.pdf\", \"uploads/INV-EXTRA.pdf\", \"uploads/INV-NOPO.pdf\", \"uploads/INV-OK.pdf\", \"uploads/INV-OTHER.pdf\", \"uploads/INV-PO61.pdf\", \"uploads/INV-PO78-TWOLINE.pdf\", \"uploads/INV-PO88-BANK.pdf\", \"uploads/INV-PO88.pdf\", \"uploads/INV-TWOLINE-A.pdf\", \"uploads/dm\" (use the one the case names: \"INV-OK\" → \"uploads/INV-OK.pdf\")"
       }
     },
     {
@@ -1415,6 +1424,7 @@
     "add_line_items",
     "fill_sheet",
     "fill_required",
+    "fill_record_lines",
     "fill_questionnaires",
     "assign_evaluator",
     "set_schedule",
@@ -1657,6 +1667,9 @@
       "Technical Stage",
       "Rank on lot",
       "Terms & Conditions",
+      "Participants",
+      "QA_Platform Vendor 1",
+      "QA_Platform Vendor 2",
       "Purchase Requisitions"
     ],
     "line_items_drawer": [
@@ -2233,7 +2246,21 @@
       "Purchase Items",
       "Actions",
       "Create PO",
-      "QA DPO Bearing"
+      "QA DPO Bearing",
+      "NEW UPLOAD",
+      "PR Type",
+      "Download Template",
+      "OK",
+      "Sheet Uploaded Successfully"
+    ],
+    "flexi_record": [
+      "Total Base Amount",
+      "300",
+      "Invoice",
+      "Submit PO",
+      "Matching Status",
+      "PO/2026/102",
+      "INV-POK-001"
     ],
     "product": [
       "NEW UPLOAD",
@@ -2242,7 +2269,26 @@
       "file",
       "QA DPO Bearing",
       "QA DPO Gloves",
-      "Allowed for Direct PO"
+      "Allowed for Direct PO",
+      "Download Template",
+      "OK",
+      "Sheet Uploaded Successfully",
+      "QA DPO Upload 12032056",
+      "QA DPO Upload 12032104",
+      "QA DPO Upload 12032107 Yes",
+      "QA DPO Upload 12032107 No",
+      "QA DPO Upload 12032107 blank",
+      "QA DPO Upload 12032113 Yes",
+      "QA DPO Upload 12032113 No",
+      "QA DPO Upload 12032113 blank",
+      "QA DPO Pooja Thali",
+      "QA DPO Upload 12032133 Yes",
+      "QA DPO Upload 12032133 No",
+      "QA DPO Upload 12032133 blank",
+      "QA DPO Upload 12032159",
+      "QA DPO Upload 12032210",
+      "Rejected",
+      "QA DPO Upload 12032213"
     ],
     "products": [
       "Create Product",
@@ -2252,7 +2298,42 @@
       "Allowed for Direct PO",
       "Yes",
       "QA DPO Spare",
-      "Products"
+      "Products",
+      "QA DPO Upload 12032056",
+      "QA DPO Upload 12032104",
+      "QA DPO Upload 12032107 Yes",
+      "QA DPO Upload 12032107 No",
+      "QA DPO Upload 12032107 blank",
+      "QA DPO Upload 12032113 Yes",
+      "QA DPO Upload 12032113 No",
+      "QA DPO Upload 12032113 blank",
+      "QA DPO Pooja Thali",
+      "QA DPO Bearing",
+      "QA DPO Gloves",
+      "QA DPO Upload 12032133 Yes",
+      "QA DPO Upload 12032133 No",
+      "QA DPO Upload 12032133 blank",
+      "QA DPO Upload 12032137",
+      "QA DPO Upload 12032159",
+      "Edit",
+      "SAVE",
+      "QA DPO Upload 12032210",
+      "QA DPO Upload 12032213"
+    ],
+    "approvals": [
+      "Initiated by me",
+      "QA DPO Spare DEG-022",
+      "QA DPO Blank Direct PO",
+      "QA DPO Spare Product DEG-021",
+      "QA DPO Double Submit",
+      "Pending on me",
+      "Add Response",
+      "Reject",
+      "Approve"
+    ],
+    "purchase-order-flexi": [
+      "Purchase Order",
+      "Submitted"
     ]
   },
   "sourceLabels": [
@@ -16132,6 +16213,6 @@
   ],
   "labelCounts": {
     "fromSource": 569,
-    "seenLive": 109
+    "seenLive": 174
   }
 }

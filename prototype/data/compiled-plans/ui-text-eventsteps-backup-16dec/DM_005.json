@@ -1,0 +1,258 @@
+{
+ "meta": {
+  "caseId": "DM_005",
+  "title": "INV-OK from the PO pairs every line and matches.",
+  "sig": "19d9f25e6754",
+  "group": "DM_005",
+  "sheet": "kfin-document-match-testcases-v4",
+  "compiledAt": "2026-12-16T12:16:26.091Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Unconfirmed PO selector: the Purchase Orders row identifying the released, acknowledged Internal Procol Vendor PO with the specified three lines.",
+   "The expected absent icon is not identified by a label, role or other catalog-supported selector."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "added the create steps through publish before switch_portal — the vendor can only be shown an event this plan published and invited them to",
+   "added the create steps through publish before switch_portal — the vendor can only be shown an event this plan published and invited them to",
+   "can only test part of this — no step for: Unconfirmed PO selector: the Purchase Orders row identifying the released, acknowledged Internal Procol Vendor PO with the specified three lines.; The expected absent icon is not identified by a label, role or other catalog-supported selector."
+  ],
+  "source": "llm",
+  "steps": 28,
+  "stepNames": [
+   "open_create",
+   "compose_stages",
+   "set_title",
+   "select_template",
+   "add_line_items",
+   "expect_line_items",
+   "fill_sheet",
+   "set_schedule",
+   "invite_vendor",
+   "publish",
+   "expect_published",
+   "switch_portal",
+   "go_to",
+   "click",
+   "expect_table",
+   "expect_table",
+   "expect_table",
+   "remember",
+   "click",
+   "upload",
+   "wait",
+   "press",
+   "expect_remembered",
+   "expect_table",
+   "expect_table",
+   "expect_table",
+   "expect_table",
+   "expect_text"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "DM_005 — INV-OK matches every PO line",
+  "steps": [
+   {
+    "step": "open_create",
+    "args": {
+     "path": "erfx"
+    }
+   },
+   {
+    "step": "compose_stages",
+    "args": {
+     "stages": [
+      "rfq"
+     ]
+    }
+   },
+   {
+    "step": "set_title"
+   },
+   {
+    "step": "select_template"
+   },
+   {
+    "step": "add_line_items",
+    "args": {
+     "count": 3
+    }
+   },
+   {
+    "step": "expect_line_items",
+    "args": {
+     "count": 3
+    }
+   },
+   {
+    "step": "fill_sheet"
+   },
+   {
+    "step": "set_schedule"
+   },
+   {
+    "step": "invite_vendor"
+   },
+   {
+    "step": "publish"
+   },
+   {
+    "step": "expect_published"
+   },
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "vendor",
+     "vendor": "internal_procol_vendor_kfin@gmail.com"
+    },
+    "note": "Use Internal Procol Vendor's supplier portal as explicitly instructed, not the buyer's KFIN session."
+   },
+   {
+    "step": "go_to",
+    "args": {
+     "screen": "tab",
+     "name": "Purchase Orders"
+    },
+    "note": "Open the vendor portal's own Purchase Orders."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "row",
+     "name": "Internal Procol Vendor",
+     "within": "table"
+    },
+    "note": "Closest available selector for the test PO; this row label is unconfirmed and must not silently select a different PO."
+   },
+   {
+    "step": "expect_table",
+    "args": {
+     "row": "Line A",
+     "cells": {
+      "Quantity": "10",
+      "Unit Price": "100"
+     }
+    },
+    "note": "Check the first specified PO line before attaching the invoice; these column labels require confirmation."
+   },
+   {
+    "step": "expect_table",
+    "args": {
+     "row": "Line B",
+     "cells": {
+      "Quantity": "5",
+      "Unit Price": "200"
+     }
+    },
+    "note": "Check the second specified PO line."
+   },
+   {
+    "step": "expect_table",
+    "args": {
+     "row": "Line C",
+     "cells": {
+      "Quantity": "2",
+      "Unit Price": "1000"
+     }
+    },
+    "note": "Check the third specified PO line so a nearby but different PO cannot satisfy the test."
+   },
+   {
+    "step": "remember",
+    "args": {
+     "key": "selected-po-number",
+     "label": "PO Number"
+    },
+    "note": "Retain the selected PO's number for the invoice linkage comparison; the field label is unconfirmed."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Upload Invoice"
+    },
+    "note": "Start the case's Upload Invoice action from the selected PO."
+   },
+   {
+    "step": "upload",
+    "args": {
+     "file": "uploads/INV-OK.pdf"
+    },
+    "note": "Attach the supplied INV-OK fixture, not a generated substitute."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 60
+    },
+    "note": "Allow approximately one minute for invoice processing, as requested."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh the vendor screen after waiting."
+   },
+   {
+    "step": "expect_remembered",
+    "args": {
+     "key": "selected-po-number",
+     "label": "Linked PO",
+     "contains": true
+    },
+    "note": "Assert that the invoice links to this PO rather than another PO; Linked PO is an unconfirmed field selector."
+   },
+   {
+    "step": "expect_table",
+    "args": {
+     "rows": 3
+    },
+    "note": "Assert that all three invoice lines are present."
+   },
+   {
+    "step": "expect_table",
+    "args": {
+     "row": "Line A",
+     "cells": {
+      "PO Line Item": "Line A",
+      "Status": "Matched"
+     }
+    },
+    "note": "Assert the first invoice line pairs with its own PO line and is Matched; the column labels are unconfirmed."
+   },
+   {
+    "step": "expect_table",
+    "args": {
+     "row": "Line B",
+     "cells": {
+      "PO Line Item": "Line B",
+      "Status": "Matched"
+     }
+    },
+    "note": "Assert the second invoice line pairs with its own PO line and is Matched."
+   },
+   {
+    "step": "expect_table",
+    "args": {
+     "row": "Line C",
+     "cells": {
+      "PO Line Item": "Line C",
+      "Status": "Matched"
+     }
+    },
+    "note": "Assert the third invoice line pairs with its own PO line and is Matched."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Matched",
+     "within": "header"
+    },
+    "note": "Check the header's Matched status separately from the line statuses; the header region selector is unconfirmed."
+   }
+  ]
+ }
+}

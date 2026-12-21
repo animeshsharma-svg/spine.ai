@@ -226,7 +226,7 @@ export const handle: RouteHandler = async (ctx) => {
     const b = await ctx.body();
     const edited: string[] = [];
     for (const e of Array.isArray(b?.edits) ? b.edits : []) if (e?.id && e?.patch && editCase(s, String(e.id), e.patch)) edited.push(String(e.id));
-    const dropped = Array.isArray(b?.drops) && b.drops.length ? dropCases(s, b.drops.map(String)) : 0;
+    const dropped = Array.isArray(b?.drops) && b.drops.length ? dropCases(s, b.drops.map(String), b?.reasons && typeof b.reasons === "object" ? Object.fromEntries(Object.entries(b.reasons).map(([k, v]) => [String(k), String(v ?? "").slice(0, 120)])) : {}) : 0;
     // the frozen sheet no longer matches the cases: the next run freezes them again (session/guide.ts runGo)
     if (edited.length || dropped) updateSession(s, (f) => { f.review = { ...((f.review as any) ?? {}), dirty: true }; });
     const frozen = b?.approve ? approve(s, Array.isArray(b.approve) ? b.approve.map(String) : undefined) : undefined;

@@ -1,0 +1,67 @@
+{
+ "meta": {
+  "caseId": "DM_003",
+  "title": "Icon/drawer appear only on a Mismatched invoice.",
+  "sig": "78d0f95befb9",
+  "group": "DM_003",
+  "sheet": "kfin-document-match-testcases-v4",
+  "compiledAt": "2026-12-16T11:47:06.608Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`"
+  ],
+  "source": "llm",
+  "steps": 5,
+  "stepNames": [
+   "do_on_screen",
+   "expect_text",
+   "do_on_screen",
+   "expect_visible",
+   "expect_table"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "DM_003 — Mismatch-only invoice alert",
+  "steps": [
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the existing Matched vendor invoice from DM_008 in the current buyer session and verify that its mismatch alert icon is absent; stop on that invoice."
+    },
+    "note": "Check the negative condition without creating another invoice or changing the signed-in user."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Matched"
+    },
+    "note": "Confirm the absence check was performed on a Matched invoice."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the existing Mismatched vendor invoice from DM_008, verify its alert icon is present, and click it; stop with the Match with PO drawer open."
+    },
+    "note": "Inspect and activate the invoice-specific icon using the current buyer session."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "text": "Match with PO"
+    },
+    "note": "Assert that clicking the alert opens the expected drawer."
+   },
+   {
+    "step": "expect_table",
+    "args": {
+     "within": "Match with PO",
+     "min": 1
+    },
+    "note": "Assert that the drawer contains at least one data row."
+   }
+  ]
+ }
+}

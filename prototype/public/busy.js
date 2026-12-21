@@ -164,7 +164,8 @@
 
   // ── the pill ──────────────────────────────────────────────────────────────
   let pill = null;
-  let hiddenFor = ""; // the × hides it until what it says changes
+  // the × hides it until what it says changes — kept across pages and reloads (17 Dec: it came back on every page)
+  let hiddenFor = (() => { try { return sessionStorage.getItem("busy.hiddenFor") || ""; } catch { return ""; } })();
   /**
    * <div data-busy-live data-fallback="Turning the case into steps"></div> anywhere: filled with what the server's
    * run is doing now and why (or the fallback while no browser is held yet — the AI compiles before the browser opens).
@@ -185,12 +186,13 @@
     const show = mine || server;
     const key = show ? show.what : "";
     // a screen already shows its own card: don't say it twice
-    const own = [...document.querySelectorAll(".busy, [data-busy-own]")].some((n) => !n.closest(".busy-pill") && n.offsetParent !== null);
+    // …and a page that shows the run's question (Sessions' card, the regression ask, a session's ask) already says "waiting"
+    const own = [...document.querySelectorAll(".busy, [data-busy-own], .rg-ask, .sht-ask, .gd-ask")].some((n) => !n.closest(".busy-pill") && !n.hidden && n.offsetParent !== null);
     if (!show || own || key === hiddenFor) { if (pill) pill.hidden = true; return; }
     if (!pill) {
       pill = document.createElement("div");
       pill.className = "busy-pill";
-      pill.addEventListener("click", (e) => { if (e.target.closest(".busy-x")) { hiddenFor = pill.dataset.key || ""; pill.hidden = true; } });
+      pill.addEventListener("click", (e) => { if (e.target.closest(".busy-x")) { hiddenFor = pill.dataset.key || ""; try { sessionStorage.setItem("busy.hiddenFor", hiddenFor); } catch {} pill.hidden = true; } });
       document.body.appendChild(pill);
     }
     pill.dataset.key = key;

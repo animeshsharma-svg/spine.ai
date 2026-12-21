@@ -1,0 +1,204 @@
+{
+ "meta": {
+  "caseId": "DM_017",
+  "title": "A line not on the PO is Item Not Found and blocks Release.",
+  "group": "DM_017",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:00:43.515Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Identify and open the specified Test PO in the vendor's Purchase Order list without a PO number or a catalog step for that screen."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: Identify and open the specified Test PO in the vendor's Purchase Order list without a PO number or a catalog step for that screen."
+  ],
+  "source": "llm",
+  "steps": 21,
+  "stepNames": [
+   "go_to",
+   "do_on_screen",
+   "expect_visible",
+   "switch_portal",
+   "click",
+   "ask_tester",
+   "expect_visible",
+   "click",
+   "upload",
+   "click",
+   "wait",
+   "press",
+   "switch_portal",
+   "press",
+   "do_on_screen",
+   "expect_text",
+   "expect_text",
+   "do_on_screen",
+   "expect_text",
+   "attempt",
+   "expect_text"
+  ],
+  "ms": 47803
+ },
+ "plan": {
+  "title": "DM_017 Extra invoice line blocks release",
+  "steps": [
+   {
+    "step": "go_to",
+    "args": {
+     "screen": "path",
+     "path": "/purchase-orders"
+    },
+    "note": "Use the already signed-in QA buyer's company without changing identity or tenant."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Find the KFIN PO to Internal Procol Vendor in INR with Line A 10 x 100, HSN 998311, CGST 9 and SGST 9, Line B 5 x 200, and Line C 2 x 1000; verify it is Released and acknowledged, cancel any existing non-cancelled invoices, and stop on this PO's detail page."
+    },
+    "note": "Establish the specified PO and clean invoice precondition on the buyer's screen."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "text": "Invoice"
+    },
+    "note": "Confirm the buyer has reached the PO's invoice area before leaving this session open."
+   },
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "vendor",
+     "vendor": "Internal Procol Vendor"
+    },
+    "note": "Perform the upload as the vendor in a separate supplier session."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Purchase Order"
+    },
+    "note": "Open the vendor's purchase order list."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Identify and open the specified KFIN Test PO in the vendor's Purchase Order list."
+    },
+    "note": "No PO number is supplied and no catalog step identifies this PO in the supplier list."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "text": "Upload Invoice"
+    },
+    "note": "Check that the handoff reached a PO offering invoice upload."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Upload Invoice"
+    },
+    "note": "Open the invoice upload drawer."
+   },
+   {
+    "step": "upload",
+    "args": {
+     "file": "uploads/INV-EXTRA.pdf"
+    },
+    "note": "Attach the specified invoice with three PO items and one extra item."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Save",
+     "within": "dialog"
+    },
+    "note": "Save the upload; this drawer's exact save-control label is unconfirmed."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 60
+    },
+    "note": "Allow the requested processing interval."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh the vendor's PO page after processing."
+   },
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "buyer"
+    },
+    "note": "Return to the buyer's retained Test PO page for matching and release checks."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Reload the buyer's PO to retrieve the newly processed invoice."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "From this PO's Invoice tab, open the new INV-EXTRA invoice; verify lines 1-3 read Matched, line 4 has a blank PO Line Item and reads Item Not Found, and the header Matching Status reads Mismatched; click the alert icon beside Matching Status and stop with the Match with PO drawer open."
+    },
+    "note": "Check the precise line-level matching outcomes and open the icon-only matching drawer."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Match with PO"
+    },
+    "note": "Assert the matching drawer opened."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Line 4 Item Not Found"
+    },
+    "note": "Assert the drawer identifies the extra line's matching failure."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Verify the Match with PO drawer marks the Line 4 Item Not Found row MUST FIX, then close the drawer and stop on the invoice detail page."
+    },
+    "note": "Verify MUST FIX belongs to the extra line rather than merely appearing elsewhere."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Mismatched"
+    },
+    "note": "Assert the invoice header remains mismatched after closing the drawer."
+   },
+   {
+    "step": "attempt",
+    "args": {
+     "step": "click",
+     "args": {
+      "text": "Release Invoice"
+     },
+     "expect": "refused"
+    },
+    "note": "Require positive evidence that release is blocked."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Draft"
+    },
+    "note": "Assert the refused release leaves the invoice in Draft status."
+   }
+  ]
+ }
+}

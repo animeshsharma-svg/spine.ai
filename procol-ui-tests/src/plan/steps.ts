@@ -490,6 +490,16 @@ export const STEP_CATALOG: StepSpec[] = [
     args: { said: "optional — the app's refusal naming what is missing (\"Payment Terms and Conditions are mandatory\"); the control with that name is opened, filled and saved", values: "optional — {\"<box label>\": \"<value>\"} for a mandatory box the case names a value for (the product's name in \"SAP Material Description\"); every other mandatory box gets a valid value of its kind; a box already holding a value is left alone", also: "optional — [\"<box label>\"] boxes the screen does not mark required but the server refuses without (GMMCO Add Product: \"Material Type\" — the server calls it Category)" },
   },
   {
+    name: "fill_record_lines",
+    purpose:
+      "On an open record with a line grid (a Purchase Order's \"PO Line Item\" tab, any flexi record's lines): add lines with the grid's own New until there are `count`, then fill EVERY required (*) cell of every line — dropdowns picked, dates set to today, text and numbers typed — and check the record kept them. Use it for \"add N line items\" / \"fill the PO lines\" on a PO or other record instead of clicks or do_on_screen per cell; open the record (its list's New, or the record itself) first. fill_required on such a record fills the existing lines' required cells too.",
+    args: {
+      count: "how many lines the record should have (1-50); omit to fill only the lines already there",
+      values: "optional — {\"<column>\": \"<value>\"} for a column the case names a value for (\"Item Name\": \"1.5 Ton AC\", \"Quantity\": \"5\"); a dropdown takes the option containing it. Every other required cell gets a valid value of its kind",
+      tab: "optional — the lines tab's name when it is not \"… Line Item\"",
+    },
+  },
+  {
     name: "fill_questionnaires",
     purpose:
       "Technical stages only: give every RFI section (the global Vendor Assessment and one per line item) a template and fill blank questions.",

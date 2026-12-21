@@ -1,0 +1,142 @@
+{
+ "meta": {
+  "caseId": "SAN-012",
+  "title": "Check the product-mapped vendor list after Invite Vendor",
+  "sig": "1081d393c84b",
+  "group": "SAN",
+  "sheet": "session-s-mxlss86eppv5",
+  "compiledAt": "2026-12-13T13:23:39.950Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "added compose_stages(rfq) — the screen defaults to an Auction stage, so this test would have run against the wrong stage",
+   "starts from the PR one step at a time (Purchase Requisitions → Open → tick a PR → Purchase Items → Start New Project → rfq); dropped 16 step(s) that would open a blank event or replace the PR's items",
+   "added compose_stages(rfq) — the screen defaults to an Auction stage, so this test would have run against the wrong stage",
+   "starts from the PR one step at a time (Purchase Requisitions → Open → tick a PR → Purchase Items → Start New Project → rfq); dropped 16 step(s) that would open a blank event or replace the PR's items"
+  ],
+  "source": "llm",
+  "steps": 18,
+  "stepNames": [
+   "open_purchase_requisitions",
+   "pr_tab",
+   "select_pr",
+   "purchase_items",
+   "choose_stages",
+   "expect_pr_items",
+   "select_template",
+   "fill_sheet",
+   "open_event",
+   "event_menu",
+   "do_on_screen",
+   "expect_enabled",
+   "expect_template_selected",
+   "set_title",
+   "invite_vendor",
+   "expect_text",
+   "expect_text",
+   "expect_text"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "SAN-012 Product-mapped RFQ participants",
+  "steps": [
+   {
+    "step": "open_purchase_requisitions"
+   },
+   {
+    "step": "pr_tab",
+    "args": {
+     "tab": "Open"
+    }
+   },
+   {
+    "step": "select_pr"
+   },
+   {
+    "step": "purchase_items"
+   },
+   {
+    "step": "choose_stages",
+    "args": {
+     "stages": [
+      "rfq"
+     ]
+    }
+   },
+   {
+    "step": "expect_pr_items"
+   },
+   {
+    "step": "select_template"
+   },
+   {
+    "step": "fill_sheet"
+   },
+   {
+    "step": "open_event",
+    "args": {},
+    "note": "Open the existing event containing the completed award; do not create a replacement event."
+   },
+   {
+    "step": "event_menu",
+    "args": {
+     "item": "Order Activity"
+    },
+    "note": "Open the award event's activity history."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Inspect the Activity drawer's money-changing actions against the completed award, then close the drawer; stop on the awarded event."
+    },
+    "note": "Inspect the requested financial activity rather than merely checking that the drawer opened."
+   },
+   {
+    "step": "expect_enabled",
+    "args": {
+     "control": "Purchase Items"
+    },
+    "note": "Assert the selected lines enable purchasing."
+   },
+   {
+    "step": "expect_template_selected",
+    "args": {},
+    "note": "Assert the pricing template was applied."
+   },
+   {
+    "step": "set_title",
+    "args": {},
+    "note": "Give the PR-derived RFQ a unique title."
+   },
+   {
+    "step": "invite_vendor",
+    "args": {},
+    "note": "Use the create-screen Invite Vendor flow and its product-mapped audience; do not manually supply the expected names."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "QA_Platform Vendor 1"
+    },
+    "note": "Assert the first required named vendor appears in Participants."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "QA_Platform Vendor 2"
+    },
+    "note": "Assert the awarded vendor is also included in the new RFQ audience."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "QA_Platform Vendor 3"
+    },
+    "note": "Assert the third required vendor appears, ending with the list checked before publication."
+   }
+  ]
+ }
+}

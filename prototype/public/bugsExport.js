@@ -32,7 +32,12 @@
       .replace(/\b(authorization|access[-_]token|bearer|api[-_]?key|secret)(["']?\s*[:=]\s*["']?|\s+)(?!\$)([A-Za-z0-9._~+/=-]{12,})/gi, "$1$2[redacted]")
       // a one-time code next to the word for it — not an HSN / SAC / item / postal code (11 Dec: the a client sheet's
       // "HSN Code 998311" came out as "HSN Code ••••••")
-      .replace(/(?<!\b(?:hsn|sac|tax|item|product|material|postal|pin|zip|country|currency|gl|cost|vendor|po)\s*)\b(otp|one[- ]time code|verification code|code)(["']?\s*[:=]?\s*["']?)(\d{4,8})\b/gi, (_, w, sep, d) => `${w}${sep}${"•".repeat(d.length)}`)
+      .replace(/(?<!\b(?:hsn|sac|tax|item|product|material|postal|pin|zip|country|currency|gl|cost|vendor|po)\s*)\b(otp|one[- ]time code|verification code|code)(["']?\s*[:=]?\s*["']?)(\d{4,8})\b/gi, (m, w, sep, d, at, all) =>
+        // a bare "code" is a secret only next to a sign-in: "error code 2063" in a test case is the PRD's literal value
+        // (15 Dec: the auction sheet's TC-10.03 came out as "code ••••")
+        /^code$/i.test(w) && !/\b(?:otp|log ?in|sign[- ]?in|verif\w*|phone|mobile|sms|password|auth\w*)\b[^.\n]{0,40}$/i.test(all.slice(Math.max(0, at - 60), at))
+          ? m
+          : `${w}${sep}${"•".repeat(d.length)}`)
       // a phone number: keep the last four digits only. Only a number that reads as a phone — after +91, after the
       // word for it, or a 1234… test login — since a ten-digit PO number like 4500001234 is not one (2 Dec: the
       // a client sheet's real PO numbers came out as ••••••0117).

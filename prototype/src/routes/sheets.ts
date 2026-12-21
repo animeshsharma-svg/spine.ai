@@ -17,6 +17,7 @@
  *                                            case / ticket: understanding, grounding, cases, questions, done
  *   GET  /api/sheets/questions[?format=xlsx] the product questions the derivations could not settle
  */
+import { flowApiTwin, isFlowUiCase } from "../checks/flowApi.js";
 import type { RouteHandler } from "./index.js";
 import { checkFlowVendors, FLOW_SHEET } from "./flowVendors.js";
 import { addSheetCases, importSheetBuffer, listSheets, sheetCaseById, sheetCases, sheetPrep, sheetProfile, TYPED_SHEET } from "../checks/sheetCases.js";
@@ -24,7 +25,7 @@ import { caseFromText, suggestEdgeCases, understandCase } from "../checks/single
 import { deriveCases, allQuestions } from "../agents/deriveCases.js";
 import { askQuestion, cancelQuestions } from "../agents/questions.js";
 import * as XLSX from "xlsx";
-import { activeSheetRun, listSheetRuns, loadSheetRun, runSheetCases, stopSheetRun } from "../checks/sheetRunner.js";
+import { activeSheetRun, continueSheetRun, leftOf, sheetLive, listSheetRuns, loadSheetRun, runSheetCases, stopSheetRun } from "../checks/sheetRunner.js";
 import { exportSheetRun, renderSheetReport } from "../report/sheetReport.js";
 import { activeCampaign, campaignFrame, campaignResults, listCampaigns, loadCampaign, planModules, renderCampaignReport, resumeCampaigns, startCampaign, stopCampaign } from "../checks/sheetCampaign.js";
 import { backlog } from "../checks/selfRepair.js";
@@ -114,6 +115,13 @@ export const handle: RouteHandler = async (ctx) => {
     return true;
   }
 
+  // CARRY ON a stopped run from where it stopped, in the same record and report (19 Dec 2026). GET says how many are left.
+  if (ctx.path === "/api/sheets/continue") {
+    if (ctx.req.method === "GET") { const r = loadSheetRun(sp.get("run") ?? ""); return ctx.json({ left: r && r.status !== "running" ? leftOf(r).length : 0 }), true; }
+    if (ctx.req.method !== "POST") return ctx.json({ error: "GET or POST" }, 405), true;
+    const b = await ctx.body();
+    return ctx.json(continueSheetRun(String(b?.id ?? ""))), true;
+  }
   if (ctx.path === "/api/sheets/stop" && ctx.req.method === "POST") {
     const b = await ctx.body();
     return ctx.json({ ok: stopSheetRun(String(b?.id ?? activeSheetRun() ?? "")) }), true;
@@ -153,6 +161,11 @@ export const handle: RouteHandler = async (ctx) => {
   }
   if (ctx.path === "/api/sheets/backlog") return ctx.json({ backlog: backlog() }), true;
 
+  // the running case's last buyer + vendor pictures, for a page that did not start it (17 Dec)
+  if (ctx.path === "/api/sheets/live") {
+    const id = activeSheetRun();
+    return ctx.json(id ? { runId: id, ...sheetLive } : { runId: null }), true;
+  }
   if (ctx.path === "/api/sheets/runs") return ctx.json({ runs: listSheetRuns(), active: activeSheetRun() }), true;
 
   // ── single-case mode: typed words → house-format case → understanding → run → suggestions ──
@@ -295,7 +308,9 @@ export const handle: RouteHandler = async (ctx) => {
       c.realVendors = checked.ok;
     }
     const added = addSheetCases(clean, sheetId);
-    return ctx.json({ added: added.map((c) => ({ id: c.id, sheet: c.sheet, title: c.title })), sheet: added[0]?.sheet ?? TYPED_SHEET }), true;
+    // each own flow gets its API version too, the same flow through Procol's API (flowApi.ts; Aanya, 15 Dec: "why no api?")
+    const twins = sheetId === FLOW_SHEET ? addSheetCases(added.filter((c) => isFlowUiCase(c)).map((c) => { const { sheet: _s, ...t } = flowApiTwin(c); return t; }), FLOW_SHEET) : [];
+    return ctx.json({ added: [...added, ...twins].map((c) => ({ id: c.id, sheet: c.sheet, title: c.title })), sheet: added[0]?.sheet ?? TYPED_SHEET }), true;
   }
   if (ctx.path === "/api/sheets/case") {
     const c = sheetCaseById(sp.get("id") ?? "", sp.get("sheet") || undefined);

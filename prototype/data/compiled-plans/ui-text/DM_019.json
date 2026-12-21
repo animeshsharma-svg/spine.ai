@@ -1,0 +1,73 @@
+{
+ "meta": {
+  "caseId": "DM_019",
+  "title": "Removing the unmatched line recomputes the header.",
+  "group": "DM_019",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:00:37.183Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Access the vendor portal’s Invoices menu, ask which DM_017 draft invoice on the Test PO contains the INV-EXTRA line, open it, and delete Line 4."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "added place_bid — the test is about bidding and no bid step was planned",
+   "added publish — a bid needs a published event to bid on",
+   "added place_bid — the test is about bidding and no bid step was planned",
+   "added publish — a bid needs a published event to bid on",
+   "can only test part of this — no step for: Access the vendor portal’s Invoices menu, ask which DM_017 draft invoice on the Test PO contains the INV-EXTRA line, open it, and delete Line 4."
+  ],
+  "source": "llm",
+  "steps": 5,
+  "stepNames": [
+   "ask_tester",
+   "wait",
+   "press",
+   "expect_table",
+   "expect_value"
+  ],
+  "ms": 34304
+ },
+ "plan": {
+  "title": "DM_019 — Delete unmatched invoice line",
+  "steps": [
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "In the vendor portal’s Invoices menu, choose the DM_017 draft invoice on the Test PO with the INV-EXTRA line, open it, and delete Line 4."
+    },
+    "note": "Request the unsupported vendor-invoice interaction without asking for a company or buyer login."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 10
+    },
+    "note": "Allow matching to recompute after deletion."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh the invoice page as requested."
+   },
+   {
+    "step": "expect_table",
+    "args": {
+     "rows": 3
+    },
+    "note": "Assert that the invoice now contains exactly three lines."
+   },
+   {
+    "step": "expect_value",
+    "args": {
+     "label": "Matching Status",
+     "value": "Matched"
+    },
+    "note": "Assert the recomputed invoice header status, rather than merely checking that deletion succeeded."
+   }
+  ]
+ }
+}

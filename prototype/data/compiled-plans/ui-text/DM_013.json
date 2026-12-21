@@ -1,0 +1,105 @@
+{
+ "meta": {
+  "caseId": "DM_013",
+  "title": "Setting currency back keeps it Matched.",
+  "group": "DM_013",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:00:02.879Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Identify which Draft vendor invoice on the Test PO to use from DM_005 and DM_012; the case explicitly requires tester input."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: Identify which Draft vendor invoice on the Test PO to use from DM_005 and DM_012; the case explicitly requires tester input."
+  ],
+  "source": "llm",
+  "steps": 9,
+  "stepNames": [
+   "switch_portal",
+   "click",
+   "ask_tester",
+   "expect_value",
+   "select",
+   "wait",
+   "press",
+   "expect_value",
+   "expect_value"
+  ],
+  "ms": 33265
+ },
+ "plan": {
+  "title": "DM_013 — Restoring INR keeps invoice Matched",
+  "steps": [
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "vendor"
+    },
+    "note": "Use the supplier portal as required by the numbered steps."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "link",
+     "name": "Invoices"
+    },
+    "note": "Open Invoices from the vendor portal’s left menu."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Identify and open the Draft vendor invoice on the Test PO created by DM_005 and set to USD by DM_012."
+    },
+    "note": "Use the tester-selected prerequisite invoice rather than guessing an invoice."
+   },
+   {
+    "step": "expect_value",
+    "args": {
+     "label": "Currency",
+     "value": "USD"
+    },
+    "note": "Verify the prerequisite currency before changing it."
+   },
+   {
+    "step": "select",
+    "args": {
+     "label": "Currency",
+     "option": "INR"
+    },
+    "note": "Restore the invoice header currency to INR."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 10
+    },
+    "note": "Allow the specified ten seconds for matching to update."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh the current invoice page."
+   },
+   {
+    "step": "expect_value",
+    "args": {
+     "label": "Currency",
+     "value": "INR"
+    },
+    "note": "Confirm the restored currency persisted after refresh."
+   },
+   {
+    "step": "expect_value",
+    "args": {
+     "label": "Matching Status",
+     "value": "Matched"
+    },
+    "note": "Assert the invoice header remains Matched."
+   }
+  ]
+ }
+}

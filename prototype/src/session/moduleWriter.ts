@@ -43,6 +43,7 @@ import { method } from "./skill.js";
 import { updateSession, type Session } from "./store.js";
 import type { Understanding } from "./understanding.js";
 import type { Depth, GenEvent } from "./generation.js";
+import { waitMs } from "../checks/unattended.js";
 
 /** cases a sheet gets at each depth — the team's own sheets run 120–430 for one feature */
 /** The settings (from the Where step) whose server check refuses something this feature does — matched on their
@@ -329,8 +330,25 @@ Answer JSON only:
  */
 const OUTLINE_TIMEOUT_MS = Number(process.env.SPINE_OUTLINE_TIMEOUT_MS ?? 600_000);
 
-export async function outlineFor(card: Understanding, prd: string, depth: Depth, place = ""): Promise<Outline> {
-  const target = TARGET[depth];
+/**
+ * A SHORT TASK, NOT A DOCUMENT (16 Dec 2026, Aanya, KFIN PO): "make a Purchase Order with 2 line items … submit it, then release
+ * it" was planned as a whole feature sheet — 10 modules with Purchase Requisition and sourcing event, approval, reports and
+ * "neighbouring screens" — because the outline is written for PRDs (flow order PR → event → … → PO → after, the gap lens, 9–13
+ * modules, ~120 cases). A typed sentence gets modules only for the steps it names; anything it does not name is not planned.
+ */
+const TASK_OFF_SCOPE: Array<[RegExp, RegExp]> = [
+  [/\b(purchase requisitions?|requisitions?|\bpr\b|sourcing|events?|rfq|rfp|auctions?|bids?|quotes?)\b/i, /\b(requisition|\bpr\b|sourcing|event|rfq|rfp|auction|bid|quote)/i],
+  [/\b(approv\w*|workflows?)\b/i, /\b(approv|workflow)/i],
+  [/\b(reports?|documents?|pdf|downloads?|emails?|notifications?|messages?)\b/i, /\b(report|document|pdf|download|email|notification|message)/i],
+  [/\b(neighbou?ring|regression|other screens?|around it)\b/i, /\b(neighbou?r|regression)/i],
+  [/\b(order activity|activity|history|audit)\b/i, /\b(activity|history|audit)/i],
+];
+export function taskOffScope(task: string, moduleText: string): boolean {
+  return TASK_OFF_SCOPE.some(([mod, ask]) => mod.test(moduleText) && !ask.test(task));
+}
+
+export async function outlineFor(card: Understanding, prd: string, depth: Depth, place = "", task = ""): Promise<Outline> {
+  const target = task ? Math.min(TARGET[depth], depth === "deep" ? 45 : depth === "quick" ? 15 : 30) : TARGET[depth];
   const subject = `${card.title} ${card.summary} ${card.features.map((f) => f.name).join(" ")}`;
   const about = `${subject} ${card.flows.map((f) => f.name).join(". ")}`;
   await warmKnowledge(about, subject).catch(() => {});
@@ -343,7 +361,9 @@ export async function outlineFor(card: Understanding, prd: string, depth: Depth,
     // bugs found before in these parts of Procol (src/learn/bugLessons.ts; off in metric mode): each one that applies
     // becomes a planned scenario whose steps reach the situation — a case that fails if the bug comes back
     lessonsText(about, depth === "deep" ? 12 : 8),
-    `SIZE: about ${target} scenarios in all, in ${depth === "quick" ? "5 to 7" : depth === "deep" ? "12 to 16" : "9 to 13"} modules. About a third negative, a fifth edge. Never two scenarios that check the same thing.`,
+    task
+      ? `THIS IS A SHORT TASK THE TESTER TYPED, NOT A FEATURE DOCUMENT: “${task}”\nPlan "0. Set-up" (at most 3 scenarios) and then ONE module per step the task names, in its order — nothing else. The flow order, "the screens around it", the gap lens and the shapes list above do NOT apply: no module and no scenario for a screen before the task's first step (Purchase Requisition, sourcing event, RFQ, auction) or for anything the task does not name (approvals, reports, PDFs, emails, notifications, Order Activity, other screens, regression). The note's "Not sure" lines are questions for the tester, never modules.\nSIZE: about ${target} scenarios in all. About a third negative, a fifth edge. Never two scenarios that check the same thing.`
+      : `SIZE: about ${target} scenarios in all, in ${depth === "quick" ? "5 to 7" : depth === "deep" ? "12 to 16" : "9 to 13"} modules. About a third negative, a fifth edge. Never two scenarios that check the same thing.`,
   ].filter(Boolean).join("\n\n");
   const sys = OUTLINE_SYSTEM + (method("write") ? `\n\nTHE TEAM'S WAY OF WRITING (follow it):\n${method("write")}` : "");
   let j: any = null;
@@ -358,7 +378,9 @@ export async function outlineFor(card: Understanding, prd: string, depth: Depth,
       scope: clean(m?.scope), roles: (Array.isArray(m?.roles) ? m.roles : []).map(clean).filter(Boolean),
       scenarios: (Array.isArray(m?.scenarios) ? m.scenarios : []).map((x: any) => ({ tag: words(x?.tag), title: clean(x?.title), type: ttype(x?.type), priority: prio(x?.priority) })).filter((x: any) => x.title),
     };
-  }).filter((m: OutlineModule) => m.scenarios.length);
+  }).filter((m: OutlineModule) => m.scenarios.length)
+    // a typed task: a module about something the task never named is dropped, whatever the model planned
+    .filter((m: OutlineModule) => !task || /^0\.|set-?up/i.test(m.name) || !taskOffScope(task, `${m.name} ${m.scope}`));
   // two modules with one code would give two cases one id
   const used = new Set<string>();
   for (const m of modules) { let c = m.code; for (let k = 2; used.has(c); k++) c = `${m.code.slice(0, 3)}${k}`; m.code = c; used.add(c); }
@@ -514,7 +536,7 @@ async function askPoint(s: Session, p0: OpenPoint, moduleName: string, emit: (e:
     options: p.options.length ? p.options : [{ value: "unsure", label: "I am not sure", means: "I write a case that records what happens." }],
     suggested: p.suggested || p.options[0]?.value || "",
     ref: { module: moduleName, topic: p.topic, free: "Or tell me in your own words", options: JSON.stringify(p.options) },
-  }, ASK_WAIT_MS);
+  }, waitMs(ASK_WAIT_MS));
   if (a.answer === null) return null;
   const label = p.options.find((o) => o.value === a.answer)?.label ?? a.answer;
   const means = p.options.find((o) => o.value === a.answer)?.means;
@@ -537,7 +559,7 @@ async function askBank(s: Session, b: BankQuestion, moduleName: string): Promise
     step: "cases", source: "writing", kind: "one", text: b.text,
     why: `About “${b.moduleName}” in Procol — the document does not say. I keep your answer and never ask this again.`,
     options, suggested: guess >= 0 ? `o${guess + 1}` : "unsure", ref: { module: moduleName, topic: b.moduleName, bank: b.key, free: "Or tell me in your own words" },
-  }, ASK_WAIT_MS);
+  }, waitMs(ASK_WAIT_MS));
   if (a.answer === null || a.how !== "answered") return null; // a suggestion taken at the deadline is not product knowledge
   if (a.answer === "unsure") { answerQuestion(b.key, [], { unsure: true, from: s.id }); return null; }
   const label = options.find((o) => o.value === a.answer)?.label;
@@ -634,9 +656,11 @@ export async function runModuleGeneration(s: Session, card: Understanding, prd: 
   const settingsNow = (env?.snapshot?.settings as any)?.key ?? {};
   const docSettings = configsText(prd, settingsNow, 12);   // the settings the document names: Procol's own name, key, and whether it is the company's or the event template's
   const docReq = requiredAgainstCodeText(prd);   // the document's required fields, each against the code's own check
-  const o = await outlineFor(card, prd, depth, placeAndRequired + (docSettings ? `\nTHE SETTINGS THE DOCUMENT NAMES (Procol's own name and key; a setting on the event's template is switched on the template, not in the company's settings — plan one scenario with it On and one with it Off where the document says both matter):\n${docSettings}` : "") + (docReq ? `\n${docReq}` : ""));
+  const task = String((s as any).intake?.brief ?? "").trim();
+  const o = await outlineFor(card, prd, depth, placeAndRequired + (docSettings ? `\nTHE SETTINGS THE DOCUMENT NAMES (Procol's own name and key; a setting on the event's template is switched on the template, not in the company's settings — plan one scenario with it On and one with it Off where the document says both matter):\n${docSettings}` : "") + (docReq ? `\n${docReq}` : ""), task);
   if (!o.modules.length) throw new Error("I could not plan the modules just now (the model gave no usable outline). Try again in a minute.");
-  const more = await topUp(card, o, depth);
+  // a typed task is not padded toward a feature sheet's size (16 Dec 2026)
+  const more = task ? 0 : await topUp(card, o, depth);
   const off = focusFilter(card, o);
   if (off.length) emit({ type: "line", line: `${off.length} planned scenario(s) were about a screen the feature only passes through, not about the feature — left out: ${off.slice(0, 3).map((t) => `“${t.slice(0, 60)}”`).join(", ")}${off.length > 3 ? "…" : ""}.` });
   if (more) emit({ type: "line", line: `Added ${more} more scenario(s) where the plan was thin.` });

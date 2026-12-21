@@ -1,0 +1,68 @@
+{
+ "meta": {
+  "caseId": "DUTC-CRT-006",
+  "title": "Choosing Auction and the confirmed pricing template offers Dutch auction",
+  "sig": "63c09e55d37c",
+  "group": "DUTC-CRT",
+  "sheet": "gen-s-mxramnxdzmzx",
+  "compiledAt": "2026-12-17T08:49:06.453Z",
+  "tier": "fast",
+  "coverage": "none",
+  "gaps": [
+   "Create a new independent QA Dutch Auction event: the prepared-state override requires using the existing event rather than opening a fresh creation screen.",
+   "Select Auction and the confirmed test pricing template on that fresh creation screen, then open the auction-type choices and assert that Dutch auction is offered."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "require_setting steps moved to the front of the plan (the runner switches settings before the browser starts)",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "require_setting steps moved to the front of the plan (the runner switches settings before the browser starts)",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "resolved: “Confirm the Dutch auction configuration fields and their valid values on the fresh creation screen.” — require_setting switches that company setting before the case and back after",
+   "cannot test this case yet — no step can observe: Create a new independent QA Dutch Auction event: the prepared-state override requires using the existing event rather than opening a fresh creation screen.; Select Auction and the confirmed test pricing template on that fresh creation screen, then open the auction-type choices and assert that Dutch auction is offered."
+  ],
+  "source": "llm",
+  "steps": 4,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "capture_screen",
+   "expect_screen_clean"
+  ],
+  "state": "dutch",
+  "screen": "summary",
+  "ms": 0
+ },
+ "plan": {
+  "title": "DUTC-CRT-006 Dutch auction creation option",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "summary"
+    },
+    "note": "Open the existing event as required by the prepared-state override; this does not observe the creation menu."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "is_allowed_to_create_dutch_auction",
+     "value": "On"
+    },
+    "note": "Request the specified Allow dutch auction setting without substituting a different tenant or asking for credentials."
+   },
+   {
+    "step": "capture_screen",
+    "args": {
+     "label": "prepared-dutch-auction-summary"
+    },
+    "note": "Record the closest available screen and its controls for evidence of the starting-state limitation."
+   },
+   {
+    "step": "expect_screen_clean",
+    "args": {},
+    "note": "Check only that the available summary renders cleanly; this assertion does not verify Dutch auction availability during creation."
+   }
+  ]
+ }
+}

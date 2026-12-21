@@ -1,0 +1,132 @@
+{
+ "meta": {
+  "caseId": "DM_101",
+  "title": "A cancel that makes one line short drops to Partially Received.",
+  "group": "DM_101",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:08:56.011Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The tester must identify which KFIN invoice on PO-GRN to open.",
+   "unconfirmed label \"Submit to HOD\" in an absence check (expect_visible) — a name the product does not use is always absent, so this proves nothing until the label is confirmed"
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "coverage partial: unconfirmed label \"Submit to HOD\" in an absence check (expect_visible) — a name the product does not use is always absent, so this proves nothing until the label is confirmed",
+   "can only test part of this — no step for: The tester must identify which KFIN invoice on PO-GRN to open."
+  ],
+  "source": "llm",
+  "steps": 12,
+  "stepNames": [
+   "click",
+   "click",
+   "click",
+   "click",
+   "click",
+   "wait",
+   "do_on_screen",
+   "click",
+   "ask_tester",
+   "expect_text",
+   "expect_text",
+   "expect_visible"
+  ],
+  "ms": 33422
+ },
+ "plan": {
+  "title": "DM_101 — Cancel GRN changes invoice to Partially Received",
+  "steps": [
+   {
+    "step": "click",
+    "args": {
+     "text": "Purchase Order"
+    },
+    "note": "Open purchase orders in the already signed-in buyer session."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "PO-GRN"
+    },
+    "note": "Open the existing PO from the DM_100 state."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "tab",
+     "name": "Goods Receipt Note"
+    },
+    "note": "Open the PO’s goods receipt records."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "GRN-1"
+    },
+    "note": "Open the receipt to cancel."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Cancel GRN"
+    },
+    "note": "Cancel GRN-1 as the buyer."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 30
+    },
+    "note": "Allow the cancellation and receipt status recalculation to propagate."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Refresh the current page and wait until the GRN-1 record is rendered again."
+    },
+    "note": "Perform the requested page refresh without repeating the cancellation."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoices"
+    },
+    "note": "Open the invoice list."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Identify and open the KFIN invoice on PO-GRN to use for this check."
+    },
+    "note": "The case explicitly requires the tester to choose the invoice."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Partially Received",
+     "within": "GRN Status"
+    },
+    "note": "Assert the invoice’s GRN Status reflects the short receipt after cancellation."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "4/10",
+     "within": "Line A"
+    },
+    "note": "Verify the expected received-versus-ordered quantity for Line A."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "role": "button",
+     "name": "Submit to HOD",
+     "visible": false
+    },
+    "note": "Assert submission to HOD is hidden on the partially received invoice."
+   }
+  ]
+ }
+}

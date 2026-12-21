@@ -13,6 +13,7 @@
  */
 
 import { PLAYWRIGHT_VIEW } from "./viewSwitch.js";
+import { allowRealVendors, allowedRealVendors } from "../db/qaVendors.js";
 
 export type ActionName ="click" | "dblclick" | "fill" | "select" | "press" | "goto" | "scroll" | "back" | "wait" | "ask" | "done" | "fail" | "stuck" | "verify_text" | "verify_value";
 
@@ -34,6 +35,21 @@ const ACTIONS = new Set<ActionName>(["click", "dblclick", "fill", "select", "pre
 if (PLAYWRIGHT_VIEW) {
   ACTIONS.add("verify_text");
   ACTIONS.add("verify_value");
+}
+
+// The vendor rule follows the client's setting (prototype/config/qa-workspaces.json, read again on every call).
+// 16 Dec 2026: the line said "QA_Platform Vendor only" for every client, so a KFIN PO flow naming its real vendor
+// (GP PARSIK SAHAKARI BANK LIMITED) got stuck, though since 15 Dec Aanya's rule is real vendors on all 10 clients.
+const QA_VENDOR_LINE = `  Vendors: only those named "QA_Platform Vendor …" (or qa_…@example.com); never invite or pick any other vendor.`;
+function vendorLine(): string {
+  if (allowRealVendors())
+    return `  Vendors: real vendors are allowed on this company. Pick exactly the vendor the goal names (its full name); with no name, pick one Procol lists for the product. Never press "Invite Vendor" (every suggested vendor) unless the goal says to.`;
+  const ok = allowedRealVendors();
+  return ok.length ? `${QA_VENDOR_LINE.slice(0, -1)} — except these, which the tester allowed by name: ${ok.join("; ")}.` : QA_VENDOR_LINE;
+}
+/** The rules with this run's vendor line. */
+export function systemPrompt(): string {
+  return SYSTEM.replace(QA_VENDOR_LINE, vendorLine());
 }
 
 export const SYSTEM = [
@@ -60,11 +76,17 @@ export const SYSTEM = [
   // 14 Dec: the explorer used other people's records (SAP purchase requests on PROCOL DEMO); these are hard rules.
   `- OTHER PEOPLE'S RECORDS ARE NEVER TOUCHED. A purchase request is used (ticked, opened to act on, put on an event)`,
   `  ONLY if its PR NO starts "QA_Platform"; if no such row is on the screen, answer "stuck" — never tick another row.`,
-  `  Vendors: only those named "QA_Platform Vendor …" (or qa_…@example.com); never invite or pick any other vendor.`,
+  QA_VENDOR_LINE,
   `  People (evaluator, approver, assignee): only "QA …" or "Procol Support"; otherwise answer "stuck".`,
   `- If your last action changed nothing, do not repeat it: try another way (another control, scroll, close a pop-up).`,
   `- In a spreadsheet-like grid a single click only selects a cell; a row usually opens with "dblclick", an`,
   `  action button or link in the row, or a ⋮ menu. A control named "link to /path" is an icon link to that page.`,
+  // 17 Dec 2026, KFIN DM_002: the explorer scrolled a 51-row invoice list in circles and clicked values (which edit).
+  `- A record list (invoices, POs, any Procol list grid) opens a record ONLY with its button "Open record “<number>”".`,
+  `  Never click or double-click a value in such a list or on a record page unless the goal says to click that field:`,
+  `  the value is an editor that saves at once.`,
+  `  When the record you need is not among the listed rows, type its number (not the company or vendor name) in the`,
+  `  list's search box ("Search using any field.") and wait; do not scroll through the list looking for it.`,
   `- To ACT on a record (create something from it, convert, edit, award), take it from the list tab of records`,
   `  that are still open — Open, Live, Pending, In Progress — never Completed, History, Closed, Rejected or Deleted`,
   `  unless the goal names that tab: a finished record no longer offers the action (a completed PR has no way to`,

@@ -1,0 +1,96 @@
+{
+ "meta": {
+  "caseId": "DM_030",
+  "title": "Fixing vendor name clears the block.",
+  "sig": "f9382be3bddf",
+  "group": "DM_030",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:38:37.068Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Identify and open the KFIN Draft invoice from DM_029 on the Test PO; its identifier is not supplied and requires the tester's selection."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: Identify and open the KFIN Draft invoice from DM_029 on the Test PO; its identifier is not supplied and requires the tester's selection."
+  ],
+  "source": "llm",
+  "steps": 8,
+  "stepNames": [
+   "click",
+   "ask_tester",
+   "select",
+   "wait",
+   "press",
+   "expect_value",
+   "click",
+   "expect_text"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "DM_030 Vendor correction enables invoice submission",
+  "steps": [
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoices"
+    },
+    "note": "Open Invoices from the left menu in the existing buyer session."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Identify and open the KFIN Draft invoice from DM_029 on the Test PO."
+    },
+    "note": "Use the intended vendor-mismatch invoice rather than guessing an invoice."
+   },
+   {
+    "step": "select",
+    "args": {
+     "label": "Vendor Name",
+     "option": "Internal Procol Vendor"
+    },
+    "note": "Correct the header vendor name and confirm the selected value."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 10
+    },
+    "note": "Allow the correction to save before refreshing."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh the invoice page as requested."
+   },
+   {
+    "step": "expect_value",
+    "args": {
+     "label": "Vendor Name",
+     "value": "Internal Procol Vendor"
+    },
+    "note": "Verify the corrected vendor persisted after refresh."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Submit Invoice"
+    },
+    "note": "Try submission after correcting the vendor mismatch."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Submitted"
+    },
+    "note": "Verify the invoice reaches the expected Submitted status."
+   }
+  ]
+ }
+}

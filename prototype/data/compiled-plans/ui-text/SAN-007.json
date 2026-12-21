@@ -1,0 +1,102 @@
+{
+ "meta": {
+  "caseId": "SAN-007",
+  "title": "Submit the full-quantity L1 award proposal",
+  "sig": "6dc5b57c3a00",
+  "group": "SAN",
+  "sheet": "session-s-mxlss86eppv5",
+  "compiledAt": "2026-12-13T12:50:46.226Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The prepared event has only one line and one bidding vendor, so it cannot show both vendors' quotes or verify QA_Platform Vendor 2 is L1 on both lines.",
+   "Allocation of both PR lines at their full requested quantities to QA_Platform Vendor 2 cannot be tested on this prepared event.",
+   "The agreed approval route is not specified, so its exact approvers and sequence cannot be verified.",
+   "The prepared event is not identified as PR-derived, so PR-linked quantity and delivery-location constraints cannot be verified."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: The prepared event has only one line and one bidding vendor, so it cannot show both vendors' quotes or verify QA_Platform Vendor 2 is L1 on both lines.; Allocation of both PR lines at their full requested quantities to QA_Platform Vendor 2 cannot be tested on this prepared event.; The agreed approval route is not specified, so its exact approvers and sequence cannot be verified.; The prepared event is not identified as PR-derived, so PR-linked quantity and delivery-location constraints cannot be verified."
+  ],
+  "source": "llm",
+  "steps": 9,
+  "stepNames": [
+   "open_prepared",
+   "expect_qcs_vendors",
+   "expect_qcs_cell",
+   "expect_qcs_ranks",
+   "do_on_screen",
+   "award_event",
+   "expect_awarded",
+   "do_on_screen",
+   "expect_qcs_ranks"
+  ],
+  "state": "closed",
+  "screen": "master_qcs",
+  "ms": 0
+ },
+ "plan": {
+  "title": "SAN-007 — Full-quantity L1 award proposal",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Open the already-closed RFQ's comparison grid without rebuilding the event."
+   },
+   {
+    "step": "expect_qcs_vendors",
+    "args": {
+     "count": 1,
+     "realNames": true
+    },
+    "note": "Verify the vendor column actually supported by the prepared state."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Qty Offer",
+     "key": "quantity"
+    },
+    "note": "Check the available line's offered quantity against the prepared event quantity."
+   },
+   {
+    "step": "expect_qcs_ranks",
+    "args": {},
+    "note": "Verify that the available bidder is L1."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Keep this event's Master QCS open in another browser tab and continue on the original event tab."
+    },
+    "note": "Preserve the comparison screen as requested."
+   },
+   {
+    "step": "award_event",
+    "args": {
+     "vendor": "lowest"
+    },
+    "note": "Allocate the available line fully to its L1 bidder and create and submit the proposal; this does not establish allocation to Vendor 2 on two lines."
+   },
+   {
+    "step": "expect_awarded",
+    "args": {},
+    "note": "Assert that an award proposal was created and submitted."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Inspect the submitted proposal and verify the available line is allocated at its full requested quantity to the L1 bidder; then return to the retained Master QCS tab, refresh it, and verify its award information and event status agree with the submitted proposal."
+    },
+    "note": "Check full allocation and refreshed-screen consistency for the supported one-line flow."
+   },
+   {
+    "step": "expect_qcs_ranks",
+    "args": {},
+    "note": "Assert that refreshed Master QCS still shows ranks consistent with the bid amounts."
+   }
+  ]
+ }
+}

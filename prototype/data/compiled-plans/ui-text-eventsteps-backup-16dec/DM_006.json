@@ -1,0 +1,144 @@
+{
+ "meta": {
+  "caseId": "DM_006",
+  "title": "Qty below the PO line is allowed (partial).",
+  "sig": "ea668dab763e",
+  "group": "DM_006",
+  "sheet": "kfin-document-match-testcases-v4",
+  "compiledAt": "2026-12-16T12:17:02.533Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Reliably identify and open the DM_005 draft invoice: its invoice number or visible identifying text is not supplied.",
+   "Assert the invoice header specifically shows Matched: no confirmed header-status locator is supplied."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "added the create steps through publish before switch_portal — the vendor can only be shown an event this plan published and invited them to",
+   "added the create steps through publish before switch_portal — the vendor can only be shown an event this plan published and invited them to",
+   "can only test part of this — no step for: Reliably identify and open the DM_005 draft invoice: its invoice number or visible identifying text is not supplied.; Assert the invoice header specifically shows Matched: no confirmed header-status locator is supplied."
+  ],
+  "source": "llm",
+  "steps": 17,
+  "stepNames": [
+   "open_create",
+   "compose_stages",
+   "set_title",
+   "select_template",
+   "add_line_items",
+   "expect_line_items",
+   "fill_sheet",
+   "set_schedule",
+   "invite_vendor",
+   "publish",
+   "expect_published",
+   "switch_portal",
+   "go_to",
+   "click",
+   "fill",
+   "expect_value",
+   "expect_text"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "DM_006 — Partial invoiced quantity matches",
+  "steps": [
+   {
+    "step": "open_create",
+    "args": {
+     "path": "erfx"
+    }
+   },
+   {
+    "step": "compose_stages",
+    "args": {
+     "stages": [
+      "rfq"
+     ]
+    }
+   },
+   {
+    "step": "set_title"
+   },
+   {
+    "step": "select_template"
+   },
+   {
+    "step": "add_line_items",
+    "args": {
+     "count": 1
+    }
+   },
+   {
+    "step": "expect_line_items",
+    "args": {
+     "count": 1
+    }
+   },
+   {
+    "step": "fill_sheet"
+   },
+   {
+    "step": "set_schedule"
+   },
+   {
+    "step": "invite_vendor"
+   },
+   {
+    "step": "publish"
+   },
+   {
+    "step": "expect_published"
+   },
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "vendor",
+     "vendor": "internal_procol_vendor_kfin@gmail.com"
+    },
+    "note": "Use Internal Procol Vendor's supplier session, as explicitly corrected by the tester."
+   },
+   {
+    "step": "go_to",
+    "args": {
+     "screen": "tab",
+     "name": "Invoices"
+    },
+    "note": "Reach the vendor's invoices; do not create an event or use the buyer's KFIN session."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Draft"
+    },
+    "note": "Closest available navigation to the existing draft; this cannot establish that the opened invoice is DM_005."
+   },
+   {
+    "step": "fill",
+    "args": {
+     "label": "Quantity Invoiced",
+     "value": "6",
+     "within": "Line A"
+    },
+    "note": "Perform the case's sole edit on Line A without changing the PO quantity."
+   },
+   {
+    "step": "expect_value",
+    "args": {
+     "label": "Quantity Invoiced",
+     "value": "6"
+    },
+    "note": "Check that the invoiced-quantity field shows the requested value."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Matched",
+     "within": "Line A"
+    },
+    "note": "Assert the line-level matching outcome; this does not substitute for the missing header-status check."
+   }
+  ]
+ }
+}

@@ -223,6 +223,22 @@ const DIRECT_PO = /\b(create po|direct po|po form|flexi order|purchase items\W{1
 /** For a Direct PO case only an EXPLICIT event made from the PR turns the chain back on ("create an RFQ from the PR"), never
  *  a mention such as "no sourcing event is required" (3 Dec 2026: 30 Create PO cases ran the PR → event chain and asked which event). */
 const EXPLICIT_EVENT = /\b(create|make|start|raise|build|publish|convert)\b[^.;]{0,60}\b(rfq|auction|rfp|technical (stage|event)|sourcing event|project)\b(?![^.;]*\b(not|never|no|without)\b)/i;
+/**
+ * A FLOW THAT MAKES ITS OWN EVENT is not a Create PO case, even when it ends in "create PO" (15 Dec, Aanya on the
+ * regression run of FLOW-OMMOIV "Own flow: RFQ (2 lines) → 2 bids → award L1 → PO": the Direct PO rule read "create PO"
+ * and dropped the sheet, the invite, the schedule and the publish — the run then checked "published" on a draft with
+ * no vendors). The PO there comes after the award; the event chain stays.
+ */
+/** The vendors a case adds by name ("Search and add by name: Vendor999, m3m, Ansh Test 1"). */
+export function namedVendors(testCase: string): string[] {
+  const m = /\b(?:add(?:ed)?|invite[sd]?)\s+by name:?\s*([^.;\n]+)/i.exec(testCase);
+  if (!m) return [];
+  return m[1].split(/\s*(?:,|\band\b)\s*/i).map((x) => x.replace(/["“”]/g, "").trim()).filter((x) => x && x.length <= 60 && !/^(do|don't|not)\b/i.test(x));
+}
+const MAKES_EVENT_STEPS = /^(open_create|configure_single_stage|place_bid|close_event|award_event|expect_awarded|open_master_qcs)$/;
+function makesOwnEvent(testCase: string, steps: Array<{ step: string }>): boolean {
+  return steps.some((st) => MAKES_EVENT_STEPS.test(st.step)) || /^own flow\b|\b(2|two|\d+) bids?\b[^.]{0,80}\baward|\baward(s|ed|ing)?\b[^.]{0,40}\bl1\b/i.test(testCase);
+}
 function startsFromPr(testCase: string, steps: PlanStep[] = []): boolean {
   if (DIRECT_PO.test(testCase) && !EXPLICIT_EVENT.test(testCase)) return false;
   const prStart = steps.some((st) => ["open_purchase_requisitions", "select_pr", "purchase_items", "choose_stages"].includes(st.step));
@@ -473,9 +489,19 @@ export function lintPlan(plan: TestPlan, testCase = ""): { plan: TestPlan; repai
     repairs.push(`dropped ${st.step} with nothing to look for (empty name / label / text) — the model left the target blank`);
   }
 
+  // A CASE THAT NEVER SPEAKS OF AN EVENT NEVER PUBLISHES ONE OR BIDS (17 Dec 2026, KFIN invoice sheet: DM_007, DM_019,
+  // DM_049 and DM_086 — invoice and PO cases — were compiled ending in publish + place_bid, which would publish an RFQ
+  // and sign a vendor in to bid on a client's UAT). Stored plans pass through here at run time too.
+  if (testCase && !/\b(events?|rfq|rfp|rfi|auctions?|bids?|bidding|quotes?|quotations?|tenders?|sourcing|award(ed|ing)?|l1|publish(ed|ing)?|invit(e|es|ed|ing))\b/i.test(testCase)) {
+    const eventOnly = ["publish", "expect_published", "place_bid", "vendor_bid", "place_surrogate_bid", "expect_bid_submitted"];
+    const before = steps.length;
+    for (let i = steps.length - 1; i >= 0; i--) if (eventOnly.includes(steps[i].step)) steps.splice(i, 1);
+    if (steps.length < before) repairs.push(`dropped ${before - steps.length} publish / bid step(s) — the case never mentions an event, a bid or a quote`);
+  }
+
   // A CREATE PO / DIRECT PO case never makes an event from the PR — here too, because a plan stored before this rule
   // (the 3 Dec morning run) comes back through lintPlan only and kept its chain (DEG-082 re-run, 3 Dec evening).
-  if (testCase && DIRECT_PO.test(testCase) && !EXPLICIT_EVENT.test(testCase)) {
+  if (testCase && DIRECT_PO.test(testCase) && !EXPLICIT_EVENT.test(testCase) && !makesOwnEvent(testCase, steps)) {
     const chain = ["purchase_items", "choose_stages", "expect_pr_items", "select_template", "fill_sheet", "fill_questionnaires", "assign_evaluator", "switch_stage", "set_title", "set_schedule", "invite_vendor", "publish", "save_draft"];
     const before = steps.length;
     for (let i = steps.length - 1; i >= 0; i--) if (chain.includes(steps[i].step)) steps.splice(i, 1);
@@ -920,9 +946,51 @@ export function lintPlan(plan: TestPlan, testCase = ""): { plan: TestPlan; repai
     const st = steps[i];
     if (st.step !== "do_on_screen" && st.step !== "ask_tester") continue;
     const goal = String(st.args?.goal ?? st.args?.need ?? "");
-    if (!/\bfill\b[^.;]{0,40}\b(required|mandatory|remaining)\b[^.;]{0,40}\b(field|box|value)s?\b/i.test(goal)) continue;
+    const FILL = /\bfill\b[^.;]{0,40}\b(required|mandatory|remaining)\b[^.;]{0,40}\b(field|box|value)s?\b/i;
+    if (!FILL.test(goal)) continue;
+    // 16 Dec 2026 (KFIN PO, SAN-001): "Create a Purchase Order using + New, select GP PARSIK …, fill every mandatory
+    // header field, add two line items …" became a bare fill_required on the PO LIST — New, the vendor and both lines
+    // were lost and Submit PO was pressed on the list. Only a goal that asks for nothing but the filling is swapped.
+    const rest = goal.replace(new RegExp(FILL.source, "gi"), " ");
+    if (/\b(new|create|select|pick|choose|add|open|press|click|submit|release|upload|save|line items?|vendor|tab)\b/i.test(rest)) continue;
     steps[i] = { step: "fill_required", args: {} };
     repairs.push(`"${goal.slice(0, 70)}…" is the fill_required step (the mandatory boxes, valid values), not a part worked out on screen`);
+  }
+
+  // A PO'S LINES (16 Dec 2026, KFIN quick check SAN-001): "make a Purchase Order with 2 line items …" ran fill_required
+  // on the PO LIST (New never pressed), Submit PO was not there, and the explorer then filled both lines one cell per
+  // AI turn — ~80 turns, 10+ minutes. On the Purchase Order screens a new PO is opened with New before its fields are
+  // filled, and its lines are added and filled by fill_record_lines (helpers/recordLines.ts), never cell by cell.
+  {
+    const nameOf = (x: PlanStep) => String(x.args?.name ?? x.args?.text ?? x.args?.label ?? "").trim();
+    const onPoScreens = steps.some(
+      (x) => (x.step === "go_to" && /flexi_record|purchase-order/i.test(String(x.args?.path ?? ""))) || (x.step === "click" && /^purchase orders?$/i.test(nameOf(x))),
+    );
+    const makesPo = /\b(create|make|raise|new|add)\b[^.;]{0,40}\b(purchase orders?|POs?)\b/i.test(testCase) && !/\b(event|rfq|rfp|auction)\b/i.test(testCase);
+    if (onPoScreens && makesPo) {
+      const WORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+      const m = testCase.match(/\b(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten)\s+(?:po\s+)?(?:line\s*items?|lines?)\b/i);
+      const lines = m ? (WORDS[m[1].toLowerCase()] ?? Number(m[1])) : /\bline\s*items?\b/i.test(testCase) ? 1 : 0;
+      const isNew = (x: PlanStep) => x.step === "click" && /^\+?\s*new$/i.test(nameOf(x));
+      let fr = steps.findIndex((x) => x.step === "fill_required");
+      if (fr >= 0 && !steps.slice(0, fr).some(isNew)) {
+        steps.splice(fr, 0, { step: "click", args: { role: "button", name: "New" }, note: "Open a new Purchase Order draft from the list before its fields are filled." });
+        repairs.push("New is pressed on the Purchase Order list before fill_required (the fields belong to the new PO, not the list)");
+        fr++;
+      }
+      if (lines && !steps.some((x) => x.step === "fill_record_lines")) {
+        // a do_on_screen that only adds / fills the lines is this step
+        const LINES = /\b(line\s*items?|po lines?|lines)\b/i;
+        const AFTER = /\b(submit|release|approve|send|publish|status|verify|check)\b/i;
+        const own = steps.findIndex((x) => x.step === "do_on_screen" && LINES.test(String(x.args?.goal ?? "")) && !AFTER.test(String(x.args?.goal ?? "")));
+        const at = own >= 0 ? own : fr >= 0 ? fr + 1 : steps.findIndex(isNew) + 1;
+        if (at > 0) {
+          if (own >= 0) steps.splice(own, 1);
+          steps.splice(Math.min(at, steps.length), 0, { step: "fill_record_lines", args: { count: lines }, note: `Add the PO's ${lines} line(s) and fill every required cell.` });
+          repairs.push(`the PO's ${lines} line(s) are added and filled by fill_record_lines (every required cell, checked on the saved record), not worked out cell by cell on screen`);
+        }
+      }
+    }
   }
 
   // The PRD says "Actions → Create PO"; on the PR's page Create PO lives in the PURCHASE ITEMS menu (3 Dec 2026, GMMCO:
@@ -1467,7 +1535,12 @@ export function lintPlan(plan: TestPlan, testCase = ""): { plan: TestPlan; repai
       const st = steps[i];
       if (st.step !== "ask_tester" && st.step !== "do_on_screen") continue;
       const need = String(st.args?.need ?? st.args?.goal ?? st.args?.question ?? st.args?.ask ?? "");
-      if (!SESSION_OR_DATA.test(need)) continue;
+      // 16 Dec 2026 (KFIN PO quick check, SAN-001): "Provide the agreed details for both PO lines, the expected next PO
+      // number or numbering reference, and GP PARSIK SAHAKARI BANK LIMITED's expected address" asked the tester for
+      // values the run makes up (lines) or reads off the screen (number, address); it looped until stopped. Only an
+      // ask_tester is matched by these words — a do_on_screen goal says "the agreed quantities" as part of its work.
+      const ASK_VALUES = /\b(agreed|expected|supplied|valid|test) (?:\w+ ){0,3}?(details|values?|quantit(?:y|ies)|(?:unit )?prices?|address(?:es)?|delivery (?:dates?|locations?)|(?:po |order )?number(?:ing)?|line items?|lines)\b|\bnumbering reference\b|\b(?:line|item) details\b/i;
+      if (!SESSION_OR_DATA.test(need) && !(st.step === "ask_tester" && ASK_VALUES.test(need))) continue;
       if (/\b(vendor|supplier|bidder|participant)\b/i.test(need) && /\b(session|portal|sign|log)/i.test(need)) continue; // a vendor's own session is handled below
       const wantsFill = /\b(fill|values?|fields?|data|product)\b/i.test(need) && onForm && !steps.some((x) => x.step === "fill_required");
       if (wantsFill) {
@@ -1737,7 +1810,16 @@ export function lintPlan(plan: TestPlan, testCase = ""): { plan: TestPlan; repai
     }
   }
   const firstSwitch = steps.findIndex((s) => s.step === "switch_portal" && !/^buyer$/i.test(String(s.args?.to ?? "vendor")) || s.step === "vendor_open_event");
-  if (firstSwitch >= 0 && !steps.slice(0, firstSwitch).some((s) => ["publish", "expect_published", "open_event", "open_prepared", "open_first_event", "save_draft"].includes(s.step))) {
+  // A switch to a NAMED vendor for a case about invoices / POs (not events) needs no event: the vendor's own
+  // invoices and POs are already on their portal (KFIN Document Match, 16 Dec — DM_005 got an RFQ built in front).
+  const namedVendorSwitch = firstSwitch >= 0 && steps[firstSwitch].step === "switch_portal" && !!String(steps[firstSwitch].args?.vendor ?? "").trim();
+  // "the event owner here" in the run's own who-is-signed-in line is not the case talking about an event (16 Dec)
+  const aboutEvents = /\b(rfq|rfp|rfi|auction|bid|quote|quotation|sourcing)s?\b|\bevents?\b(?!\s+owner)/i.test(testCase);
+  // …and a switch to the vendor portal for a case about the vendor's own invoices / POs / GRNs needs none either, named
+  // or not (17 Dec, KFIN Document Match DM_003: "As the vendor … click Invoices" built, invited a real vendor to and
+  // nearly published an RFQ, because the plan's switch named no vendor).
+  const vendorDocsOnly = /\b(invoices?|purchase orders?|POs?|GRNs?|goods receipts?|credit notes?|matching status|e-?invoices?|business partners?)\b/i.test(testCase);
+  if (firstSwitch >= 0 && !((namedVendorSwitch || vendorDocsOnly) && !aboutEvents) &&!steps.slice(0, firstSwitch).some((s) => ["publish", "expect_published", "open_event", "open_prepared", "open_first_event", "save_draft"].includes(s.step))) {
     const build = fallbackPlan(testCase).steps.filter((s) => !steps.slice(0, firstSwitch).some((x) => x.step === s.step));
     steps.splice(firstSwitch, 0, ...build);
     repairs.push("added the create steps through publish before switch_portal — the vendor can only be shown an event this plan published and invited them to");
@@ -1898,7 +1980,7 @@ export function lintPlan(plan: TestPlan, testCase = ""): { plan: TestPlan; repai
   const fromPr = startsFromPr(testCase, steps) && !createPoCase;
   // A Direct PO / Create PO case the model still planned as an event from the PR: the event chain is taken out, the
   // PR's own page is opened instead (open_pr), and Purchase Items → Create PO follows (the rule above).
-  if (!fromPr && DIRECT_PO.test(testCase)) {
+  if (!fromPr && DIRECT_PO.test(testCase) && !makesOwnEvent(testCase, steps)) {
     const chain = ["purchase_items", "choose_stages", "expect_pr_items", "select_template", "fill_sheet", "fill_questionnaires", "assign_evaluator", "switch_stage", "set_title", "set_schedule", "invite_vendor", "publish", "save_draft"];
     const before = steps.length;
     for (let i = steps.length - 1; i >= 0; i--) if (chain.includes(steps[i].step)) steps.splice(i, 1);
@@ -2439,7 +2521,12 @@ export function lintPlan(plan: TestPlan, testCase = ""): { plan: TestPlan; repai
     if (!accounted("set_schedule")) insertBefore("publish", { step: "set_schedule" }, "added set_schedule — the schedule is displayed but not committed until saved");
     // …unless the plan expects the publish to be REFUSED: a case about
     // publishing with no participants must not be handed participants.
-    if (!accounted("invite_vendor") && !has("expect_publish_blocked")) insertBefore("publish", { step: "invite_vendor" }, "added invite_vendor — an event with no participants cannot be bid on");
+    // THE VENDORS THE CASE NAMES (15 Dec, FLOW-OMMOIV): an invite with no vendors takes every vendor Procol suggests
+    // (251 on PROCOL DEMO). The added invite carries the names the case gives ("add by name: Vendor999, m3m, Ansh Test 1").
+    if (!accounted("invite_vendor") && !has("expect_publish_blocked")) {
+      const named = namedVendors(testCase);
+      insertBefore("publish", { step: "invite_vendor", ...(named.length ? { args: { vendors: named } } : {}) }, `added invite_vendor${named.length ? ` (${named.join(", ")}, the vendors the case names)` : ""} — an event with no participants cannot be bid on`);
+    }
   }
 
   // Bidding needs something to bid on, and the vendor portal needs to know
@@ -2548,6 +2635,53 @@ export function lintPlan(plan: TestPlan, testCase = ""): { plan: TestPlan; repai
     }
   }
 
+  // PARTICIPANT CHECKS BEFORE THE PUBLISH (15 Dec, FLOW-OMMOIV: open_participants + 3 × expect_participant at steps
+  // 9–12, invite and publish after them): the participants list is read on the published event — the block moves to
+  // just after the publish (and its check), where the first good plan of the same flow had it.
+  {
+    const pub = steps.findIndex((st) => st.step === "publish");
+    const first = steps.findIndex((st) => st.step === "open_participants" || st.step === "expect_participant");
+    if (pub > 0 && first >= 0 && first < pub) {
+      const block: typeof steps = [];
+      for (let i = pub - 1; i >= 0; i--) if (steps[i].step === "open_participants" || steps[i].step === "expect_participant") block.unshift(...steps.splice(i, 1));
+      let at = steps.findIndex((st) => st.step === "publish");
+      if (steps[at + 1]?.step === "expect_published") at++;
+      steps.splice(at + 1, 0, ...block);
+      repairs.push(`moved ${block.length} participant step(s) to after the publish — the participants list is read on the published event`);
+    }
+  }
+
+  // THE CASE'S OWN SCHEDULE (15 Dec, FLOW-OMMOIV: "Schedule: Duration 10 Mins, evaluation 10 Mins; Save Schedule"
+  // compiled to set_schedule{3} AND a do_on_screen that reopened Schedule Event to change it — the on-screen step clicked
+  // "30 Mins" three times, failed, and the whole case started again). The schedule step takes the case's duration;
+  // the on-screen schedule step is dropped. The evaluation time has no step yet: Procol's default is kept, and said.
+  {
+    const dur = /\bduration\s*:?\s*(\d{1,3})\s*min/i.exec(testCase) ?? /\bschedule\b[^.;\n]{0,40}?\b(\d{1,3})\s*min/i.exec(testCase);
+    const hasSched = steps.some((st) => st.step === "set_schedule");
+    const onScreen = steps.findIndex((st) => st.step === "do_on_screen" && /\bschedul/i.test(String(st.args?.goal ?? "")) && /\b(duration|evaluation|minutes?|mins?)\b/i.test(String(st.args?.goal ?? "")));
+    if (dur && hasSched) {
+      const n = Number(dur[1]);
+      for (const st of steps) if (st.step === "set_schedule" && Number(st.args?.minutes) !== n) { st.args = { ...(st.args ?? {}), minutes: n }; repairs.push(`set_schedule takes the case's own duration (${n} min)`); }
+      if (onScreen >= 0) {
+        steps.splice(onScreen, 1);
+        repairs.push(`dropped the on-screen schedule step — set_schedule already saves the case's ${n}-minute window${/\bevaluation\b/i.test(testCase) ? "; the evaluation time keeps Procol's default (no step sets it yet)" : ""}`);
+      }
+    }
+  }
+
+  // A "published" check BEFORE the publish (15 Dec, FLOW-OMMOIV: expect_published at step 8, publish at step 13) can
+  // only fail: it moves to just after the publish. With no publish at all it stays, and says so when it runs.
+  {
+    const pub = steps.findIndex((st) => st.step === "publish");
+    const early = steps.findIndex((st) => st.step === "expect_published");
+    if (pub > 0 && early >= 0 && early < pub) {
+      const [st] = steps.splice(early, 1);
+      const at = steps.findIndex((x) => x.step === "publish");
+      if (!steps.slice(at + 1, at + 2).some((x) => x.step === "expect_published")) steps.splice(at + 1, 0, st);
+      repairs.push("moved expect_published to just after publish — it ran before the event was published");
+    }
+  }
+
   // invite_vendor without named vendors takes every vendor Procol suggests (193 on PROCOL DEMO), so a response check
   // that pins participation to the number of bidders ("2/2") can never hold — drop that figure, keep the counts
   {
@@ -2559,6 +2693,40 @@ export function lintPlan(plan: TestPlan, testCase = ""): { plan: TestPlan; repai
           repairs.push("dropped expect_responses' participation figure — the invite takes every vendor Procol suggests, so participation is bidders / all invited, never bidders / bidders");
         }
   }
+  // A PR-LIST CHECK ON AN EVENT'S SCREEN (15 Dec, FLOW-OBLK3F): the case's last line, "the PR lines move from Open to
+  // In Progress and then to Ordered", came back as expect_table{row:"0260000043"} on the Participants tab ("no table or
+  // grid is on screen", so the vendors never bid) and expect_text{"Ordered"} on the award screen. The PR number and a
+  // PR line's Ordered state are read on the PR list only: once the plan has left it for the event's screens, such a
+  // check is dropped unless open_purchase_requisitions comes first. No step reads PR line states after a PO yet.
+  {
+    const prNos = steps.filter((st) => st.step === "select_pr").map((st) => String(st.args?.pr ?? "").trim()).filter(Boolean);
+    const LEAVES_PR_LIST = /^(purchase_items|choose_stages|publish|open_event|open_participants|close_event|open_master_qcs|award_event|create_po)$/;
+    let left = false;
+    for (let i = 0; i < steps.length; i++) {
+      const st = steps[i];
+      if (st.step === "open_purchase_requisitions") { left = false; continue; }
+      if (LEAVES_PR_LIST.test(st.step)) { left = true; continue; }
+      if (!left || (st.step !== "expect_table" && st.step !== "expect_text")) continue;
+      const val = String((st.step === "expect_table" ? st.args?.row : st.args?.text) ?? "").trim();
+      if (!val) continue;
+      if (prNos.some((p) => val.includes(p)) || /^\d{10}$/.test(val) || /^(partially\s+)?ordered$/i.test(val)) {
+        steps.splice(i--, 1);
+        repairs.push(`dropped ${st.step}{“${val}”} — a PR number or a PR line's Ordered state is read on the PR list, and the plan is on the event's screens by then`);
+      }
+    }
+  }
+
+  // THE PO THE CASE ASKS FOR (15 Dec, FLOW-OBLK3F): "…generate the PO … One PO is generated" compiled to award_event +
+  // expect_awarded with no create_po, so the run would have stopped at the award. When the case says a PO is generated
+  // and the plan awards without making one, create_po + expect_po_items follow the award and the checks right after it.
+  if (has("award_event") && !has("create_po")
+    && /\b(generate|create|raise)s?\b[^.]{0,40}\b(PO|purchase order)\b|\b(PO|purchase order)s?\b[^.]{0,30}\b(is|are) (generated|created|raised)\b/i.test(testCase)) {
+    let at = indexOf("award_event");
+    while (at + 1 < steps.length && /^expect_/.test(steps[at + 1].step)) at++;
+    steps.splice(at + 1, 0, { step: "create_po", args: {} }, { step: "expect_po_items", args: {} });
+    repairs.push("added create_po + expect_po_items after the award — the case says a PO is generated");
+  }
+
   if (notRun) { repairs.push(`not run: ${notRun}`); return { plan: { ...plan, steps: [], context: { ...((plan as unknown as { context?: Record<string, unknown> }).context ?? {}), notRun } } as unknown as TestPlan, repairs }; }
   if (notApplicable) { repairs.push(`not applicable here: ${notApplicable}`); return { plan: { ...plan, steps: [], context: { ...((plan as unknown as { context?: Record<string, unknown> }).context ?? {}), notApplicable } } as unknown as TestPlan, repairs }; }
   return { plan: { ...plan, steps }, repairs };

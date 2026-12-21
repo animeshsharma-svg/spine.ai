@@ -1,0 +1,111 @@
+{
+ "meta": {
+  "caseId": "SAN-011",
+  "title": "Preserve locked PR details when configuring the RFQ",
+  "sig": "0b290a1376e4",
+  "group": "SAN",
+  "sheet": "session-s-mxlss86eppv5",
+  "compiledAt": "2026-12-13T13:14:41.929Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The fixed prepared event has one line, not the two selected PR lines required to verify exact line preservation.",
+   "The original PR products, open quantities and delivery locations are unavailable for comparison.",
+   "An above-open-quantity edit cannot be tested without the source PR line’s open quantity."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: The fixed prepared event has one line, not the two selected PR lines required to verify exact line preservation.; The original PR products, open quantities and delivery locations are unavailable for comparison.; An above-open-quantity edit cannot be tested without the source PR line’s open quantity."
+  ],
+  "source": "llm",
+  "steps": 9,
+  "stepNames": [
+   "open_prepared",
+   "open_prepared",
+   "expect_sheet_cells",
+   "do_on_screen",
+   "set_sheet_cell",
+   "expect_sheet_cell",
+   "select_template",
+   "expect_template_selected",
+   "expect_sheet_cells"
+  ],
+  "state": "pr_rfq",
+  "screen": "summary",
+  "ms": 0
+ },
+ "plan": {
+  "title": "SAN-011 — Locked PR details during RFQ configuration",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "summary"
+    },
+    "note": "Open the existing prepared PR-to-RFQ event as required."
+   },
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "draft"
+    },
+    "note": "Reach the existing event’s configuration screen without creating a replacement event."
+   },
+   {
+    "step": "expect_sheet_cells",
+    "args": {
+     "readonly": [
+      "Product",
+      "Quantity Requested",
+      "Delivery location"
+     ]
+    },
+    "note": "Check the requested locking on the available line before changing its template."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On the RFQ draft, attempt to change the available line's Product and Delivery location using alternatives offered on screen; verify neither value changes and remain on the draft."
+    },
+    "note": "Attempt the two edits without inventing product or location values."
+   },
+   {
+    "step": "set_sheet_cell",
+    "args": {
+     "column": "Quantity Requested",
+     "value": ""
+    },
+    "note": "Attempt to clear the requested quantity to test whether it is genuinely locked."
+   },
+   {
+    "step": "expect_sheet_cell",
+    "args": {
+     "column": "Quantity Requested",
+     "refused": true
+    },
+    "note": "Assert that the quantity edit was refused."
+   },
+   {
+    "step": "select_template",
+    "args": {},
+    "note": "Apply an available pricing template to the prepared RFQ round."
+   },
+   {
+    "step": "expect_template_selected",
+    "args": {},
+    "note": "Confirm that template selection succeeded."
+   },
+   {
+    "step": "expect_sheet_cells",
+    "args": {
+     "readonly": [
+      "Product",
+      "Quantity Requested",
+      "Delivery location"
+     ]
+    },
+    "note": "Assert that the available line’s request details remain locked after template selection."
+   }
+  ]
+ }
+}

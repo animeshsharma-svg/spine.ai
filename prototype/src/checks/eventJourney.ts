@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { suggestedAudience, vendorLoginsByName, QA_LOGIN, type SuggestedVendor } from "./eventVendors.js";
+import { suggestedAudience, vendorLoginsByName, clientVendorsNamed, QA_LOGIN, type SuggestedVendor, type ClientVendor } from "./eventVendors.js";
 import { pathToFileURL } from "node:url";
 
 import { isTokenClient } from "../../config/tokenClients.js";
@@ -205,6 +205,13 @@ export interface JourneyRunOptions {
    */
   eventVendors?: boolean;
   /**
+   * THE VENDORS A FLOW NAMES (Aanya, 15 Dec 2026: "i want to run api automation for this" — a Build-your-own-flow
+   * case through the API). With eventVendors on: exactly these are invited (matched by name in Procol's suggestion
+   * for the event's products), and `bidders` sign in and bid in this order (bidPrices in the same order). A name
+   * that is not suggested, or a bidder nobody can sign in as, is said — never swapped for another vendor.
+   */
+  namedVendors?: { invite: string[]; bidders: string[] };
+  /**
    * The request named how many vendors to invite ("invite 3 vendors"): that
    * many of Procol's suggestion, the ones who can sign in first. Unset, the
    * event goes to the whole suggestion (Aanya, 2026-10-09).
@@ -245,6 +252,7 @@ const REAL_INVITES = 3;
 
 async function ensureEventVendors(j: Journey): Promise<void> {
   if (!j.opts.eventVendors || j.audience) return;
+  if (j.opts.namedVendors) return ensureNamedVendors(j, j.opts.namedVendors);
   const want = Math.max(1, j.plan.features.bidders ?? 1);
   try {
     const suggested = await withWatchdog(suggestedAudience(j.client.ctx.buyerApi, [j.catalog.productUuid]), 30_000, "reading the vendors Procol suggests");
@@ -288,6 +296,60 @@ async function ensureEventVendors(j: Journey): Promise<void> {
     j.audience = [];
     j.vendorCompanyUuid = "";
     j.noBidder = `the vendors Procol suggests could not be read (${clean(e instanceof Error ? e.message : String(e))})`;
+    j.opts.onLine?.(`Nobody was invited: ${j.noBidder}.`);
+  }
+}
+
+/**
+ * opts.namedVendors: the flow's own vendors, found the way "Search and add by name" finds them — among every vendor
+ * this client deals with (active mapping), each company with its OWN login. Several companies can share a name
+ * (PROCOL DEMO: six m3m/M3M); the pick is the exact spelling first, then one Procol suggests for these products,
+ * then one that can sign in, then the oldest.
+ */
+async function ensureNamedVendors(j: Journey, named: { invite: string[]; bidders: string[] }): Promise<void> {
+  const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
+  const products = j.opts.fromPr?.lines?.length ? j.opts.fromPr.lines.map((l) => l.productUuid) : [j.catalog.productUuid];
+  try {
+    const all = [...new Set([...named.bidders, ...named.invite].map((n) => n.trim()).filter(Boolean))];
+    const [suggested, rows] = await Promise.all([
+      withWatchdog(suggestedAudience(j.client.ctx.buyerApi, products), 30_000, "reading the vendors Procol suggests").catch(() => [] as SuggestedVendor[]),
+      j.companyId ? withWatchdog(clientVendorsNamed(j.companyId, all), 30_000, "finding the vendors by name") : Promise.resolve([] as ClientVendor[]),
+    ]);
+    const sugg = new Set(suggested.map((v) => v.uuid));
+    const canBid = (v: ClientVendor) => !!v.email && !QA_LOGIN.test(v.email);
+    const pick = (n: string): ClientVendor | undefined => {
+      const same = rows.filter((r) => norm(r.name) === norm(n));
+      const score = (r: ClientVendor) => (r.name.trim() === n.trim() ? 8 : 0) + (sugg.has(r.uuid) ? 4 : 0) + (canBid(r) ? 2 : 0);
+      return same.sort((x, y) => score(y) - score(x) || x.id - y.id)[0];
+    };
+    const chosen = new Map(all.map((n) => [norm(n), pick(n)] as const));
+    const missing = all.filter((n) => !chosen.get(norm(n)));
+    j.audience = [...new Set([...chosen.values()].filter((v): v is ClientVendor => !!v).map((v) => v.uuid))];
+    const bidders = named.bidders.map((n) => chosen.get(norm(n))).filter((v): v is ClientVendor => !!v && canBid(v));
+    const cannot = named.bidders.filter((n) => chosen.get(norm(n)) && !canBid(chosen.get(norm(n))!));
+    if (bidders.length) {
+      const b0 = bidders[0];
+      j.vendorCompanyUuid = b0.uuid;
+      j.catalog.vendorBidCompanyUuid = b0.uuid;
+      j.vendorName = b0.name;
+      j.vendorEmail = b0.email!;
+      j.made.vendorEmail = b0.email!;
+      j.made.vendorName = b0.name;
+      j.opts.extraBidders = bidders.slice(1).map((b) => ({ companyUuid: b.uuid, email: b.email!, name: b.name }));
+    } else {
+      j.vendorCompanyUuid = "";
+      j.noBidder = named.bidders.length ? `none of the vendors the flow names to bid (${named.bidders.join(", ")}) is one of this client's vendors with a login` : "the flow names no vendor to bid";
+    }
+    j.opts.onLine?.(
+      `Invited the ${j.audience.length} vendor${j.audience.length === 1 ? "" : "s"} the flow names (${all.filter((n) => chosen.get(norm(n))).join(", ") || "none"}) — each gets Procol's invitation email. ` +
+        (missing.length ? `Not among this client's active vendors, so not invited: ${missing.join(", ")}. ` : "") +
+        (bidders.length ? `Bidding, in this order: ${bidders.map((b) => `${b.name} (${b.email})`).join(", ")}.` : `Nobody bids: ${j.noBidder}.`) +
+        (cannot.length ? ` Nobody can sign in as ${cannot.join(", ")}, so they do not bid.` : ""),
+    );
+  } catch (e) {
+    j.audience = [];
+    j.vendorCompanyUuid = "";
+    j.noBidder = `the flow's vendors could not be looked up (${clean(e instanceof Error ? e.message : String(e))})`;
     j.opts.onLine?.(`Nobody was invited: ${j.noBidder}.`);
   }
 }
@@ -548,7 +610,7 @@ const SECRET_KEY = /otp|token|password|secret|authorization|cookie/i;
  * to hide and the shape should stay recognisable), and every string is passed
  * through the same redaction the check engine applies to messages.
  */
-function redactBody(body: unknown): unknown {
+export function redactBody(body: unknown): unknown {
   if (body === undefined || body === null) return body;
   const walk = (v: unknown): unknown => {
     if (Array.isArray(v)) return v.map(walk);
@@ -1759,6 +1821,9 @@ const waitClose: StepSpec = {
   kind: "wait_close",
   needs: (j, ev, done) => {
     if (!j.closeTimes.length) return `no round was attached, so there is no bidding window to wait for (${because(j, done, "add_stage_pricing")})`;
+    // an own flow (namedVendors) waits only to award a bid: with none in, the wait is minutes for nothing (15 Dec)
+    if (j.opts.namedVendors && !j.bidPlaced && !done.some((r) => r.kind === "bid_submit" && r.verdict === "worked"))
+      return "no bid went in, so there is nothing to award and no reason to wait for the window to close";
     return need(j, done, "the event was never published, so there is no bidding window to wait for", ev.status === "active", "publish");
   },
   expected: (j) =>

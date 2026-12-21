@@ -1,0 +1,537 @@
+{
+  "id": "prd-mxk4d2bh",
+  "key": "prd-mxk4d2bh",
+  "name": "Decathlon Record Snapshot - requirements only (prd-brain compare)",
+  "companyId": 57675,
+  "company": "Decathlon",
+  "createdAt": "2026-12-12T07:54:38.717Z",
+  "updatedAt": "2026-12-12T07:54:38.717Z",
+  "chars": 6820,
+  "text": "Record snapshot on end state: Decathlon UAT testing guide\nFor: QA, product, team leads. Feature: Closed documents keep the values they had when they closed. PR #17427. Technical doc: record-snapshot-on-end-state.md. Where: UAT, Decathlon only (tenant 57675). Switched on 2 Nov 2026 for Purchase Order, Rent PO, Gift PO, Invoice, Credit Note and their line items. Cases: – in §5.\nWhere to start.\n\t•\tFirst time: read §1 to §4, then do §3 before any case.\n\t•\tWhile testing: §4 and §5.\n\t•\tBefore reporting a bug: §6.\n1. What is changing\n1.1 In plain words\nUntil now a closed PO showed today's values for everything it takes from other records: vendor name, GST and address, cost center name, totals, the Invoices / GRNs / Bills tabs. If the vendor was renamed after the PO closed, the closed PO showed the new name. If the vendor was deactivated, those fields went blank.\nNow, the moment a document reaches a closing status (§2), the system takes a copy of it, called a snapshot, including its line items. From then on:\n\t•\tValues that come from other records stay as they were at closing.\n\t•\tValues typed on the document itself (PO number, remarks, dates, amounts) still show any later edit.\n\t•\tThe document opens faster (about 10× on the detail page).\nNothing is blocked and nothing changes on open documents.\n1.2 One example\nPO-100 has Vendor ABC and Cost Center Heavy Stitching Bangalore.\nYou do\nPO-100 status\nWhat PO-100 shows\nPO is Released\nReleased\nABC, Heavy Stitching Bangalore\nClick Short Close → Yes, short close PO\nShort Closed\nSame. Snapshot taken\nSomeone renames the vendor to ABC Ltd and the cost center to HS Bangalore\nShort Closed\nStill ABC, Heavy Stitching Bangalore (detail page, list page, PDF)\nAn open PO-200 with the same vendor and cost center\nReleased\nABC Ltd, HS Bangalore (today's values)\n2. What each Decathlon action does\nThe snapshot appears about 10 seconds after the action. The page looks the same; only later changes to other records behave differently.\nDocument\nYou do\nStatus becomes\nSnapshot?\nPO, Rent PO, Gift PO\nShort Close → Yes, short close PO\nShort Closed\n✅ Yes\nPO, Rent PO, Gift PO\nCancel → Yes, cancel PO\nCancelled\n✅ Yes\nPO, Rent PO, Gift PO\nApprover rejects in approval\nApproval Rejected\n✅ Yes\nPO\n3-way match bills the full PO (system)\nCompleted\n✅ Yes\nInvoice\nReject Invoice (from Validated, OCR Extracted, In Approval or Released)\nRejected\n✅ Yes\nInvoice\nApprover rejects in approval\nApproval Rejected\n✅ Yes\nInvoice\nValidate\nValidated\n⛔ No. Validated invoices keep showing today's values\nAny\nDraft, submit, approve, release, acknowledge\nOpen statuses\n⛔ No\n⚠️ Don't test what Decathlon's flow can't reach.\n\t•\tA closed PO or invoice can't be reopened from the UI; the end-state lock blocks it. \"Reopen\" is only covered in §6 as known behaviour.\n\t•\tCredit Notes never freeze on UAT today (§6, item 7). Don't test them.\n\t•\tThe PO status Closed has only 1 record and no button; use Short Closed / Cancelled.\n2.1 Statuses that freeze\nDocument (+ its lines)\nFreezes on\nPurchase Order, Rent PO, Gift PO\nCompleted, Short Closed, Closed, Cancelled, Approval Rejected\nInvoice\nRejected, Cancelled, Approval Rejected\nCredit Note\nRejected (not working yet, §6)\nLine items freeze with their parent.\n3. Before you start\n\t•\tUse documents you close yourself during testing. Documents closed before 2 Nov 2026 have no snapshot and keep showing today's values, so they can't be used to test freezing. Use them only for .\n\t•\tPick a Released PO with a vendor, a Linked Cost Center and at least one line item, and note:\n\t•\tVendor Name, Vendor GST, Vendor Address;\n\t•\tLinked Cost Center, Cost Center Name, Environment Code;\n\t•\tTotal Amount, Total Invoice Amount, and the Invoices / GRNs / Bills tabs;\n\t•\ton each line: UOM, Nature of Expense, ICA label.\n\t•\tFind (or create) a second, open PO with the same Cost Unit. That's your control: it must change when the closed one doesn't.\n\t•\tA Super Admin login is needed only for .\n\t•\tA developer is needed only for  (renaming a vendor) and to confirm a snapshot exists (§7).\n4. What stays and what updates on a closed document\nStays at its closing value\nStill shows later edits\nVendor Name, Vendor GST, Email, Address, Env Code, Supplier Tax No., State Code, Buyer GST, Entity\nPO Number, Remarks, Requestor, dates\nLinked Cost Center, Billing / Shipping Address, Cost Center Name, Environment Code\nMatched Amount, Billing Status, synced-at fields\nTotal Amount, Total Quantity, Total Invoice / GRN / Base / Tax Amount\nFormula fields (Left Invoice Amount, Left GRN Amount) show their stored value\nInvoices, GRNs, Bills, Credit Notes, Accrual and Line Items tabs\nAttachments\nLines: UOM, Nature of Expense, ICA label, GST rate\nA field someone edits on the closed document itself\nPDF vendor block (name, PAN and so on)\n\nShown frozen on: the detail page, PDF, list page rows, Excel export and the line-items tab.\n6. Known behaviour (not bugs)\n\t•\tTotals and tabs of a closed PO are frozen. An invoice rejected after the PO closed doesn't lower the PO's Total Invoice Amount or leave its Invoices tab ().\n\t•\tOld closed documents aren't frozen. Only documents closed after 2 Nov 2026 (plus about 20 test records) have a snapshot.\n\t•\tValidated invoices aren't frozen. Invoices freeze only when Rejected, Cancelled or Approval Rejected.\n\t•\tA line item added after closing isn't frozen. In practice this doesn't happen, because a closed PO can't take new lines.\n\t•\tReopening (only by a developer) puts the document back on today's values. Closing it again takes a new snapshot.\n\t•\tThese still show today's names: email notification body, audit trail, stats charts and Teams messages.\n\t•\tCredit Notes never freeze on UAT today. Their status setup lists rejected, but the status is called Rejected. The names must match exactly, so a rejected credit note isn't recognised as closed. Needs a config fix.\n\t•\tEdits on a closed document show immediately. Behind the scenes the snapshot updates within about 30 seconds.\n7. For developers: checking a snapshot\nDoes a document have a snapshot, and when was it taken?\nSELECT fx_response_id, captured_at, (SELECT count(*) FROM jsonb_object_keys(cells)) AS fields FROM fx_response_snapshots WHERE fx_response_id = <document id>;\nWhich datasources are switched on:\nSELECT id, name FROM fx_datasources WHERE configuration ? 'freeze_on_end_state';\nLogs: [FX_SNAPSHOT] captured fx_response=…, refreshed …, deleted …, … failed open.\n8. Setup and rollback\n\t•\tOn: done 2 Nov 2026 on the 10 Decathlon datasources. It sets the key, then also runs a quick read-only benchmark:\n\t•\tbundle exec rails runner scripts/p2p/flexi_snapshot_benchmark.rb --enable --sample 1 --runs 1\n\t•\tOff (deletes the snapshots, removes the key; documents show today's values again immediately):\n\t•\tbundle exec rails runner scripts/p2p/flexi_snapshot_benchmark.rb --reset",
+  "module": "Record snapshot on end state — Purchase Order, Rent PO, Gift PO, Invoice, Credit Note and their line items",
+  "summary": "Closing documents captures a snapshot so values taken from other records stay at their closing values, while edits to the document itself remain visible. The feature was switched on in Decathlon UAT on 2 Nov 2026, with a known configuration issue preventing Credit Notes from freezing.",
+  "features": [
+    {
+      "title": "Record snapshot on end state: Decathlon UAT testing guide",
+      "rules": [
+        {
+          "id": "R1",
+          "feature": "Record snapshot on end state: Decathlon UAT testing guide",
+          "text": "The feature is switched on in UAT for Decathlon only, tenant 57675.",
+          "kind": "config"
+        },
+        {
+          "id": "R2",
+          "feature": "Record snapshot on end state: Decathlon UAT testing guide",
+          "text": "The feature was switched on 2 Nov 2026 for Purchase Order, Rent PO, Gift PO, Invoice, Credit Note and their line items.",
+          "kind": "config"
+        }
+      ]
+    },
+    {
+      "title": "Where to start.",
+      "rules": [
+        {
+          "id": "R3",
+          "feature": "Where to start.",
+          "text": "First-time testers must read §1 to §4 and complete §3 before any case.",
+          "kind": "process"
+        },
+        {
+          "id": "R4",
+          "feature": "Where to start.",
+          "text": "While testing, testers must use §4 and §5.",
+          "kind": "process"
+        },
+        {
+          "id": "R5",
+          "feature": "Where to start.",
+          "text": "Before reporting a bug, testers must read §6.",
+          "kind": "process"
+        }
+      ]
+    },
+    {
+      "title": "1.1 In plain words",
+      "rules": [
+        {
+          "id": "R6",
+          "feature": "1.1 In plain words",
+          "text": "When a document reaches a closing status in §2, the system takes a snapshot including its line items.",
+          "kind": "flow"
+        },
+        {
+          "id": "R7",
+          "feature": "1.1 In plain words",
+          "text": "Values that come from other records stay as they were at closing.",
+          "kind": "integrity"
+        },
+        {
+          "id": "R8",
+          "feature": "1.1 In plain words",
+          "text": "Values typed on the document itself, including PO number, remarks, dates and amounts, still show any later edit.",
+          "kind": "rule"
+        },
+        {
+          "id": "R9",
+          "feature": "1.1 In plain words",
+          "text": "The document opens faster, about 10× on the detail page.",
+          "kind": "timing"
+        },
+        {
+          "id": "R10",
+          "feature": "1.1 In plain words",
+          "text": "Nothing is blocked by the snapshot change.",
+          "kind": "rule"
+        },
+        {
+          "id": "R11",
+          "feature": "1.1 In plain words",
+          "text": "Nothing changes on open documents.",
+          "kind": "rule"
+        }
+      ]
+    },
+    {
+      "title": "1.2 One example",
+      "rules": [
+        {
+          "id": "R12",
+          "feature": "1.2 One example",
+          "text": "Released PO-100 shows Vendor ABC and Cost Center Heavy Stitching Bangalore.",
+          "kind": "surface"
+        },
+        {
+          "id": "R13",
+          "feature": "1.2 One example",
+          "text": "Clicking Short Close → Yes, short close PO on PO-100 changes its status to Short Closed and takes a snapshot.",
+          "kind": "flow"
+        },
+        {
+          "id": "R14",
+          "feature": "1.2 One example",
+          "text": "Renaming PO-100's vendor to ABC Ltd after closing leaves the closed PO showing ABC on the detail page, list page and PDF.",
+          "kind": "integrity"
+        },
+        {
+          "id": "R15",
+          "feature": "1.2 One example",
+          "text": "Renaming PO-100's cost center to HS Bangalore after closing leaves the closed PO showing Heavy Stitching Bangalore on the detail page, list page and PDF.",
+          "kind": "integrity"
+        },
+        {
+          "id": "R16",
+          "feature": "1.2 One example",
+          "text": "Open Released PO-200 with the same vendor and cost center shows ABC Ltd and HS Bangalore after those records are renamed.",
+          "kind": "surface"
+        }
+      ]
+    },
+    {
+      "title": "2. What each Decathlon action does",
+      "rules": [
+        {
+          "id": "R17",
+          "feature": "2. What each Decathlon action does",
+          "text": "The snapshot appears about 10 seconds after the action.",
+          "kind": "timing"
+        },
+        {
+          "id": "R18",
+          "feature": "2. What each Decathlon action does",
+          "text": "The page looks the same after the closing action.",
+          "kind": "surface"
+        },
+        {
+          "id": "R19",
+          "feature": "2. What each Decathlon action does",
+          "text": "For PO, Rent PO and Gift PO, Short Close → Yes, short close PO changes the status to Short Closed and takes a snapshot.",
+          "kind": "flow"
+        },
+        {
+          "id": "R20",
+          "feature": "2. What each Decathlon action does",
+          "text": "For PO, Rent PO and Gift PO, Cancel → Yes, cancel PO changes the status to Cancelled and takes a snapshot.",
+          "kind": "flow"
+        },
+        {
+          "id": "R21",
+          "feature": "2. What each Decathlon action does",
+          "text": "For PO, Rent PO and Gift PO, an approver rejecting in approval changes the status to Approval Rejected and takes a snapshot.",
+          "kind": "flow"
+        },
+        {
+          "id": "R22",
+          "feature": "2. What each Decathlon action does",
+          "text": "For PO, the system's 3-way match billing the full PO changes the status to Completed and takes a snapshot.",
+          "kind": "flow"
+        },
+        {
+          "id": "R23",
+          "feature": "2. What each Decathlon action does",
+          "text": "Reject Invoice from Validated changes the invoice status to Rejected and takes a snapshot.",
+          "kind": "flow"
+        },
+        {
+          "id": "R24",
+          "feature": "2. What each Decathlon action does",
+          "text": "Reject Invoice from OCR Extracted changes the invoice status to Rejected and takes a snapshot.",
+          "kind": "flow"
+        },
+        {
+          "id": "R25",
+          "feature": "2. What each Decathlon action does",
+          "text": "Reject Invoice from In Approval changes the invoice status to Rejected and takes a snapshot.",
+          "kind": "flow"
+        },
+        {
+          "id": "R26",
+          "feature": "2. What each Decathlon action does",
+          "text": "Reject Invoice from Released changes the invoice status to Rejected and takes a snapshot.",
+          "kind": "flow"
+        },
+        {
+          "id": "R27",
+          "feature": "2. What each Decathlon action does",
+          "text": "An approver rejecting an invoice in approval changes its status to Approval Rejected and takes a snapshot.",
+          "kind": "flow"
+        },
+        {
+          "id": "R28",
+          "feature": "2. What each Decathlon action does",
+          "text": "Validate changes an invoice's status to Validated without taking a snapshot, and the invoice keeps showing today's values.",
+          "kind": "flow"
+        },
+        {
+          "id": "R29",
+          "feature": "2. What each Decathlon action does",
+          "text": "Draft, submit, approve, release and acknowledge leave documents in open statuses without taking a snapshot.",
+          "kind": "flow"
+        },
+        {
+          "id": "R30",
+          "feature": "2. What each Decathlon action does",
+          "text": "A closed PO or invoice cannot be reopened from the UI because the end-state lock blocks it.",
+          "kind": "limit"
+        },
+        {
+          "id": "R31",
+          "feature": "2. What each Decathlon action does",
+          "text": "Testers must not test Credit Notes because they never freeze on UAT today.",
+          "kind": "process"
+        },
+        {
+          "id": "R32",
+          "feature": "2. What each Decathlon action does",
+          "text": "Testers must use Short Closed or Cancelled instead of PO status Closed, which has only 1 record and no button.",
+          "kind": "process"
+        }
+      ]
+    },
+    {
+      "title": "2.1 Statuses that freeze",
+      "rules": [
+        {
+          "id": "R33",
+          "feature": "2.1 Statuses that freeze",
+          "text": "Purchase Order, Rent PO and Gift PO freeze on Completed, Short Closed, Closed, Cancelled and Approval Rejected.",
+          "kind": "rule"
+        },
+        {
+          "id": "R34",
+          "feature": "2.1 Statuses that freeze",
+          "text": "Invoice freezes on Rejected, Cancelled and Approval Rejected.",
+          "kind": "rule"
+        },
+        {
+          "id": "R35",
+          "feature": "2.1 Statuses that freeze",
+          "text": "Credit Note is intended to freeze on Rejected, but this is not working yet as described in §6.",
+          "kind": "rule"
+        },
+        {
+          "id": "R36",
+          "feature": "2.1 Statuses that freeze",
+          "text": "Line items freeze with their parent.",
+          "kind": "integrity"
+        }
+      ]
+    },
+    {
+      "title": "3. Before you start",
+      "rules": [
+        {
+          "id": "R37",
+          "feature": "3. Before you start",
+          "text": "Testers must use documents they close themselves during testing to test freezing.",
+          "kind": "process"
+        },
+        {
+          "id": "R38",
+          "feature": "3. Before you start",
+          "text": "Documents closed before 2 Nov 2026 have no snapshot and keep showing today's values.",
+          "kind": "rule"
+        },
+        {
+          "id": "R39",
+          "feature": "3. Before you start",
+          "text": "Testers must pick a Released PO with a vendor, a Linked Cost Center and at least one line item.",
+          "kind": "process"
+        },
+        {
+          "id": "R40",
+          "feature": "3. Before you start",
+          "text": "Before closing the PO, testers must note Vendor Name, Vendor GST, Vendor Address, Linked Cost Center, Cost Center Name, Environment Code, Total Amount, Total Invoice Amount and the Invoices / GRNs / Bills tabs.",
+          "kind": "process"
+        },
+        {
+          "id": "R41",
+          "feature": "3. Before you start",
+          "text": "Before closing the PO, testers must note UOM, Nature of Expense and ICA label on each line.",
+          "kind": "process"
+        },
+        {
+          "id": "R42",
+          "feature": "3. Before you start",
+          "text": "Testers must find or create a second, open PO with the same Cost Unit as a control that must change when the closed one does not.",
+          "kind": "process"
+        }
+      ]
+    },
+    {
+      "title": "4. What stays and what updates on a closed document",
+      "rules": [
+        {
+          "id": "R43",
+          "feature": "4. What stays and what updates on a closed document",
+          "text": "Vendor Name, Vendor GST, Email, Address, Env Code, Supplier Tax No., State Code, Buyer GST and Entity stay at their closing values.",
+          "kind": "field"
+        },
+        {
+          "id": "R44",
+          "feature": "4. What stays and what updates on a closed document",
+          "text": "Linked Cost Center, Billing / Shipping Address, Cost Center Name and Environment Code stay at their closing values.",
+          "kind": "field"
+        },
+        {
+          "id": "R45",
+          "feature": "4. What stays and what updates on a closed document",
+          "text": "Total Amount, Total Quantity and Total Invoice / GRN / Base / Tax Amount stay at their closing values.",
+          "kind": "field"
+        },
+        {
+          "id": "R46",
+          "feature": "4. What stays and what updates on a closed document",
+          "text": "Invoices, GRNs, Bills, Credit Notes, Accrual and Line Items tabs stay at their closing values.",
+          "kind": "surface"
+        },
+        {
+          "id": "R47",
+          "feature": "4. What stays and what updates on a closed document",
+          "text": "Lines' UOM, Nature of Expense, ICA label and GST rate stay at their closing values.",
+          "kind": "field"
+        },
+        {
+          "id": "R48",
+          "feature": "4. What stays and what updates on a closed document",
+          "text": "The PDF vendor block, including name and PAN, stays at its closing value.",
+          "kind": "surface"
+        },
+        {
+          "id": "R49",
+          "feature": "4. What stays and what updates on a closed document",
+          "text": "PO Number, Remarks, Requestor and dates still show later edits.",
+          "kind": "field"
+        },
+        {
+          "id": "R50",
+          "feature": "4. What stays and what updates on a closed document",
+          "text": "Matched Amount, Billing Status and synced-at fields still show later edits.",
+          "kind": "field"
+        },
+        {
+          "id": "R51",
+          "feature": "4. What stays and what updates on a closed document",
+          "text": "Formula fields Left Invoice Amount and Left GRN Amount show their stored value.",
+          "kind": "field"
+        },
+        {
+          "id": "R52",
+          "feature": "4. What stays and what updates on a closed document",
+          "text": "Attachments still show later edits.",
+          "kind": "surface"
+        },
+        {
+          "id": "R53",
+          "feature": "4. What stays and what updates on a closed document",
+          "text": "A field someone edits on the closed document itself still shows the later edit.",
+          "kind": "rule"
+        },
+        {
+          "id": "R54",
+          "feature": "4. What stays and what updates on a closed document",
+          "text": "Frozen values are shown on the detail page, PDF, list page rows, Excel export and the line-items tab.",
+          "kind": "surface"
+        }
+      ]
+    },
+    {
+      "title": "6. Known behaviour (not bugs)",
+      "rules": [
+        {
+          "id": "R55",
+          "feature": "6. Known behaviour (not bugs)",
+          "text": "An invoice rejected after the PO closed does not lower the PO's Total Invoice Amount.",
+          "kind": "integrity"
+        },
+        {
+          "id": "R56",
+          "feature": "6. Known behaviour (not bugs)",
+          "text": "An invoice rejected after the PO closed does not leave the PO's Invoices tab.",
+          "kind": "integrity"
+        },
+        {
+          "id": "R57",
+          "feature": "6. Known behaviour (not bugs)",
+          "text": "A line item added after closing is not frozen.",
+          "kind": "rule"
+        },
+        {
+          "id": "R58",
+          "feature": "6. Known behaviour (not bugs)",
+          "text": "A closed PO cannot take new lines.",
+          "kind": "limit"
+        },
+        {
+          "id": "R59",
+          "feature": "6. Known behaviour (not bugs)",
+          "text": "Reopening by a developer puts the document back on today's values.",
+          "kind": "flow"
+        },
+        {
+          "id": "R60",
+          "feature": "6. Known behaviour (not bugs)",
+          "text": "Closing a reopened document again takes a new snapshot.",
+          "kind": "flow"
+        },
+        {
+          "id": "R61",
+          "feature": "6. Known behaviour (not bugs)",
+          "text": "Email notification body, audit trail, stats charts and Teams messages still show today's names.",
+          "kind": "surface"
+        },
+        {
+          "id": "R62",
+          "feature": "6. Known behaviour (not bugs)",
+          "text": "Credit Notes never freeze on UAT today because their status setup lists rejected while the status is called Rejected, and the names must match exactly.",
+          "kind": "config"
+        },
+        {
+          "id": "R63",
+          "feature": "6. Known behaviour (not bugs)",
+          "text": "Edits on a closed document show immediately.",
+          "kind": "timing"
+        },
+        {
+          "id": "R64",
+          "feature": "6. Known behaviour (not bugs)",
+          "text": "After an edit on a closed document, the snapshot updates behind the scenes within about 30 seconds.",
+          "kind": "timing"
+        }
+      ]
+    },
+    {
+      "title": "7. For developers: checking a snapshot",
+      "rules": [
+        {
+          "id": "R65",
+          "feature": "7. For developers: checking a snapshot",
+          "text": "A developer must confirm snapshot existence, capture time and field count by querying fx_response_snapshots for the document's fx_response_id.",
+          "kind": "process"
+        },
+        {
+          "id": "R66",
+          "feature": "7. For developers: checking a snapshot",
+          "text": "Developers can identify switched-on datasources by querying fx_datasources for configuration containing freeze_on_end_state.",
+          "kind": "process"
+        },
+        {
+          "id": "R67",
+          "feature": "7. For developers: checking a snapshot",
+          "text": "Developers can inspect logs for [FX_SNAPSHOT] captured fx_response=…, refreshed …, deleted … and … failed open.",
+          "kind": "process"
+        }
+      ]
+    },
+    {
+      "title": "8. Setup and rollback",
+      "rules": [
+        {
+          "id": "R68",
+          "feature": "8. Setup and rollback",
+          "text": "Enabling the feature sets the freeze_on_end_state key on the 10 Decathlon datasources.",
+          "kind": "config"
+        },
+        {
+          "id": "R69",
+          "feature": "8. Setup and rollback",
+          "text": "The enable command is bundle exec rails runner scripts/p2p/flexi_snapshot_benchmark.rb --enable --sample 1 --runs 1 and also runs a quick read-only benchmark.",
+          "kind": "process"
+        },
+        {
+          "id": "R70",
+          "feature": "8. Setup and rollback",
+          "text": "Switching the feature off deletes the snapshots and removes the key.",
+          "kind": "config"
+        },
+        {
+          "id": "R71",
+          "feature": "8. Setup and rollback",
+          "text": "After switching the feature off, documents show today's values again immediately.",
+          "kind": "config"
+        },
+        {
+          "id": "R72",
+          "feature": "8. Setup and rollback",
+          "text": "The rollback command is bundle exec rails runner scripts/p2p/flexi_snapshot_benchmark.rb --reset.",
+          "kind": "process"
+        }
+      ]
+    }
+  ],
+  "known": [
+    "Totals and tabs of a closed PO are frozen, so an invoice rejected after the PO closed does not lower Total Invoice Amount or leave its Invoices tab.",
+    "Old closed documents are not frozen because only documents closed after 2 Nov 2026, plus about 20 test records, have a snapshot.",
+    "Validated invoices are not frozen because invoices freeze only when Rejected, Cancelled or Approval Rejected.",
+    "A line item added after closing is not frozen, but this does not happen in practice because a closed PO cannot take new lines.",
+    "Reopening, only by a developer, restores today's values, and closing again takes a new snapshot.",
+    "Email notification body, audit trail, stats charts and Teams messages still show today's names rather than frozen names.",
+    "Credit Notes never freeze on UAT today because their configured closing status is rejected while the actual status is Rejected; exact matching is required and a config fix is needed.",
+    "Edits on a closed document show immediately, while the snapshot updates behind the scenes within about 30 seconds."
+  ],
+  "openQuestions": [
+    "Where is §5 and its numbered test cases, referenced by the introduction and Where to start but absent from the supplied guide?",
+    "In §3, what is the intended use of old closed documents in the incomplete instruction \"Use them only for .\"?",
+    "In §3, which testing activity requires the Super Admin login in the incomplete instruction \"A Super Admin login is needed only for .\"?",
+    "In §3, which case or activity is missing before \"(renaming a vendor)\" in the developer prerequisite?",
+    "The PO status \"Closed\" cannot be reached through a UI closing action: §2 states there is only one existing record and no button. No Closed-route case is included; Short Closed and Cancelled are exercised instead."
+  ],
+  "readQuestions": [
+    "Where is §5 and its numbered test cases, referenced by the introduction and Where to start but absent from the supplied guide?",
+    "In §3, what is the intended use of old closed documents in the incomplete instruction \"Use them only for .\"?",
+    "In §3, which testing activity requires the Super Admin login in the incomplete instruction \"A Super Admin login is needed only for .\"?",
+    "In §3, which case or activity is missing before \"(renaming a vendor)\" in the developer prerequisite?",
+    "In §3 and §6, are documents closed on 2 Nov 2026 after enablement eligible for snapshots, given the distinction between \"before 2 Nov 2026\" and \"after 2 Nov 2026\"?"
+  ],
+  "testData": [
+    "PO-100: Vendor ABC, Cost Center Heavy Stitching Bangalore, Released → Short Closed using Short Close → Yes, short close PO; rename vendor to ABC Ltd and cost center to HS Bangalore to verify frozen values on detail page, list page and PDF.",
+    "PO-200: open PO with the same vendor and cost center as PO-100, Released — control showing ABC Ltd and HS Bangalore after renaming.",
+    "Released PO: vendor, Linked Cost Center and at least one line item — select and close during testing after recording the fields and tabs listed in §3.",
+    "Second, open PO: same Cost Unit as the PO selected in §3 — find or create as the control that must change when the closed PO does not.",
+    "PO status Closed: only 1 record, no number or record id supplied, no button — use Short Closed / Cancelled instead.",
+    "Documents closed before 2 Nov 2026: no snapshot, showing today's values — cannot be used to test freezing.",
+    "About 20 test records: have snapshots in addition to documents closed after 2 Nov 2026; numbers, record ids and individual states are not supplied."
+  ],
+  "prdCases": [],
+  "note": "1 of 14 scenarios came back without test cases — “Write again” tries them again. 1 case added for PRD cases or rules the first pass missed. Self-review changed 36 cases. 19 cases still outside the compact format: TC-01.01 (preconditions longer than one line) · TC-01.03 (preconditions longer than one line) · TC-01.05 (preconditions longer than one line) · TC-01.07 (preconditions longer than one line) · TC-01.09 (preconditions longer than one line) · TC-03.01 (preconditions longer than one line) · TC-04.01 (preconditions longer than one line) · TC-04.02 (preconditions longer than one line) · TC-04.03 (preconditions longer than one line) · TC-05.02 (preconditions longer than one line) · TC-06.01 (preconditions longer than one line) · TC-07.01 (preconditions longer than one line) · TC-08.01 (preconditions longer than one line) · TC-08.02 (preconditions longer than one line) · TC-08.05 (preconditions longer than one line) · TC-09.01 (preconditions longer than one line) · TC-10.01 (4 placeholders (<NEW_PO_NUMBER>, <NEW_REMARKS>) — use the PRD's own data wherever it gives it; a placeholder only where the PRD leaves the value open; a step writes into the tester's Remarks column) · TC-10.07 (4 placeholders (<FIRST_REMARKS>, <LATEST_REMARKS>) — use the PRD's own data wherever it gives it; a placeholder only where the PRD leaves the value open; a step writes into the tester's Remarks column) · TC-13.06 (preconditions longer than one line)."
+}

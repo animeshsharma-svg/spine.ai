@@ -1,0 +1,61 @@
+{
+ "meta": {
+  "caseId": "DM_008",
+  "title": "Qty above the PO line's remaining is a must-fix.",
+  "sig": "c3a1681a460b",
+  "group": "DM_008",
+  "sheet": "kfin-document-match-testcases-v3",
+  "compiledAt": "2026-12-14T19:22:12.453Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Automatically establish the specified UAT backend and SEC preview prerequisites and locate the DM_005 invoice for KFIN 34020 with Internal Procol Vendor 59551."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: Automatically establish the specified UAT backend and SEC preview prerequisites and locate the DM_005 invoice for KFIN 34020 with Internal Procol Vendor 59551."
+  ],
+  "source": "llm",
+  "steps": 4,
+  "stepNames": [
+   "ask_tester",
+   "do_on_screen",
+   "expect_text",
+   "expect_text"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "DM_008 — Invoiced quantity exceeds PO remaining",
+  "steps": [
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Provide access to the DM_005 invoice on the Buyer portal for KFIN 34020 and Internal Procol Vendor 59551 with the specified UAT backend and SEC preview prerequisites."
+    },
+    "note": "Use the required existing invoice rather than creating an unrelated sourcing event."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On the DM_005 invoice, change Line A Quantity Invoiced to 11, commit the change, refresh the page, and open the mismatch drawer; verify Line A and the header are Mismatched with the mismatch icon, and the drawer identifies Line 1 Quantity Invoiced 11 versus PO remaining 10, with 10 ordered and 0 used, classified as MUST FIX."
+    },
+    "note": "Exercise the buyer-only invoice workflow and require screen evidence of the complete mismatch outcome after refresh."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Mismatched"
+    },
+    "note": "Assert the mismatch state remains visible after refreshing and opening the drawer."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "MUST FIX"
+    },
+    "note": "Assert that exceeding the PO's remaining quantity is classified as a mandatory correction."
+   }
+  ]
+ }
+}

@@ -1,4 +1,12 @@
 import type { StepSpec } from "../steps.js";
+import { existsSync, readdirSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+/** Files a tester gave for their cases (procol-ui-tests/uploads/, git-ignored: client documents), by name only.
+ *  16 Dec 2026: KFIN Document Match needs its invoice PDFs (INV-OK, INV-EXTRA …); plans asked the tester for them. */
+const UPLOADS_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "uploads");
+const TESTER_FILES: string[] = existsSync(UPLOADS_DIR) ? readdirSync(UPLOADS_DIR).filter((f) => !f.startsWith(".")).sort() : [];
 
 /**
  * THE GENERIC STEPS — read, verify, navigate and act on ANY screen by what a
@@ -99,7 +107,7 @@ export const GENERIC_STEPS: StepSpec[] = [
     name: "upload",
     generic: true,
     purpose: "Attach a file to an upload control found by its label/text (opens the file chooser or fills the file input), then confirm the screen shows it. With no label, the screen's only file input. file:\"made\" sends the workbook make_upload_file just wrote.",
-    args: { label: "the upload control's label or text (optional when the screen has one file input)", file: '"made" (the file make_upload_file wrote), a fixture ("sample.pdf" | "sample.png" | "sample.csv" | "sample.txt" — sample.pdf is the wrong-type file for an Excel-only upload), a path on the site under test ("files/orders.csv", fetched from it) or a URL' },
+    args: { label: "the upload control's label or text (optional when the screen has one file input)", file: `"made" (the file make_upload_file wrote), a fixture ("sample.pdf" | "sample.png" | "sample.csv" | "sample.txt" — sample.pdf is the wrong-type file for an Excel-only upload), a path on the site under test ("files/orders.csv", fetched from it), a URL, or a file the tester gave for the cases — "uploads/<name>"${TESTER_FILES.length ? `: ${TESTER_FILES.map((f) => `"uploads/${f}"`).join(", ")} (use the one the case names: "INV-OK" → "uploads/INV-OK.pdf")` : " (none given yet)"}` },
   },
   {
     name: "make_upload_file",

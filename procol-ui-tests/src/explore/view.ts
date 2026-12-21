@@ -138,6 +138,9 @@ export async function readView(page: Page): Promise<ScreenView> {
       }
       return "";
     };
+    /** The first, read-only cell of a list grid's row: where the app puts the record's ↗ open button on hover. */
+    const isOpenCell = (el: Element): boolean =>
+      el.matches(".rdg-row > [role='gridcell'][aria-colindex='1'][aria-readonly='true']") && /[a-z0-9]{2,}/i.test((el as HTMLElement).innerText ?? "");
     /** A cell of a table or sheet: its column, and which row. */
     const cellName = (el: Element): string => {
       const cell = el.closest("td, th, [role='gridcell']");
@@ -274,6 +277,12 @@ export async function readView(page: Page): Promise<ScreenView> {
         const cn = cellName(el);
         if (cn) name = cn;
       }
+      // A RECORD LIST'S OPEN CELL (17 Dec 2026, KFIN DM_002: the buyer's /invoice list, 51 rows). A Procol list grid
+      // opens a record only by the ↗ button the app adds to the row's FIRST cell while it is hovered — it is not in the
+      // page before that, so the model never saw a way in and scrolled in circles; clicking a value edits it. The first
+      // cell stands for that button: "Open record “DM64-0S7W-OK3”" (explorer perform hovers it, then presses ↗).
+      if (isOpenCell(el)) name = `Open record “${clean((el as HTMLElement).innerText, 60)}”`;
+      else if (el.matches("[role='button']") && el.parentElement && isOpenCell(el.parentElement)) continue;
       if (!name && role === "clickable") continue;
       const tag = el.tagName.toLowerCase();
       const input = el as HTMLInputElement;
@@ -290,6 +299,25 @@ export async function readView(page: Page): Promise<ScreenView> {
         value = clean(el.querySelector(".ant-select-selection-item")?.textContent, 60);
       } else if (role === "tab") {
         value = el.getAttribute("aria-selected") === "true" || el.classList.contains("ant-tabs-tab-active") ? "selected" : undefined;
+      } else {
+        // A value box whose label for screen readers is not what it shows (16 Dec 2026, KFIN PO draft: every flexi
+        // record value is button "Empty" with the real value as its text — "Purchase Order Number: PO/2026/95" was
+        // read as "Empty" and the run filed a bug). The shown text is the value; the field's label is its name.
+        const aria = clean(el.getAttribute("aria-label"));
+        const seen = clean((el as HTMLElement).innerText, 60);
+        if (aria && /[a-z0-9]{2,}/i.test(seen) && seen.toLowerCase() !== aria.toLowerCase()) {
+          value = seen;
+          if (/^(empty|-|—|n\/a|none)$/i.test(aria)) {
+            // the field's label sits beside the box ("Purchase Order Number *"): the nearest wrapper's other words
+            let label = clean(labelFor(el));
+            if (label.toLowerCase() === aria.toLowerCase()) label = "";
+            for (let up = el.parentElement, i = 0; !label && up && i < 4; up = up.parentElement, i++) {
+              const rest = clean(((up as HTMLElement).innerText ?? "").replace(seen, " "), 60).replace(/\s*\*$/, "");
+              if (rest && rest.length < 60) label = rest;
+            }
+            name = label || "value box";
+          }
+        }
       }
       const disabled =
         (el as HTMLButtonElement).disabled === true ||
@@ -329,7 +357,9 @@ export async function readView(page: Page): Promise<ScreenView> {
       .filter(Boolean)
       .slice(0, 12);
     const messages = Array.from(
-      document.querySelectorAll(".ant-message-notice, .ant-notification-notice, [role='alert'], .ant-form-item-explain-error, .ant-alert, [class*='toast' i], [class*='error-message' i]"),
+      // + pop-overs (16 Dec 2026, KFIN PO: hovering Submit PO lists "Tax Code is required" per line in a pop-over; the
+      // run never read it and pressed Submit 100 moves long)
+      document.querySelectorAll(".ant-message-notice, .ant-notification-notice, [role='alert'], .ant-form-item-explain-error, .ant-alert, [class*='toast' i], [class*='error-message' i], .ant-popover, .pro-popover, [class*='popover' i][class*='content' i]"),
     )
       .filter(visible)
       .map((m) => clean((m as HTMLElement).innerText, 200))
@@ -381,8 +411,30 @@ export async function readOpenList(page: Page): Promise<OpenList | null> {
         const st = getComputedStyle(el as HTMLElement);
         return r.width > 2 && r.height > 2 && st.visibility !== "hidden" && st.display !== "none";
       };
-      const lists = Array.from(document.querySelectorAll(".ant-select-dropdown:not(.ant-select-dropdown-hidden), [role='listbox']")).filter(shown);
-      const list = lists[lists.length - 1];
+      // 16 Dec 2026 (KFIN PO line, UOM / Tax Code / GL Account): with several lists in the page, the LAST one was taken —
+      // a list left from an earlier field (one filtered option) — and the open list read "1 option" while it showed many.
+      // Take the list on screen nearest the box that is open (aria-expanded / focused); the last one only without such a box.
+      const onScreen = (el: Element) => {
+        const r = (el as HTMLElement).getBoundingClientRect();
+        return r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth && !/-hidden\b/.test(String((el as HTMLElement).className));
+      };
+      const lists = Array.from(document.querySelectorAll(".ant-select-dropdown:not(.ant-select-dropdown-hidden), [class*='select-dropdown']:not([class*='dropdown-menu']), [role='listbox']"))
+        .filter(shown)
+        .filter(onScreen)
+        // a listbox inside a dropdown already listed is the same list
+        .filter((el, _i, all) => !all.some((o) => o !== el && o.contains(el)));
+      const opener = (document.querySelector("[aria-expanded='true']") as HTMLElement | null) ?? (document.activeElement as HTMLElement | null);
+      let list = lists[lists.length - 1];
+      if (opener && opener !== document.body && lists.length > 1) {
+        const o = opener.getBoundingClientRect();
+        const gap = (el: Element) => {
+          const r = (el as HTMLElement).getBoundingClientRect();
+          const dx = Math.max(0, r.left - o.right, o.left - r.right);
+          const dy = Math.max(0, r.top - o.bottom, o.top - r.bottom);
+          return dx + dy;
+        };
+        list = lists.slice().sort((x, y) => gap(x) - gap(y))[0];
+      }
       if (!list) return null;
       const options = Array.from(list.querySelectorAll(".ant-select-item-option, .ant-select-dropdown-menu-item, [role='option']")).filter(shown);
       const loading = !!list.querySelector(".ant-spin, .ant-spin-spinning, [class*='loading' i], [class*='spinner' i]") || /^\s*loading/i.test((list as HTMLElement).innerText || "");
@@ -483,6 +535,10 @@ const exact = (s: string) => new RegExp(`^\\s*${s.replace(/[.*+?^${}()|[\]\\]/g,
 /** Find a recipe's control on the page now; null when nothing matches. */
 export async function findByRecipe(page: Page, r: Recipe, timeoutMs = 8_000): Promise<Locator | null> {
   const tries: Locator[] = [];
+  // a list grid's open cell, named by its record (see readView): that row's first cell
+  const rec = r.name.match(/^Open record “(.+)”$/)?.[1];
+  const recRow = rec ? page.locator(".rdg-row", { hasText: rec }).first() : null;
+  const recBtn = recRow?.locator("[role='gridcell'][aria-colindex='1']").first();
   // A row's tick-box: in the same row if it is still listed, otherwise the first row's (a step like
   // "tick one PR" is about selecting a row, not that one row, which may be gone by the next run).
   if (r.role === "checkbox" && /^select (this row|all rows)$/i.test(r.name)) {
@@ -547,6 +603,8 @@ export async function findByRecipe(page: Page, r: Recipe, timeoutMs = 8_000): Pr
   if (r.name && r.role !== "cell") tries.push(page.getByText(exact(r.name))); // a cell's name is its column: the header itself is not it
   const until = Date.now() + timeoutMs;
   while (Date.now() < until) {
+    // the record's row on screen: its first cell (the click hovers it and presses the ↗ that appears)
+    if (recRow && recBtn && (await recBtn.isVisible().catch(() => false))) return recBtn;
     for (const t of tries) {
       const first = t.first();
       if (await first.isVisible().catch(() => false)) return first;

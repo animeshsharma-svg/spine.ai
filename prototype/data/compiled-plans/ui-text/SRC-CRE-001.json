@@ -2,27 +2,35 @@
  "meta": {
   "caseId": "SRC-CRE-001",
   "title": "Create Event offers Single Stage and eRFX Project",
+  "sig": "2c502dc1d518",
   "group": "SRC-CRE",
   "sheet": "procol-sourcing-test-cases-pr-to-po",
-  "compiledAt": "2026-11-13T11:48:44.246Z",
+  "compiledAt": "2026-12-16T11:57:21.633Z",
   "tier": "fast",
   "coverage": "full",
   "gaps": [],
   "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
    "moved open_events_list to the front — the steps before it had no list on screen",
    "moved open_events_list to the front — the steps before it had no list on screen"
   ],
   "source": "llm",
-  "steps": 6,
+  "steps": 12,
   "stepNames": [
    "open_events_list",
    "require_setting",
    "expect_events_list",
+   "expect_visible",
+   "expect_visible",
+   "expect_visible",
+   "expect_visible",
    "expect_create_options",
-   "click",
-   "expect_visible"
+   "do_on_screen",
+   "expect_visible",
+   "expect_visible",
+   "expect_events_list"
   ],
-  "ms": 12710
+  "ms": 0
  },
  "plan": {
   "title": "Create Event menu offers Single Stage and eRFX",
@@ -30,7 +38,7 @@
    {
     "step": "open_events_list",
     "args": {},
-    "note": "Open the events list where the Create Event control is located."
+    "note": "Open Events using the already signed-in buyer session."
    },
    {
     "step": "require_setting",
@@ -38,29 +46,63 @@
      "key": "rfx_project_enabled",
      "value": "On"
     },
-    "note": "Enable the tenant configuration required for the eRFX Project option."
+    "note": "Enable the eRFX option required by the case."
    },
    {
     "step": "expect_events_list",
     "args": {},
-    "note": "Confirm the events list rendered with its Create Event control and no error."
+    "note": "Verify the list rendered with Create Event and no error."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "role": "tab",
+     "name": "Live"
+    },
+    "note": "Verify the Live tab."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "role": "tab",
+     "name": "History"
+    },
+    "note": "Verify the History tab."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "role": "tab",
+     "name": "Drafts"
+    },
+    "note": "Verify the Drafts tab."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "role": "tab",
+     "name": "Recurring"
+    },
+    "note": "Verify the Recurring tab."
    },
    {
     "step": "expect_create_options",
     "args": {
      "options": [
       "Single Stage",
-      "eRFX Project"
+      "Source through RFP / RFQ / Auction",
+      "eRFX Project",
+      "Manage sourcing via a project approach"
      ]
     },
-    "note": "Open the Create Event menu and assert both required creation paths are offered."
+    "note": "Open Create Event and verify both required paths and their descriptions; do not require or forbid the tenant-dependent BOQ option."
    },
    {
-    "step": "click",
+    "step": "do_on_screen",
     "args": {
-     "text": "Events"
+     "goal": "With the Create Event pop-up open, click outside it without selecting any creation path; stop on the events list with the pop-up closed."
     },
-    "note": "Click outside the open Create Event menu without selecting a creation path."
+    "note": "Exercise outside-click dismissal rather than substituting Escape or selecting an option."
    },
    {
     "step": "expect_visible",
@@ -69,7 +111,21 @@
      "name": "Single Stage",
      "visible": false
     },
-    "note": "Confirm the Create Event menu closed and no creation option remains visible."
+    "note": "Assert the Single Stage menu item disappeared."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "role": "menuitem",
+     "name": "eRFX Project",
+     "visible": false
+    },
+    "note": "Assert the eRFX menu item disappeared."
+   },
+   {
+    "step": "expect_events_list",
+    "args": {},
+    "note": "Verify dismissal left the buyer on the events list rather than starting event creation."
    }
   ]
  }

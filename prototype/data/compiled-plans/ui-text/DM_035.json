@@ -1,0 +1,84 @@
+{
+  "meta": {
+    "caseId": "DM_035",
+    "title": "Original PO restores original pairing/statuses.",
+    "group": "DM_035",
+    "sheet": "kfin-document-match-testcases-v5",
+    "compiledAt": "2026-12-17T07:02:15.817Z",
+    "tier": "fast",
+    "coverage": "partial",
+    "gaps": [
+      "Identify which existing KFIN Draft invoice from DM_034 the tester intends to use."
+    ],
+    "warnings": [
+      "the QA memory is not built, so the plan was written without it \u2014 run `npm run rag:build`",
+      "can only test part of this \u2014 no step for: Identify which existing KFIN Draft invoice from DM_034 the tester intends to use."
+    ],
+    "source": "llm",
+    "steps": 7,
+    "stepNames": [
+      "click",
+      "ask_tester",
+      "do_on_screen",
+      "wait",
+      "press",
+      "do_on_screen",
+      "expect_text"
+    ],
+    "ms": 31459
+  },
+  "plan": {
+    "title": "DM_035 Restore original PO matching",
+    "steps": [
+      {
+        "step": "click",
+        "args": {
+          "text": "Invoices"
+        },
+        "note": "Open Invoices in the existing buyer session."
+      },
+      {
+        "step": "ask_tester",
+        "args": {
+          "need": "Identify and open the KFIN Draft invoice from DM_034 with Bill To and Ship To GSTIN filled."
+        },
+        "note": "The case explicitly requires tester selection of the existing invoice."
+      },
+      {
+        "step": "do_on_screen",
+        "args": {
+          "goal": "In the open draft invoice, change Linked PO back to the original Test PO; stop when the invoice shows that PO selected."
+        },
+        "note": "Restore the original PO without guessing its displayed reference."
+      },
+      {
+        "step": "wait",
+        "args": {
+          "seconds": 60
+        },
+        "note": "Allow the requested matching update interval."
+      },
+      {
+        "step": "press",
+        "args": {
+          "key": "Control+r"
+        },
+        "note": "Refresh the invoice page after the wait."
+      },
+      {
+        "step": "do_on_screen",
+        "args": {
+          "goal": "On the refreshed invoice, verify that its two lines show PO Line A (1.5 Ton AC) and PO Line B (3 Ply Inner Box PU GB-110) under PO Line Item, and that every line and the invoice header read Matched."
+        },
+        "note": "Check the exact ordered pairing and all line-level and header matching statuses on the invoice screen."
+      },
+      {
+        "step": "expect_text",
+        "args": {
+          "text": "Matched"
+        },
+        "note": "Assert that the refreshed invoice visibly reports the expected matching result."
+      }
+    ]
+  }
+}

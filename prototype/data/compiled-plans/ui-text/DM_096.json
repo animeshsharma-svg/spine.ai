@@ -1,0 +1,93 @@
+{
+ "meta": {
+  "caseId": "DM_096",
+  "title": "A Draft GRN pairs its line to the invoice line but doesn't count.",
+  "group": "DM_096",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:08:36.977Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Identify which KFIN invoice on PO-GRN to use without the tester's requested selection."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: Identify which KFIN invoice on PO-GRN to use without the tester's requested selection."
+  ],
+  "source": "llm",
+  "steps": 8,
+  "stepNames": [
+   "click",
+   "do_on_screen",
+   "expect_text",
+   "wait",
+   "do_on_screen",
+   "ask_tester",
+   "do_on_screen",
+   "expect_value"
+  ],
+  "ms": 38693
+ },
+ "plan": {
+  "title": "DM_096 — Draft GRN links without counting",
+  "steps": [
+   {
+    "step": "click",
+    "args": {
+     "text": "Purchase Order"
+    },
+    "note": "Use the left menu in the already signed-in buyer session."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open PO-GRN, open Goods Receipt Note and click New; add exactly one line using PO Line A's Item X with Quantity Received 6, then save without submitting; stop on the saved GRN showing Draft and the saved line."
+    },
+    "note": "Create GRN-1 against the existing PO without changing its prerequisites."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Draft"
+    },
+    "note": "Assert the GRN remains Draft."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 30
+    },
+    "note": "Allow the specified processing interval."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Refresh the saved GRN page, confirm the Draft GRN still contains Item X with Quantity Received 6, then open Invoices from the left menu; stop on the invoice list."
+    },
+    "note": "Perform the requested refresh and reach invoice selection."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Tell us which KFIN invoice on PO-GRN to use."
+    },
+    "note": "Preserve the case's explicit tester selection checkpoint."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the tester-selected KFIN invoice on PO-GRN and identify its Line A for Item X; inspect GRN-1 and verify its line's Invoice Line Item references that exact invoice Line A, then return to the selected invoice; stop with its GRN Status field visible."
+    },
+    "note": "Verify the actual line association, not merely that a GRN or invoice exists."
+   },
+   {
+    "step": "expect_value",
+    "args": {
+     "label": "GRN Status",
+     "value": "Not Received"
+    },
+    "note": "Assert the Draft receipt does not count toward the invoice's receipt status."
+   }
+  ]
+ }
+}

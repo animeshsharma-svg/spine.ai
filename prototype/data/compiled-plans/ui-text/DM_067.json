@@ -1,0 +1,214 @@
+{
+ "meta": {
+  "caseId": "DM_067",
+  "title": "A different SGST rate blocks vendor Release.",
+  "group": "DM_067",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:05:21.743Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Locate the specified vendor Test PO without a PO number, verify its required released and acknowledged state, cancel any earlier non-cancelled invoices, and open its Upload Invoice drawer.",
+   "Unconfirmed field targeting: SGST within Line A on the vendor invoice.",
+   "Unconfirmed invoice link text: INV-OK.pdf in the PO's Invoice tab."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: Locate the specified vendor Test PO without a PO number, verify its required released and acknowledged state, cancel any earlier non-cancelled invoices, and open its Upload Invoice drawer.; Unconfirmed field targeting: SGST within Line A on the vendor invoice.; Unconfirmed invoice link text: INV-OK.pdf in the PO's Invoice tab."
+  ],
+  "source": "llm",
+  "steps": 21,
+  "stepNames": [
+   "switch_portal",
+   "click",
+   "ask_tester",
+   "upload",
+   "click",
+   "wait",
+   "press",
+   "click",
+   "click",
+   "fill",
+   "click",
+   "wait",
+   "press",
+   "attempt",
+   "expect_text",
+   "fill",
+   "click",
+   "wait",
+   "press",
+   "click",
+   "expect_text"
+  ],
+  "ms": 44870
+ },
+ "plan": {
+  "title": "DM_067 — SGST mismatch blocks invoice release",
+  "steps": [
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "vendor",
+     "vendor": "Internal Procol Vendor"
+    },
+    "note": "Use the specified vendor's supplier portal rather than the buyer console."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Purchase Order"
+    },
+    "note": "Open the vendor's purchase orders."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Locate the specified KFIN Test PO, verify its released and acknowledged state and line data, cancel earlier non-cancelled invoices, and open its Upload Invoice drawer."
+    },
+    "note": "The case gives no actual PO number, and the catalog has no vendor PO preparation flow."
+   },
+   {
+    "step": "upload",
+    "args": {
+     "file": "uploads/INV-OK.pdf"
+    },
+    "note": "Attach the case's invoice fixture."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Save",
+     "within": "dialog"
+    },
+    "note": "Save the upload; this button label and drawer targeting are unconfirmed."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 60
+    },
+    "note": "Allow the specified invoice processing interval."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh the vendor PO page."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "tab",
+     "name": "Invoice"
+    },
+    "note": "Open the PO's invoice tab."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "INV-OK.pdf"
+    },
+    "note": "Open the uploaded invoice if its filename identifies the invoice entry; this link text is unconfirmed."
+   },
+   {
+    "step": "fill",
+    "args": {
+     "label": "SGST",
+     "value": "12",
+     "within": "Line A"
+    },
+    "note": "Introduce the SGST mismatch only on Line A; the editor's field targeting is unconfirmed."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Save"
+    },
+    "note": "Persist the mismatched rate."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 10
+    },
+    "note": "Allow the requested validation interval."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Reload before testing Release."
+   },
+   {
+    "step": "attempt",
+    "args": {
+     "step": "click",
+     "args": {
+      "role": "button",
+      "name": "Release Invoice"
+     },
+     "expect": "refused"
+    },
+    "note": "Require positive evidence that Release is blocked, not merely a failed click."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Draft"
+    },
+    "note": "Check that the refused release leaves the invoice in Draft."
+   },
+   {
+    "step": "fill",
+    "args": {
+     "label": "SGST",
+     "value": "9",
+     "within": "Line A"
+    },
+    "note": "Restore Line A's SGST rate to match the PO."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Save"
+    },
+    "note": "Persist the corrected rate."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 10
+    },
+    "note": "Allow the requested revalidation interval."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Reload before the second Release attempt."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Release Invoice"
+    },
+    "note": "Release the invoice with the corrected SGST."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Need Acknowledgement"
+    },
+    "note": "Verify the successful release reaches the expected status."
+   }
+  ]
+ }
+}

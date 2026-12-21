@@ -1267,6 +1267,49 @@
     if (n) n.textContent = S.reqs ? String(S.reqs) : "";
     const empty = q$("#ss-req-empty");
     if (empty) empty.hidden = S.reqs > 0;
+    // EXPORT (Aanya, 15 Dec: "log its requests so that i can export the requests"): the list as JSON whenever it
+    // has rows; Postman once the API run is saved (its record knows who made each call and which ids it made).
+    const tools = q$("#ss-req-tools");
+    if (tools) tools.hidden = !(S.reqs > 0);
+    const saved = !!S.turn?.apiRunId;
+    const b2 = q$("#ss-req-export-run");
+    if (b2) b2.hidden = !saved;
+  }
+  function downloadJson(obj, filename) {
+    const blob = new Blob([JSON.stringify(obj, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = filename; a.rel = "noopener";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+  }
+  const exportSlug = () => `spine-requests-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}`;
+  /** The Requests list as it stands: in order, with what was sent and what came back. */
+  function exportRequestsJson() {
+    const list = q$("#ss-req-list");
+    const rows = [...(list?.children || [])].map((li, i) => {
+      const r = li._r || {};
+      return { n: i + 1, title: r.title || "", method: String(r.method || "").toUpperCase(), path: r.path || "", status: r.status ?? null, ms: r.ms ?? null, pass: r.pass ?? null, body: r.body ?? null, reply: r.reply ?? null, message: r.message || null };
+    });
+    if (!rows.length) return;
+    const t = S.turn || {};
+    downloadJson({ exportedAt: new Date().toISOString(), run: t.apiRunId || t.runId || null, case: t.text || "", company: t.target?.company || "", env: t.target?.env || "UAT", requests: rows }, `${exportSlug()}.json`);
+    note(`Exported ${rows.length} request${rows.length === 1 ? "" : "s"} as JSON — in your downloads.`);
+  }
+  /** A saved API run as a Postman collection + environment, built by the server from the run's record. */
+  async function exportFromServer(runId, withSecrets) {
+    const r = await fetch(`/api/postman-export?run=${encodeURIComponent(runId)}${withSecrets ? "&secrets=1" : ""}`, { cache: "no-store" });
+    // a server started before the export existed answers a plain "Not found" (15 Dec): say that, not "Unexpected token"
+    const d = await r.json().catch(() => ({ error: r.status === 404 ? "this server does not have the Postman export yet — restart spine.ai and try again" : `HTTP ${r.status}` }));
+    if (!r.ok || !d.collection) throw new Error(d.error || `HTTP ${r.status}`);
+    downloadJson(d.collection, `${d.slug}.postman_collection.json`);
+    setTimeout(() => downloadJson(d.environment, `${d.slug}.postman_environment.json`), 400);
+    note(`Exported "${d.name}": the collection and its environment are in your downloads${withSecrets ? ", with this machine's UAT keys, phone and codes filled in — keep that file to yourself" : ". Fill the environment's keys, phone and codes, then Run collection"}.${d.notes?.length ? ` ${d.notes.join(" ")}` : ""}`);
+  }
+  /** The API run this turn saved (run-case-api's done): Postman export on. Not setRunId — that one routes typed messages to a live browser run. */
+  function apiRunSaved(id) {
+    if (S.turn && id) S.turn.apiRunId = String(id);
+    paintReqCount();
   }
   const pretty = (v, n = 4000) => {
     if (v === undefined || v === null || v === "") return "";
@@ -1286,6 +1329,8 @@
     const key = String(r.key ?? `${r.method} ${r.path} ${S.reqs}`);
     let li = [...list.children].find((x) => x.dataset.key === key);
     const fresh = !li;
+    // a later update of the same line (the check row at the end) keeps what the live one had: the reply above all
+    if (li && li._r) r = { ...li._r, ...Object.fromEntries(Object.entries(r).filter(([, v]) => v !== undefined && v !== null && v !== "")) };
     const state = r.pass === true ? "ok" : r.pass === false || (r.status || 0) >= 500 ? "bad" : "";
     const ms = r.ms == null ? "" : r.ms < 1000 ? `${Math.round(r.ms)}ms` : `${(r.ms / 1000).toFixed(1)}s`;
     const body = pretty(r.body);
@@ -1310,8 +1355,9 @@
       S.reqs++;
       while (list.children.length > 400) list.firstElementChild.remove();
     }
-    li.className = `ss-req ${state}`;
     const wasOpen = li.classList.contains("open");
+    li.className = `ss-req ${state}`;
+    li._r = r;
     li.innerHTML = html;
     if (wasOpen) {
       li.classList.add("open");
@@ -1448,7 +1494,8 @@
       const d = node(`<div class="ss-b-d ss-indent">${h(row.message || row.verdict)}</div>`);
       addNarr(d);
     }
-    if (req?.method) {
+    // an API plan's summary row repeats its deciding call; the step rows (and the live lines) carry every call
+    if (req?.method && !row.apiPlan) {
       request({ key: `api:${row.id}`, method: req.method, path: req.path, status: row.httpStatus, ms: row.durationMs, title: row.scenario, pass: row.inconclusive ? null : !!row.pass, body: req.body, message: row.message });
     }
   }
@@ -1697,6 +1744,8 @@
    */
   function replayed(rec) {
     if (!S.on || !rec) return;
+    // a saved API run with its journey can go to Postman too
+    if (rec.id && rec.journey?.steps?.length && S.turn) S.turn.apiRunId = String(rec.id);
     for (const st of rec.journey?.steps ?? []) {
       if (!st?.call) continue;
       request({
@@ -2214,6 +2263,8 @@
     initComposer();
     for (const b of document.querySelectorAll(".ss-tab")) b.addEventListener("click", () => setTab(b.dataset.tab, true));
     q$("#ss-stop")?.addEventListener("click", () => q$("#run-stop-btn")?.click());
+    q$("#ss-req-export-json")?.addEventListener("click", () => exportRequestsJson());
+    q$("#ss-req-export-run")?.addEventListener("click", () => { const id = S.turn?.apiRunId; if (id) exportFromServer(id, false).catch((e) => note(`Could not export: ${e.message}`, "warn")); });
     q$("#ss-req-list")?.addEventListener("click", (e) => {
       const row = e.target.closest(".ss-req-row");
       if (!row) return;
@@ -2645,7 +2696,7 @@
     runCase, setRunId, answerQuestion,
     cases, casesTested, newCases, journeyLinks, caseVerdict,
     journeyExplore, journeyAsk, journeyAnswered,
-    frame, sideFrame, request, consoleLines,
+    frame, sideFrame, request, consoleLines, apiRunSaved,
     end, apiCheck, apiEnd, uiResult, journeyEnd, runEnd, replayed,
     /**
      * They handed the browser back (liveControl.js). A question that offered "I'll do it myself" and is

@@ -1,0 +1,83 @@
+{
+ "meta": {
+  "caseId": "DM_029",
+  "title": "Submit blocked while vendor-name must-fix unresolved.",
+  "sig": "8a28c83b1f27",
+  "group": "DM_029",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:37:05.984Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Identify which KFIN Draft invoice from DM_028 on the Test PO has the unresolved vendor-name mismatch."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "dropped expect_message with nothing to look for (empty name / label / text) — the model left the target blank",
+   "dropped expect_message with nothing to look for (empty name / label / text) — the model left the target blank",
+   "can only test part of this — no step for: Identify which KFIN Draft invoice from DM_028 on the Test PO has the unresolved vendor-name mismatch."
+  ],
+  "source": "llm",
+  "steps": 6,
+  "stepNames": [
+   "click",
+   "ask_tester",
+   "expect_text",
+   "attempt",
+   "do_on_screen",
+   "expect_text"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "DM_029 Vendor mismatch blocks invoice submission",
+  "steps": [
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoices"
+    },
+    "note": "Open Invoices from the left menu in the already signed-in buyer session."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Choose and open the KFIN Draft invoice from DM_028 on the Test PO with the unresolved vendor-name mismatch."
+    },
+    "note": "The case explicitly requires the tester to choose the prerequisite invoice."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Draft"
+    },
+    "note": "Confirm the selected invoice starts in Draft."
+   },
+   {
+    "step": "attempt",
+    "args": {
+     "step": "click",
+     "args": {
+      "text": "Submit Invoice"
+     },
+     "expect": "refused"
+    },
+    "note": "Require positive evidence that submission is blocked."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Verify that the invoice submission refusal message explicitly identifies the unresolved vendor-name mismatch; leave the invoice open with the error visible."
+    },
+    "note": "Check the meaning of the error without inventing its exact wording."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Draft"
+    },
+    "note": "Assert that the invoice remains Draft after the refused submission."
+   }
+  ]
+ }
+}

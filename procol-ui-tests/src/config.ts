@@ -1,4 +1,5 @@
 import { config as loadEnv } from "dotenv";
+import { existsSync, readFileSync } from "node:fs";
 
 loadEnv();
 
@@ -131,6 +132,28 @@ export const CONFIG: ClientProfile = {
   vendorEmail: resolveField(ACTIVE_CLIENT, seed, "vendorEmail", ["VENDOR_EMAIL"], "VENDOR_EMAIL", ""),
   vendorOtp: resolveField(ACTIVE_CLIENT, seed, "vendorOtp", ["VENDOR_OTP"], "VENDOR_OTP", ""),
 };
+
+/**
+ * A COMPANY ON ITS OWN SITE FOR A WHILE (16 Dec 2026, KFIN Document Match): a feature not merged yet is tested on a
+ * preview frontend ("client-feat-document-match-preview…", same SEC backend). `.plans/company-sites.json` (git-ignored,
+ * {"34020": {"appUrl": "…", "vendorUrl": "…"}}) points that company's runs there; delete the entry to go back.
+ * An APP_URL / VENDOR_URL the run was given (an own-deployment client) still wins.
+ */
+(() => {
+  const cid = env("COMPANY_ID");
+  if (!cid) return;
+  try {
+    const file = new URL("../.plans/company-sites.json", import.meta.url);
+    if (!existsSync(file)) return;
+    const site = JSON.parse(readFileSync(file, "utf8"))?.[cid];
+    if (site?.appUrl && !env("APP_URL")) (CONFIG as { appUrl: string }).appUrl = String(site.appUrl).replace(/\/$/, "");
+    if (site?.vendorUrl && !env("VENDOR_URL")) (CONFIG as { vendorUrl: string }).vendorUrl = String(site.vendorUrl).replace(/\/$/, "");
+    // the backend the vendor portal is pointed at before it boots (the buyer side always gets CONFIG.apiUrl)
+    if (site?.vendorApi) (CONFIG as { vendorApiUrl?: string }).vendorApiUrl = String(site.vendorApi);
+  } catch {
+    /* no override */
+  }
+})();
 
 /** Fail early and clearly if the selected client isn't fully configured. */
 export function assertConfigured(cfg: ClientProfile = CONFIG): void {

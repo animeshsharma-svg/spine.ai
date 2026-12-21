@@ -627,6 +627,9 @@
    * open question on the browser slot (/api/run-state running.ask); it is shown and answered here.
    */
   let waitSig = "";
+  // asks hidden with "Not now", or that the run stopped waiting for: never shown again (Aanya, 17 Dec: "too muchhh interruptions")
+  const waitGone = new Set((() => { try { return JSON.parse(sessionStorage.getItem("sn.waitGone") || "[]"); } catch { return []; } })());
+  const forget = (sig) => { waitGone.add(sig); try { sessionStorage.setItem("sn.waitGone", JSON.stringify([...waitGone].slice(-50))); } catch {} };
   function waitShort(t) {
     const x = String(t ?? "").replace(/\s+/g, " ").trim();
     const tried = x.match(/\(I tried on screen and stopped: ([^)]+)\)/i);
@@ -643,16 +646,16 @@
     } catch {
       return; // the server is restarting: keep what is shown
     }
-    const sig = ask ? `${ask.runId}|${ask.n}` : "";
+    const sig = ask && !waitGone.has(`${ask.runId}|${ask.n}`) ? `${ask.runId}|${ask.n}` : "";
     if (sig === waitSig) return;
     waitSig = sig;
-    box.hidden = !ask;
-    if (!ask) return void (box.innerHTML = "");
+    box.hidden = !sig;
+    if (!sig) return void (box.innerHTML = "");
     const mine = window.spineSession?.open && window.spineSession?.turn?.runId === ask.runId;
     const short = waitShort(ask.question);
     box.innerHTML =
       `<div class="sn-wait-h"><span class="sn-wait-dot" aria-hidden="true"></span>Waiting for your answer` +
-      `<span class="sn-wait-run">${h(ask.runId)}</span>${mine ? `<a class="sn-wait-open" href="#/session/${encodeURIComponent(window.spineSession.id)}">Open its session</a>` : ""}</div>` +
+      `<span class="sn-wait-run">${h(ask.runId)}</span>${mine ? `<a class="sn-wait-open" href="#/session/${encodeURIComponent(window.spineSession.id)}">Open its session</a>` : ""}<button type="button" class="sn-wait-x" title="Hide this question — the run still waits, then carries on without it">Not now</button></div>` +
       `<div class="sn-wait-q">${h(short)}</div>` +
       (short !== String(ask.question ?? "").replace(/\s+/g, " ").trim() ? `<details class="sn-wait-more"><summary>More</summary><div>${h(ask.question)}</div></details>` : "") +
       `<div class="sn-wait-opts">${(ask.options ?? []).filter((o) => o.id !== "self").map((o) => `<button type="button" class="sn-wait-opt${o.id === "stop" ? " stop" : ""}" data-opt="${h(o.id)}">${h(o.label)}</button>`).join("")}</div>` +
@@ -666,7 +669,11 @@
       const said = q$(".sn-wait-said", box);
       said.hidden = false;
       said.textContent = ok ? `Answered: “${text}”. The run carries on.` : "The run is no longer waiting for this answer.";
+      // the card goes away by itself a moment later: answered, or nothing left to answer
+      forget(sig);
+      setTimeout(() => { if (waitSig === sig) { box.hidden = true; box.innerHTML = ""; } }, ok ? 2500 : 1500);
     };
+    q$(".sn-wait-x", box)?.addEventListener("click", () => { forget(sig); waitSig = ""; box.hidden = true; box.innerHTML = ""; });
     box.querySelectorAll(".sn-wait-opt").forEach((b) => b.addEventListener("click", () => send(b.dataset.opt, b.textContent)));
     q$(".sn-wait-other", box)?.addEventListener("submit", (e) => {
       e.preventDefault();
@@ -677,7 +684,7 @@
 
   function init() {
     // The waiting card sits above the list (see paintWait).
-    q$("#sn-body")?.insertAdjacentHTML("beforebegin", `<div class="sn-wait" id="sn-wait" role="group" aria-label="A run is waiting for your answer" hidden></div>`);
+    q$("#sn-body")?.insertAdjacentHTML("beforebegin", `<div class="sn-wait" id="sn-wait" data-busy-own role="group" aria-label="A run is waiting for your answer" hidden></div>`);
     setInterval(() => {
       if (onPage() && document.visibilityState === "visible") void paintWait();
     }, 3000);

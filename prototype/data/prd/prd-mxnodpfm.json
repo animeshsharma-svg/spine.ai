@@ -1,0 +1,512 @@
+{
+  "id": "prd-mxnodpfm",
+  "key": "prd-mxnodpfm",
+  "name": "PRD - Crompton - Intake Searchable Dropdowns",
+  "fileName": "PRD - Crompton - Intake Searchable Dropdowns.pdf",
+  "companyId": null,
+  "createdAt": "2026-12-14T19:38:19.522Z",
+  "updatedAt": "2026-12-14T19:38:19.522Z",
+  "chars": 10325,
+  "text": "Product Requirements Document\nIntake Module – Searchable Dropdowns on Create Intake Request\nField Value\nClient Crompton (Crompton Greaves Consumer Electricals)\nProduct Procol – B2B procurement platform (RFX / Procure-to-Pay)\nModule Intake\nFeature Searchable dropdowns on the Create Intake Request form, including the Request\nCondition selector and request-type-specific dynamic forms\nReference implementation Searchable dropdown behaviour already live for client M3M; Crompton must\nmatch it\nPrimary user role Buyer\nSource Reverse-engineered from test case file: RFX Test Cases – CROMPTON –\nSearchable Dropdowns (INTAKE_TC01 – INTAKE_TC30)\nDocument date 15 December 2026\nStatus Draft for test-case generation\n1. Background and problem statement\nCrompton buyers raise procurement requests through the Intake module. Every request starts on the\nCreate Intake Request page, where the buyer picks a Request Condition (the request type) and then\nfills a form whose fields depend on that type. Many of these fields are dropdowns.\nToday, buyers must scroll through dropdown lists to find the right value. As lists grow (vendors,\ncategories, plants, cost centres and similar master data), this becomes slow and error-prone. Another\nProcol client, M3M, already has searchable dropdowns on its intake form. Crompton has asked for\nthe same experience.\n2. Goals\n• Let buyers find and select any dropdown value on the Create Intake Request form by typing,\ninstead of scrolling.\n• Make the Request Condition dropdown searchable and ensure the correct dynamic form loads for\neach of the four request types.\n• Make every dropdown on the Create Intake Request form searchable, with consistent behaviour\n(same as M3M).\n• Support full keyboard operation of dropdowns (type, arrow keys, Enter).\n• Keep the form stable: no UI breaks, freezes or lag while searching or switching request types.\n3. Scope\n3.1 In scope\n• Navigation from the Intake module to the Create Intake Request page.\n• Request Title field and Request Condition dropdown on the Create Intake Request page.\n• The four Request Condition options and the dynamic form each one loads.\nPRD – Crompton – Intake Searchable Dropdowns Page 1\n• Search behaviour for all dropdown fields on the Create Intake Request form.\n• Keyboard navigation, focus, open/close behaviour and value persistence of dropdowns.\n• Mandatory-field validation for required dropdowns.\n• End-to-end creation of an intake request using searchable dropdowns.\n3.2 Out of scope\n• Approval workflow after the intake request is submitted.\n• Changes to the list of fields in each dynamic form (only their dropdown behaviour changes).\n• Intake List page features other than the entry point to Create Intake Request.\n• Roles other than Buyer.\n• Mobile app (web application only).\n4. Users, roles and access\nRole Access Notes\nBuyer (Crompton) Can open the Intake module and create\nintake requests\nMust be logged in and have Intake\naccess enabled for their account\nUser without Intake\naccess\nCannot reach Create Intake Request Not covered by this feature; behaviour\nunchanged\n5. User flow\n• 1. Buyer logs in to Procol.\n• 2. Buyer opens the Intake module from the main menu (lands on the Intake List page).\n• 3. Buyer clicks Create Intake Request.\n• 4. The Create Intake Request page opens showing the Request Title field and the Request\nCondition section.\n• 5. Buyer enters a Request Title.\n• 6. Buyer opens the Request Condition dropdown, optionally types to search, and selects a request\ntype.\n• 7. The form for that request type loads below.\n• 8. Buyer fills the form; every dropdown can be searched.\n• 9. Buyer saves / proceeds. Mandatory fields, including required dropdowns, are validated.\n6. Functional requirements\n6.1 Entry point and page layout\nID Requirement\nFR-01 The Intake module shall be available in the menu for buyers with Intake access.\nFR-02 The Intake List page shall have a Create Intake Request action. Clicking it opens the Create Intake\nRequest page.\nFR-03 The Create Intake Request page shall show, at minimum, a Request Title field and a Request\nCondition section on load.\nPRD – Crompton – Intake Searchable Dropdowns Page 2\nID Requirement\nFR-04 Request Title shall be a visible, editable text field that accepts free-text input.\nFR-05 Request Condition shall be a dropdown, shown with a dropdown (chevron) icon.\n6.2 Request Condition dropdown\nID Requirement\nFR-06 Opening Request Condition shall list exactly these four options:\n• Purchase Intake Request\n• BOQ Intake Request\n• Amendment Note for Approval (NFA)\n• General Note for Approval (NFA)\nFR-07 Request Condition shall have a search input inside the opened dropdown, and the user shall be able\nto type in it.\nFR-08 Search shall filter the options to those containing the typed text. Examples: \"Purchase\" → Purchase\nIntake Request; \"BOQ\" → BOQ Intake Request only; \"Amendment\" → Amendment Note for\nApproval (NFA); \"General\" → General Note for Approval (NFA).\nFR-09 The user shall be able to select an option from the filtered list; the selected value shall then show in\nthe Request Condition field.\n6.3 Dynamic forms by request type\nWhen a Request Condition is selected, the page shall load the sections and fields for that request\ntype. Switching type shall replace the form with the new type's fields without breaking the layout.\nID Request Condition Requirement\nFR-10 Purchase Intake Request Load the Purchase Intake Request fields/sections correctly, with\nno UI break.\nFR-11 BOQ Intake Request Load the BOQ (Bill of Quantities) Intake Request fields/sections\ncorrectly, with no UI break.\nFR-12 Amendment Note for Approval\n(NFA)\nLoad the Amendment NFA fields correctly.\nFR-13 General Note for Approval\n(NFA)\nLoad the General NFA fields correctly.\n6.4 Searchable dropdown behaviour (applies to every dropdown on the form)\nThese rules apply to the Request Condition dropdown and to every dropdown field inside each of the\nfour dynamic forms. Behaviour shall be the same as the M3M implementation.\nID Requirement\nFR-14 Search on every dropdown: every dropdown on the Create Intake Request form, for every request\ntype, shall show a search input inside the opened dropdown.\nFR-15 Real-time filtering: options shall filter as the user types, including on partial keywords (substring\nmatch).\nFR-16 Case-insensitive: search shall ignore letter case (e.g. \"purchase\" matches \"Purchase Intake\nRequest\").\nFR-17 Special characters: search text with special characters such as brackets shall not crash or break\nthe dropdown. Typing \"(NFA)\" shall show the NFA options.\nPRD – Crompton – Intake Searchable Dropdowns Page 3\nID Requirement\nFR-18 No results: if nothing matches (e.g. \"XYZ123\"), the dropdown shall show \"No results found\" and\nnothing shall be selectable.\nFR-19 Clear search: clearing the search text shall restore the full option list.\nFR-20 Auto-focus: when a dropdown opens, the cursor shall be in the search input so the user can type\nstraight away.\nFR-21 Independent search state: search text in one dropdown shall not carry over to another. Opening a\ndifferent dropdown shows its full list with an empty search box.\n6.5 Open, close and selection\nID Requirement\nFR-22 Clicking outside an open dropdown shall close it without selecting any option.\nFR-23 After a value is selected, it shall stay displayed in the field after the dropdown closes or the user\nclicks elsewhere.\n6.6 Keyboard support\nID Requirement\nFR-24 The user shall be able to type a keyword with the keyboard and see the list filter.\nFR-25 Up/Down arrow keys shall move the highlight through the (filtered) options.\nFR-26 Enter shall select the highlighted option. After a search, Enter with no manual highlight shall select\nthe first matching option.\n6.7 Validation\nID Requirement\nFR-27 Mandatory dropdown fields shall be marked as required.\nFR-28 If the user tries to save or proceed with a mandatory dropdown left empty, a validation error shall\nshow against that field and the request shall not be saved.\n6.8 End-to-end\nID Requirement\nFR-29 A buyer shall be able to create a complete intake request by choosing the Request Condition\nthrough search and filling all required fields through searchable dropdowns, with no UI breaks.\n7. Non-functional requirements\nID Category Requirement\nNFR-01 Performance Filtering shall feel instant while typing fast, including on dropdowns with many\noptions. No UI freeze or noticeable lag.\nNFR-02 Stability Selecting or switching request types and searching in dropdowns shall not\ncause layout breaks, overlapping elements or console-visible crashes.\nNFR-03 Consistency Every dropdown on the form shall look and behave the same way, matching\nthe M3M client's searchable dropdown.\nPRD – Crompton – Intake Searchable Dropdowns Page 4\nID Category Requirement\nNFR-04 Usability The dropdown shall be fully usable with mouse alone and with keyboard alone.\n8. Acceptance criteria\n• Buyer can reach Create Intake Request from the Intake module, and the page shows Request Title\nand Request Condition.\n• Request Condition lists the four options in FR-06, is searchable, and selecting each option loads\nthe right form.\n• Every dropdown on all four forms has a working search box that filters in real time, ignores case,\nhandles special characters, and shows \"No results found\" when nothing matches.\n• Clearing search restores the list; search text does not leak between dropdowns; the cursor is in the\nsearch box on open.\n• Outside click closes without selecting; selected values persist.\n• Arrow keys and Enter work for selection.\n• Empty mandatory dropdowns block save with a visible error.\n• A full intake request can be created end to end with searchable dropdowns and no UI issues.\n9. Assumptions and open questions\n• Assumption: search uses substring (\"contains\") matching, not only \"starts with\".\n• Assumption: the field lists for each dynamic form are unchanged; only dropdown behaviour\nchanges.\n• Open: exact field names inside each of the four dynamic forms are not listed in the source; confirm\nwith the Crompton configuration.\n• Open: which dropdown fields are mandatory for each request type.\n• Open: whether multi-select dropdowns exist on the form and how search behaves in them.\n• Open: the maximum expected number of options in the largest dropdown (for performance\nchecks).\nPRD – Crompton – Intake Searchable Dropdowns Page 5",
+  "module": "Intake",
+  "summary": "Crompton's Create Intake Request form gains searchable dropdowns matching the M3M implementation, including Request Condition and every dropdown in all four request-type-specific forms. The change covers filtering, keyboard selection, focus, value persistence, validation and end-to-end creation without changing the dynamic forms' field lists.",
+  "features": [
+    {
+      "title": "3. Scope",
+      "rules": [
+        {
+          "id": "R1",
+          "feature": "3. Scope",
+          "text": "The searchable dropdown change applies to the web application only, not the mobile app.",
+          "kind": "config"
+        },
+        {
+          "id": "R2",
+          "feature": "3. Scope",
+          "text": "The field lists in each dynamic form remain unchanged; only their dropdown behaviour changes.",
+          "kind": "integrity"
+        }
+      ]
+    },
+    {
+      "title": "4. Users, roles and access",
+      "rules": [
+        {
+          "id": "R3",
+          "feature": "4. Users, roles and access",
+          "text": "A Crompton Buyer who is logged in and has Intake access enabled can open the Intake module and create intake requests.",
+          "kind": "role"
+        },
+        {
+          "id": "R4",
+          "feature": "4. Users, roles and access",
+          "text": "A user without Intake access cannot reach Create Intake Request, and this behaviour remains unchanged.",
+          "kind": "role"
+        }
+      ]
+    },
+    {
+      "title": "6.1 Entry point and page layout",
+      "rules": [
+        {
+          "id": "R5",
+          "feature": "6.1 Entry point and page layout",
+          "text": "FR-01: The Intake module shall be available in the menu for buyers with Intake access.",
+          "kind": "role"
+        },
+        {
+          "id": "R6",
+          "feature": "6.1 Entry point and page layout",
+          "text": "Opening the Intake module from the main menu shall land the buyer on the Intake List page.",
+          "kind": "flow"
+        },
+        {
+          "id": "R7",
+          "feature": "6.1 Entry point and page layout",
+          "text": "FR-02: The Intake List page shall have a Create Intake Request action.",
+          "kind": "surface"
+        },
+        {
+          "id": "R8",
+          "feature": "6.1 Entry point and page layout",
+          "text": "FR-02: Clicking Create Intake Request shall open the Create Intake Request page.",
+          "kind": "flow"
+        },
+        {
+          "id": "R9",
+          "feature": "6.1 Entry point and page layout",
+          "text": "FR-03: The Create Intake Request page shall show, at minimum, a Request Title field and a Request Condition section on load.",
+          "kind": "surface"
+        },
+        {
+          "id": "R10",
+          "feature": "6.1 Entry point and page layout",
+          "text": "FR-04: Request Title shall be a visible, editable text field that accepts free-text input.",
+          "kind": "field"
+        },
+        {
+          "id": "R11",
+          "feature": "6.1 Entry point and page layout",
+          "text": "FR-05: Request Condition shall be a dropdown shown with a dropdown (chevron) icon.",
+          "kind": "field"
+        }
+      ]
+    },
+    {
+      "title": "6.2 Request Condition dropdown",
+      "rules": [
+        {
+          "id": "R12",
+          "feature": "6.2 Request Condition dropdown",
+          "text": "FR-06: Opening Request Condition shall list exactly four options: Purchase Intake Request, BOQ Intake Request, Amendment Note for Approval (NFA), and General Note for Approval (NFA).",
+          "kind": "limit"
+        },
+        {
+          "id": "R13",
+          "feature": "6.2 Request Condition dropdown",
+          "text": "FR-07: Request Condition shall have a search input inside the opened dropdown in which the user can type.",
+          "kind": "field"
+        },
+        {
+          "id": "R14",
+          "feature": "6.2 Request Condition dropdown",
+          "text": "FR-08: Request Condition search shall filter the options to those containing the typed text.",
+          "kind": "rule"
+        },
+        {
+          "id": "R15",
+          "feature": "6.2 Request Condition dropdown",
+          "text": "FR-08: Searching Request Condition for \"Purchase\" shall show Purchase Intake Request.",
+          "kind": "rule"
+        },
+        {
+          "id": "R16",
+          "feature": "6.2 Request Condition dropdown",
+          "text": "FR-08: Searching Request Condition for \"BOQ\" shall show BOQ Intake Request only.",
+          "kind": "rule"
+        },
+        {
+          "id": "R17",
+          "feature": "6.2 Request Condition dropdown",
+          "text": "FR-08: Searching Request Condition for \"Amendment\" shall show Amendment Note for Approval (NFA).",
+          "kind": "rule"
+        },
+        {
+          "id": "R18",
+          "feature": "6.2 Request Condition dropdown",
+          "text": "FR-08: Searching Request Condition for \"General\" shall show General Note for Approval (NFA).",
+          "kind": "rule"
+        },
+        {
+          "id": "R19",
+          "feature": "6.2 Request Condition dropdown",
+          "text": "FR-09: The user shall be able to select an option from the filtered Request Condition list.",
+          "kind": "rule"
+        },
+        {
+          "id": "R20",
+          "feature": "6.2 Request Condition dropdown",
+          "text": "FR-09: The selected value shall show in the Request Condition field.",
+          "kind": "surface"
+        }
+      ]
+    },
+    {
+      "title": "6.3 Dynamic forms by request type",
+      "rules": [
+        {
+          "id": "R21",
+          "feature": "6.3 Dynamic forms by request type",
+          "text": "Selecting a Request Condition shall load the sections and fields for that request type below the selector.",
+          "kind": "flow"
+        },
+        {
+          "id": "R22",
+          "feature": "6.3 Dynamic forms by request type",
+          "text": "Switching Request Condition shall replace the form with the new type's fields without breaking the layout.",
+          "kind": "flow"
+        },
+        {
+          "id": "R23",
+          "feature": "6.3 Dynamic forms by request type",
+          "text": "FR-10: Selecting Purchase Intake Request shall load the Purchase Intake Request fields/sections correctly, with no UI break.",
+          "kind": "flow"
+        },
+        {
+          "id": "R24",
+          "feature": "6.3 Dynamic forms by request type",
+          "text": "FR-11: Selecting BOQ Intake Request shall load the BOQ (Bill of Quantities) Intake Request fields/sections correctly, with no UI break.",
+          "kind": "flow"
+        },
+        {
+          "id": "R25",
+          "feature": "6.3 Dynamic forms by request type",
+          "text": "FR-12: Selecting Amendment Note for Approval (NFA) shall load the Amendment NFA fields correctly.",
+          "kind": "flow"
+        },
+        {
+          "id": "R26",
+          "feature": "6.3 Dynamic forms by request type",
+          "text": "FR-13: Selecting General Note for Approval (NFA) shall load the General NFA fields correctly.",
+          "kind": "flow"
+        }
+      ]
+    },
+    {
+      "title": "6.4 Searchable dropdown behaviour (applies to every dropdown on the form)",
+      "rules": [
+        {
+          "id": "R27",
+          "feature": "6.4 Searchable dropdown behaviour (applies to every dropdown on the form)",
+          "text": "Searchable dropdown behaviour shall apply to Request Condition and every dropdown field inside each of the four dynamic forms.",
+          "kind": "rule"
+        },
+        {
+          "id": "R28",
+          "feature": "6.4 Searchable dropdown behaviour (applies to every dropdown on the form)",
+          "text": "Searchable dropdown behaviour shall be the same as the M3M implementation.",
+          "kind": "rule"
+        },
+        {
+          "id": "R29",
+          "feature": "6.4 Searchable dropdown behaviour (applies to every dropdown on the form)",
+          "text": "FR-14: Every dropdown on the Create Intake Request form, for every request type, shall show a search input inside the opened dropdown.",
+          "kind": "field"
+        },
+        {
+          "id": "R30",
+          "feature": "6.4 Searchable dropdown behaviour (applies to every dropdown on the form)",
+          "text": "FR-15: Dropdown options shall filter in real time as the user types.",
+          "kind": "timing"
+        },
+        {
+          "id": "R31",
+          "feature": "6.4 Searchable dropdown behaviour (applies to every dropdown on the form)",
+          "text": "FR-15: Dropdown search shall match partial keywords using substring matching.",
+          "kind": "rule"
+        },
+        {
+          "id": "R32",
+          "feature": "6.4 Searchable dropdown behaviour (applies to every dropdown on the form)",
+          "text": "FR-16: Dropdown search shall ignore letter case.",
+          "kind": "rule"
+        },
+        {
+          "id": "R33",
+          "feature": "6.4 Searchable dropdown behaviour (applies to every dropdown on the form)",
+          "text": "FR-16: Searching for \"purchase\" shall match \"Purchase Intake Request\".",
+          "kind": "rule"
+        },
+        {
+          "id": "R34",
+          "feature": "6.4 Searchable dropdown behaviour (applies to every dropdown on the form)",
+          "text": "FR-17: Search text with special characters such as brackets shall not crash or break the dropdown.",
+          "kind": "rule"
+        },
+        {
+          "id": "R35",
+          "feature": "6.4 Searchable dropdown behaviour (applies to every dropdown on the form)",
+          "text": "FR-17: Typing \"(NFA)\" shall show the NFA options.",
+          "kind": "rule"
+        },
+        {
+          "id": "R36",
+          "feature": "6.4 Searchable dropdown behaviour (applies to every dropdown on the form)",
+          "text": "FR-18: If nothing matches, such as for \"XYZ123\", the dropdown shall show \"No results found\".",
+          "kind": "message"
+        },
+        {
+          "id": "R37",
+          "feature": "6.4 Searchable dropdown behaviour (applies to every dropdown on the form)",
+          "text": "FR-18: Nothing shall be selectable when the dropdown search has no matches.",
+          "kind": "rule"
+        },
+        {
+          "id": "R38",
+          "feature": "6.4 Searchable dropdown behaviour (applies to every dropdown on the form)",
+          "text": "FR-19: Clearing the search text shall restore the full option list.",
+          "kind": "rule"
+        },
+        {
+          "id": "R39",
+          "feature": "6.4 Searchable dropdown behaviour (applies to every dropdown on the form)",
+          "text": "FR-20: When a dropdown opens, the cursor shall be in the search input so the user can type straight away.",
+          "kind": "rule"
+        },
+        {
+          "id": "R40",
+          "feature": "6.4 Searchable dropdown behaviour (applies to every dropdown on the form)",
+          "text": "FR-21: Search text in one dropdown shall not carry over to another dropdown.",
+          "kind": "integrity"
+        },
+        {
+          "id": "R41",
+          "feature": "6.4 Searchable dropdown behaviour (applies to every dropdown on the form)",
+          "text": "FR-21: Opening a different dropdown shall show its full list with an empty search box.",
+          "kind": "rule"
+        }
+      ]
+    },
+    {
+      "title": "6.5 Open, close and selection",
+      "rules": [
+        {
+          "id": "R42",
+          "feature": "6.5 Open, close and selection",
+          "text": "FR-22: Clicking outside an open dropdown shall close it without selecting any option.",
+          "kind": "rule"
+        },
+        {
+          "id": "R43",
+          "feature": "6.5 Open, close and selection",
+          "text": "FR-23: After a value is selected, it shall stay displayed in the field after the dropdown closes.",
+          "kind": "integrity"
+        },
+        {
+          "id": "R44",
+          "feature": "6.5 Open, close and selection",
+          "text": "FR-23: After a value is selected, it shall stay displayed in the field when the user clicks elsewhere.",
+          "kind": "integrity"
+        }
+      ]
+    },
+    {
+      "title": "6.6 Keyboard support",
+      "rules": [
+        {
+          "id": "R45",
+          "feature": "6.6 Keyboard support",
+          "text": "FR-24: The user shall be able to type a keyword with the keyboard and see the list filter.",
+          "kind": "rule"
+        },
+        {
+          "id": "R46",
+          "feature": "6.6 Keyboard support",
+          "text": "FR-25: Up/Down arrow keys shall move the highlight through the filtered options.",
+          "kind": "rule"
+        },
+        {
+          "id": "R47",
+          "feature": "6.6 Keyboard support",
+          "text": "FR-26: Enter shall select the highlighted option.",
+          "kind": "rule"
+        },
+        {
+          "id": "R48",
+          "feature": "6.6 Keyboard support",
+          "text": "FR-26: After a search, Enter with no manual highlight shall select the first matching option.",
+          "kind": "rule"
+        }
+      ]
+    },
+    {
+      "title": "6.7 Validation",
+      "rules": [
+        {
+          "id": "R49",
+          "feature": "6.7 Validation",
+          "text": "FR-27: Mandatory dropdown fields shall be marked as required.",
+          "kind": "field"
+        },
+        {
+          "id": "R50",
+          "feature": "6.7 Validation",
+          "text": "FR-28: Trying to save with a mandatory dropdown left empty shall show a validation error against that field.",
+          "kind": "rule"
+        },
+        {
+          "id": "R51",
+          "feature": "6.7 Validation",
+          "text": "FR-28: Trying to save with a mandatory dropdown left empty shall not save the request.",
+          "kind": "rule"
+        },
+        {
+          "id": "R52",
+          "feature": "6.7 Validation",
+          "text": "FR-28: Trying to proceed with a mandatory dropdown left empty shall show a validation error against that field.",
+          "kind": "rule"
+        },
+        {
+          "id": "R53",
+          "feature": "6.7 Validation",
+          "text": "FR-28: Trying to proceed with a mandatory dropdown left empty shall not save the request.",
+          "kind": "rule"
+        },
+        {
+          "id": "R54",
+          "feature": "6.7 Validation",
+          "text": "Saving or proceeding shall validate mandatory fields, including required dropdowns.",
+          "kind": "rule"
+        }
+      ]
+    },
+    {
+      "title": "6.8 End-to-end",
+      "rules": [
+        {
+          "id": "R55",
+          "feature": "6.8 End-to-end",
+          "text": "FR-29: A buyer shall be able to create a complete intake request by choosing Request Condition through search and filling all required fields through searchable dropdowns, with no UI breaks.",
+          "kind": "flow"
+        }
+      ]
+    },
+    {
+      "title": "7. Non-functional requirements",
+      "rules": [
+        {
+          "id": "R56",
+          "feature": "7. Non-functional requirements",
+          "text": "NFR-01: Filtering shall feel instant while typing fast, including on dropdowns with many options.",
+          "kind": "timing"
+        },
+        {
+          "id": "R57",
+          "feature": "7. Non-functional requirements",
+          "text": "NFR-01: Filtering shall cause no UI freeze or noticeable lag.",
+          "kind": "rule"
+        },
+        {
+          "id": "R58",
+          "feature": "7. Non-functional requirements",
+          "text": "NFR-02: Selecting request types shall not cause layout breaks.",
+          "kind": "rule"
+        },
+        {
+          "id": "R59",
+          "feature": "7. Non-functional requirements",
+          "text": "NFR-02: Selecting request types shall not cause overlapping elements.",
+          "kind": "rule"
+        },
+        {
+          "id": "R60",
+          "feature": "7. Non-functional requirements",
+          "text": "NFR-02: Selecting request types shall not cause console-visible crashes.",
+          "kind": "rule"
+        },
+        {
+          "id": "R61",
+          "feature": "7. Non-functional requirements",
+          "text": "NFR-02: Switching request types shall not cause layout breaks.",
+          "kind": "rule"
+        },
+        {
+          "id": "R62",
+          "feature": "7. Non-functional requirements",
+          "text": "NFR-02: Switching request types shall not cause overlapping elements.",
+          "kind": "rule"
+        },
+        {
+          "id": "R63",
+          "feature": "7. Non-functional requirements",
+          "text": "NFR-02: Switching request types shall not cause console-visible crashes.",
+          "kind": "rule"
+        },
+        {
+          "id": "R64",
+          "feature": "7. Non-functional requirements",
+          "text": "NFR-02: Searching in dropdowns shall not cause layout breaks.",
+          "kind": "rule"
+        },
+        {
+          "id": "R65",
+          "feature": "7. Non-functional requirements",
+          "text": "NFR-02: Searching in dropdowns shall not cause overlapping elements.",
+          "kind": "rule"
+        },
+        {
+          "id": "R66",
+          "feature": "7. Non-functional requirements",
+          "text": "NFR-02: Searching in dropdowns shall not cause console-visible crashes.",
+          "kind": "rule"
+        },
+        {
+          "id": "R67",
+          "feature": "7. Non-functional requirements",
+          "text": "NFR-03: Every dropdown on the form shall look and behave the same way, matching the M3M client's searchable dropdown.",
+          "kind": "rule"
+        },
+        {
+          "id": "R68",
+          "feature": "7. Non-functional requirements",
+          "text": "NFR-04: The dropdown shall be fully usable with mouse alone.",
+          "kind": "rule"
+        },
+        {
+          "id": "R69",
+          "feature": "7. Non-functional requirements",
+          "text": "NFR-04: The dropdown shall be fully usable with keyboard alone.",
+          "kind": "rule"
+        }
+      ]
+    }
+  ],
+  "known": [],
+  "openQuestions": [
+    "§9: What are the exact field names inside each of the four dynamic forms in the Crompton configuration?",
+    "§9: Which dropdown fields are mandatory for each request type?",
+    "§9: Do multi-select dropdowns exist on the form, and how should search behave in them?",
+    "§9: What is the maximum expected number of options in the largest dropdown for performance checks?",
+    "§7 NFR-01: What measurable response-time threshold defines \"instant\" filtering and \"noticeable lag\"?",
+    "§6.4 and §7 NFR-03: Which M3M implementation or baseline should be used to verify matching dropdown appearance and behaviour?"
+  ],
+  "readQuestions": [
+    "§9: What are the exact field names inside each of the four dynamic forms in the Crompton configuration?",
+    "§9: Which dropdown fields are mandatory for each request type?",
+    "§9: Do multi-select dropdowns exist on the form, and how should search behave in them?",
+    "§9: What is the maximum expected number of options in the largest dropdown for performance checks?",
+    "§7 NFR-01: What measurable response-time threshold defines \"instant\" filtering and \"noticeable lag\"?",
+    "§6.4 and §7 NFR-03: Which M3M implementation or baseline should be used to verify matching dropdown appearance and behaviour?"
+  ],
+  "testData": [
+    "FR-08 — search \"Purchase\": expected Purchase Intake Request.",
+    "FR-08 — search \"BOQ\": expected BOQ Intake Request only.",
+    "FR-08 — search \"Amendment\": expected Amendment Note for Approval (NFA).",
+    "FR-08 — search \"General\": expected General Note for Approval (NFA).",
+    "FR-16 — search \"purchase\": expected \"Purchase Intake Request\" for case-insensitive matching.",
+    "FR-17 — search \"(NFA)\": expected the NFA options for special-character handling.",
+    "FR-18 — search \"XYZ123\": expected \"No results found\" and nothing selectable."
+  ],
+  "prdCases": [],
+  "note": "1 case added for PRD cases or rules the first pass missed. Self-review changed 26 cases."
+}

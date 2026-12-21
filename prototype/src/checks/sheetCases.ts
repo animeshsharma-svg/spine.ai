@@ -227,6 +227,15 @@ export function addSheetCases(list: Array<Omit<SheetCase, "sheet" | "layer"> & {
   save();
   return added;
 }
+/** Change one case where it stands (its place in the sheet kept — addSheetCases moves a replaced case to the end). */
+export function updateSheetCase(sheet: string, id: string, patch: Partial<SheetCase>): boolean {
+  const store = load();
+  const c = store.cases.find((x) => x.sheet === sheet && x.id.toUpperCase() === id.toUpperCase());
+  if (!c) return false;
+  Object.assign(c, patch);
+  save();
+  return true;
+}
 /** The next free id in a typed sheet: TYP-001, TYP-002 … */
 /** Drop cases from a sheet (the review step's "drop"); the sheet's count follows. */
 export function removeSheetCases(sheet: string, ids: string[]): number {
@@ -533,7 +542,9 @@ export function sheetPrep(c: SheetCase): SheetPrep | null {
   const ev = Object.entries(SETUP_EVENTS).find(([id, e]) => ids.includes(id) || e.names.test(pre))?.[1];
   if (ev && !ev.state) return { prepared: false, state: "none", screen: "summary", screenWhat: "the event", technical: false, why: ev.setup, unbuilt: ev.note ?? "the API set-up does not build this event yet" };
   // a case that creates its event (the create screen, a PR) needs nothing built
-  const creates = c.steps.some((s) => /click the blue "create event"|purchase items|^from the left menu click "purchase requisitions"/i.test(s)) && !ev;
+  // "Create a new single stage RFQ event …" too (15 Dec: a built flow's standalone step missed the rule, and "the vendors
+  // … bid" in its pre-conditions then started it from an API-built event with a bid, on Master QCS)
+  const creates = c.steps.some((s) => /click the blue "create event"|purchase items|^from the left menu click "purchase requisitions"|^create (a )?new\b.*\b(event|rfq|rfp|rfi|auction)\b/i.test(s)) && !ev;
   if (creates) return null;
   let state = ev?.state ?? stateFromWords(pre);
   if (!state) return null;

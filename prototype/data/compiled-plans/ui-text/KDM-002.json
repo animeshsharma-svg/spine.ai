@@ -1,0 +1,68 @@
+{
+ "meta": {
+  "caseId": "KDM-002",
+  "title": "Field read-only on a KFIN invoice.",
+  "sig": "6b4c20d60de8",
+  "group": "KDM",
+  "sheet": "kfin-document-match-all-105-cases-asked--v1",
+  "compiledAt": "2026-12-16T12:44:41.271Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "unconfirmed label \"Matching Status\" in an absence check (expect_count) — a name the product does not use is always absent, so this proves nothing until the label is confirmed"
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "dropped the question \"In the current Buyer portal session, open the Invoices screen and click the KFIN\" — the browser is already signed in as the company's QA buyer and test values are the run's to make up",
+   "dropped the question \"In the current Buyer portal session, open the Invoices screen and click the KFIN\" — the browser is already signed in as the company's QA buyer and test values are the run's to make up",
+   "coverage partial: unconfirmed label \"Matching Status\" in an absence check (expect_count) — a name the product does not use is always absent, so this proves nothing until the label is confirmed",
+   "can only test part of this — a generic step relies on a label not yet confirmed from the app"
+  ],
+  "source": "llm",
+  "steps": 4,
+  "stepNames": [
+   "expect_text",
+   "do_on_screen",
+   "expect_count",
+   "expect_count"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "KDM-002 — KFIN invoice Matching Status is read-only",
+  "steps": [
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "INV-POK-001"
+    },
+    "note": "Confirm that the specified invoice is open."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On INV-POK-001, click Matching Status on the invoice header and verify that nothing opens and the field remains read-only and cannot be edited; then click Matching Status on a line of the same invoice and verify the same behavior. Pass only when the screen proves both fields are read-only."
+    },
+    "note": "Check the header first and the line second, including the absence of an editor, drawer, or dialog."
+   },
+   {
+    "step": "expect_count",
+    "args": {
+     "role": "textbox",
+     "name": "Matching Status",
+     "count": 0
+    },
+    "note": "Assert that neither click exposes a Matching Status text editor."
+   },
+   {
+    "step": "expect_count",
+    "args": {
+     "role": "combobox",
+     "name": "Matching Status",
+     "count": 0
+    },
+    "note": "Assert that Matching Status is not exposed as an editable dropdown."
+   }
+  ]
+ }
+}

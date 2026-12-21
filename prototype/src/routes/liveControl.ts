@@ -99,7 +99,7 @@ export const handle: RouteHandler = async (ctx) => {
       ctx.json({ error: "no browser run is going, so there is nothing to take control of" }, 409);
       return true;
     }
-    const runId = running?.label.match(/\b((?:plan|ui|explore|uicase)-[\w-]+)\b/)?.[1];
+    const runId = running?.label.match(/\b((?:plan|ui|explore|uicase|sheet)-[\w-]+)\b/)?.[1];
     writeFileSync(CONTROL, JSON.stringify({ held: want, at: Date.now(), ...(runId ? { runId } : {}) }));
     console.log(`[live-control] ${want ? "the tester took control of" : "the tester handed back"} ${running?.label ?? "the browser"}`);
     ctx.json({ held: want, running: running ? running.label : null });
@@ -115,7 +115,7 @@ export const handle: RouteHandler = async (ctx) => {
     const b = await ctx.body();
     const runId = String(b?.runId ?? "");
     const text = String(b?.text ?? "").replace(/\s+/g, " ").trim().slice(0, 500);
-    if (!/^(plan|ui|explore|uicase)-[\w-]{3,60}$/.test(runId) || !text) return ctx.json({ ok: false, error: "send the run's id and a message" }, 400), true;
+    if (!/^(plan|ui|explore|uicase|sheet)-[\w-]{3,60}$/.test(runId) || !text) return ctx.json({ ok: false, error: "send the run's id and a message" }, 400), true;
     appendFileSync(join(PLANS, `${runId}-told.jsonl`), JSON.stringify({ text, at: Date.now() }) + "\n");
     console.log(`[live-say] a message for ${runId}: ${text.slice(0, 80)}`);
     ctx.json({ ok: true });

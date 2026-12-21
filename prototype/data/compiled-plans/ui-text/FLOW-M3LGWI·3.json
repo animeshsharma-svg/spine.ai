@@ -1,0 +1,73 @@
+{
+ "meta": {
+  "caseId": "FLOW-M3LGWI·3",
+  "title": "Pr->event — 3 of 4: Award",
+  "sig": "3cddd5e9fd7d",
+  "group": "FLOW-M3LGWI·3",
+  "sheet": "regression",
+  "compiledAt": "2026-12-13T17:19:27.128Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`"
+  ],
+  "source": "llm",
+  "steps": 6,
+  "stepNames": [
+   "open_prepared",
+   "expect_qcs_ranks",
+   "award_event",
+   "expect_awarded",
+   "do_on_screen",
+   "expect_awarded"
+  ],
+  "state": "closed_two_bids",
+  "screen": "master_qcs",
+  "ms": 0
+ },
+ "plan": {
+  "title": "Award all PR-event items to L1",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Open the existing closed event with both vendor bids."
+   },
+   {
+    "step": "expect_qcs_ranks",
+    "args": {
+     "order": "lowest",
+     "atLeast": 2
+    },
+    "note": "Verify that the lower quoted amounts determine L1 before awarding."
+   },
+   {
+    "step": "award_event",
+    "args": {
+     "vendor": "lowest"
+    },
+    "note": "Allocate each line's entire quantity to L1 and submit the award proposal."
+   },
+   {
+    "step": "expect_awarded",
+    "args": {},
+    "note": "Confirm that the proposal was created and submitted."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Inspect the submitted award proposal and verify that every line's full requested quantity is awarded to QA_Platform Vendor 2 1790821112465, the L1 vendor at 90 per unit; approve it if approval is requested from the buyer, and stop with the proposal showing approval in progress or a final award."
+    },
+    "note": "Check the proposal's awarded quantities and handle approval only when requested."
+   },
+   {
+    "step": "expect_awarded",
+    "args": {},
+    "note": "Confirm that the submitted award remains recorded after the quantity and approval checks."
+   }
+  ]
+ }
+}

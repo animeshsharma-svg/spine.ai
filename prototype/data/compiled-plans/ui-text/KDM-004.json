@@ -1,0 +1,109 @@
+{
+ "meta": {
+  "caseId": "KDM-004",
+  "title": "Same as DM_003 using the seeded invoice.",
+  "sig": "386bf87f7b7d",
+  "group": "KDM",
+  "sheet": "kfin-document-match-all-105-cases-asked--v1",
+  "compiledAt": "2026-12-16T12:56:21.085Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "dropped the question \"Open the Buyer portal's Invoices screen in the current signed-in session; remain\" — the browser is already signed in as the company's QA buyer and test values are the run's to make up",
+   "dropped the question \"Open the Buyer portal's Invoices screen in the current signed-in session; remain\" — the browser is already signed in as the company's QA buyer and test values are the run's to make up"
+  ],
+  "source": "llm",
+  "steps": 10,
+  "stepNames": [
+   "click",
+   "do_on_screen",
+   "expect_text",
+   "go_to",
+   "click",
+   "expect_text",
+   "expect_text",
+   "do_on_screen",
+   "expect_text",
+   "expect_table"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "KDM-004 — Seeded invoice mismatch alert",
+  "steps": [
+   {
+    "step": "click",
+    "args": {
+     "text": "INV-POK-001"
+    },
+    "note": "Open the exact invoice specified by the tester."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On INV-POK-001 details, verify that no mismatch alert icon appears; check any displayed match issues if it shows Mismatched, but report that state as a failed Matched precondition and remain on its details."
+    },
+    "note": "Check icon absence without accepting the previously observed Mismatched state."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Matched"
+    },
+    "note": "Assert the required Matched state explicitly."
+   },
+   {
+    "step": "go_to",
+    "args": {
+     "screen": "back"
+    },
+    "note": "Return to Invoices as instructed."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "NS/26-27/004"
+    },
+    "note": "Open the seeded Received, Mismatched invoice."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Received"
+    },
+    "note": "Verify the seeded invoice's receipt state."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Mismatched"
+    },
+    "note": "Verify the state in which the alert icon must appear."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On NS/26-27/004 invoice details, locate and click the mismatch alert icon; stop on the open Match with PO drawer."
+    },
+    "note": "Exercise the icon-only control using the tester's confirmed flow."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Match with PO"
+    },
+    "note": "Assert that the expected drawer opened."
+   },
+   {
+    "step": "expect_table",
+    "args": {
+     "within": "Match with PO",
+     "min": 1
+    },
+    "note": "Assert that the drawer contains at least one data row."
+   }
+  ]
+ }
+}

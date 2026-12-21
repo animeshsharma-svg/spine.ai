@@ -1,0 +1,172 @@
+{
+ "meta": {
+  "caseId": "DM_081",
+  "title": "Bank Name passes when one contains the other; SBI != State Bank of India.",
+  "group": "DM_081",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:07:11.430Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Supply the missing S9 reference Bank Name and IFSC, and identify the Draft vendor invoice created by DM_080 on the Test PO.",
+   "Unconfirmed drawer warning label: Bank Name.",
+   "unconfirmed label \"Bank Name\" in an absence check (expect_text) — a name the product does not use is always absent, so this proves nothing until the label is confirmed"
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "coverage partial: unconfirmed label \"Bank Name\" in an absence check (expect_text) — a name the product does not use is always absent, so this proves nothing until the label is confirmed",
+   "can only test part of this — no step for: Supply the missing S9 reference Bank Name and IFSC, and identify the Draft vendor invoice created by DM_080 on the Test PO.; Unconfirmed drawer warning label: Bank Name."
+  ],
+  "source": "llm",
+  "steps": 17,
+  "stepNames": [
+   "ask_tester",
+   "switch_portal",
+   "do_on_screen",
+   "wait",
+   "press",
+   "do_on_screen",
+   "expect_text",
+   "do_on_screen",
+   "wait",
+   "press",
+   "do_on_screen",
+   "expect_text",
+   "do_on_screen",
+   "wait",
+   "press",
+   "do_on_screen",
+   "expect_text"
+  ],
+  "ms": 58275
+ },
+ "plan": {
+  "title": "DM_081 Bank Name containment matching",
+  "steps": [
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Provide the S9 test Bank Name and IFSC and identify the DM_080 Draft vendor invoice on the Test PO; the assumed account is 50100123456789."
+    },
+    "note": "Obtain the missing reference data and invoice identity without requesting a buyer login or company."
+   },
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "vendor"
+    },
+    "note": "Perform the invoice edits in the supplier portal."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open Invoices from the vendor portal’s left menu, open the Draft invoice identified by the tester, restore Bank IFSC Code to the supplied test IFSC and save, then set Bank Name to hdfc and save; stop on that invoice."
+    },
+    "note": "Reach the prerequisite invoice and establish the first containment-match input."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 10
+    },
+    "note": "Allow matching to update after saving."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh before reading the persisted matching result."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Confirm the refreshed invoice retains Bank Name hdfc, click the alert icon next to Matching Status, and verify the Match with PO drawer reports no bank issue; leave the drawer open."
+    },
+    "note": "Observe the actual matching result for the shorter, case-insensitive bank name."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Bank Name",
+     "present": false,
+     "within": "Match with PO"
+    },
+    "note": "Assert that no Bank Name warning appears in the matching drawer."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Close the matching drawer, set this invoice’s Bank Name to HDFC Bank Ltd and save; stop on the invoice."
+    },
+    "note": "Test the longer bank-name variant against the same reference details."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 10
+    },
+    "note": "Allow matching to update."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Reload the saved invoice and matching result."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Confirm the refreshed invoice retains Bank Name HDFC Bank Ltd, open the Matching Status alert’s Match with PO drawer, and verify it reports no bank issue; leave the drawer open."
+    },
+    "note": "Observe the passing containment result for the longer name."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Bank Name",
+     "present": false,
+     "within": "Match with PO"
+    },
+    "note": "Assert that the longer HDFC variant produces no Bank Name warning."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Close the matching drawer, set this invoice’s Bank Name to ICICI Bank and save; stop on the invoice."
+    },
+    "note": "Introduce a genuinely different bank name while keeping the reference IFSC unchanged."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 10
+    },
+    "note": "Allow the mismatch result to update."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh before checking the mismatch."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Confirm the refreshed invoice retains Bank Name ICICI Bank, click the alert icon next to Matching Status, and verify the Match with PO drawer contains a Bank Name mismatch warning; leave the drawer open."
+    },
+    "note": "Observe the required negative matching outcome."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Bank Name",
+     "within": "Match with PO"
+    },
+    "note": "Assert that the drawer identifies Bank Name as a matching issue."
+   }
+  ]
+ }
+}

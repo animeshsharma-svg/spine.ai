@@ -10,9 +10,9 @@
  *   structure.json          the PRD read into rules (frozen: a change to the WRITER is measured on the same rules;
  *                           --restructure reads the PRD again)
  *
- *   npx tsx scripts/prd-eval.ts --fixture <name> --label baseline            generate, judge, report
- *   npx tsx scripts/prd-eval.ts --fixture <name> --label old --cases <file>  judge cases written before (a run-cases set)
- *   npx tsx scripts/prd-eval.ts --fixture <name> --compare                   every run of the fixture, side by side
+ *   npx tsx scripts/prd-eval.ts --fixture crompton --label baseline            generate, judge, report
+ *   npx tsx scripts/prd-eval.ts --fixture crompton --label old --cases <file>  judge cases written before (a run-cases set)
+ *   npx tsx scripts/prd-eval.ts --fixture crompton --compare                   every run of the fixture, side by side
  *
  * Judging: each golden case gets the 6 generated cases nearest in meaning (embeddings), and a judge says full /
  * partial / miss with the ids and a reason. Generated cases no golden case matched are sorted by a judge into useful /
@@ -55,9 +55,11 @@ mkdirSync(OUT, { recursive: true });
 
 export const TARGETS = {
   recallFull: 0.95, ratio: 1.3, runnable: 0.95, p0Share: 0.25, contradictions: 0, coverageFalseNeg: 0,
-  // benchmark PRD (15 Dec): golden cases covered by a case QA can run alone; harness cases; placeholders in
+  // GEMSL benchmark (15 Dec): golden cases covered by a case QA can run alone; harness cases; placeholders in
   // expected results; every "for each" variant getting the same checks
   runnableRecall: 0.95, harnessShare: 0.1, placeholders: 0, variantGaps: 0,
+  // auction benchmark (15 Dec): variants per case, an E2E case per main flow, no invented names, isolation + races P0
+  maxVariants: 5, e2eFlowsMissing: 0, inventedNames: 0, secConcAtP0: 1,
 };
 
 /** The fixture's "for each" variants (tabs, request types…): eval/fixtures/<name>/variants.json or --variants "A, B". */
@@ -67,9 +69,24 @@ const variantsGiven = (): string[] => {
   const f = join(FIX, "variants.json");
   return existsSync(f) ? JSON.parse(readFileSync(f, "utf8")) : [];
 };
+/** The fixture's main flows, one E2E case each: eval/fixtures/<name>/flows.json or --flows "Forward Dutch, Reverse Dutch". */
+const flowsGiven = (): string[] => {
+  const cli = arg("flows");
+  if (cli) return cli.split(",").map((v) => v.trim()).filter(Boolean);
+  const f = join(FIX, "flows.json");
+  return existsSync(f) ? JSON.parse(readFileSync(f, "utf8")) : [];
+};
+let prdTextCache: string | undefined;
+/** The PRD's own text, for the invented-names check (read once). */
+const prdText = (): string => {
+  if (prdTextCache !== undefined) return prdTextCache;
+  const src = fileIn("prd", ["pdf", "md", "txt", "docx"]);
+  return (prdTextCache = src ? tidyText(textOf(src, readFileSync(src))) : "");
+};
+const shapeOpts = () => ({ variants: variantsGiven(), flows: flowsGiven(), prdText: prdText() });
 /** A report with the shape checks (prd-eval-shape.ts) added: metrics merged, lists under "shape". */
 const withShape = (r: any) => {
-  const s = shapeOf(r.cases ?? [], r.matches ?? [], { variants: variantsGiven() });
+  const s = shapeOf(r.cases ?? [], r.matches ?? [], shapeOpts());
   return { ...r, metrics: { ...r.metrics, ...s.metrics }, shape: s.lists };
 };
 
@@ -108,7 +125,9 @@ const jsonOf = (raw: string): any => {
     return null;
   }
 };
-const fileIn = (base: string, exts: string[]) => exts.map((e) => join(FIX, `${base}.${e}`)).find(existsSync);
+function fileIn(base: string, exts: string[]) {
+  return exts.map((e) => join(FIX, `${base}.${e}`)).find(existsSync);
+}
 async function pool<T, R>(items: T[], n: number, fn: (x: T, i: number) => Promise<R>): Promise<R[]> {
   const out: R[] = new Array(items.length);
   let next = 0;
@@ -260,7 +279,7 @@ async function main() {
   const runnable = cases.filter((c) => !harness.includes(c) && !blocked.includes(c)).length;
   const contra = cases.map((c) => ({ id: c.id, issues: contradictions(c) })).filter((x) => x.issues.length);
   const kinds = (k: string) => Object.values(sorted).filter((s) => s.kind === k).length;
-  const shape = shapeOf(cases, matches, { variants: variantsGiven() });
+  const shape = shapeOf(cases, matches, shapeOpts());
   const report = {
     fixture: name,
     label,
@@ -336,6 +355,10 @@ function table(runs: any[]): string {
     ["Groups stopped at the 10-case cap", (r) => has(r, "cappedGroups") ? String(r.metrics.cappedGroups) : "—", "0"],
     ["Edge share (plain sorting typed Edge)", (r) => has(r, "edgeShare") ? `${pct(r.metrics.edgeShare)} (${r.metrics.sortAsEdge})` : "—", ""],
     ["Priority inversions (edge above core)", (r) => has(r, "priorityInversions") ? String(r.metrics.priorityInversions) : "—", "0"],
+    ["Max variants in one case", (r) => has(r, "maxVariants") ? `${r.metrics.maxVariants} (${r.metrics.casesOver5Variants} cases over 5)` : "—", `≤ ${TARGETS.maxVariants}`],
+    ["End-to-end cases (main flows without one)", (r) => has(r, "e2eCases") ? `${r.metrics.e2eCases} (${r.metrics.e2eFlowsMissing} flows missing)` : "—", "≥ 1 per flow"],
+    ["Invented client / org names", (r) => has(r, "inventedNames") ? String(r.metrics.inventedNames) : "—", "0"],
+    ["Security / concurrency cases at P0", (r) => has(r, "secConcAtP0") ? `${pct(r.metrics.secConcAtP0)} (all floor kinds ${pct(r.metrics.floorAtP0)})` : "—", "100%"],
   ];
   const head = `| Metric | ${runs.map((r) => `${r.label} (${r.at.slice(5, 16).replace("T", " ")})`).join(" | ")} | Target |`;
   const sep = `|---|${runs.map(() => "---").join("|")}|---|`;
@@ -372,6 +395,10 @@ function shapeDetails(r: any): string {
     ...sec(`Variant gaps (${s.variants.join(" / ")})`, s.variantGaps.map((g: any) => `- ${g.variant} has no "${g.missing}" (seen on ${g.seenOn.join(", ")}, e.g. ${g.example})`)),
     ...sec("Plain sorting typed Edge", s.sortAsEdge.length ? [`- ${s.sortAsEdge.join(", ")}`] : []),
     ...sec("Priority inversions", s.priorityInversions.map((p: any) => `- ${p.group}: ${p.edge} is ${p.edgePriority} but the core case ${p.core} is ${p.corePriority}`)),
+    ...sec("Cases over 5 variants", (s.overCap ?? []).map((v: any) => `- ${v.id}: ${v.n} variants — ${title(v.id)}`)),
+    ...sec("Main flows and their end-to-end cases", (s.e2eFlows ?? []).map((f: any) => `- ${f.flow}: ${f.ids.length ? f.ids.join(", ") : "NONE"}`)),
+    ...sec("Invented client / org names", s.inventedNames ?? []),
+    ...sec("Floor cases not at P0", (s.floorNotP0 ?? []).map((x: any) => `- ${x.id} ${x.priority} (${x.why}): ${title(x.id)}`)),
   ].join("\n").trim();
 }
 

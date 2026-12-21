@@ -1,0 +1,168 @@
+{
+ "meta": {
+  "caseId": "DM_091",
+  "title": "Full on Line A but nothing on Line B stays Partially Invoiced.",
+  "group": "DM_091",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:08:02.288Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Determine which invoice PDF to use: the case supplies only Line A's Quantity Invoiced, not an invoice file or a confirmed manual invoice-creation method."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: Determine which invoice PDF to use: the case supplies only Line A's Quantity Invoiced, not an invoice file or a confirmed manual invoice-creation method."
+  ],
+  "source": "llm",
+  "steps": 17,
+  "stepNames": [
+   "go_to",
+   "click",
+   "do_on_screen",
+   "click",
+   "ask_tester",
+   "do_on_screen",
+   "wait",
+   "press",
+   "do_on_screen",
+   "wait",
+   "press",
+   "click",
+   "wait",
+   "go_to",
+   "click",
+   "do_on_screen",
+   "expect_text"
+  ],
+  "ms": 29834
+ },
+ "plan": {
+  "title": "DM_091 — Uninvoiced Line B keeps PO partially invoiced",
+  "steps": [
+   {
+    "step": "go_to",
+    "args": {
+     "screen": "path",
+     "path": "/purchase-orders"
+    },
+    "note": "Use the already signed-in buyer session without changing company or creating another PO."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "PO-IS"
+    },
+    "note": "Open the existing PO from DM_090."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Inspect PO-IS's Invoice tab and confirm the existing 400 invoice is Submitted; return to PO-IS without changing it."
+    },
+    "note": "Verify the prerequisite before adding the new invoice."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Upload Invoice"
+    },
+    "note": "Open the requested invoice-upload drawer."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Provide the invoice PDF for this PO-IS case, which invoices Line A and leaves Line B uninvoiced."
+    },
+    "note": "The case does not identify a PDF; do not substitute an unrelated fixture."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Attach the tester-provided invoice PDF in the open Upload Invoice drawer and save the upload; stop when the drawer closes and the upload is recorded."
+    },
+    "note": "Complete the upload using the supplied file and the drawer's actual controls."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 60
+    },
+    "note": "Allow invoice processing as specified."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh the page after processing."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the newly uploaded invoice from PO-IS's Invoice tab, set Line A's Quantity Invoiced to 600, leave Line B uninvoiced, and save; verify the saved Line A quantity is 600."
+    },
+    "note": "Edit the new invoice rather than the existing Submitted 400 invoice."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 10
+    },
+    "note": "Wait after saving the quantity."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Reload the saved invoice before submission."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Submit Invoice"
+    },
+    "note": "Submit the additional Line A invoice."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 15
+    },
+    "note": "Allow the PO invoice status to update."
+   },
+   {
+    "step": "go_to",
+    "args": {
+     "screen": "path",
+     "path": "/purchase-orders"
+    },
+    "note": "Return to the PO list to reopen the record."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "PO-IS"
+    },
+    "note": "Read the persisted PO state."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Locate PO-IS's Invoice Status and verify it reads Partially Invoiced, with Line B still having no invoiced quantity; leave the status visible."
+    },
+    "note": "Check the actual status field and the uninvoiced line, not an unrelated status elsewhere."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Partially Invoiced"
+    },
+    "note": "Assert the expected final status remains visible on the reopened PO."
+   }
+  ]
+ }
+}

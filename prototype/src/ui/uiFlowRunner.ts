@@ -27,6 +27,7 @@ import { acquireBrowser, setSlotProgress, setSlotHeaded, setSlotAsk, clearSlotAs
 import { mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, renameSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { NO_WAIT_MS, unattended } from "../checks/unattended.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const UI_TESTS_DIR = join(here, "..", "..", "..", "procol-ui-tests");
@@ -358,6 +359,7 @@ export function runUiPlan(
   opts: { plan: unknown; companyId: number; runId?: string; headed?: boolean; showLogin?: boolean; slowMo?: number; warm?: boolean; discover?: boolean; converse?: boolean; askMs?: number; settingsApplied?: string[]; /** real vendors a Build-your-own-flow case may invite (13 Dec) */ allowVendors?: string[] },
   emit: (e: UiRunEvent) => void,
 ): { stop: () => void } {
+  const askMs = unattended() ? Math.min(opts.askMs ?? NO_WAIT_MS, NO_WAIT_MS) : opts.askMs;
   const dir = join(UI_TESTS_DIR, ".plans");
   mkdirSync(dir, { recursive: true });
   const runId = opts.runId ?? `plan-${Date.now().toString(36)}`;
@@ -383,10 +385,11 @@ export function runUiPlan(
     // sooner and the case ends "Couldn't tell" (two awarding cases lost 15 min each, 5 Nov).
     // …and a step that got stuck holds the browser for the same time, not its own ten minutes: every stuck step of
     // every sheet case waited ten minutes for an answer nobody could give (24 Nov — the hold has its own variable).
-    ...(opts.askMs ? { UI_EXPLORE_ASK_MS: String(opts.askMs), UI_FAIL_HOLD_MS: String(opts.askMs) } : {}),
+    // …and with "Unattended runs" on (checks/unattended.ts, 19 Dec 2026) EVERY run is such a run: nothing waits for a person
+    ...(askMs ? { UI_EXPLORE_ASK_MS: String(askMs), UI_FAIL_HOLD_MS: String(askMs) } : {}),
     // …and its explorer (a do_on_screen part) gets 12 moves, not 30 + "keep going?" rounds nobody answers: DEG-022
     // went round the Add Product form for 10 min after a 2-min question and the case was cut with no result (3 Dec)
-    ...(opts.askMs ? { UI_EXPLORE_STEPS: process.env.UI_EXPLORE_STEPS ?? "12" } : {}),
+    ...(askMs ? { UI_EXPLORE_STEPS: process.env.UI_EXPLORE_STEPS ?? "12" } : {}),
     // the company settings the runner switched before this plan (its require_setting steps check this)
     UI_SETTINGS_APPLIED: (opts.settingsApplied ?? []).join(","),
     // the real vendors this one case may invite and find on its published event (runPlan auditPublishedAudience);
@@ -492,7 +495,7 @@ export function runUiExplore(
  */
 export function writeExploreAnswer(runId: string, n: number, answer: { option: string | null; text: string }): boolean {
   // "sheet-<case id>-<stamp>" is a sheet case's run (the home screen's guide answers its questions, 24 Nov)
-  if (!/^(?:(?:plan|ui)-[a-z0-9]+|sheet-[A-Za-z0-9.-]+)$/i.test(runId) || !Number.isInteger(n) || n < 1 || n > 500) return false;
+  if (!/^(?:(?:plan|ui)-[a-z0-9]+|sheet-[A-Za-z0-9._-]+)$/i.test(runId) || !Number.isInteger(n) || n < 1 || n > 500) return false;
   const dir = join(UI_TESTS_DIR, ".plans");
   // An explorer run, a plan run (its plan file) or a browser journey (its ask marker) can ask.
   if (!existsSync(join(dir, `${runId}-explore.json`)) && !existsSync(join(dir, `${runId}.json`)) && !existsSync(join(dir, `${runId}-ask.json`))) return false;

@@ -1,0 +1,154 @@
+{
+ "meta": {
+  "caseId": "FLOW-M3WWET·1",
+  "title": "Own flow: PR → RFQ (2 lines) → 2 bids → award L1 → PO — 1 of 4: Build the event",
+  "sig": "738d366a27f7",
+  "group": "FLOW-M3WWET·1",
+  "sheet": "regression",
+  "compiledAt": "2026-12-13T17:40:14.803Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "added compose_stages(rfq) — the screen defaults to an Auction stage, so this test would have run against the wrong stage",
+   "starts from the PR one step at a time (Purchase Requisitions → Open → tick a PR → Purchase Items → Start New Project → rfq); dropped 12 step(s) that would open a blank event or replace the PR's items",
+   "added place_bid — the test is about bidding and no bid step was planned",
+   "added add_line_items before save_draft — Save as draft stays disabled at Items 0",
+   "added publish — a bid needs a published event to bid on",
+   "added compose_stages(rfq) — the screen defaults to an Auction stage, so this test would have run against the wrong stage",
+   "starts from the PR one step at a time (Purchase Requisitions → Open → tick a PR → Purchase Items → Start New Project → rfq); dropped 12 step(s) that would open a blank event or replace the PR's items",
+   "added place_bid — the test is about bidding and no bid step was planned",
+   "added add_line_items before save_draft — Save as draft stays disabled at Items 0",
+   "added publish — a bid needs a published event to bid on"
+  ],
+  "source": "llm",
+  "steps": 20,
+  "stepNames": [
+   "open_purchase_requisitions",
+   "pr_tab",
+   "select_pr",
+   "purchase_items",
+   "choose_stages",
+   "expect_pr_items",
+   "select_template",
+   "fill_sheet",
+   "expect_template_selected",
+   "set_title",
+   "set_schedule",
+   "add_line_items",
+   "save_draft",
+   "expect_no_error",
+   "open_events_list",
+   "filter_events",
+   "expect_event_in_list",
+   "expect_event_status",
+   "publish",
+   "place_bid"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "PR to two-line RFQ draft",
+  "steps": [
+   {
+    "step": "open_purchase_requisitions"
+   },
+   {
+    "step": "pr_tab",
+    "args": {
+     "tab": "Open"
+    }
+   },
+   {
+    "step": "select_pr",
+    "args": {
+     "items": 2
+    }
+   },
+   {
+    "step": "purchase_items"
+   },
+   {
+    "step": "choose_stages",
+    "args": {
+     "stages": [
+      "rfq"
+     ]
+    }
+   },
+   {
+    "step": "expect_pr_items"
+   },
+   {
+    "step": "select_template"
+   },
+   {
+    "step": "fill_sheet"
+   },
+   {
+    "step": "expect_template_selected",
+    "args": {},
+    "note": "Verify the template was applied."
+   },
+   {
+    "step": "set_title",
+    "args": {},
+    "note": "Give the draft a unique title for subsequent verification."
+   },
+   {
+    "step": "set_schedule",
+    "args": {
+     "minutes": 10
+    },
+    "note": "Commit a 10-minute bidding duration."
+   },
+   {
+    "step": "add_line_items",
+    "args": {
+     "count": 1
+    }
+   },
+   {
+    "step": "save_draft",
+    "args": {},
+    "note": "Save the configured event without publishing."
+   },
+   {
+    "step": "expect_no_error",
+    "args": {},
+    "note": "Verify draft saving was not refused."
+   },
+   {
+    "step": "open_events_list",
+    "args": {},
+    "note": "Locate the saved event."
+   },
+   {
+    "step": "filter_events",
+    "args": {
+     "tab": "Drafts"
+    },
+    "note": "Check the unpublished draft list."
+   },
+   {
+    "step": "expect_event_in_list",
+    "args": {},
+    "note": "Assert this plan's event was saved in Drafts."
+   },
+   {
+    "step": "expect_event_status",
+    "args": {
+     "status": "Draft"
+    },
+    "note": "Assert the event remains a draft rather than a published event."
+   },
+   {
+    "step": "publish"
+   },
+   {
+    "step": "place_bid"
+   }
+  ]
+ }
+}

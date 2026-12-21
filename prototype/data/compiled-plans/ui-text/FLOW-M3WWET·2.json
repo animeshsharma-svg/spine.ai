@@ -1,0 +1,84 @@
+{
+ "meta": {
+  "caseId": "FLOW-M3WWET·2",
+  "title": "Own flow: PR → RFQ (2 lines) → 2 bids → award L1 → PO — 2 of 4: Publish",
+  "sig": "64b2e8dd0440",
+  "group": "FLOW-M3WWET·2",
+  "sheet": "regression",
+  "compiledAt": "2026-12-13T17:49:07.200Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Quote on both original PR-derived line items: the prepared draft contains only one line item.",
+   "Submit the second named vendor's 90-per-unit quote: the prepared draft contains only one invited vendor and does not preserve the preceding part's two-vendor audience."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: Quote on both original PR-derived line items: the prepared draft contains only one line item.; Submit the second named vendor's 90-per-unit quote: the prepared draft contains only one invited vendor and does not preserve the preceding part's two-vendor audience."
+  ],
+  "source": "llm",
+  "steps": 7,
+  "stepNames": [
+   "open_prepared",
+   "publish",
+   "expect_published",
+   "go_to",
+   "expect_text",
+   "place_bid",
+   "expect_bid_submitted"
+  ],
+  "state": "draft",
+  "screen": "draft",
+  "ms": 0
+ },
+ "plan": {
+  "title": "Publish saved RFQ and submit vendor quote",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "draft"
+    },
+    "note": "Reopen the existing saved draft without creating a replacement event."
+   },
+   {
+    "step": "publish",
+    "args": {},
+    "note": "Publish the draft using its existing configuration."
+   },
+   {
+    "step": "expect_published",
+    "args": {},
+    "note": "Verify that publishing opens a real project page."
+   },
+   {
+    "step": "go_to",
+    "args": {
+     "screen": "stage",
+     "stage": "rfq"
+    },
+    "note": "Inspect the published RFQ round's status."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Live"
+    },
+    "note": "Assert the expected Live status on the event."
+   },
+   {
+    "step": "place_bid",
+    "args": {
+     "vendor": "QA_Platform Vendor 1 1790820862139",
+     "price": 100
+    },
+    "note": "Sign into the named vendor's portal and submit 100 per unit on every available line; an invitation mismatch must be reported rather than substituted."
+   },
+   {
+    "step": "expect_bid_submitted",
+    "args": {},
+    "note": "Verify that the vendor's quote was accepted."
+   }
+  ]
+ }
+}

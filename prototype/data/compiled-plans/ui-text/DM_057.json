@@ -1,0 +1,87 @@
+{
+ "meta": {
+  "caseId": "DM_057",
+  "title": "Both sides empty is not flagged.",
+  "group": "DM_057",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:04:15.268Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The tester must identify which KFIN Draft invoice on the Test PO from INV-OK to use."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: The tester must identify which KFIN Draft invoice on the Test PO from INV-OK to use."
+  ],
+  "source": "llm",
+  "steps": 7,
+  "stepNames": [
+   "click",
+   "ask_tester",
+   "do_on_screen",
+   "wait",
+   "press",
+   "do_on_screen",
+   "expect_table"
+  ],
+  "ms": 33594
+ },
+ "plan": {
+  "title": "DM_057 — Empty HSN on both sides matches",
+  "steps": [
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoices"
+    },
+    "note": "Open invoices in the already signed-in buyer session."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Identify the KFIN Draft invoice on the Test PO from INV-OK to use and open it."
+    },
+    "note": "The case explicitly requires the tester to choose the invoice."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On the selected draft invoice, clear Line B's HSN if populated and save; stop on the saved invoice showing Line B with empty HSN."
+    },
+    "note": "Use the invoice's actual line-editing controls without guessing their labels."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 10
+    },
+    "note": "Allow matching to update."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh the invoice page as requested."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Inspect Line B on the refreshed invoice and verify its HSN is empty and no HSN matching issue is flagged for that line; leave the line's Matching Status visible."
+    },
+    "note": "Check the absence of an HSN issue specifically for Line B."
+   },
+   {
+    "step": "expect_table",
+    "args": {
+     "row": "Line B",
+     "cells": {
+      "Matching Status": "Matched"
+     }
+    },
+    "note": "Assert the required matching outcome on the refreshed invoice."
+   }
+  ]
+ }
+}

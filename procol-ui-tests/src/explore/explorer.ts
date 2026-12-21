@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { CONFIG } from "../config.js";
 import { BasePage } from "../pages/BasePage.js";
@@ -10,7 +10,7 @@ import { ARIA_SYSTEM, PW_VIEW, ariaLocator, ariaViewText, browserNotes, readAria
 const readView = (page: Page): Promise<ScreenView> => (PW_VIEW ? readAriaView(page) : readOwnView(page));
 const viewText = (v: ScreenView): string => (PW_VIEW ? ariaViewText(v) : ownViewText(v));
 const refLocator = (page: Page, ref: number): Locator => (PW_VIEW ? ariaLocator(page, ref) : ownRefLocator(page, ref));
-import { SYSTEM, callModel, parseDecision, turnPrompt, type Decision } from "./brain.js";
+import { systemPrompt, callModel, parseDecision, turnPrompt, type Decision } from "./brain.js";
 import { SAYS_STOP, askTester, mask, offered, type Answer, type Option, type Question } from "./ask.js";
 import { controlHeld, handedBackAt, holdStartedAt, released, takeHandSteps, takeTold, type HandStep } from "../support/liveControl.js";
 import { earlierAnswer, forgetAnswer, learnAnswer } from "../support/learnedStore.js";
@@ -110,6 +110,10 @@ interface SavedRoute {
 }
 
 /** Names of controls whose click changes something outside this screen. */
+/** Buttons that change data: never pressed in a goal that only looks and checks (see confirm). */
+const CHANGES_DATA = /\b(re-?match|release|submit|save|update|upload|publish|send|approve|reject|award|delete|remove|cancel|generate|sync|apply|acknowledge|accept|issue)\b/i;
+/** Words in a goal that ask for a change: such a goal is not look-only. */
+const GOAL_CHANGES = /\b(re-?match|release|submit|save|update|upload|publish|send|approve|reject|award|delete|remove|cancel|generate|sync|apply|acknowledge|accept|issue|edit|change|set|enter|type|fill|create|add|restore|clear|commit|replace|pair|un-?pair|re-?pair|fix|correct|modify|select|pick|choose|complete|proceed|submission|recreate|link|unlink|assign|attach|import|mark|tick|untick|toggle|enable|disable)\b/i;
 const RISKY = /\b(publish|send|submit|invite|approve|award|delete|remove|reject|release|issue|notify|e-?mail|place bid|pay|confirm|cancel (event|po|order|invoice))\b/i;
 const STOP: Option = { id: "stop", label: "Stop here — mark it failed" };
 /** The tester takes the live browser (support/liveControl.ts) and does this part by hand. */
@@ -140,13 +144,45 @@ const routeFile = (companyId: number | null, goal: string) => join(ROUTES_DIR, `
 
 function loadRoute(companyId: number | null, goal: string): SavedRoute | null {
   const f = routeFile(companyId, goal);
-  if (!existsSync(f)) return null;
+  if (!existsSync(f)) return similarRoute(companyId, goal);
   try {
     const r = JSON.parse(readFileSync(f, "utf8")) as SavedRoute;
-    return Array.isArray(r.steps) && r.steps.length ? r : null;
+    return Array.isArray(r.steps) && r.steps.length ? r : similarRoute(companyId, goal);
   } catch {
     return null;
   }
+}
+
+/**
+ * THE SAME JOB IN OTHER WORDS (Aanya, 16 Dec 2026: "making a single po is taking too much time … next time it will
+ * be 2x faster if u learn"). Plans word a goal differently on every compile, so an exact-key route was almost never
+ * found again: a 90-move KFIN PO was worked out from scratch each run. The closest saved route of this company whose
+ * goal shares most of the words is followed first; where the screen no longer matches, the explorer goes on by itself
+ * (the replay below already does that), so a loose match costs nothing.
+ */
+const ROUTE_STOP = new Set("a an the and or then to of on in for with its it this that each every all any as is are be by from into one two its their them it's".split(" "));
+const wordsOf = (s: string) => new Set(s.toLowerCase().replace(/[^a-z0-9 ]+/g, " ").split(/\s+/).filter((w) => w.length > 2 && !ROUTE_STOP.has(w)));
+function similarRoute(companyId: number | null, goal: string): SavedRoute | null {
+  if (!existsSync(ROUTES_DIR)) return null;
+  const want = wordsOf(goal);
+  if (want.size < 4) return null;
+  let best: { r: SavedRoute; score: number } | null = null;
+  for (const f of readdirSync(ROUTES_DIR)) {
+    if (!f.startsWith(`${companyId ?? "any"}-`) || !f.endsWith(".json")) continue;
+    try {
+      const r = JSON.parse(readFileSync(join(ROUTES_DIR, f), "utf8")) as SavedRoute;
+      if (!Array.isArray(r.steps) || !r.steps.length) continue;
+      const have = wordsOf(r.goal);
+      let both = 0;
+      for (const w of want) if (have.has(w)) both++;
+      const score = both / (want.size + have.size - both);
+      if (score >= 0.45 && (!best || score > best.score)) best = { r, score };
+    } catch {
+      /* an unreadable route is skipped */
+    }
+  }
+  if (best) console.log(`[explore] no route saved under these exact words; following the closest one (${Math.round(best.score * 100)}% the same words): "${mask(best.r.goal).slice(0, 120)}"`);
+  return best?.r ?? null;
 }
 
 /** Is there a saved route for this goal (one the explorer found, or one a tester showed it)? */
@@ -294,6 +330,8 @@ export async function explore(page: Page, opts: ExploreOptions): Promise<Explore
   const told: string[] = []; // what the tester answered
   let lastResult = "Nothing yet — this is the first look at the screen.";
   let allowRisky = !confirmRisky;
+  // The goal only opens, looks and checks: no word in it asks to change anything.
+  const CHECK_ONLY = /\b(verify|check|confirm|see|record|inspect|view|look|read|note|open)\b/i.test(goal) && !GOAL_CHANGES.test(goal);
   // What the tester told the run, as the model reads it (logins included, so they can be typed)…
   const toldRaw: string[] = [];
   // …and as everything else sees it: `told`, masked (results, saved routes, the session).
@@ -448,6 +486,18 @@ export async function explore(page: Page, opts: ExploreOptions): Promise<Explore
       case "dblclick": {
         await target!.scrollIntoViewIfNeeded({ timeout: 5_000 }).catch(() => {});
         const tabs = page.context().pages().length;
+        // "Open record “…”" is a list row's first cell (view.ts): hover it, then press the ↗ the app adds — never the
+        // value itself, which is an editor that saves (17 Dec 2026, KFIN DM_002)
+        if (/^Open record “/.test((kind as { name?: string } | undefined)?.name ?? "")) {
+          await target!.hover({ timeout: 5_000 });
+          const arrow = target!.locator("button:has(.anticon-arrows-alt), button:has([data-icon='arrows-alt'])").first();
+          await arrow.waitFor({ state: "visible", timeout: 4_000 }).catch(() => {
+            throw new Error("the row showed no ↗ open button when hovered");
+          });
+          await arrow.click({ timeout: 10_000 });
+          await page.waitForTimeout(400);
+          return;
+        }
         if (action === "dblclick") await target!.dblclick({ timeout: 10_000 });
         else await target!.click({ timeout: 10_000 });
         // A link that opens a new tab: carry on in this one, at that address,
@@ -554,6 +604,14 @@ export async function explore(page: Page, opts: ExploreOptions): Promise<Explore
 
   /** Before a click that sends, publishes, approves or deletes: true to go ahead. */
   const confirm = async (words: string, c: { name: string; where?: string }, why: string): Promise<"go" | "skip" | "stop"> => {
+    // A LOOK-AND-CHECK GOAL NEVER PRESSES A BUTTON THAT CHANGES DATA (17 Dec 2026, KFIN DM_003: looking for the
+    // match drawer, the explorer pressed "Re-match with PO" three times on a read-only case). Not asked, not even
+    // with "don't ask again": the model is told to find the look-only way (an icon, a link, a tab) instead.
+    if (CHECK_ONLY && CHANGES_DATA.test(c.name)) {
+      tell({ n: 0, text: `Not pressing “${c.name}” — this part only looks and checks, and that button changes data.`, status: "info" });
+      lastResult = `You did NOT press "${c.name}": this goal only opens, looks and checks, and "${c.name}" changes data in UAT. Reach the goal another way (an icon, a link, a tab, a row), or finish and say it cannot be reached without changing data.`;
+      return "skip";
+    }
     if (allowRisky || !RISKY.test(c.name)) return "go";
     const effect = /delete|remove|reject|cancel/i.test(c.name)
       ? "It deletes or cancels something in UAT."
@@ -791,7 +849,7 @@ export async function explore(page: Page, opts: ExploreOptions): Promise<Explore
     let raw = "";
     try {
       raw = await callModel([
-        { role: "system", content: PW_VIEW ? SYSTEM + ARIA_SYSTEM : SYSTEM },
+        { role: "system", content: PW_VIEW ? systemPrompt() + ARIA_SYSTEM : systemPrompt() },
         { role: "user", content: turnPrompt({ goal, done, told: toldRaw, lastResult, route: routeHint, screen: viewText(view) }) },
       ]);
       modelDown = 0;

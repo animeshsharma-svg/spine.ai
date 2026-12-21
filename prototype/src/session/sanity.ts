@@ -149,6 +149,45 @@ export function leadIn(card: Pick<Understanding, "flows">, f: Flow, pre: string)
   return null;
 }
 
+/**
+ * ONE JOURNEY, ONE SIGN-IN (15 Dec, Aanya on Home: "it logs in every step and starts from scratch again — make event →
+ * add line items to it and make the whole journey"). In the quick check, a run of same-side flows where each one says it
+ * "Continues from" the one before (create → line items → participants → schedule → publish) becomes ONE case: one
+ * browser, one sign-in, one event, each flow's own steps once, in order. Flows on the other side (a vendor), or that
+ * start somewhere else (a refusal, a greyed-out button), stay cases of their own.
+ */
+const sideOf = (f: Flow) => (VENDOR.test(f.role) && !/\bbuyer\b/i.test(f.role) ? `vendor:${f.role.toLowerCase().replace(/\s+/g, " ").trim()}` : "buyer");
+const norm = (x: string) => x.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+function continuesFrom(card: Pick<Understanding, "flows">, f: Flow, prev: Flow): boolean {
+  if (sideOf(f) !== sideOf(prev) || f.layer === "api" || prev.layer === "api") return false;
+  const said = f.preconditions.map((p) => /^\s*continues from:?\s*(.+?)\.?\s*$/i.exec(p)?.[1]).find(Boolean);
+  if (said) return norm(said) === norm(prev.name);
+  const lead = leadIn(card, f, f.preconditions.join(" "));
+  return !!lead && lead.flows[lead.flows.length - 1]?.id === prev.id;
+}
+export function journeysOf(card: Pick<Understanding, "flows">, flows: Flow[]): Flow[][] {
+  const out: Flow[][] = [];
+  for (const f of flows) {
+    const cur = out[out.length - 1];
+    if (cur && continuesFrom(card, f, cur[cur.length - 1])) cur.push(f);
+    else out.push([f]);
+  }
+  return out;
+}
+/** Which member of a journey a run stopped in: the one whose own steps share most words with the step that failed. */
+function stoppedIn(members: Flow[], r: SheetRunCase): number {
+  const bad = r.steps.find((x) => x.outcome === "failed") ?? r.steps.find((x) => x.outcome === "not reached");
+  if (!bad) return r.status === "Pass" ? -1 : 0;
+  const words = new Set(norm(`${bad.words} ${bad.detail ?? ""}`).split(" ").filter((w) => w.length > 3));
+  let best = 0, score = -1;
+  members.forEach((m, i) => {
+    const mine = new Set(norm(`${m.name} ${m.steps.join(" ")}`).split(" ").filter((w) => w.length > 3));
+    let n = 0; for (const w of words) if (mine.has(w)) n++;
+    if (n > score) { best = i; score = n; }
+  });
+  return best;
+}
+
 /** One temporary case per flow, in the house format the sheet runner reads. */
 export function flowsAsCases(s: Session, card: Understanding, flowIds?: string[]): SheetCase[] {
   const sheet = `session-${s.id}`;
@@ -226,8 +265,24 @@ export async function runSanity(s: Session, flowIds: string[] | undefined, emit:
   }
   const cases = flowsAsCases(s, card, flowIds);
   if (!cases.length) { emit({ type: "error", why: flowIds?.length ? "None of the chosen flow ids is on the card." : "Every flow was left out when you answered “which flows should I test?”; reopen the requirement step to pick some." }); return s; }
-  const chosen = chosenFlows(card, flowIds);
-  const byCase = new Map(cases.map((c, i) => [c.id, chosen[i]]));
+  const chosen0 = chosenFlows(card, flowIds);
+  const byCase = new Map(cases.map((c, i) => [c.id, chosen0[i]]));
+  const members = new Map<string, Flow[]>();
+  if (opts.quick) {
+    const journeys = journeysOf(card, chosen0);
+    const merged: SheetCase[] = [];
+    for (const j of journeys) {
+      const first = cases[chosen0.indexOf(j[0])];
+      if (j.length === 1) { merged.push(first); continue; }
+      const parts = j.map((f) => cases[chosen0.indexOf(f)]);
+      const configs = [...new Set(parts.flatMap((c) => String(c.configs ?? "").split(/\n+/)).map((x) => x.trim()).filter((x) => x && x !== "-"))].join("\n") || "-";
+      merged.push({ ...first, title: `Journey: ${j.map((f) => f.name).join(" → ")}`.slice(0, 240), steps: j.flatMap((f) => f.steps), configs, expected: j[j.length - 1].endState || first.expected, reference: `flows ${j.map((f) => f.id).join(", ")} of the PRD "${card.title}", as one journey` });
+      members.set(first.id, j);
+      emit({ type: "line", line: `One journey, one sign-in: ${j.map((f) => `“${f.name}”`).join(" → ")} — on the same event, each part once.` });
+    }
+    cases.splice(0, cases.length, ...merged);
+  }
+  const chosen = chosen0;
   const company = s.env.companyName ?? `company ${s.env.companyId}`;
   // a company with no QA test vendor cannot prove a flow that invites one: ask before holding the browser
   // Only a flow that INVITES a vendor to an event needs a QA vendor; a flow that merely names one (the vendor typed on a
@@ -263,7 +318,7 @@ export async function runSanity(s: Session, flowIds: string[] | undefined, emit:
     // e-mail and the run has no mailbox); a flow tried once should do what it can and say what it could not check.
     ...(opts.quick ? { understand: false } : {}),
     emit: (e: SheetEvent) => {
-      if (e.type === "case-start") { const f = byCase.get(e.id); emit({ type: "flow-start", id: f?.id ?? e.id, name: e.title, index: e.index, total: e.total }); }
+      if (e.type === "case-start") { const f = byCase.get(e.id); emit({ type: "flow-start", id: f?.id ?? e.id, name: f?.name ?? e.title, index: chosen.indexOf(f!) + 1 || e.index, total: chosen.length }); }
       else if (e.type === "line") emit({ type: "line", line: e.line });
       else if (e.type === "frame") emit({ type: "frame", frame: e.frame });
       else if (e.type === "tester") emit(e);
@@ -271,10 +326,23 @@ export async function runSanity(s: Session, flowIds: string[] | undefined, emit:
       else if (e.type === "case-done") {
         const r = e.result;
         const f = byCase.get(r.id);
-        const flow: SanityFlow = { id: f?.id ?? r.id, name: r.title, caseId: r.id, layer: r.layer, verdict: verdictOf(r), why: r.why, blockers: blockersOf(r.why), shots: (r.shots ?? []).map((x: any) => x.file ?? String(x)), steps: r.steps, settings: r.settings, ms: r.ms, ...(r.bug ? { bug: { title: r.bug.title, whatHappened: r.bug.whatHappened, expected: r.bug.expected } } : {}) };
-        flows.push(flow);
-        emit({ type: "flow-done", flow });
-        if (opts.askPerFlow !== false) askAboutVerdict(s, flow);
+        const base = (x: Flow | undefined): SanityFlow => ({ id: x?.id ?? r.id, name: x?.name ?? r.title, caseId: r.id, layer: r.layer, verdict: verdictOf(r), why: r.why, blockers: blockersOf(r.why), shots: (r.shots ?? []).map((y: any) => y.file ?? String(y)), steps: r.steps, settings: r.settings, ms: r.ms, ...(r.bug ? { bug: { title: r.bug.title, whatHappened: r.bug.whatHappened, expected: r.bug.expected } } : {}) });
+        const j = members.get(r.id);
+        // a journey: the parts before the one it stopped in worked, that one gets the run's verdict, the rest were not reached
+        const out: SanityFlow[] = !j ? [base(f)] : (() => {
+          const k = stoppedIn(j, r);
+          return j.map((m, i) => {
+            const fl = base(m);
+            if (k < 0 || i < k) return { ...fl, verdict: "works" as FlowVerdict, why: `Done as part of the journey (one sign-in, one event).`, blockers: [], bug: undefined };
+            if (i === k) return fl;
+            return { ...fl, verdict: "couldn't reach" as FlowVerdict, why: `Not reached: the journey stopped at “${j[k].name}”.`, blockers: [], bug: undefined, shots: [] };
+          });
+        })();
+        for (const flow of out) {
+          flows.push(flow);
+          emit({ type: "flow-done", flow });
+          if (opts.askPerFlow !== false) askAboutVerdict(s, flow);
+        }
       }
     },
   });

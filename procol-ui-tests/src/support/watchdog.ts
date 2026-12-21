@@ -27,6 +27,15 @@ export interface WatchdogOptions {
   recover?: () => Promise<boolean>;
 }
 
+/**
+ * Off while the run waits for the tester (a run you talk to, support/converse.ts): a still page is then the point,
+ * and an Escape every minute would close whatever they left open.
+ */
+let paused = false;
+export function pauseWatchdogs(on: boolean): void {
+  paused = on;
+}
+
 export class Watchdog {
   private timer: NodeJS.Timeout | undefined;
   private lastFingerprint = "";
@@ -60,6 +69,10 @@ export class Watchdog {
     const every = this.opts.sampleMs ?? 2_000;
     this.lastChangeAt = Date.now();
     this.timer = setInterval(async () => {
+      if (paused) {
+        this.lastChangeAt = Date.now();
+        return;
+      }
       const fp = await this.fingerprint();
       if (fp !== this.lastFingerprint) {
         this.lastFingerprint = fp;

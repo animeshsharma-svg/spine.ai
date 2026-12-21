@@ -1,0 +1,95 @@
+{
+ "meta": {
+  "caseId": "DM_090",
+  "title": "Submitting the invoice moves the PO to Partially Invoiced.",
+  "group": "DM_090",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:07:49.232Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The tester must identify which existing KFIN draft 400-quantity invoice on PO-IS to use."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: The tester must identify which existing KFIN draft 400-quantity invoice on PO-IS to use."
+  ],
+  "source": "llm",
+  "steps": 8,
+  "stepNames": [
+   "click",
+   "ask_tester",
+   "expect_visible",
+   "click",
+   "wait",
+   "click",
+   "do_on_screen",
+   "expect_value"
+  ],
+  "ms": 17459
+ },
+ "plan": {
+  "title": "DM_090 — Invoice submission partially invoices PO",
+  "steps": [
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoices"
+    },
+    "note": "Open Invoices from the left menu in the existing buyer session."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Identify and open the KFIN draft 400-quantity invoice on PO-IS created by DM_089."
+    },
+    "note": "Use the prerequisite invoice chosen by the tester rather than create or guess one."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "role": "button",
+     "name": "Submit Invoice"
+    },
+    "note": "Confirm the selected invoice is open and offers submission."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Submit Invoice"
+    },
+    "note": "Submit the selected draft invoice."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 15
+    },
+    "note": "Allow the invoice submission to update the PO status."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Purchase Order"
+    },
+    "note": "Return to the Purchase Order list."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open PO-IS from the Purchase Order list; stop on its details showing the Invoice Status field."
+    },
+    "note": "Reopen the existing PO without guessing its route or record ID."
+   },
+   {
+    "step": "expect_value",
+    "args": {
+     "label": "Invoice Status",
+     "value": "Partially Invoiced"
+    },
+    "note": "Assert the requested PO invoice-status transition."
+   }
+  ]
+ }
+}

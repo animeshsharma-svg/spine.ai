@@ -1,0 +1,124 @@
+{
+ "meta": {
+  "caseId": "SAN-003",
+  "title": "Prepare exactly two participants",
+  "sig": "5a8018fa2f0a",
+  "group": "SAN",
+  "sheet": "session-s-mxoltd1uym0i",
+  "compiledAt": "2026-12-15T11:26:41.259Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "moved open_create to the front — the steps before it had no create screen to act on",
+   "inserted configure_single_stage{eventType:rfq} — the single-stage screen opens as RFP, whose templates have no price sheet",
+   "moved open_create to the front — the steps before it had no create screen to act on",
+   "inserted configure_single_stage{eventType:rfq} — the single-stage screen opens as RFP, whose templates have no price sheet"
+  ],
+  "source": "llm",
+  "steps": 12,
+  "stepNames": [
+   "open_create",
+   "require_setting",
+   "set_title",
+   "do_on_screen",
+   "configure_single_stage",
+   "select_template",
+   "add_line_items",
+   "do_on_screen",
+   "expect_line_items",
+   "invite_vendor",
+   "do_on_screen",
+   "expect_visible"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "SAN-003 — Exactly two participants before publication",
+  "steps": [
+   {
+    "step": "open_create",
+    "args": {
+     "path": "single-stage"
+    },
+    "note": "Enter standalone event creation in the already authenticated buyer session."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "lock_vendors_addition_in_event_creation",
+     "value": "Off"
+    },
+    "note": "Enable vendor invitation on the create screen."
+   },
+   {
+    "step": "set_title",
+    "args": {},
+    "note": "Give the event a unique title without publishing it."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Review the current single-stage event type and pricing template fields without changing the agreed event type; stop on the create screen."
+    },
+    "note": "The case supplies no event-type value to select."
+   },
+   {
+    "step": "configure_single_stage",
+    "args": {
+     "eventType": "rfq"
+    },
+    "note": "a priced single-stage event needs its type set before a template (the screen opens as RFP)"
+   },
+   {
+    "step": "select_template",
+    "args": {},
+    "note": "Choose an offered template because no particular template is named."
+   },
+   {
+    "step": "add_line_items",
+    "args": {
+     "count": 2
+    },
+    "note": "Add two products through Manage Line Items with valid default quantities."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Choose a valid offered Delivery location for each of the two product lines and verify both lines show their product, Quantity Requested and Delivery location; stop on the create screen showing the completed lines."
+    },
+    "note": "Use locations offered by the app rather than inventing unspecified test data."
+   },
+   {
+    "step": "expect_line_items",
+    "args": {
+     "count": 2
+    },
+    "note": "Confirm exactly two line items were prepared."
+   },
+   {
+    "step": "invite_vendor",
+    "args": {
+     "count": 2,
+     "all": true
+    },
+    "note": "Use Invite Vendor for the product-mapped audience and obtain two intended test participants."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the create screen's Participants selection, review the two intended vendors chosen during invitation, and ensure exactly those two are selected by removing any extra mapped vendors and adding either intended vendor by its actual name if missing; verify both identities and the exact selected count of two, then stop with Participants open without publishing."
+    },
+    "note": "Check the actual prepublication selection, not merely that invitation succeeded."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "text": "Participants"
+    },
+    "note": "Confirm the plan ends on the prepublication Participants view after the exact audience check."
+   }
+  ]
+ }
+}

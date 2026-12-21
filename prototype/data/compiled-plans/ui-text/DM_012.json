@@ -1,0 +1,115 @@
+{
+ "meta": {
+  "caseId": "DM_012",
+  "title": "Changing currency has no matching effect.",
+  "group": "DM_012",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T06:59:58.756Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Identify and open the tester-chosen Draft vendor invoice on the Test PO created by DM_005 and matched by DM_011.",
+   "Assert absence of the alert icon without a known accessible label or selector."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: Identify and open the tester-chosen Draft vendor invoice on the Test PO created by DM_005 and matched by DM_011.; Assert absence of the alert icon without a known accessible label or selector."
+  ],
+  "source": "llm",
+  "steps": 10,
+  "stepNames": [
+   "switch_portal",
+   "click",
+   "ask_tester",
+   "expect_text",
+   "select",
+   "wait",
+   "press",
+   "expect_value",
+   "expect_text",
+   "expect_table"
+  ],
+  "ms": 30633
+ },
+ "plan": {
+  "title": "DM_012 — Currency change preserves invoice matching",
+  "steps": [
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "vendor"
+    },
+    "note": "Use the supplier portal for the invoice changes without changing the buyer's company."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoices"
+    },
+    "note": "Open the vendor's invoice list."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Choose and open the Draft vendor invoice on the Test PO created by DM_005 and matched by DM_011."
+    },
+    "note": "The case explicitly requires the tester to choose the existing invoice."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Matched",
+     "within": "Matching Status"
+    },
+    "note": "Confirm the invoice starts with the required matched status."
+   },
+   {
+    "step": "select",
+    "args": {
+     "label": "Currency",
+     "option": "USD"
+    },
+    "note": "Change the invoice header currency while the PO remains INR."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 10
+    },
+    "note": "Allow the requested ten seconds before refreshing."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "F5"
+    },
+    "note": "Refresh the invoice page."
+   },
+   {
+    "step": "expect_value",
+    "args": {
+     "label": "Currency",
+     "value": "USD"
+    },
+    "note": "Confirm the currency change survived the refresh."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Matched",
+     "within": "Matching Status"
+    },
+    "note": "Verify changing currency did not alter the header matching status."
+   },
+   {
+    "step": "expect_table",
+    "args": {
+     "within": "Match with PO",
+     "row": "Currency",
+     "present": false
+    },
+    "note": "Verify the PO matching comparison contains no currency mismatch row."
+   }
+  ]
+ }
+}

@@ -2522,6 +2522,22 @@ export class CreateEventPage extends BasePage {
           const mm = String(end.getMinutes()).padStart(2, "0");
           const ampm = end.getHours() >= 12 ? "PM" : "AM";
           const timeText = `${String(hh).padStart(2, "0")}:${mm} ${ampm}`;
+          // THE END DATE TOO (16 Dec, FLOW-SA0141 at 11:38 PM): Fixed time opens on start + 30 min, which after 11:30 PM
+          // is TOMORROW's date; only the time was set, so a 10-minute window was saved as "1 Days 10 Mins". The end's own
+          // date is picked from the calendar (antd v3 cells are titled "December 16, 2026") when the box shows another.
+          const endDate = scope.getByRole("textbox", { name: /select date/i }).last();
+          const wantDate = end.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+          const hasDate = ((await endDate.inputValue().catch(() => "")) || "").trim();
+          if (hasDate && hasDate !== wantDate) {
+            await endDate.click({ timeout: TIMEOUTS.SHORT }).catch(() => {});
+            const cellTitle = end.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+            const cell = this.page.locator(`.ant-calendar-picker-container td[title="${cellTitle}"]`).first();
+            if (await cell.waitFor({ state: "visible", timeout: 3_000 }).then(() => true).catch(() => false)) await cell.click({ timeout: 2_000 }).catch(() => {});
+            else await this.page.keyboard.press("Escape").catch(() => {});
+            await this.pause(300);
+            const nowDate = ((await endDate.inputValue().catch(() => "")) || "").trim();
+            console.log(`[create-event] fixed end date: the box showed ${hasDate}, the end is ${wantDate} — ${nowDate === wantDate ? "picked" : `still ${nowDate}`}`);
+          }
           // Fixed time (captured 2026-09-11): the End block gains textbox
           // "Select date" and textbox "Select time" (defaulting to start+30).
           // Typing into the antd v3 TimePicker input did not commit; drive its
@@ -2712,6 +2728,15 @@ export class CreateEventPage extends BasePage {
     const expect = this.scheduleMinutesChosen ?? minutes;
     if (expect && chipText && expect >= 30 && !new RegExp(`\\(\\s*${expect}\\s*Mins?\\)|\\(\\s*${expect / 60}\\s*Hours?\\)`, "i").test(chipText)) {
       console.log(`[create-event] WARNING: chose ${expect} min but the chip does not show it — the selection did not take`);
+    }
+    // A SHORT WINDOW IS READ BACK IN FULL (16 Dec): the step said "10 min" while the chip read "(1 Days 10 Mins)" and the
+    // event ran a day. The chip's whole length — days, hours and minutes — must be the window chosen (±2 min for the
+    // fixed end's extra minute); otherwise the step fails here, as an automation error, before anything is published.
+    const len = chipText ? /\(([^)]*)\)\s*$/.exec(chipText)?.[1] ?? "" : "";
+    if (expect && expect < 30 && len) {
+      let got = 0;
+      for (const m of len.matchAll(/(\d+)\s*(days?|hrs?|hours?|mins?|minutes?)/gi)) got += Number(m[1]) * (/day/i.test(m[2]) ? 1440 : /h/i.test(m[2]) ? 60 : 1);
+      if (got && Math.abs(got - expect) > 2) throw new Error(`the schedule saved a ${got}-minute window, not the ${expect} minutes chosen — the chip reads “${chipText}” (not evidence about the product)`);
     }
   }
 

@@ -160,6 +160,9 @@ export async function runInterview(s: Session): Promise<number> {
   return ask(s, mine, 1) + askProduct(s, card, mine.map((q) => q.text));
 }
 
+/** words of bidding and sourcing events: a bank question with them is off topic for an ask without them ("removed after the event is published", "grouped into lots" on a PO ask, 16 Dec) */
+const BIDDING = /\b(bids?|bidding|bidders?|auctions?|floor price|ceiling price|rfq|rfp|rfi|quotes?|quotations?|l1|h1|negotiat\w*|counter[- ]?offers?|events?|lots?|price sheets?)\b/i;
+
 /** how many product questions (knowledge/product-questions.md) one session may ask */
 const PRODUCT_MAX = Number(process.env.SPINE_PRODUCT_ASK ?? 2);
 /**
@@ -176,6 +179,9 @@ export function askProduct(s: Session, card: Understanding, already: string[] = 
   for (const b of openQuestionsFor(text, PRODUCT_MAX * 3, { answeredBy: [card.summary, ...card.rules.map((r) => r.text), ...card.flows.map((f) => f.name)], modules: modulesOf(text, 2) })) {
     if (n >= PRODUCT_MAX) break;
     if (b.type !== "yn" && b.type !== "one") continue;
+    // on topic only (16 Dec: "Can the buyer set a lowest price a vendor may bid (floor price)?" was asked for "make a
+    // Purchase Order with 2 line items" — the "line items" module matched, but a PO has no bids)
+    if (BIDDING.test(b.text) && !BIDDING.test(text)) continue;
     if (seen.has(b.key) || already.some((a) => bankMatch(a)?.q.key === b.key)) continue;
     const labels = b.type === "yn" ? ["Yes", "No", "It depends on the company"] : b.options;
     const options = [...labels.map((label, i) => ({ value: `o${i + 1}`, label, means: "" })), { value: "unsure", label: "I am not sure", means: "I write a case that records what happens." }];

@@ -1,0 +1,1322 @@
+[
+ {
+  "id": "env-uat-cpanel-ag-ri-in-198678",
+  "label": "PROCOL DEMO · cpanel.ag-ri.in",
+  "kind": "uat",
+  "url": "https://cpanel.ag-ri.in",
+  "companyId": 198678,
+  "companyName": "PROCOL DEMO",
+  "signIn": "otp",
+  "snapshotAt": "2026-12-17T08:24:32.754Z",
+  "snapshot": {
+   "at": "2026-12-17T08:24:32.754Z",
+   "actor": {
+    "role": "super_admin",
+    "email": "su…@procol.in"
+   },
+   "settings": {
+    "flags": 181,
+    "key": {
+     "rfx_project_enabled": true,
+     "lock_vendors_addition_in_event_creation": true,
+     "enable_bid_masking_for_event": false,
+     "boq_in_erfx_allowed": true,
+     "enable_select_all_items_for_awarding": true,
+     "default_event_type": "rfi",
+     "is_partial_awarding_enabled": true,
+     "counter_offer_modification_enabled": true
+    },
+    "mandatory": [
+     {
+      "key": "mandatory_fields_for_vendor_invite",
+      "name": "Mandatory fields for vendor invite form",
+      "description": "Which fields must be filled before a vendor invitation can be sent.",
+      "value": [
+       {
+        "key": "dealsIn",
+        "name": "Deals In",
+        "is_required": false
+       }
+      ]
+     },
+     {
+      "key": "mandatory_approval_remarks",
+      "name": "Mandatory Approval Remarks",
+      "description": "Controls whether remarks are mandatory on approval actions.",
+      "value": true
+     }
+    ],
+    "refusing": [
+     {
+      "key": "resend_vendor_invite_enabled",
+      "name": "Resend Vendor Invite Enabled",
+      "module": "MOD-01",
+      "feature": "Buyer-Initiated Vendor Invitation",
+      "now": "off",
+      "flag": true,
+      "known": true,
+      "refusesWhen": {
+       "off": [
+        "Resending vendor invites is not enabled for your organization"
+       ]
+      }
+     },
+     {
+      "key": "vendor_invitation_v2",
+      "name": "Vendor Invitation V2",
+      "module": "MOD-01",
+      "feature": "Buyer-Initiated Vendor Invitation",
+      "now": "off",
+      "flag": true,
+      "known": true,
+      "refusesWhen": {
+       "on": [
+        "Incorrect details"
+       ]
+      }
+     },
+     {
+      "key": "allow_same_gst_multiple_addresses_vendor_invite",
+      "name": "Allow same GST multiple addresses vendor invite",
+      "module": "MOD-01",
+      "feature": "Multi-GSTIN-per-PAN Selection",
+      "now": "off",
+      "flag": true,
+      "known": true,
+      "refusesWhen": {
+       "on": [
+        "Vendor with this GST and address already exists",
+        "Incorrect details",
+        "Tax no. already registered with another company"
+       ]
+      }
+     },
+     {
+      "key": "block_unboarded_vendor_share",
+      "name": "Block Document Share if Vendor Not Onboarded",
+      "module": "MOD-01",
+      "feature": "",
+      "now": "off",
+      "flag": true,
+      "known": false,
+      "refusesWhen": {
+       "on": [
+        "Vendor is not onboarded on the platform. Document cannot be shared."
+       ]
+      }
+     },
+     {
+      "key": "is_pr_amendment_enabled",
+      "name": "Allow PR Amendment",
+      "module": "MOD-02",
+      "feature": "PR Amendment Flow",
+      "now": "off",
+      "flag": true,
+      "known": true,
+      "refusesWhen": {
+       "on": [
+        "This line item cannot be reopened because it is currently in progress within an active event.",
+        "This item cannot be put on hold because a Purchase Order is already present for the event.",
+        "This item cannot be put on hold because the event is split into lots.",
+        "This item cannot be put on hold because this line item is a part of multiple events."
+       ]
+      }
+     },
+     {
+      "key": "open_pr_quantity_on_partial_order",
+      "name": "Reopen remaining PR quantity in case of partial order closer",
+      "module": "MOD-02",
+      "feature": "Off-Platform & Partial PR Closure",
+      "now": "off",
+      "flag": true,
+      "known": false,
+      "refusesWhen": {
+       "on": [
+        "This Line item is already in Progress for some quantity"
+       ]
+      }
+     },
+     {
+      "key": "hide_participants_widgets",
+      "name": "Hide Widgets from Participants",
+      "module": "MOD-03",
+      "feature": "RFQ Templates (Line/Global/Formula)",
+      "now": "off",
+      "flag": false,
+      "known": false,
+      "refusesWhen": {
+       "on": [
+        "Update your app to view this"
+       ]
+      }
+     },
+     {
+      "key": "allow_fixed_quantity_for_bidding",
+      "name": "Allow fixed quantity for bidding",
+      "module": "MOD-03",
+      "feature": "Bidding Scope Rule",
+      "now": "off",
+      "flag": true,
+      "known": false,
+      "refusesWhen": {
+       "on": [
+        "Bid Quantity should be equal to the Auction Quantity",
+        "Offer Quantity should be equal to the Auction Quantity"
+       ]
+      }
+     },
+     {
+      "key": "is_over_quantity_allowed",
+      "name": "Is over quantity allowed",
+      "module": "MOD-03",
+      "feature": "Bidding Scope Rule",
+      "now": "on",
+      "flag": true,
+      "known": false,
+      "refusesWhen": {
+       "off": [
+        "Quantity cannot be greater than the mentioned quantity.",
+        "Quantity cannot be more than the allowed quantity"
+       ]
+      }
+     },
+     {
+      "key": "is_price_decrease_allowed",
+      "name": "Allow price decrease",
+      "module": "MOD-03",
+      "feature": "Bid Revisions and History",
+      "now": "on",
+      "flag": true,
+      "known": false,
+      "refusesWhen": {
+       "off": [
+        "You cannot decrease the price from last valid price, Please resolve error prices first.",
+        "Operation failed"
+       ],
+       "on": [
+        "You cannot decrease the price from last valid price, Please resolve error prices first."
+       ]
+      }
+     },
+     {
+      "key": "is_price_increase_allowed",
+      "name": "Allow price increase",
+      "module": "MOD-03",
+      "feature": "Bid Revisions and History",
+      "now": "on",
+      "flag": true,
+      "known": false,
+      "refusesWhen": {
+       "off": [
+        "You cannot increase the price from last valid price, Please resolve error prices first.",
+        "Operation failed"
+       ],
+       "on": [
+        "You cannot increase the price from last valid price, Please resolve error prices first."
+       ]
+      }
+     },
+     {
+      "key": "is_tie_bid_allowed",
+      "name": "Allow tie bid",
+      "module": "MOD-03",
+      "feature": "QCS Ranking and L1 Highlighting",
+      "now": "on",
+      "flag": true,
+      "known": false,
+      "refusesWhen": {
+       "off": [
+        "A bid at this price already exists, please quote a different price."
+       ]
+      }
+     },
+     {
+      "key": "bid_tolerance_reference_key",
+      "name": "Bid Tolerance reference key",
+      "module": "MOD-03",
+      "feature": "Baseline / Historical Price",
+      "now": "off",
+      "flag": false,
+      "known": false,
+      "refusesWhen": {
+       "on": [
+        "Bid price exceeds the budget tolerance limit"
+       ]
+      }
+     },
+     {
+      "key": "budget_tolerance_limit",
+      "name": "Budget Tolerance Limit",
+      "module": "MOD-03",
+      "feature": "Baseline / Historical Price",
+      "now": "off",
+      "flag": false,
+      "known": false,
+      "refusesWhen": {
+       "on": [
+        "Bid price exceeds the budget tolerance limit"
+       ]
+      }
+     },
+     {
+      "key": "can_add_ceil_price",
+      "name": "Price cap allowed",
+      "module": "NONE",
+      "feature": "",
+      "now": "on",
+      "flag": true,
+      "known": false,
+      "refusesWhen": {
+       "off": [
+        "You are not allowed to use this functionality"
+       ]
+      }
+     },
+     {
+      "key": "can_add_floor_price",
+      "name": "Allow to add floor price",
+      "module": "MOD-05",
+      "feature": "Price Caps and Tick Size",
+      "now": "on",
+      "flag": true,
+      "known": false,
+      "refusesWhen": {
+       "off": [
+        "You are not allowed to use this functionality"
+       ]
+      }
+     },
+     {
+      "key": "is_integration_template",
+      "name": "Is integration Template",
+      "module": "MOD-10",
+      "feature": "Template Management & Versioning",
+      "now": "off",
+      "flag": true,
+      "known": false,
+      "refusesWhen": {
+       "on": [
+        "Unable to create order, Vendor Code is not present."
+       ]
+      }
+     },
+     {
+      "key": "allow_duplicate_product_code",
+      "name": "Allow duplicate product code in Products",
+      "module": "MOD-12",
+      "feature": "Product Catalog & Bulk Product Upload",
+      "now": "off",
+      "flag": true,
+      "known": false,
+      "refusesWhen": {
+       "on": [
+        "The Article Code %{product_code} is already taken under the category %{category_name}!"
+       ]
+      }
+     },
+     {
+      "key": "allow_bid_selection_for_unverified_vendor",
+      "name": "Allow Bid Selection for Unverified Vendor",
+      "module": "MOD-14",
+      "feature": "Award Decision Metrics & Allocation",
+      "now": "on",
+      "flag": true,
+      "known": false,
+      "refusesWhen": {
+       "off": [
+        "You cannot select bid for an unverified vendor."
+       ]
+      }
+     },
+     {
+      "key": "disallow_partial_line_item_awarding",
+      "name": "Disallow partial line item awarding",
+      "module": "MOD-14",
+      "feature": "Award Decision Metrics & Allocation",
+      "now": "off",
+      "flag": true,
+      "known": false,
+      "refusesWhen": {
+       "on": [
+        "Please ensure all line items are awarded before continuing."
+       ]
+      }
+     },
+     {
+      "key": "is_allowed_to_close_bid",
+      "name": "Allow to close bid",
+      "module": "MOD-14",
+      "feature": "Award Decision Metrics & Allocation",
+      "now": "on",
+      "flag": true,
+      "known": false,
+      "refusesWhen": {
+       "off": [
+        "You are not allowed to perform this action"
+       ]
+      }
+     },
+     {
+      "key": "is_partial_awarding_enabled",
+      "name": "Allow Partial Awarding",
+      "module": "MOD-14",
+      "feature": "Award Decision Metrics & Allocation",
+      "now": "off",
+      "flag": true,
+      "known": false,
+      "refusesWhen": {
+       "off": [
+        "You cannot select bid with more than requested quantity."
+       ],
+       "on": [
+        "You cannot select bid with more than requested quantity."
+       ]
+      }
+     },
+     {
+      "key": "is_participant_approval_required_partial_closing",
+      "name": "Participant approval during partial closing",
+      "module": "MOD-14",
+      "feature": "Award Decision Metrics & Allocation",
+      "now": "on",
+      "flag": true,
+      "known": false,
+      "refusesWhen": {
+       "on": [
+        "You cannot close this bid as final quantity exceeds the original quantity"
+       ]
+      }
+     },
+     {
+      "key": "is_over_awarding_allowed",
+      "name": "Over awarding",
+      "module": "MOD-14",
+      "feature": "Over-Ordering Config",
+      "now": "off",
+      "flag": true,
+      "known": false,
+      "refusesWhen": {
+       "on": [
+        "You cannot select bid with more than requested quantity."
+       ]
+      }
+     },
+     {
+      "key": "over_quantity_tolerance_percentage",
+      "name": "Over Quantity Tolerance Percentage",
+      "module": "MOD-15",
+      "feature": "PO Award Tolerance Validation",
+      "now": "off",
+      "flag": false,
+      "known": true,
+      "refusesWhen": {
+       "on": [
+        "Quantity should be less than open quantity"
+       ]
+      }
+     },
+     {
+      "key": "allow_po_without_vendor_code",
+      "name": "Allow PO without Vendor Code",
+      "module": "MOD-15",
+      "feature": "SAP PO Creation & MQCS Push",
+      "now": "off",
+      "flag": true,
+      "known": false,
+      "refusesWhen": {
+       "off": [
+        "Unable to create order, Vendor Code is not present."
+       ]
+      }
+     },
+     {
+      "key": "can_add_floor_quantity",
+      "name": "Price cap allowed",
+      "module": "NONE",
+      "feature": "",
+      "now": "on",
+      "flag": true,
+      "known": false,
+      "refusesWhen": {
+       "off": [
+        "You are not allowed to use this functionality"
+       ]
+      }
+     }
+    ],
+    "catalogue": 569,
+    "hidden": 417
+   },
+   "notes": [],
+   "forms": [
+    {
+     "kind": "Event (RFQ / auction) bid sheet",
+     "forms": 37,
+     "budgetCheck": 0,
+     "required": [
+      {
+       "name": "Product",
+       "on": 35
+      },
+      {
+       "name": "Quantity Requested",
+       "on": 35
+      },
+      {
+       "name": "Quantity Available",
+       "on": 31
+      },
+      {
+       "name": "Price",
+       "on": 31
+      },
+      {
+       "name": "Delivery location",
+       "on": 28
+      },
+      {
+       "name": "Total Amount",
+       "on": 26
+      },
+      {
+       "name": "Gross Total",
+       "on": 24
+      }
+     ]
+    },
+    {
+     "kind": "BOQ event bid sheet",
+     "forms": 18,
+     "budgetCheck": 0,
+     "required": [
+      {
+       "name": "Delivery location",
+       "on": 17
+      },
+      {
+       "name": "Gross Total",
+       "on": 12
+      },
+      {
+       "name": "Price",
+       "on": 11
+      },
+      {
+       "name": "Amount",
+       "on": 9
+      }
+     ]
+    },
+    {
+     "kind": "Intake request form",
+     "forms": 17,
+     "budgetCheck": 0,
+     "required": []
+    },
+    {
+     "kind": "RFI / technical form",
+     "forms": 12,
+     "budgetCheck": 0,
+     "required": []
+    },
+    {
+     "kind": "Purchase order form",
+     "forms": 9,
+     "budgetCheck": 0,
+     "required": []
+    },
+    {
+     "kind": "Vendor onboarding form",
+     "forms": 4,
+     "budgetCheck": 0,
+     "required": []
+    }
+   ],
+   "gates": {
+    "on": 100,
+    "off": 11,
+    "unknown": 0,
+    "offList": [
+     {
+      "feature": "Line-item vs vendor level",
+      "why": "show_line_lot_evaluation is OFF for this company (value false, Procol default); module 'trade' is licensed for this company; rfx_project_enabled is ON for this "
+     },
+     {
+      "feature": "Proforma invoice",
+      "why": "module 'p2p_proforma_invoice' is NOT licensed for this company"
+     },
+     {
+      "feature": "ASN (advance shipment note)",
+      "why": "module 'p2p_advance_shipment_note' is NOT licensed for this company"
+     },
+     {
+      "feature": "Invoice",
+      "why": "module 'p2p_invoice' is NOT licensed for this company"
+     },
+     {
+      "feature": "GRN / SRN",
+      "why": "module 'p2p_grn' is NOT licensed for this company"
+     },
+     {
+      "feature": "QAN (quality note)",
+      "why": "module 'p2p_qan' is NOT licensed for this company"
+     },
+     {
+      "feature": "3-way match",
+      "why": "module 'p2p_invoice' is NOT licensed for this company; module 'p2p_grn' is NOT licensed for this company; module 'po' or 'p2p_purchase_order' is licensed for th"
+     },
+     {
+      "feature": "Bill creation",
+      "why": "module 'p2p_bill' is NOT licensed for this company"
+     },
+     {
+      "feature": "Payment",
+      "why": "module 'p2p_payment' is NOT licensed for this company"
+     },
+     {
+      "feature": "Credit / debit notes",
+      "why": "module 'p2p_credit_note' or 'p2p_debit_note' is NOT licensed for this company"
+     },
+     {
+      "feature": "Vendor ↔ entity mapping",
+      "why": "is_vendor_entity_mapping_enabled is OFF for this company (value false, Procol default)"
+     }
+    ]
+   },
+   "vendors": {
+    "count": 5,
+    "names": [
+     "QA_Platform Vendor 1 1790820862139",
+     "QA_Platform Vendor 2 1790821112465",
+     "QA_Platform Vendor 3 1790821112465",
+     "QA_Platform Vendor 4 1790821112465",
+     "QA_Platform VOE 653131 T2D Vendor"
+    ]
+   }
+  }
+ },
+ {
+  "id": "env-uat-cpanel-ag-ri-in-34020",
+  "label": "KFIN TECHNOLOGIES LIMITED · cpanel.ag-ri.in",
+  "kind": "uat",
+  "url": "https://cpanel.ag-ri.in",
+  "companyId": 34020,
+  "companyName": "KFIN TECHNOLOGIES LIMITED",
+  "signIn": "otp",
+  "snapshotAt": "2026-12-17T08:13:11.995Z",
+  "snapshot": {
+   "at": "2026-12-17T08:13:11.995Z",
+   "actor": {
+    "role": "super_admin",
+    "email": "su…@procol.in"
+   },
+   "settings": {
+    "flags": 181,
+    "key": {
+     "rfx_project_enabled": true,
+     "lock_vendors_addition_in_event_creation": false,
+     "enable_bid_masking_for_event": false,
+     "boq_in_erfx_allowed": false,
+     "enable_select_all_items_for_awarding": false,
+     "default_event_type": "auction",
+     "is_partial_awarding_enabled": false,
+     "counter_offer_modification_enabled": false
+    },
+    "mandatory": [
+     {
+      "key": "mandatory_approval_remarks",
+      "name": "Mandatory Approval Remarks",
+      "description": "Controls whether remarks are mandatory on approval actions.",
+      "value": true
+     }
+    ],
+    "refusing": [
+     {
+      "key": "resend_vendor_invite_enabled",
+      "name": "Resend Vendor Invite Enabled",
+      "module": "MOD-01",
+      "feature": "Buyer-Initiated Vendor Invitation",
+      "now": "off",
+      "flag": true,
+      "known": true,
+      "refusesWhen": {
+       "off": [
+        "Resending vendor invites is not enabled for your organization"
+       ]
+      }
+     },
+     {
+      "key": "vendor_invitation_v2",
+      "name": "Vendor Invitation V2",
+      "module": "MOD-01",
+      "feature": "Buyer-Initiated Vendor Invitation",
+      "now": "off",
+      "flag": true,
+      "known": true,
+      "refusesWhen": {
+       "on": [
+        "Incorrect details"
+       ]
+      }
+     },
+     {
+      "key": "allow_same_gst_multiple_addresses_vendor_invite",
+      "name": "Allow same GST multiple addresses vendor invite",
+      "module": "MOD-01",
+      "feature": "Multi-GSTIN-per-PAN Selection",
+      "now": "off",
+      "flag": true,
+      "known": true,
+      "refusesWhen": {
+       "on": [
+        "Vendor with this GST and address already exists",
+        "Incorrect details",
+        "Tax no. already registered with another company"
+       ]
+      }
+     },
+     {
+      "key": "block_unboarded_vendor_share",
+      "name": "Block Document Share if Vendor Not Onboarded",
+      "module": "MOD-01",
+      "feature": "",
+      "now": "off",
+      "flag": true,
+      "known": false,
+      "refusesWhen": {
+       "on": [
+        "Vendor is not onboarded on the platform. Document cannot be shared."
+       ]
+      }
+     },
+     {
+      "key": "is_pr_amendment_enabled",
+      "name": "Allow PR Amendment",
+      "module": "MOD-02",
+      "feature": "PR Amendment Flow",
+      "now": "off",
+      "flag": true,
+      "known": true,
+      "refusesWhen": {
+       "on": [
+        "This line item cannot be reopened because it is currently in progress within an active event.",
+        "This item cannot be put on hold because a Purchase Order is already present for the event.",
+        "This item cannot be put on hold because the event is split into lots.",
+        "This item cannot be put on hold because this line item is a part of multiple events."
+       ]
+      }
+     },
+     {
+      "key": "open_pr_quantity_on_partial_order",
+      "name": "Reopen remaining PR quantity in case of partial order closer",
+      "module": "MOD-02",
+      "feature": "Off-Platform & Partial PR Closure",
+      "now": "off",
+      "flag": true,
+      "known": false,
+      "refusesWhen": {
+       "on": [
+        "This Line item is already in Progress for some quantity"
+       ]
+      }
+     },
+     {
+      "key": "hide_participants_widgets",
+      "name": "Hide Widgets from Participants",
+      "module": "MOD-03",
+      "feature": "RFQ Templates (Line/Global/Formula)",
+      "now": "off",
+      "flag": false,
+      "known": false,
+      "refusesWhen": {
+       "on": [
+        "Update your app to view this"
+       ]
+      }
+     },
+     {
+      "key": "allow_fixed_quantity_for_bidding",
+      "name": "Allow fixed quantity for bidding",
+      "module": "MOD-03",
+      "feature": "Bidding Scope Rule",
+      "now": "off",
+      "flag": true,
+      "known": false,
+      "refusesWhen": {
+       "on": [
+        "Bid Quantity should be equal to the Auction Quantity",
+        "Offer Quantity should be equal to the Auction Quantity"
+       ]
+      }
+     },
+     {
+      "key": "is_over_quantity_allowed",
+      "name": "Is over quantity allowed",
+      "module": "MOD-03",
+      "feature": "Bidding Scope Rule",
+      "now": "on",
+      "flag": true,
+      "known": false,
+      "refusesWhen": {
+       "off": [
+        "Quantity cannot be greater than the mentioned quantity.",
+        "Quantity cannot be more than the allowed quantity"
+       ]
+      }
+     },
+     {
+      "key": "is_price_decrease_allowed",
+      "name": "Allow price decrease",
+      "module": "MOD-03",
+      "feature": "Bid Revisions and History",
+      "now": "on",
+      "flag": true,
+      "known": false,
+      "refusesWhen": {
+       "off": [
+        "You cannot decrease the price from last valid price, Please resolve error prices first.",
+        "Operation failed"
+       ],
+       "on": [
+        "You cannot decrease the price from last valid price, Please resolve error prices first."
+       ]
+      }
+     },
+     {
+      "key": "is_price_increase_allowed",
+      "name": "Allow price increase",
+      "module": "MOD-03",
+      "feature": "Bid Revisions and History",
+      "now": "on",
+      "flag": true,
+      "known": false,
+      "refusesWhen": {
+       "off": [
+        "You cannot increase the price from last valid price, Please resolve error prices first.",
+        "Operation failed"
+       ],
+       "on": [
+        "You cannot increase the price from last valid price, Please resolve error prices first."
+       ]
+      }
+     },
+     {
+      "key": "is_tie_bid_allowed",
+      "name": "Allow tie bid",
+      "module": "MOD-03",
+      "feature": "QCS Ranking and L1 Highlighting",
+      "now": "on",
+      "flag": true,
+      "known": false,
+      "refusesWhen": {
+       "off": [
+        "A bid at this price already exists, please quote a different price."
+       ]
+      }
+     },
+     {
+      "key": "bid_tolerance_reference_key",
+      "name": "Bid Tolerance reference key",
+      "module": "MOD-03",
+      "feature": "Baseline / Historical Price",
+      "now": "off",
+      "flag": false,
+      "known": false,
+      "refusesWhen": {
+       "on": [
+        "Bid price exceeds the budget tolerance limit"
+       ]
+      }
+     },
+     {
+      "key": "budget_tolerance_limit",
+      "name": "Budget Tolerance Limit",
+      "module": "MOD-03",
+      "feature": "Baseline / Historical Price",
+      "now": "off",
+      "flag": false,
+      "known": false,
+      "refusesWhen": {
+       "on": [
+        "Bid price exceeds the budget tolerance limit"
+       ]
+      }
+     },
+     {
+      "key": "can_add_ceil_price",
+      "name": "Price cap allowed",
+      "module": "NONE",
+      "feature": "",
+      "now": "on",
+      "flag": true,
+      "known": false,
+      "refusesWhen": {
+       "off": [
+        "You are not allowed to use this functionality"
+       ]
+      }
+     },
+     {
+      "key": "can_add_floor_price",
+      "name": "Allow to add floor price",
+      "module": "MOD-05",
+      "feature": "Price Caps and Tick Size",
+      "now": "on",
+      "flag": true,
+      "known": false,
+      "refusesWhen": {
+       "off": [
+        "You are not allowed to use this functionality"
+       ]
+      }
+     },
+     {
+      "key": "is_integration_template",
+      "name": "Is integration Template",
+      "module": "MOD-10",
+      "feature": "Template Management & Versioning",
+      "now": "off",
+      "flag": true,
+      "known": false,
+      "refusesWhen": {
+       "on": [
+        "Unable to create order, Vendor Code is not present."
+       ]
+      }
+     },
+     {
+      "key": "allow_duplicate_product_code",
+      "name": "Allow duplicate product code in Products",
+      "module": "MOD-12",
+      "feature": "Product Catalog & Bulk Product Upload",
+      "now": "off",
+      "flag": true,
+      "known": false,
+      "refusesWhen": {
+       "on": [
+        "The Article Code %{product_code} is already taken under the category %{category_name}!"
+       ]
+      }
+     },
+     {
+      "key": "allow_bid_selection_for_unverified_vendor",
+      "name": "Allow Bid Selection for Unverified Vendor",
+      "module": "MOD-14",
+      "feature": "Award Decision Metrics & Allocation",
+      "now": "on",
+      "flag": true,
+      "known": false,
+      "refusesWhen": {
+       "off": [
+        "You cannot select bid for an unverified vendor."
+       ]
+      }
+     },
+     {
+      "key": "disallow_partial_line_item_awarding",
+      "name": "Disallow partial line item awarding",
+      "module": "MOD-14",
+      "feature": "Award Decision Metrics & Allocation",
+      "now": "off",
+      "flag": true,
+      "known": false,
+      "refusesWhen": {
+       "on": [
+        "Please ensure all line items are awarded before continuing."
+       ]
+      }
+     },
+     {
+      "key": "is_allowed_to_close_bid",
+      "name": "Allow to close bid",
+      "module": "MOD-14",
+      "feature": "Award Decision Metrics & Allocation",
+      "now": "on",
+      "flag": true,
+      "known": false,
+      "refusesWhen": {
+       "off": [
+        "You are not allowed to perform this action"
+       ]
+      }
+     },
+     {
+      "key": "is_partial_awarding_enabled",
+      "name": "Allow Partial Awarding",
+      "module": "MOD-14",
+      "feature": "Award Decision Metrics & Allocation",
+      "now": "off",
+      "flag": true,
+      "known": false,
+      "refusesWhen": {
+       "off": [
+        "You cannot select bid with more than requested quantity."
+       ],
+       "on": [
+        "You cannot select bid with more than requested quantity."
+       ]
+      }
+     },
+     {
+      "key": "is_participant_approval_required_partial_closing",
+      "name": "Participant approval during partial closing",
+      "module": "MOD-14",
+      "feature": "Award Decision Metrics & Allocation",
+      "now": "on",
+      "flag": true,
+      "known": false,
+      "refusesWhen": {
+       "on": [
+        "You cannot close this bid as final quantity exceeds the original quantity"
+       ]
+      }
+     },
+     {
+      "key": "is_over_awarding_allowed",
+      "name": "Over awarding",
+      "module": "MOD-14",
+      "feature": "Over-Ordering Config",
+      "now": "off",
+      "flag": true,
+      "known": false,
+      "refusesWhen": {
+       "on": [
+        "You cannot select bid with more than requested quantity."
+       ]
+      }
+     },
+     {
+      "key": "over_quantity_tolerance_percentage",
+      "name": "Over Quantity Tolerance Percentage",
+      "module": "MOD-15",
+      "feature": "PO Award Tolerance Validation",
+      "now": "off",
+      "flag": false,
+      "known": true,
+      "refusesWhen": {
+       "on": [
+        "Quantity should be less than open quantity"
+       ]
+      }
+     },
+     {
+      "key": "allow_po_without_vendor_code",
+      "name": "Allow PO without Vendor Code",
+      "module": "MOD-15",
+      "feature": "SAP PO Creation & MQCS Push",
+      "now": "off",
+      "flag": true,
+      "known": false,
+      "refusesWhen": {
+       "off": [
+        "Unable to create order, Vendor Code is not present."
+       ]
+      }
+     },
+     {
+      "key": "can_add_floor_quantity",
+      "name": "Price cap allowed",
+      "module": "NONE",
+      "feature": "",
+      "now": "on",
+      "flag": true,
+      "known": false,
+      "refusesWhen": {
+       "off": [
+        "You are not allowed to use this functionality"
+       ]
+      }
+     }
+    ],
+    "catalogue": 569,
+    "hidden": 417
+   },
+   "notes": [
+    "No QA test vendor on this client (34020) — real suppliers are never invited. Create QA vendors for it first (prototype: npm run matrix, which sets them up), or set SPINE_ALLOW_REAL_VENDORS=1 deliberately."
+   ],
+   "forms": [
+    {
+     "kind": "Purchase order form",
+     "forms": 5,
+     "budgetCheck": 0,
+     "required": []
+    },
+    {
+     "kind": "Invoice form",
+     "forms": 4,
+     "budgetCheck": 0,
+     "required": []
+    },
+    {
+     "kind": "GRN form",
+     "forms": 2,
+     "budgetCheck": 0,
+     "required": []
+    },
+    {
+     "kind": "Vendor onboarding form",
+     "forms": 2,
+     "budgetCheck": 0,
+     "required": [
+      {
+       "name": "TITLE",
+       "on": 1
+      },
+      {
+       "name": "Supplier Country",
+       "on": 1
+      },
+      {
+       "name": "Type of Establishment",
+       "on": 1
+      },
+      {
+       "name": "Name of Organization",
+       "on": 1
+      },
+      {
+       "name": "PAN Number",
+       "on": 1
+      },
+      {
+       "name": "PAN Attachment",
+       "on": 1
+      },
+      {
+       "name": "Vendor GST Classification",
+       "on": 1
+      },
+      {
+       "name": "GST Number",
+       "on": 1
+      },
+      {
+       "name": "Registered Address",
+       "on": 1
+      },
+      {
+       "name": "GST Certificate",
+       "on": 1
+      },
+      {
+       "name": "HOUSE_NUM1",
+       "on": 1
+      },
+      {
+       "name": "Address",
+       "on": 1
+      }
+     ]
+    },
+    {
+     "kind": "Event (RFQ / auction) bid sheet",
+     "forms": 2,
+     "budgetCheck": 0,
+     "required": [
+      {
+       "name": "Gross Total",
+       "on": 2
+      },
+      {
+       "name": "Product",
+       "on": 2
+      },
+      {
+       "name": "Quantity Requested",
+       "on": 2
+      },
+      {
+       "name": "Delivery location",
+       "on": 2
+      },
+      {
+       "name": "Quantity Available",
+       "on": 2
+      },
+      {
+       "name": "Price",
+       "on": 2
+      },
+      {
+       "name": "Total Amount",
+       "on": 2
+      },
+      {
+       "name": "Payment Terms",
+       "on": 1
+      }
+     ]
+    },
+    {
+     "kind": "RFI / technical form",
+     "forms": 2,
+     "budgetCheck": 0,
+     "required": [
+      {
+       "name": "NAME_ORG1",
+       "on": 1
+      },
+      {
+       "name": "Postal Code",
+       "on": 1
+      },
+      {
+       "name": "City",
+       "on": 1
+      },
+      {
+       "name": "Country",
+       "on": 1
+      },
+      {
+       "name": "State",
+       "on": 1
+      },
+      {
+       "name": "Mobile Number",
+       "on": 1
+      },
+      {
+       "name": "Email ID",
+       "on": 1
+      },
+      {
+       "name": "Target Group",
+       "on": 1
+      },
+      {
+       "name": "UDYAM NO",
+       "on": 1
+      },
+      {
+       "name": "GST Number",
+       "on": 1
+      },
+      {
+       "name": "PAN Number",
+       "on": 1
+      },
+      {
+       "name": "Bank Country",
+       "on": 1
+      }
+     ]
+    }
+   ],
+   "gates": {
+    "on": 91,
+    "off": 20,
+    "unknown": 0,
+    "offList": [
+     {
+      "feature": "Create intake",
+      "why": "module 'intake' is NOT licensed for this company"
+     },
+     {
+      "feature": "Attachments",
+      "why": "module 'intake' is NOT licensed for this company"
+     },
+     {
+      "feature": "Intake approval",
+      "why": "module 'intake' is NOT licensed for this company; module 'approval_flows' is licensed for this company"
+     },
+     {
+      "feature": "Intake → PR",
+      "why": "module 'intake' is NOT licensed for this company; module 'pr' is licensed for this company; intake_to_pr_allowed is ON for this company (value true, company ove"
+     },
+     {
+      "feature": "Partial closure",
+      "why": "is_pr_partial_closure_enabled is OFF for this company (value {\"enabled\":false,\"closure_label\":\"Partially Closed\",\"clos..., Procol default); module 'pr' is licen"
+     },
+     {
+      "feature": "BOQ (bill of quantities)",
+      "why": "boq_in_erfx_allowed is OFF for this company (value false, Procol default); boq_template_exists is OFF for this company — boq_in_erfx_allowed? is only true when "
+     },
+     {
+      "feature": "Versioning",
+      "why": "is_event_versioning_enabled is OFF for this company (value false, Procol default); module 'trade' is licensed for this company; (does not block) allow_versionin"
+     },
+     {
+      "feature": "Line-item vs vendor level",
+      "why": "show_line_lot_evaluation is OFF for this company (value false, Procol default); module 'trade' is licensed for this company; rfx_project_enabled is ON for this "
+     },
+     {
+      "feature": "Partial awarding",
+      "why": "is_partial_awarding_enabled is OFF for this company (value false, Procol default); module 'trade' is licensed for this company"
+     },
+     {
+      "feature": "Generate PO",
+      "why": "module 'po' is NOT licensed for this company; (does not block) module 'p2p_purchase_order' is licensed for this company"
+     },
+     {
+      "feature": "PO contents & linkage",
+      "why": "module 'po' is NOT licensed for this company"
+     },
+     {
+      "feature": "Submit → Release → Acknowledge",
+      "why": "module 'po' is NOT licensed for this company"
+     },
+     {
+      "feature": "Vendor accepts PO",
+      "why": "module 'po' is NOT licensed for this company"
+     },
+     {
+      "feature": "Proforma invoice",
+      "why": "module 'p2p_proforma_invoice' is NOT licensed for this company"
+     },
+     {
+      "feature": "ASN (advance shipment note)",
+      "why": "module 'p2p_advance_shipment_note' is NOT licensed for this company"
+     },
+     {
+      "feature": "Delivery tracking",
+      "why": "module 'po' is NOT licensed for this company; (does not block) is_dispatch_enabled is OFF for this company (value false, company override)"
+     },
+     {
+      "feature": "QAN (quality note)",
+      "why": "module 'p2p_qan' is NOT licensed for this company"
+     },
+     {
+      "feature": "Payment",
+      "why": "module 'p2p_payment' is NOT licensed for this company"
+     },
+     {
+      "feature": "Vendor ↔ entity mapping",
+      "why": "is_vendor_entity_mapping_enabled is OFF for this company (value false, Procol default)"
+     },
+     {
+      "feature": "ERP integration",
+      "why": "is_po_integration_enabled? is OFF for this company — ERP integration exists only when the company has an active customers (integration) row; (does not block) pr"
+     }
+    ]
+   },
+   "vendors": {
+    "count": 0,
+    "names": []
+   }
+  }
+ },
+ {
+  "id": "env-token-procol-sandbox-demo-jindal-redesign-ag-ri-in-900004",
+  "label": "Jindal Redesign · procol-sandbox-demo-jindal-redesign.ag-ri.in",
+  "kind": "token",
+  "url": "https://procol-sandbox-demo-jindal-redesign.ag-ri.in",
+  "apiBaseUrl": "https://procol-sandbox-demo-jindal-redesign.ag-ri.in/api",
+  "companyId": 900004,
+  "companyName": "Jindal Redesign",
+  "signIn": "token",
+  "tokenVar": "JINDAL_REDESIGN_ACCESS_TOKEN",
+  "snapshotAt": "2026-12-10T11:18:37.295Z",
+  "snapshot": {
+   "at": "2026-12-10T11:18:37.295Z",
+   "actor": {},
+   "settings": {
+    "flags": 31,
+    "key": {}
+   },
+   "notes": [
+    "the settings catalogue, the feature gates and the QA vendors are read from Procol's UAT database; this host has none, so only the dashboard configuration is shown"
+   ]
+  }
+ }
+]

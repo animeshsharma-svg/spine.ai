@@ -1,0 +1,408 @@
+{
+  "id": "prd-mxk44tp0",
+  "key": "prd-mxk44tp0",
+  "name": "GMMCO Duplicate Amendment Guard - requirements only (prd-brain compare)",
+  "companyId": 47053,
+  "company": "GMMCO",
+  "createdAt": "2026-12-12T07:48:14.292Z",
+  "updatedAt": "2026-12-12T07:48:14.292Z",
+  "chars": 6388,
+  "text": "Duplicate PO amendment guard\nGMMCO UAT testing guide\nItem\nDetails\nFor\nQA, product\nFeature\nClicking Amend PO again (after a timeout, a double-click, or from a page that was not refreshed) no longer creates a second amendment of the same PO version.\nWhere\nUAT, GMMCO only (company 47053), after a developer switches it on (section 3). Every other account behaves as before.\nCode\nPR #18354 (branch fix/flexi-workflow-duplicate-run-guard)\nCases\n –  (section 5). Mark each Pass / Fail in the table.\n\n1. What is changing\n1.1 In plain words\nAmending a PO copies it, with all its line items, into a new version. For a PO with many lines this takes a long time, and the browser can show an error even though the new version WAS created. The user then clicks Amend PO again and a second new version is created from the same PO. On production this left 47 GMMCO POs with two or more amendments of the same version, and on some of them the newest version ended up Superseded.\nNow, for GMMCO:\n\t•\tIf someone clicks Amend PO while an amendment of that same version is still running, they see: “This version is already being amended. Please wait a moment and refresh.”\n\t•\tIf someone clicks Amend PO on a version that already has an amendment (page not refreshed), they see: “An amendment already exists for this version. Open the latest version to amend it.”\n\t•\tIn both cases nothing is created.\n\t•\tIf the earlier amendment was Rejected, Cancelled or Short Closed, amending again is allowed as before.\n1.2 One example\nPO 6600000117 is Released (version 1).\nYou do\nResult\nClick Amend PO\nVersion 2 created (Draft) and opened. Version 1 becomes Under Amendment / Superseded.\nIn another tab that still shows version 1 as Released, click Amend PO\nError “An amendment already exists…”. No version 3.\nVersion 2 is rejected in approval, then you click Amend PO on version 2\nVersion 3 is created from version 2 ✔\n\n2. What each GMMCO action does\nWhere\nYou do\nStatus of the version you clicked\nNew version\nPO detail page\nAmend PO (button shows when status is Approved, Released, Acknowledged, Rejected, Under Validation, Validated or Validation Failed)\nUnder Amendment, shows Superseded after a few seconds\nNext version number, Draft\nApproval\nApprover rejects the amendment\nRejected (Amend PO button shows on it again)\n—\nApproval / PO page\nApprover approves, buyer releases\nApproved → Released\n—\n\nDon't test what the screens can't do\n• After an amendment, the old version shows Under Amendment / Superseded and has no Amend PO button. The only way to click Amend on it again is a tab or page that was not refreshed (the cases below use this).\n• GMMCO UAT POs have never been Cancelled; use Rejected (through approval) for the “dead amendment” case.\n• Releasing an old version from a stale page right after amending is a separate fix (section 6, item 4). Don't report it against this change.\n\n3. Before you start\n\t•\tA developer confirms that PR #18354 is deployed on UAT (main-uat-test) and the switch is ON for GMMCO UAT (section 8). It takes effect immediately.\n\t•\tLogins: a GMMCO buyer who can amend POs (the Amend PO button is visible), and an approver for GMMCO PO approvals (only for ).\n\t•\tTest POs from section 7. Note each PO number and its current version before you start.\n\t•\tFor  and  use two browser tabs: open the same PO in both before clicking anything.\n4. How to check the result\n\t•\tVersions list on the PO detail page: count the versions. Each case says how many there should be.\n\t•\tError message: shown after clicking Amend PO. Note the exact text in Remarks.\n\t•\tIf anything looks wrong, give the developer the PO number; they can list all versions of that PO (section 8).\n6. Known behaviour (not bugs for this change)\n\t•\tThe amendment is still slow for big POs and the browser may still show a timeout. The amendment is created anyway; refresh instead of clicking again. Speed is a separate fix.\n\t•\tOnly amendments are guarded (Amend PO; contract amendment works the same way where GMMCO uses it). Create Invoice, Create GRN, vendor sync and all other actions are unchanged ().\n\t•\tExisting duplicate amendments created before this change stay as they are; nothing is cleaned up.\n\t•\tRelease on a stale page: if you amend a PO that is Approved (not yet Released) and then click Release on the old page, the old version can still become the live one. That is a follow-up fix, not this change.\n\t•\tOther accounts (Blue Star, M3M, Laxmi Organic, Jindal…) don't have the switch, so they behave exactly as before even though they also have Amend PO.\n7. Test data (GMMCO UAT 47053, checked 26 Nov 2026)\nUse\nPO number\nRecord\nLines\nStatus now\nNotes\nPO A / PO C (, 003–006)\n\n\n\nReleased, version 1, no amendment\nUse once for ; then use a fresh Released PO (or 's new version after release) for .\nPO B (, )\n\n\n\nDraft (version 2)\nTake it through approval and Release first; then it is the 45-line Released PO.\nPO B alternative\n\n\n\nDraft (version 2)\nSame as above.\nAny other Released GMMCO PO without an existing amendment also works; more lines give a longer window for .\n8. Setup, checks and rollback (developer)\nSwitch ON for GMMCO UAT (rails console):\nCustomConfiguration.set_custom_configuration(config_key: \"fx_duplicate_amendment_guard_enabled\",\n  value: \"true\", item: Company.find(47053), company_id: 47053)\n\nSwitch OFF (rollback, immediate):\nCustomConfiguration.set_custom_configuration(config_key: \"fx_duplicate_amendment_guard_enabled\",\n  value: \"false\", item: Company.find(47053), company_id: 47053)\n\nAll versions of a PO (read-only; replace the PO number):\nselect fv.version, fv.record_id, fv.parent_record_id, fv.status,\n       fv.created_at + interval '5 hours 30 minutes' created_ist\nfrom flexi_versions fv\nwhere fv.root_record_id in (\n  select fv2.root_record_id from flexi_versions fv2\n  join fx_field_responses fr on fr.fx_response_id = fv2.record_id\n  join fx_datasource_fields f on f.id = fr.fx_datasource_field_id\n       and f.key_attribute = 'po_number'\n  join fx_datasources d on d.id = f.fx_datasource_id and d.tenant_id = 47053\n  where fr.value = '6600000117')\norder by fv.version;\n\nPass rule for  /  / : no two rows share the same parent_record_id unless one of them is Rejected (status 4).\nstatus: 0 draft · 1 active · 2 superseded · 4 terminated (Rejected / Cancelled / Short Closed).\n9. Sign-off\nItem\nValue\nTested by\n\nDate\n\nUAT build / commit\n\nOverall result (Pass / Fail)\n\nOpen issues",
+  "module": "Purchase Order amendments",
+  "summary": "The change prevents a second amendment of the same PO version when a GMMCO user retries after a timeout, double-clicks, or uses a page that was not refreshed. The guard applies only when enabled for GMMCO UAT company 47053, allows amendment again after Rejected, Cancelled or Short Closed amendments, and does not clean up existing duplicates.",
+  "features": [
+    {
+      "title": "Duplicate PO amendment guard",
+      "rules": [
+        {
+          "id": "R1",
+          "feature": "Duplicate PO amendment guard",
+          "text": "Clicking Amend PO again after a timeout no longer creates a second amendment of the same PO version.",
+          "kind": "integrity"
+        },
+        {
+          "id": "R2",
+          "feature": "Duplicate PO amendment guard",
+          "text": "Double-clicking Amend PO no longer creates a second amendment of the same PO version.",
+          "kind": "integrity"
+        },
+        {
+          "id": "R3",
+          "feature": "Duplicate PO amendment guard",
+          "text": "Clicking Amend PO from a page that was not refreshed no longer creates a second amendment of the same PO version.",
+          "kind": "integrity"
+        },
+        {
+          "id": "R4",
+          "feature": "Duplicate PO amendment guard",
+          "text": "The change applies in UAT for GMMCO only (company 47053), after a developer switches it on.",
+          "kind": "config"
+        },
+        {
+          "id": "R5",
+          "feature": "Duplicate PO amendment guard",
+          "text": "Every other account behaves as before.",
+          "kind": "config"
+        }
+      ]
+    },
+    {
+      "title": "1.1 In plain words",
+      "rules": [
+        {
+          "id": "R6",
+          "feature": "1.1 In plain words",
+          "text": "Amending a PO copies it, with all its line items, into a new version.",
+          "kind": "flow"
+        },
+        {
+          "id": "R7",
+          "feature": "1.1 In plain words",
+          "text": "Clicking Amend PO while an amendment of that same version is still running shows “This version is already being amended. Please wait a moment and refresh.”",
+          "kind": "message"
+        },
+        {
+          "id": "R8",
+          "feature": "1.1 In plain words",
+          "text": "Clicking Amend PO while an amendment of that same version is still running creates nothing.",
+          "kind": "integrity"
+        },
+        {
+          "id": "R9",
+          "feature": "1.1 In plain words",
+          "text": "Clicking Amend PO on a version that already has an amendment from a page that was not refreshed shows “An amendment already exists for this version. Open the latest version to amend it.”",
+          "kind": "message"
+        },
+        {
+          "id": "R10",
+          "feature": "1.1 In plain words",
+          "text": "Clicking Amend PO on a version that already has an amendment from a page that was not refreshed creates nothing.",
+          "kind": "integrity"
+        },
+        {
+          "id": "R11",
+          "feature": "1.1 In plain words",
+          "text": "If the earlier amendment was Rejected, amending again is allowed as before.",
+          "kind": "rule"
+        },
+        {
+          "id": "R12",
+          "feature": "1.1 In plain words",
+          "text": "If the earlier amendment was Cancelled, amending again is allowed as before.",
+          "kind": "rule"
+        },
+        {
+          "id": "R13",
+          "feature": "1.1 In plain words",
+          "text": "If the earlier amendment was Short Closed, amending again is allowed as before.",
+          "kind": "rule"
+        }
+      ]
+    },
+    {
+      "title": "1.2 One example",
+      "rules": [
+        {
+          "id": "R14",
+          "feature": "1.2 One example",
+          "text": "Clicking Amend PO on Released version 1 of PO 6600000117 creates and opens version 2 in Draft.",
+          "kind": "flow"
+        },
+        {
+          "id": "R15",
+          "feature": "1.2 One example",
+          "text": "After amending Released version 1 of PO 6600000117, version 1 becomes Under Amendment / Superseded.",
+          "kind": "flow"
+        },
+        {
+          "id": "R16",
+          "feature": "1.2 One example",
+          "text": "Clicking Amend PO in another tab that still shows version 1 as Released creates no version 3.",
+          "kind": "integrity"
+        },
+        {
+          "id": "R17",
+          "feature": "1.2 One example",
+          "text": "After version 2 is rejected in approval, clicking Amend PO on version 2 creates version 3 from version 2.",
+          "kind": "flow"
+        }
+      ]
+    },
+    {
+      "title": "2. What each GMMCO action does",
+      "rules": [
+        {
+          "id": "R18",
+          "feature": "2. What each GMMCO action does",
+          "text": "The Amend PO button on the PO detail page shows when status is Approved, Released, Acknowledged, Rejected, Under Validation, Validated or Validation Failed.",
+          "kind": "surface"
+        },
+        {
+          "id": "R19",
+          "feature": "2. What each GMMCO action does",
+          "text": "Amend PO changes the status of the version clicked to Under Amendment.",
+          "kind": "flow"
+        },
+        {
+          "id": "R20",
+          "feature": "2. What each GMMCO action does",
+          "text": "The version clicked shows Superseded after a few seconds.",
+          "kind": "timing"
+        },
+        {
+          "id": "R21",
+          "feature": "2. What each GMMCO action does",
+          "text": "Amend PO creates the next version number in Draft.",
+          "kind": "flow"
+        },
+        {
+          "id": "R22",
+          "feature": "2. What each GMMCO action does",
+          "text": "An approver rejecting the amendment changes its status to Rejected.",
+          "kind": "flow"
+        },
+        {
+          "id": "R23",
+          "feature": "2. What each GMMCO action does",
+          "text": "The Amend PO button shows again on a Rejected amendment.",
+          "kind": "surface"
+        },
+        {
+          "id": "R24",
+          "feature": "2. What each GMMCO action does",
+          "text": "Approver approval followed by buyer release takes the amendment through Approved → Released.",
+          "kind": "flow"
+        },
+        {
+          "id": "R25",
+          "feature": "2. What each GMMCO action does",
+          "text": "After an amendment, the old version has no Amend PO button.",
+          "kind": "surface"
+        },
+        {
+          "id": "R26",
+          "feature": "2. What each GMMCO action does",
+          "text": "Use a tab or page that was not refreshed to click Amend on the old version again.",
+          "kind": "process"
+        },
+        {
+          "id": "R27",
+          "feature": "2. What each GMMCO action does",
+          "text": "Use Rejected through approval for the “dead amendment” case because GMMCO UAT POs have never been Cancelled.",
+          "kind": "process"
+        },
+        {
+          "id": "R28",
+          "feature": "2. What each GMMCO action does",
+          "text": "Do not report releasing an old version from a stale page right after amending against this change.",
+          "kind": "process"
+        }
+      ]
+    },
+    {
+      "title": "3. Before you start",
+      "rules": [
+        {
+          "id": "R29",
+          "feature": "3. Before you start",
+          "text": "A developer confirms that PR #18354 is deployed on UAT (main-uat-test) and the switch is ON for GMMCO UAT.",
+          "kind": "process"
+        },
+        {
+          "id": "R30",
+          "feature": "3. Before you start",
+          "text": "Switching the guard ON takes effect immediately.",
+          "kind": "config"
+        },
+        {
+          "id": "R31",
+          "feature": "3. Before you start",
+          "text": "Prepare a GMMCO buyer login that can amend POs, with the Amend PO button visible.",
+          "kind": "process"
+        },
+        {
+          "id": "R32",
+          "feature": "3. Before you start",
+          "text": "Prepare an approver login for GMMCO PO approvals.",
+          "kind": "process"
+        },
+        {
+          "id": "R33",
+          "feature": "3. Before you start",
+          "text": "Use test POs from section 7 and note each PO number and its current version before starting.",
+          "kind": "process"
+        },
+        {
+          "id": "R34",
+          "feature": "3. Before you start",
+          "text": "For the two-tab tests, open the same PO in both browser tabs before clicking anything.",
+          "kind": "process"
+        }
+      ]
+    },
+    {
+      "title": "4. How to check the result",
+      "rules": [
+        {
+          "id": "R35",
+          "feature": "4. How to check the result",
+          "text": "Count the versions in the Versions list on the PO detail page against the count specified by each case.",
+          "kind": "process"
+        },
+        {
+          "id": "R36",
+          "feature": "4. How to check the result",
+          "text": "Note the exact error message shown after clicking Amend PO in Remarks.",
+          "kind": "process"
+        },
+        {
+          "id": "R37",
+          "feature": "4. How to check the result",
+          "text": "If anything looks wrong, give the developer the PO number so they can list all versions of that PO.",
+          "kind": "process"
+        }
+      ]
+    },
+    {
+      "title": "6. Known behaviour (not bugs for this change)",
+      "rules": [
+        {
+          "id": "R38",
+          "feature": "6. Known behaviour (not bugs for this change)",
+          "text": "Only amendments are guarded.",
+          "kind": "rule"
+        },
+        {
+          "id": "R39",
+          "feature": "6. Known behaviour (not bugs for this change)",
+          "text": "Contract amendment works the same way where GMMCO uses it.",
+          "kind": "rule"
+        },
+        {
+          "id": "R40",
+          "feature": "6. Known behaviour (not bugs for this change)",
+          "text": "Create Invoice, Create GRN, vendor sync and all other actions are unchanged.",
+          "kind": "rule"
+        },
+        {
+          "id": "R41",
+          "feature": "6. Known behaviour (not bugs for this change)",
+          "text": "Existing duplicate amendments created before this change stay as they are, with nothing cleaned up.",
+          "kind": "integrity"
+        },
+        {
+          "id": "R42",
+          "feature": "6. Known behaviour (not bugs for this change)",
+          "text": "Refresh instead of clicking again when a big PO amendment produces a browser timeout.",
+          "kind": "process"
+        }
+      ]
+    },
+    {
+      "title": "7. Test data (GMMCO UAT 47053, checked 26 Nov 2026)",
+      "rules": [
+        {
+          "id": "R43",
+          "feature": "7. Test data (GMMCO UAT 47053, checked 26 Nov 2026)",
+          "text": "Take PO B through approval and Release first to obtain the 45-line Released PO.",
+          "kind": "process"
+        },
+        {
+          "id": "R44",
+          "feature": "7. Test data (GMMCO UAT 47053, checked 26 Nov 2026)",
+          "text": "Take PO B alternative through approval and Release first.",
+          "kind": "process"
+        },
+        {
+          "id": "R45",
+          "feature": "7. Test data (GMMCO UAT 47053, checked 26 Nov 2026)",
+          "text": "Any other Released GMMCO PO without an existing amendment also works as test data.",
+          "kind": "process"
+        },
+        {
+          "id": "R46",
+          "feature": "7. Test data (GMMCO UAT 47053, checked 26 Nov 2026)",
+          "text": "Use more lines to give a longer window for the amendment test.",
+          "kind": "process"
+        }
+      ]
+    },
+    {
+      "title": "8. Setup, checks and rollback (developer)",
+      "rules": [
+        {
+          "id": "R47",
+          "feature": "8. Setup, checks and rollback (developer)",
+          "text": "Setting fx_duplicate_amendment_guard_enabled to \"true\" for Company.find(47053), company_id: 47053, switches the guard ON for GMMCO UAT.",
+          "kind": "config"
+        },
+        {
+          "id": "R48",
+          "feature": "8. Setup, checks and rollback (developer)",
+          "text": "Setting fx_duplicate_amendment_guard_enabled to \"false\" for Company.find(47053), company_id: 47053, switches the guard OFF with immediate rollback.",
+          "kind": "config"
+        },
+        {
+          "id": "R49",
+          "feature": "8. Setup, checks and rollback (developer)",
+          "text": "Use the read-only all-versions query with the PO number replaced to inspect versions for tenant_id = 47053 in version order.",
+          "kind": "process"
+        },
+        {
+          "id": "R50",
+          "feature": "8. Setup, checks and rollback (developer)",
+          "text": "The developer query's pass rule is that no two rows share the same parent_record_id unless one of them is Rejected (status 4).",
+          "kind": "process"
+        },
+        {
+          "id": "R51",
+          "feature": "8. Setup, checks and rollback (developer)",
+          "text": "The documented status mapping is 0 draft · 1 active · 2 superseded · 4 terminated (Rejected / Cancelled / Short Closed).",
+          "kind": "field"
+        }
+      ]
+    },
+    {
+      "title": "9. Sign-off",
+      "rules": [
+        {
+          "id": "R52",
+          "feature": "9. Sign-off",
+          "text": "Record Tested by, Date, UAT build / commit, Overall result (Pass / Fail), and Open issues in the sign-off table.",
+          "kind": "process"
+        }
+      ]
+    }
+  ],
+  "known": [
+    "Amendment is still slow for big POs and the browser may show a timeout even though the amendment is created; speed is a separate fix.",
+    "Create Invoice, Create GRN, vendor sync and all other actions remain unchanged because only amendments are guarded.",
+    "Existing duplicate amendments remain because this change performs no cleanup.",
+    "After amending an Approved PO that is not yet Released, clicking Release on the old stale page can still make the old version live because stale-page Release is a separate follow-up fix.",
+    "Other accounts, including Blue Star, M3M, Laxmi Organic and Jindal, behave exactly as before because they do not have the switch.",
+    "GMMCO UAT POs have never been Cancelled, so the guide directs testers to use rejection through approval for the “dead amendment” case."
+  ],
+  "openQuestions": [
+    "Sections 3, 4 and the introductory Cases entry refer to section 5, but section 5 and its numbered test cases are absent; what are the case IDs, titles, steps and expected version counts?",
+    "Section 7 leaves the PO number, Record and Lines cells empty for PO A / PO C, PO B and PO B alternative; what exact records and line counts should testers use?",
+    "Sections 3 and 7 contain missing case references, including the approver-only case and two-tab cases; which cases do these instructions apply to?",
+    "Section 8 permits shared parent_record_id only when one row is Rejected (status 4), while section 1.1 also permits retry after Cancelled or Short Closed and section 8 maps all three to status 4; should the pass rule accept every status-4 amendment?",
+    "Section 2 says the old version shows Superseded after “a few seconds”; what maximum delay should QA use to judge this transition?"
+  ],
+  "readQuestions": [
+    "Sections 3, 4 and the introductory Cases entry refer to section 5, but section 5 and its numbered test cases are absent; what are the case IDs, titles, steps and expected version counts?",
+    "Section 7 leaves the PO number, Record and Lines cells empty for PO A / PO C, PO B and PO B alternative; what exact records and line counts should testers use?",
+    "Sections 3 and 7 contain missing case references, including the approver-only case and two-tab cases; which cases do these instructions apply to?",
+    "Section 8 permits shared parent_record_id only when one row is Rejected (status 4), while section 1.1 also permits retry after Cancelled or Short Closed and section 8 maps all three to status 4; should the pass rule accept every status-4 amendment?",
+    "Section 2 says the old version shows Superseded after “a few seconds”; what maximum delay should QA use to judge this transition?"
+  ],
+  "testData": [
+    "1.2 One example: PO 6600000117 — Released (version 1); amend to create version 2 (Draft), retry from the stale version 1 tab, then reject version 2 and amend version 2 to create version 3; record id and line count are not supplied.",
+    "7. Test data: PO A / PO C (, 003–006) — Released, version 1, no amendment; PO number, record and Lines cells are empty; use once for the unspecified case, then use a fresh Released PO or the unspecified case's new version after release for the next unspecified case.",
+    "7. Test data: PO B (, ) — Draft (version 2); PO number, record and Lines cells are empty; take it through approval and Release first, then it is the 45-line Released PO.",
+    "7. Test data: PO B alternative — Draft (version 2); PO number, record and Lines cells are empty; notes say “Same as above.”",
+    "8. Setup, checks and rollback (developer): PO 6600000117 — sample PO number in the read-only all-versions query for tenant_id = 47053; replace the PO number when checking another test PO."
+  ],
+  "prdCases": [],
+  "note": "Self-review changed 25 cases."
+}

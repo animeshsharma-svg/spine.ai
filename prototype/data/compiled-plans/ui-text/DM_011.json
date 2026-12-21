@@ -1,0 +1,140 @@
+{
+ "meta": {
+  "caseId": "DM_011",
+  "title": "Filling cleared qty back restores full match.",
+  "group": "DM_011",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T06:59:53.727Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The tester must identify and open the draft vendor invoice from DM_005 with Line C quantity blank after DM_010.",
+   "Unconfirmed invoice-screen targets: Line C, the Save button, and the header Matching Status region.",
+   "No confirmed label or selector identifies the alert icon beside Matching Status, so its absence cannot be reliably asserted."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: The tester must identify and open the draft vendor invoice from DM_005 with Line C quantity blank after DM_010.; Unconfirmed invoice-screen targets: Line C, the Save button, and the header Matching Status region.; No confirmed label or selector identifies the alert icon beside Matching Status, so its absence cannot be reliably asserted."
+  ],
+  "source": "llm",
+  "steps": 12,
+  "stepNames": [
+   "switch_portal",
+   "click",
+   "ask_tester",
+   "fill",
+   "click",
+   "wait",
+   "press",
+   "expect_table",
+   "expect_table",
+   "expect_table",
+   "capture_screen",
+   "expect_text"
+  ],
+  "ms": 34830
+ },
+ "plan": {
+  "title": "DM_011 — Restore invoice quantity to full match",
+  "steps": [
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "vendor"
+    },
+    "note": "Use the supplier portal as required by the test steps, without changing the buyer's company."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "link",
+     "name": "Invoices"
+    },
+    "note": "Open the supplier's invoices using the menu text specified by the case."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Identify and open the draft invoice from DM_005 on the Test PO whose Line C quantity was cleared in DM_010."
+    },
+    "note": "The case explicitly requires tester selection; do not substitute another invoice."
+   },
+   {
+    "step": "fill",
+    "args": {
+     "label": "Quantity Invoiced",
+     "value": "2",
+     "within": "Line C"
+    },
+    "note": "Restore the specified quantity; the Line C region must be confirmed on the invoice screen."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Save"
+    },
+    "note": "Save the quantity change; this invoice-specific button label is unconfirmed."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 10
+    },
+    "note": "Allow the specified matching recalculation interval."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh the current invoice page."
+   },
+   {
+    "step": "expect_table",
+    "args": {
+     "row": "1",
+     "cells": {
+      "Matching Status": "Matched"
+     }
+    },
+    "note": "Assert Line 1 is matched after refresh."
+   },
+   {
+    "step": "expect_table",
+    "args": {
+     "row": "2",
+     "cells": {
+      "Matching Status": "Matched"
+     }
+    },
+    "note": "Assert Line 2 is matched after refresh."
+   },
+   {
+    "step": "expect_table",
+    "args": {
+     "row": "3",
+     "cells": {
+      "Matching Status": "Matched"
+     }
+    },
+    "note": "Assert Line 3 is matched after restoring Line C."
+   },
+   {
+    "step": "capture_screen",
+    "args": {
+     "label": "invoice-restored-matching"
+    },
+    "note": "Record the header and adjacent icon area as evidence, without claiming an icon-absence assertion."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Matched",
+     "within": "header Matching Status"
+    },
+    "note": "Check the header separately from the line statuses; this region target requires confirmation."
+   }
+  ]
+ }
+}

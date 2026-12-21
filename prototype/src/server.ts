@@ -1160,9 +1160,23 @@ const server = createServer(async (req, res) => {
           }
           if (compiled.gaps.length) send("line", { line: `Not covered by this API test: ${compiled.gaps.join("; ")}.` });
           send("plan", { cases: 1, runnable: 1, skipped: [] });
-          const result = await runApiPlan(plan, { companyId: c, baseURL: baseOverride(url), confirm: false, onLine: (line) => send("line", { line }) });
+          // EVERY REQUEST AS IT IS SENT (Aanya, 15 Dec: "why dont we see the logged requests in the request tab??"):
+          // the Requests tab got the plan's calls only after the whole run, and never the setup's (sign in, create,
+          // invite, bid). Each one now goes out the moment it answers; the check rows at the end update the same lines.
+          const result = await runApiPlan(plan, {
+            companyId: c, baseURL: baseOverride(url), confirm: false, onLine: (line) => send("line", { line }),
+            onSetupStep: (st) => {
+              if (!st.call) return;
+              send("request", { request: { key: `setup:${st.n}`, method: st.call.method, path: st.call.path, status: st.status, ms: st.ms, title: `Setup ${st.n}. ${st.title}`, pass: st.verdict === "worked" ? true : st.verdict === "broken" ? false : null, body: st.call.body, reply: st.response, message: st.message } });
+            },
+            onStep: (s) => {
+              if (!s.call) return;
+              send("request", { request: { key: `api:${plan.caseId}·${s.phase}${s.n}`, method: s.call.method, path: s.call.path, status: s.status, ms: s.ms, title: s.title, pass: s.verdict === "couldn't tell" || s.verdict === "not run" ? null : s.verdict === "passed" || s.verdict === "done", body: s.call.body, reply: s.reply, message: s.message } });
+            },
+          });
           for (const check of planCheckResults(result)) send("check", { check });
-          send("done", { ok: true, total: 1 });
+          // the saved run's id: the Requests tab's Postman export is built from its record (routes/postmanExport.ts)
+          send("done", { ok: true, total: 1, runId: result.runId });
           return res.end();
         }
         send("plan", { cases: 1, runnable: 1, skipped: [] });
