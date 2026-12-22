@@ -11,7 +11,12 @@ before the first action of a run. It works together with two skills:
 - `procol-qa` — understand, write, run, judge, report, close the automation gap.
 - recipes for screens and requests that fight you, in `/Users/animesh/Desktop/procol-rca-wt/agents/recipes/`:
   `template-crud.md` (templates, dropdown lists, multi-select), `event-screens-bid-counter-offer.md` (create screen,
-  vendor quote grid, counter offer drawer, settings that look like bugs), `security-checks.md`.
+  vendor quote grid, counter offer drawer, settings that look like bugs), `security-checks.md`,
+  `helper-scripts.md` — ready helpers earlier runs wrote (`agents/recipes/helpers/`): sign anyone in with no SMS,
+  send / record-then-swap a request, read the test mailbox, "can this person act?", vendor sign-up + full onboarding
+  form fill, bulk-upload sheet, PR Add PO & Close, publish (open tender unticked), field pictures, sheet results in
+  blocks, pictures into sheet cells, ask spine to route a sheet. Reach for these BEFORE writing a new script; a new
+  helper that will be needed again goes there too (no fixed paths, ids or secrets; private values in local.env).
 
 Never-bend rules (full list in the playbook §3): only our own records above a recorded baseline; approve ONLY by the
 task's `item_uuid`; vendors: any vendor the company already has (a QA vendor only if one is ready; a missing QA vendor is never a reason to stop); never type OTPs/codes or print tokens; database SELECT only; backend and dashboard

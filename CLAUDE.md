@@ -21,3 +21,8 @@
 ## Always
 - Only events this run built (titles start "QA "); the company's existing vendors and users; vendors do NOT have to be QA vendors — any vendor the company already has is fine, and a missing QA vendor is never a reason to stop; never type an OTP, code or
   password; settings: switch, test, restore; approvals only by the record's own item_uuid.
+
+## Helper scripts
+- Before writing a new script, look in `agents/recipes/helper-scripts.md` (in the spine checkout): sign-in with no SMS,
+  requests, record-then-swap, test mailbox, can-act, vendor onboarding, screen snippets, sheet results. Agents with a shell
+  run them directly; the Home case agent has no shell and uses spine's tools instead.
