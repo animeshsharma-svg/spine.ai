@@ -679,7 +679,7 @@
       group("r:cant", "Could not check", ranRows.filter((x) => x.status === "Could not check" || x.status === "Partly checked" || x.status === "Not run")) +
       group("r:pass", "Passed", ranRows.filter((x) => x.status === "Passed")) +
       `<div class="gd-acts"><a class="gd-btn" href="/api/session/${sid()}/sheet">${icon("download")}Excel sheet</a>${r.bugsLink && r.bugs.length ? `<a class="gd-btn" href="${h(r.bugsLink)}">${icon("bug")}All bugs</a>` : ""}</div>` +
-      `<div class="gd-acts">${fails.length > 1 ? `<button type="button" class="gd-btn" data-act="recheck">${icon("rotate-cw")}Check the ${fails.length} failures again</button>` : ""}${rest ? `<button type="button" class="gd-btn" data-act="run" data-scope="all">${icon("play")}Run all ${r.total}</button>` : ""}<button type="button" class="gd-btn primary" data-act="new">Test something else ${icon("arrow-right")}</button></div>`
+      `<div class="gd-acts">${fails.length > 1 ? `<button type="button" class="gd-btn" data-act="recheck">${icon("rotate-cw")}Check the ${fails.length} failures again</button>` : ""}${ranRows.filter((x) => x.status !== "Passed").length > fails.length ? `<button type="button" class="gd-btn" data-act="recheck" data-all="1">${icon("rotate-cw")}Run the ${ranRows.filter((x) => x.status !== "Passed").length} that did not pass again</button>` : ""}${rest ? `<button type="button" class="gd-btn" data-act="run" data-scope="all">${icon("play")}Run all ${r.total}</button>` : ""}<button type="button" class="gd-btn primary" data-act="new">Test something else ${icon("arrow-right")}</button></div>`
     );
   }
 
@@ -748,7 +748,7 @@
     if (act_ === "edit") { f.edit = b.dataset.id; delete f["e:title"]; delete f["e:steps"]; delete f["e:expected"]; return paint(); }
     if (act_ === "edit-cancel") { f.edit = null; return paint(); }
     if (act_ === "run") return act("go", { scope: b.dataset.scope || "all" });
-    if (act_ === "recheck") return act("recheck", b.dataset.id ? { caseId: b.dataset.id } : {});
+    if (act_ === "recheck") return act("recheck", b.dataset.id ? { caseId: b.dataset.id } : b.dataset.all ? { notPassed: true } : {});
   }
   async function onSubmit(e) {
     const form = e.target.closest("[data-form]"); if (!form || !root().contains(form)) return;

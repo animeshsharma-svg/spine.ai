@@ -37,6 +37,24 @@ export function agentEngine(): { ok: boolean; why: string } {
   return a.ok ? { ok: true, why: `signed in (${activeAccount()}${a.org ? ` · ${a.org}` : ""})` } : { ok: false, why: "not signed in — run `claude auth login` (or agents/headless/add-account.sh) in a terminal and start spine from there" };
 }
 
+/** How many turns a case may take (the time box is the real limit; 60 lost three cases on 22 Dec). */
+const MAX_TURNS = Math.max(30, Number(process.env.SPINE_CASE_MAX_TURNS) || 110);
+
+/** Ask a session that ran out of turns / time for its result, from what it already did — no tools, one answer, 2 minutes. */
+function salvageVerdict(sessionId: string, env: NodeJS.ProcessEnv): Promise<any | null> {
+  return new Promise((done) => {
+    const args = ["-p", "You are out of time. Do NOT call any tool. Return the result JSON now, from what you actually did and saw in this session: each written step with what was done and seen (a step you did not reach: ok false, how \"skipped\"), the status that the evidence supports (Couldn't Tell when the expected result was never reached), the cause letter, and your questions.",
+      "--resume", sessionId, "--output-format", "json", "--json-schema", readFileSync(SCHEMA, "utf8"), "--max-turns", "3", "--permission-mode", "dontAsk", "--strict-mcp-config",
+      "--disallowedTools", "Bash", "Write", "Edit", "Read", "Grep", "Glob", "NotebookEdit", "WebFetch", "WebSearch"];
+    let o = "";
+    const c = spawn("claude", args, { cwd: PROJECT, env, stdio: ["ignore", "pipe", "ignore"] });
+    const t = setTimeout(() => { try { c.kill("SIGTERM"); } catch { /* gone */ } }, 120_000);
+    c.stdout.on("data", (b) => (o += b));
+    const end = () => { clearTimeout(t); try { const j = JSON.parse(o); done(j?.structured_output ?? null); } catch { done(null); } };
+    c.on("close", end); c.on("error", () => { clearTimeout(t); done(null); });
+  });
+}
+
 type Verdict = "Pass" | "Fail" | "Partly checked" | "Couldn't tell" | "Not run";
 const VERDICT: Record<string, Verdict> = { Pass: "Pass", Fail: "Fail", Observation: "Partly checked", "Couldn't Tell": "Couldn't tell", Blocked: "Couldn't tell", "Not Run": "Not run" };
 const tick = () => new Date().toTimeString().slice(0, 8);
@@ -126,7 +144,7 @@ Company: ${company}. Run name: ${run} (call procol run_start with it once if it 
 Browser: the "browser" tools drive a Chrome that spine shows to the tester live${visible ? " (they are also watching its window)" : ""}. ${signedIn ? "It is ALREADY signed in to the company's buyer console and open on its home page — start the steps right away; sign in again (procol browser_signin, then browser_set_storage_state) only if a page shows the login screen or you need the vendor portal." : "Sign in first: procol browser_signin for the company's buyer, then browser_set_storage_state with the file it names, then open the page."} Never type a code or password.
 Work fast: start on the steps at once; read the procol-execute skill only if you get stuck.
 BIDDING OVER: a case that needs bidding / evaluation to be over gets a round built with spine_build_state state "closed" (or "closed_two_bids") — first, not after trying the menu. Many companies (PROCOL DEMO among them) do not offer "End Submission Time" in Settings: that is set-up, not a bug, not a reason to stop. On a live round this run built, procol_request PATCH /trade/<stage uuid> {"force_end": true, "remarks": "QA — end submission early"} ends submission (again: evaluation); refused → build a closed round instead.
-TIME BOX: about ${Number(process.env.SPINE_CASE_TIMEOUT_MIN) || 25} minutes for this case, then it is stopped. Never read spine's source code or study how spine's tools work inside — use them as they are. At most 3 minutes on the start state: if spine cannot build exactly what the case asks (more bidders, a rare state), build the nearest state it can (or use one on screen), run every written step that can run on it, and give the verdict with what you saw; say what was different.
+TIME BOX: about ${Number(process.env.SPINE_CASE_TIMEOUT_MIN) || 25} minutes and about ${MAX_TURNS} actions for this case, then it is stopped. A verdict with what you did and saw is worth far more than running out: when most of the time or actions are used, STOP exploring and return the result JSON (steps not reached: ok false, how "skipped"). Never read spine's source code or study how spine's tools work inside — use them as they are. At most 3 minutes on the start state: if spine cannot build exactly what the case asks (more bidders, a rare state), build the nearest state it can (or use one on screen), run every written step that can run on it, and give the verdict with what you saw; say what was different.
 1. Read the case. Decide its lane: ui (what the screen shows), api (a rule behind the screen), both.
 2. Build the start state with spine_build_state or the procol tools — only records this run makes, above the run's baseline.
 3. People: use the company's EXISTING vendors and team users — no separate QA team or QA vendors are needed. Pick the vendors and users the company already has (the ones its events usually invite, the team members its approval flows name). Vendor-side steps: sign in only a vendor that procol browser_signin can sign in; if a named vendor cannot be signed in, say so and use one that can.
@@ -208,7 +226,7 @@ export async function runCaseWithAgent(c: SheetCase, o: { companyId: number; vis
   writeFileSync(mcpFile, JSON.stringify(mcp), { mode: 0o600 });
   const args = ["-p", `Run this Procol test case now and return the result JSON.\n\n${caseText(c)}`,
     "--output-format", "stream-json", "--verbose", "--json-schema", readFileSync(SCHEMA, "utf8"), "--model", o.model ?? process.env.SPINE_AGENT_MODEL ?? "claude-opus-5-5", ...effortArgs(),
-    "--max-turns", "60", "--permission-mode", "dontAsk", "--allowedTools", "mcp__procol", "mcp__spine", "mcp__browser", "Read", "Grep", "Glob",
+    "--max-turns", String(MAX_TURNS), "--permission-mode", "dontAsk", "--allowedTools", "mcp__procol", "mcp__spine", "mcp__browser", "Read", "Grep", "Glob",
     "--disallowedTools", "Bash", "Write", "Edit", "NotebookEdit", "WebFetch", "WebSearch", "--mcp-config", mcpFile, "--strict-mcp-config",
     "--append-system-prompt", rules(o.companyId, run, !!o.visible, signedIn), "--add-dir", RCA];
   const env = claudeEnv(); // the Claude plan, the active account (claude/account.ts)
@@ -219,7 +237,7 @@ export async function runCaseWithAgent(c: SheetCase, o: { companyId: number; vis
   const boxMin = o.timeoutMin ?? (Number(process.env.SPINE_CASE_TIMEOUT_MIN) || 25);
   let timedOut = false, lastSaid = "";
   const killer = setTimeout(() => { timedOut = true; line(`» Stopping: the case took longer than ${boxMin} minutes.`); try { child.kill("SIGTERM"); } catch { /* gone */ } }, boxMin * 60_000);
-  let pending = "", last: any = null, err = "";
+  let pending = "", last: any = null, err = "", sid = "";
   const stream: string[] = [];
   child.stdout.on("data", (b) => {
     pending += b;
@@ -228,6 +246,7 @@ export async function runCaseWithAgent(c: SheetCase, o: { companyId: number; vis
       const raw = pending.slice(0, nl); pending = pending.slice(nl + 1);
       stream.push(raw);
       let ev: any; try { ev = JSON.parse(raw); } catch { continue; }
+      if (typeof ev.session_id === "string" && ev.session_id) sid = ev.session_id;
       if (ev.type === "result") { last = ev; continue; }
       if (ev.type !== "assistant") continue;
       for (const blk of ev.message?.content ?? []) {
@@ -244,7 +263,16 @@ export async function runCaseWithAgent(c: SheetCase, o: { companyId: number; vis
   setTimeout(() => { try { rmSync(chrome.dir, { recursive: true, force: true }); } catch { /* best effort */ } }, 2_000);
   try { writeFileSync(join(out, `${c.id.replace(/[^\w.-]/g, "_")}-${Date.now()}.stream.jsonl`), stream.join("\n")); } catch { /* best effort */ }
 
-  const res = last?.structured_output ?? (() => { const m = String(last?.result ?? "").match(/\{[\s\S]*\}/); try { return m ? JSON.parse(m[0]) : null; } catch { return null; } })();
+  let res = last?.structured_output ?? (() => { const m = String(last?.result ?? "").match(/\{[\s\S]*\}/); try { return m ? JSON.parse(m[0]) : null; } catch { return null; } })();
+  // Out of turns or time with no verdict: the work is still in the session — ask it once, with no tools, for the result
+  // from what it actually did (22 Dec: VOT-040 / 044 / 058 used all 60 turns and returned nothing).
+  const outOfTurns = /max_turns/.test(String(last?.subtype ?? ""));
+  let cutShort = "";
+  if (!res && !stopped && sid && (timedOut || outOfTurns)) {
+    line(`» ${timedOut ? "Out of time" : "Out of turns"} — writing up what was done and seen so far.`);
+    const got = await salvageVerdict(sid, env);
+    if (got) { res = got; cutShort = timedOut ? `ran out of its ${boxMin} minutes` : `used all its ${MAX_TURNS} turns`; }
+  }
   const ms = Date.now() - t0;
   if (!res) {
     const text = `${last?.result ?? ""} ${err}`;
@@ -264,7 +292,7 @@ export async function runCaseWithAgent(c: SheetCase, o: { companyId: number; vis
     detail: [s.did && s.did !== s.step ? `Did: ${s.did}` : "", s.saw ? `Saw: ${s.saw}` : ""].filter(Boolean).join(" · ") || undefined,
   }));
   const b = Array.isArray(res.bugs) && res.bugs[0];
-  const why = [String(res.actual ?? "").trim(), res.questions?.length ? `Question for a person: ${res.questions.join(" ")}` : ""].filter(Boolean).join(" ");
+  const why = [String(res.actual ?? "").trim(), cutShort ? `(The case ${cutShort}; this is what it had done and seen by then.)` : "", res.questions?.length ? `Question for a person: ${res.questions.join(" ")}` : ""].filter(Boolean).join(" ");
   line(`» ${status === "Pass" ? "Done — it passed." : `Done — ${status.toLowerCase()}.`} ${String(res.actual ?? "").slice(0, 200)}`);
   return {
     status, why: why || "The agent gave no words.", ms, steps,
@@ -275,7 +303,7 @@ export async function runCaseWithAgent(c: SheetCase, o: { companyId: number; vis
       actual: String(res.actual ?? "").trim(), questions: Array.isArray(res.questions) ? res.questions.map((q: unknown) => String(q)).filter(Boolean) : [],
       model: o.model ?? process.env.SPINE_AGENT_MODEL ?? "claude-opus-5-5", turns: last?.num_turns, minutes: Math.round(ms / 6000) / 10, sessionId: last?.session_id,
       rfxPo: res.rfx_po ? String(res.rfx_po) : undefined,
-      cause: status === "Pass" ? undefined : (String(res.cause ?? "").trim().match(/^[A-H]/)?.[0]),
+      cause: status === "Pass" ? undefined : (String(res.cause ?? "").trim().match(/^[A-H]/)?.[0] ?? (cutShort ? "T" : undefined)),
       steps: (Array.isArray(res.steps) ? res.steps : []).map((x: any, i: number) => ({ n: Number(x.n) || i + 1, step: String(x.step ?? ""), did: String(x.did ?? ""), saw: String(x.saw ?? ""), ok: !!x.ok, ...(x.how === "skipped" ? { skipped: true } : {}) })),
     },
   };

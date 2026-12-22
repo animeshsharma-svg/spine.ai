@@ -820,11 +820,13 @@ export async function runResume(s: Session, _b: unknown, say: Say): Promise<void
 }
 
 /** Every test case that failed in the last run is run once more, each on a fresh event. */
-export async function runRecheck(s: Session, b: { caseId?: string }, say: Say): Promise<void> {
+export async function runRecheck(s: Session, b: { caseId?: string; notPassed?: boolean }, say: Say): Promise<void> {
   const rep = report(loadSession(s.id) ?? s);
-  const ids = b.caseId ? [b.caseId] : Object.values(rep.latest).filter((v) => v.status === "Fail").map((v) => v.id);
-  if (!ids.length) throw new Error("Nothing failed, so there is nothing to check again.");
-  say({ type: "phase", phase: "run", text: ids.length === 1 ? "Checking it again on a fresh event" : `Checking ${ids.length} failures again, each on a fresh event` });
+  // notPassed (22 Dec, the healing loop): every case whose latest result is not a Pass — failed, could not check, partly
+  // checked, not run — so a fix can be proven on the very cases it was made for; else only the failures, as before
+  const ids = b.caseId ? [b.caseId] : Object.values(rep.latest).filter((v) => (b.notPassed ? v.status !== "Pass" : v.status === "Fail")).map((v) => v.id);
+  if (!ids.length) throw new Error(b.notPassed ? "Every test case that ran has passed, so there is nothing to run again." : "Nothing failed, so there is nothing to check again.");
+  say({ type: "phase", phase: "run", text: ids.length === 1 ? "Checking it again on a fresh event" : b.notPassed ? `Running the ${ids.length} test cases that did not pass again` : `Checking ${ids.length} failures again, each on a fresh event` });
   let i = 0;
   for (const id of ids) {
     i++;
