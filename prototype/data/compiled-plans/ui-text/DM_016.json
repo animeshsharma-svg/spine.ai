@@ -1,0 +1,92 @@
+{
+ "meta": {
+  "caseId": "DM_016",
+  "title": "Choosing a Linked PO pairs lines and shows statuses.",
+  "group": "DM_016",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:00:20.949Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The tester must identify which Draft vendor invoice from DM_015 has no Linked PO."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: The tester must identify which Draft vendor invoice from DM_015 has no Linked PO."
+  ],
+  "source": "llm",
+  "steps": 8,
+  "stepNames": [
+   "switch_portal",
+   "click",
+   "ask_tester",
+   "do_on_screen",
+   "wait",
+   "press",
+   "do_on_screen",
+   "expect_visible"
+  ],
+  "ms": 26931
+ },
+ "plan": {
+  "title": "DM_016 Linked PO invoice matching",
+  "steps": [
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "vendor"
+    },
+    "note": "Use the supplier portal without changing the already configured buyer company."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoices"
+    },
+    "note": "Open Invoices from the vendor portal's left menu."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Identify the Draft vendor invoice from DM_015 with no Linked PO to use."
+    },
+    "note": "The case explicitly requires the tester to choose the prerequisite invoice."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the invoice identified by the tester and confirm it is Draft with no Linked PO; if Linked PO is editable, select Test PO, otherwise record DM_016 as N/A with evidence that Linked PO cannot be edited in Draft."
+    },
+    "note": "Handle the case's conditional N/A outcome rather than treating a non-editable field as a matching failure."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 60
+    },
+    "note": "Allow the requested time for line pairing and matching."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh the invoice page as requested."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On the refreshed invoice, verify Test PO remains selected, every invoice line has a filled PO Line Item, and both the header Matching Status and every line Matching Status are filled; if Linked PO was not editable in Draft, retain the evidenced N/A outcome instead."
+    },
+    "note": "Check actual populated values across all lines without inventing status values or line identifiers."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "text": "Linked PO"
+    },
+    "note": "Confirm the run ends on the invoice containing the field under test; this presence assertion alone does not establish matching."
+   }
+  ]
+ }
+}

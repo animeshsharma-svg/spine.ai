@@ -1,0 +1,89 @@
+{
+ "meta": {
+  "caseId": "DM_044",
+  "title": "An invoice with no GSTIN uploads using the rest of the PDF.",
+  "group": "DM_044",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:02:57.668Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`"
+  ],
+  "source": "llm",
+  "steps": 8,
+  "stepNames": [
+   "click",
+   "click",
+   "upload",
+   "do_on_screen",
+   "wait",
+   "press",
+   "do_on_screen",
+   "expect_text"
+  ],
+  "ms": 24089
+ },
+ "plan": {
+  "title": "DM_044 — Invoice OCR without GSTIN",
+  "steps": [
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoices"
+    },
+    "note": "Open Invoices from the left menu in the already signed-in buyer session."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Upload OCR"
+    },
+    "note": "Open the OCR upload drawer."
+   },
+   {
+    "step": "upload",
+    "args": {
+     "file": "uploads/INV-NOGST.pdf"
+    },
+    "note": "Attach the specified invoice PDF that contains no GSTIN."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Save the OCR upload drawer containing INV-NOGST.pdf; stop when the upload is accepted and the invoice list is shown."
+    },
+    "note": "Use the drawer's actual save control without guessing its label."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 60
+    },
+    "note": "Allow the required OCR processing interval."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh the invoice list after waiting."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the newly uploaded INV-NOGST invoice at the top of the invoice list and verify that Vendor Name is nonempty and matches the vendor identified by the remaining PDF content despite the absent GSTIN; stop on the invoice details."
+    },
+    "note": "Observe the actual OCR result, not merely the presence of a Vendor Name field."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Draft"
+    },
+    "note": "Assert that the newly created invoice is in Draft."
+   }
+  ]
+ }
+}

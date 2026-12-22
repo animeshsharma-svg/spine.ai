@@ -1,0 +1,145 @@
+{
+ "meta": {
+  "caseId": "DM_079",
+  "title": "Clearing all three boxes gives a single 'No bank details available'.",
+  "group": "DM_079",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:06:37.844Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Identify and open the Draft vendor invoice from DM_078 on the Test PO with bank details filled; no invoice identifier is supplied.",
+   "unconfirmed label \"Bank IFSC Code\" in an absence check (expect_text) — a name the product does not use is always absent, so this proves nothing until the label is confirmed",
+   "unconfirmed label \"Bank Name\" in an absence check (expect_text) — a name the product does not use is always absent, so this proves nothing until the label is confirmed"
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "dropped the question \"Identify and open the Draft vendor invoice from DM_078 on the Test PO with bank \" — the browser is already signed in as the company's QA buyer and test values are the run's to make up",
+   "dropped the question \"Identify and open the Draft vendor invoice from DM_078 on the Test PO with bank \" — the browser is already signed in as the company's QA buyer and test values are the run's to make up",
+   "coverage partial: unconfirmed label \"Bank IFSC Code\" in an absence check (expect_text) — a name the product does not use is always absent, so this proves nothing until the label is confirmed",
+   "coverage partial: unconfirmed label \"Bank Name\" in an absence check (expect_text) — a name the product does not use is always absent, so this proves nothing until the label is confirmed",
+   "can only test part of this — no step for: Identify and open the Draft vendor invoice from DM_078 on the Test PO with bank details filled; no invoice identifier is supplied."
+  ],
+  "source": "llm",
+  "steps": 13,
+  "stepNames": [
+   "switch_portal",
+   "click",
+   "do_on_screen",
+   "wait",
+   "press",
+   "do_on_screen",
+   "expect_count",
+   "expect_text",
+   "expect_text",
+   "expect_text",
+   "press",
+   "click",
+   "expect_text"
+  ],
+  "ms": 30406
+ },
+ "plan": {
+  "title": "DM_079 — Blank bank details produce one warning",
+  "steps": [
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "vendor"
+    },
+    "note": "Perform the invoice changes in the supplier portal as requested."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoices"
+    },
+    "note": "Open the vendor's invoice list."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Clear Bank Name, Bank Account Number and Bank IFSC Code on the open draft invoice and save; stop when the invoice shows the saved bank fields are all blank."
+    },
+    "note": "Use the invoice's own editing and saving controls."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 10
+    },
+    "note": "Allow the saved changes to settle for the specified interval."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh the invoice page."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Click the alert icon beside the Matching Status header; stop with the Match with PO drawer open."
+    },
+    "note": "Reach the warning drawer through its icon-only control."
+   },
+   {
+    "step": "expect_count",
+    "args": {
+     "text": "No bank details available",
+     "within": "Match with PO",
+     "count": 1
+    },
+    "note": "Assert exactly one consolidated bank warning."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "No bank details available",
+     "within": "Bank Account Number"
+    },
+    "note": "Assert the warning belongs to the account-number row."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Bank IFSC Code",
+     "within": "Match with PO",
+     "present": false
+    },
+    "note": "Assert there is no separate IFSC bank row."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Bank Name",
+     "within": "Match with PO",
+     "present": false
+    },
+    "note": "Assert there is no separate bank-name row."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Escape"
+    },
+    "note": "Close the matching drawer."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Release Invoice"
+    },
+    "note": "Release the invoice despite the consolidated bank warning."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Need Acknowledgement"
+    },
+    "note": "Assert release succeeded and the expected status is displayed."
+   }
+  ]
+ }
+}

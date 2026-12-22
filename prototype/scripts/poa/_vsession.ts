@@ -5,12 +5,21 @@
 import "dotenv/config";
 import { writeFileSync, chmodSync } from "node:fs";
 import { config as loadEnv } from "dotenv";
-loadEnv({ path: "/Users/animesh/Desktop/procol/procol-ui-tests/.env", override: false });
+loadEnv({ path: new URL("../../../procol-ui-tests/.env", import.meta.url).pathname, override: false });
 import "../../src/executor.js";
 import { vendorClient } from "../../src/checks/matrixVendors.js";
-const [email, out] = process.argv.slice(2);
-if (!/^qa_[a-z0-9_.-]+@example\.com$/i.test(email ?? "")) { console.log("REFUSED: only qa_…@example.com test vendors"); process.exit(1); }
-const v: any = await vendorClient(43569, email);
+const [email, out, buyerArg] = process.argv.slice(2);
+// a real vendor only when agents/approved-vendors.json lists it for this buyer (19 Dec 2026, Aanya: real vendors every run)
+let realFor = 0;
+if (!/^qa_[a-z0-9_.-]+@example\.com$/i.test(email ?? "")) {
+  const { readFileSync } = await import("node:fs");
+  let list: any[] = [];
+  try { list = JSON.parse(readFileSync(new URL("../../../agents/approved-vendors.json", import.meta.url), "utf8")).approved ?? []; } catch { /* none */ }
+  const hit = list.find((a) => Number(a.buyer) === Number(buyerArg) && String(a.email).toLowerCase() === String(email).toLowerCase());
+  if (!hit) { console.log("REFUSED: not a QA vendor and not listed for this buyer in agents/approved-vendors.json"); process.exit(1); }
+  realFor = Number(hit.buyer);
+}
+const v: any = await vendorClient(realFor || 43569, email, undefined, { allowReal: !!realFor });
 if (!v.api || !v.login) { console.log("sign-in failed:", v.error); process.exit(1); }
 const cfg = await v.api.raw("GET", "/v1/users/get_configurations");
 const user = (cfg.data as any)?.config?.user ?? (cfg.data as any)?.user ?? null;

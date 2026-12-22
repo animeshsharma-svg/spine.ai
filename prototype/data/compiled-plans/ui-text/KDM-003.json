@@ -1,0 +1,194 @@
+{
+ "meta": {
+  "caseId": "KDM-003",
+  "title": "Icon/drawer appear only on a Mismatched invoice.",
+  "sig": "6aeea488e9ee",
+  "group": "KDM",
+  "sheet": "kfin-document-match-all-105-cases-asked--v1",
+  "compiledAt": "2026-12-16T12:52:18.816Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Identify the specific Matched invoice from DM_008: no invoice identifier is supplied for it."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "added the create steps through publish before switch_portal — the vendor can only be shown an event this plan published and invited them to",
+   "added the create steps through publish before switch_portal — the vendor can only be shown an event this plan published and invited them to",
+   "can only test part of this — no step for: Identify the specific Matched invoice from DM_008: no invoice identifier is supplied for it."
+  ],
+  "source": "llm",
+  "steps": 23,
+  "stepNames": [
+   "open_create",
+   "compose_stages",
+   "set_title",
+   "select_template",
+   "add_line_items",
+   "expect_line_items",
+   "fill_sheet",
+   "set_schedule",
+   "invite_vendor",
+   "publish",
+   "expect_published",
+   "switch_portal",
+   "go_to",
+   "click",
+   "expect_text",
+   "expect_count",
+   "go_to",
+   "click",
+   "expect_text",
+   "expect_visible",
+   "click",
+   "expect_visible",
+   "expect_table"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "KDM-003 Mismatched invoice alert drawer",
+  "steps": [
+   {
+    "step": "open_create",
+    "args": {
+     "path": "erfx"
+    }
+   },
+   {
+    "step": "compose_stages",
+    "args": {
+     "stages": [
+      "rfq"
+     ]
+    }
+   },
+   {
+    "step": "set_title"
+   },
+   {
+    "step": "select_template"
+   },
+   {
+    "step": "add_line_items",
+    "args": {
+     "count": 1
+    }
+   },
+   {
+    "step": "expect_line_items",
+    "args": {
+     "count": 1
+    }
+   },
+   {
+    "step": "fill_sheet"
+   },
+   {
+    "step": "set_schedule"
+   },
+   {
+    "step": "invite_vendor"
+   },
+   {
+    "step": "publish"
+   },
+   {
+    "step": "expect_published"
+   },
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "vendor",
+     "vendor": "internal_procol_vendor_kfin@gmail.com"
+    },
+    "note": "Use Internal Procol Vendor’s supplier session; the runner handles the emailed-code prompt."
+   },
+   {
+    "step": "go_to",
+    "args": {
+     "screen": "tab",
+     "name": "Invoices"
+    },
+    "note": "Open the vendor’s invoice list."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "row",
+     "name": "Matched",
+     "within": "table"
+    },
+    "note": "Closest available selector for the Matched invoice from DM_008; its exact row identity needs confirmation."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Matched"
+    },
+    "note": "Check that the opened invoice has the Matched state."
+   },
+   {
+    "step": "expect_count",
+    "args": {
+     "role": "button",
+     "name": "Alert",
+     "count": 0
+    },
+    "note": "Check that no alert icon appears; this depends on confirming the icon’s accessible selector."
+   },
+   {
+    "step": "go_to",
+    "args": {
+     "screen": "back"
+    },
+    "note": "Return to the invoice list before opening the Mismatched invoice."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "INV-POK-001"
+    },
+    "note": "Open the invoice explicitly specified by the tester, without substituting another."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Mismatched"
+    },
+    "note": "Verify that the specified invoice is Mismatched."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "role": "button",
+     "name": "Alert"
+    },
+    "note": "Check that the Mismatched invoice exposes the alert icon, subject to selector confirmation."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Alert"
+    },
+    "note": "Click the mismatch alert icon using the provisional accessible label."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "text": "Match with PO"
+    },
+    "note": "Assert that clicking the icon opens the expected drawer."
+   },
+   {
+    "step": "expect_table",
+    "args": {
+     "within": "Match with PO",
+     "min": 1
+    },
+    "note": "Assert that the drawer contains at least one data row."
+   }
+  ]
+ }
+}

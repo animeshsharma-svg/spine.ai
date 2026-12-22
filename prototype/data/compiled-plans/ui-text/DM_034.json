@@ -1,0 +1,84 @@
+{
+ "meta": {
+  "caseId": "DM_034",
+  "title": "Setting a different PO re-pairs all lines against it.",
+  "group": "DM_034",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:02:07.698Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Identify which KFIN Draft invoice from DM_033 to use and which different PO with other items the tester intends; neither identifier is supplied."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: Identify which KFIN Draft invoice from DM_033 to use and which different PO with other items the tester intends; neither identifier is supplied."
+  ],
+  "source": "llm",
+  "steps": 7,
+  "stepNames": [
+   "click",
+   "ask_tester",
+   "do_on_screen",
+   "wait",
+   "press",
+   "do_on_screen",
+   "expect_text"
+  ],
+  "ms": 24018
+ },
+ "plan": {
+  "title": "DM_034 — Re-pair invoice lines to a different PO",
+  "steps": [
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoices"
+    },
+    "note": "Open Invoices in the already signed-in buyer session."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Specify the KFIN Draft invoice from DM_033 with Bill To and Ship To GSTIN filled, and the different PO number with other items to use."
+    },
+    "note": "Resolve both unspecified test fixtures in one request without asking for a company or login."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the tester-specified KFIN Draft invoice, confirm Bill To and Ship To GSTIN are filled and Linked PO is empty, then select the tester-specified different PO in Linked PO; stop on the invoice showing that PO selected."
+    },
+    "note": "Apply the replacement PO to the intended invoice using its actual controls."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 60
+    },
+    "note": "Allow the requested re-pairing interval."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh the invoice page as requested."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On the refreshed invoice, verify Linked PO remains the selected replacement PO and inspect every invoice line's PO Line Item pairing against that PO's items, opening the PO details if necessary; confirm no old-PO pairing remains and every item absent from the replacement PO reads Item Not Found in PO, then return to the invoice with an unmatched line visible."
+    },
+    "note": "Check all line mappings against the replacement PO, not merely that Linked PO changed."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Item Not Found in PO"
+    },
+    "note": "Assert the specified unmatched-item result is visible after refresh."
+   }
+  ]
+ }
+}

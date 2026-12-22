@@ -3,7 +3,7 @@ import { shareObserver, responsesSince } from "../observe.js";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { spotlightMark } from "../spotlight.js";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CONFIG, NAV } from "../../config.js";
@@ -1046,6 +1046,42 @@ async function switchTab(ctx: GenericCtx, a: Record<string, unknown>): Promise<G
   return { detail: `now on the tab at ${where}${(await target.title().catch(() => "")) ? ` ("${await target.title()}")` : ""}`, strategy: "browser tab" };
 }
 
+/** uploads/dm/<name> itself, or its next unused numbered copy (<stem>-<n>.<ext>); null when there is none. */
+function preparedDoc(file: string): { path: string; name: string } | null {
+  // "uploads/INV-OK.pdf" (how compiled plans write it) is the same file as "INV-OK.pdf": it too takes the next numbered
+  // copy, which prints the Test PO's number — the bare uploads/INV-OK.pdf has none (17 Dec 2026, DM_026)
+  if (/[/:]/.test(file.replace(/^uploads\//, ""))) return null;
+  const dir = join(UPLOADS, "dm");
+  if (!existsSync(dir)) return null;
+  const usedFile = join(dir, ".used.json");
+  let used: string[] = [];
+  try {
+    used = JSON.parse(readFileSync(usedFile, "utf8"));
+  } catch {
+    used = [];
+  }
+  const name = basename(file);
+  const m = name.match(/^(.*?)(\.[a-z0-9]+)$/i);
+  const stem = m ? m[1] : name, ext = m ? m[2] : "";
+  const copies = readdirSync(dir)
+    .filter((f) => f.toLowerCase().startsWith(`${stem.toLowerCase()}-`) && f.toLowerCase().endsWith(ext.toLowerCase()) && /^\d+$/.test(f.slice(stem.length + 1, f.length - ext.length)))
+    .sort((a, b) => Number(a.slice(stem.length + 1, a.length - ext.length)) - Number(b.slice(stem.length + 1, b.length - ext.length)));
+  const pick = copies.find((f) => !used.includes(f)) ?? (existsSync(join(dir, name)) && !copies.length ? name : undefined);
+  if (!pick) {
+    if (copies.length) throw new Error(`upload: every prepared copy of ${name} in uploads/dm (${copies.join(", ")}) was uploaded before — Procol refuses a repeated invoice number; make another copy`);
+    return null;
+  }
+  if (pick !== name) {
+    used.push(pick);
+    try {
+      writeFileSync(usedFile, JSON.stringify(used, null, 1));
+    } catch {
+      /* not remembered: the next run may take it again */
+    }
+  }
+  return { path: join(dir, pick), name: pick };
+}
+
 /** A file the plan may upload: a fixture by name, or a file fetched from the app's own host / a URL. */
 async function uploadSource(file: string, pageUrl: string, ctx?: GenericCtx): Promise<{ path: string; name: string }> {
   // a file this plan made itself (make_upload_file): "made" = the latest, or its name
@@ -1059,7 +1095,18 @@ async function uploadSource(file: string, pageUrl: string, ctx?: GenericCtx): Pr
   // a file the run prepared for this upload (24 Nov 2026: a QA PR sheet for DLF's "Upload PRs") — only from
   // procol-ui-tests/uploads/, by its name
   const prepared = join(UPLOADS, basename(file));
+  // numbered copies in uploads/dm/ come first, even for "uploads/INV-OK.pdf": the bare uploads/INV-OK.pdf prints an
+  // invoice number Procol already holds (INV-OK-001), so it makes no new invoice (17 Dec 2026, DM_031)
+  if (/^uploads\//.test(file)) {
+    const copy = preparedDoc(basename(file));
+    if (copy) return copy;
+  }
   if (/^uploads\//.test(file) && existsSync(prepared)) return { path: prepared, name: basename(file) };
+  // A bare document name a sheet names ("Choose the file INV-OK.pdf" — KFIN Document Match, 17 Dec 2026): the
+  // prepared copies in uploads/dm/ print the test PO's number; an invoice number is refused twice, so each upload
+  // takes the next numbered copy not uploaded before (INV-OK-1.pdf, INV-OK-2.pdf …), remembered in uploads/dm/.used.json.
+  const doc = preparedDoc(file);
+  if (doc) return doc;
   // Next to the page first (as a link on it would resolve), then the site root.
   const rel = file.replace(/^\/?(public\/)?/, "");
   const urls = /^https?:\/\//.test(file) ? [file] : [new URL(rel, pageUrl).href];
@@ -1746,6 +1793,13 @@ async function execute(
     }
     case "press": {
       const key = String(a.key ?? "").trim();
+      // "Wait ~1 min, refresh" (17 Dec 2026, KFIN DM_007: press{key:"Control+r"} was refused and the case stopped): the
+      // browser's refresh keys reload the page; any other key with a modifier is still refused.
+      if (/^(?:(?:Control|Ctrl|Meta|Cmd|Command)\+r|F5|Reload|Refresh)$/i.test(key)) {
+        await page.reload({ waitUntil: "domcontentloaded", timeout: 45_000 });
+        const hyd = await interactive(page);
+        return { detail: `reloaded the page (${key})${hyd}` };
+      }
       if (!/^(Escape|Enter|Tab|ArrowDown|ArrowUp|ArrowLeft|ArrowRight|Backspace|Delete|Space|PageDown|PageUp|Home|End)$/.test(key)) throw new Error(`press: "${key}" is not an allowed key`);
       const hyd = await interactive(page);
       await page.keyboard.press(key === "Space" ? " " : key);
@@ -2384,6 +2438,19 @@ async function execute(
           if (await input.count().catch(() => 0)) {
             await input.setInputFiles(path);
             how = "into the control's file input";
+          }
+        }
+      }
+      // No control named and no file input yet: Procol's file input appears only after its "Upload Invoice" /
+      // "Upload" button is pressed (17 Dec 2026, DM_026 on the Test PO: "no "" on screen and 0 file inputs").
+      if (!how && !found && !(await page.locator("input[type='file']").count().catch(() => 0))) {
+        const btn = page.getByRole("button", { name: /^\s*upload(\s+(invoice|document|file|ocr))?\s*$/i }).filter({ visible: true }).first();
+        if (await btn.count().catch(() => 0)) {
+          const chooser = await Promise.all([page.waitForEvent("filechooser", { timeout: 8_000 }), btn.click({ timeout: 8_000 })]).then(([c]) => c).catch(() => null);
+          if (chooser) {
+            await chooser.setFiles(path);
+            how = `through the "${((await btn.innerText().catch(() => "Upload")) || "Upload").trim()}" button's file chooser`;
+            strategy = "the screen's Upload button";
           }
         }
       }

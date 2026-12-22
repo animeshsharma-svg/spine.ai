@@ -2,13 +2,15 @@
  "meta": {
   "caseId": "SRC-SET-009",
   "title": "An eRFX project saved as a draft",
+  "sig": "e5ee79741281",
   "group": "SRC-SET",
   "sheet": "procol-sourcing-test-cases-pr-to-po",
-  "compiledAt": "2026-11-24T11:42:41.715Z",
+  "compiledAt": "2026-12-13T11:59:04.932Z",
   "tier": "fast",
   "coverage": "full",
   "gaps": [],
   "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
    "moved open_create to the front — the steps before it had no create screen to act on",
    "added place_bid — the test is about bidding and no bid step was planned",
    "added fill_sheet — a pricing stage will not publish with an unfilled sheet",
@@ -19,7 +21,7 @@
    "added publish — a bid needs a published event to bid on"
   ],
   "source": "llm",
-  "steps": 20,
+  "steps": 21,
   "stepNames": [
    "open_create",
    "require_setting",
@@ -30,29 +32,30 @@
    "expect_stages",
    "select_template",
    "add_line_items",
-   "set_sheet_cell",
-   "expect_sheet_cell",
    "expect_line_items",
    "fill_sheet",
+   "set_sheet_cell",
+   "expect_sheet_cell",
    "save_draft",
    "expect_message",
    "open_events_list",
    "filter_events",
    "expect_event_in_list",
+   "expect_event_status",
    "publish",
    "place_bid"
   ],
   "ms": 0
  },
  "plan": {
-  "title": "SRC-SET-009 — Save an eRFX RFQ draft",
+  "title": "SRC-SET-009 — Save an eRFX draft",
   "steps": [
    {
     "step": "open_create",
     "args": {
      "path": "erfx"
     },
-    "note": "Open the eRFX creation flow as the buyer."
+    "note": "Open the buyer's eRFX create screen."
    },
    {
     "step": "require_setting",
@@ -60,7 +63,7 @@
      "key": "allow_draft_project_creation",
      "value": "On"
     },
-    "note": "Enable saving projects as drafts."
+    "note": "Enable eRFX draft saving."
    },
    {
     "step": "require_setting",
@@ -77,14 +80,14 @@
       "auction"
      ]
     },
-    "note": "Verify the initial project has only the default Auction stage."
+    "note": "Verify the initial single Auction stage."
    },
    {
     "step": "set_title",
     "args": {
      "title": "QA_Platform Draft Project"
     },
-    "note": "Use the title required by later setup-dependent cases."
+    "note": "Use the title referenced by later cases."
    },
    {
     "step": "compose_stages",
@@ -93,7 +96,7 @@
       "rfq"
      ]
     },
-    "note": "Replace the default Auction with an RFQ-only composition."
+    "note": "Replace the default Auction with RFQ through the product's stage-management flow."
    },
    {
     "step": "expect_stages",
@@ -102,12 +105,12 @@
       "rfq"
      ]
     },
-    "note": "Verify no Auction or Technical Stage remains."
+    "note": "Verify that only RFQ remains."
    },
    {
     "step": "select_template",
     "args": {},
-    "note": "Apply an available RFQ template."
+    "note": "Choose an available RFQ template."
    },
    {
     "step": "add_line_items",
@@ -117,24 +120,6 @@
      "quantity": "10"
     },
     "note": "Add the specified product with quantity 10."
-   },
-   {
-    "step": "set_sheet_cell",
-    "args": {
-     "row": 1,
-     "column": "Delivery location",
-     "value": "Plant Name (LOC-0001)"
-    },
-    "note": "Select the required delivery location for the line item."
-   },
-   {
-    "step": "expect_sheet_cell",
-    "args": {
-     "row": 1,
-     "column": "Delivery location",
-     "kept": true
-    },
-    "note": "Verify the selected location was retained."
    },
    {
     "step": "expect_line_items",
@@ -147,9 +132,25 @@
     "step": "fill_sheet"
    },
    {
+    "step": "set_sheet_cell",
+    "args": {
+     "column": "Delivery location",
+     "value": "Plant Name (LOC-0001)"
+    },
+    "note": "Select the specified location for the line item."
+   },
+   {
+    "step": "expect_sheet_cell",
+    "args": {
+     "column": "Delivery location",
+     "kept": true
+    },
+    "note": "Verify the selected location was retained."
+   },
+   {
     "step": "save_draft",
     "args": {},
-    "note": "Save without publishing or inviting suppliers."
+    "note": "Save without publishing or inviting any supplier."
    },
    {
     "step": "expect_message",
@@ -157,7 +158,7 @@
      "kind": "success",
      "text": "Draft Project created successfully"
     },
-    "note": "Verify the draft-save success confirmation."
+    "note": "Verify the draft-save success message."
    },
    {
     "step": "open_events_list",
@@ -169,12 +170,19 @@
     "args": {
      "tab": "Drafts"
     },
-    "note": "Inspect the Drafts tab rather than the live-event list."
+    "note": "Inspect the Drafts tab."
    },
    {
     "step": "expect_event_in_list",
     "args": {},
-    "note": "Verify this plan's draft project appears on the Drafts tab."
+    "note": "Verify this plan's draft project is listed."
+   },
+   {
+    "step": "expect_event_status",
+    "args": {
+     "status": "Draft"
+    },
+    "note": "Verify the saved project's draft status."
    },
    {
     "step": "publish"

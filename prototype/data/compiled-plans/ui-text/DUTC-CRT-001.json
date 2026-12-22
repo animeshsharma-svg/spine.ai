@@ -1,0 +1,57 @@
+{
+ "meta": {
+  "caseId": "DUTC-CRT-001",
+  "title": "Dutch auction is not offered when the selected template has Allow dutch auction Off",
+  "sig": "8a09842355b5",
+  "group": "DUTC-CRT",
+  "sheet": "gen-s-mxramnxdzmzx",
+  "compiledAt": "2026-12-17T08:56:09.129Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "dropped the question \"On the existing event's create screen, choose Auction and select the prepared in\" — the browser is already signed in as the company's QA buyer and test values are the run's to make up",
+   "moved open_event to the front — the steps after it act on that event's page",
+   "dropped the question \"On the existing event's create screen, choose Auction and select the prepared in\" — the browser is already signed in as the company's QA buyer and test values are the run's to make up",
+   "moved open_event to the front — the steps after it act on that event's page"
+  ],
+  "source": "llm",
+  "steps": 3,
+  "stepNames": [
+   "open_event",
+   "require_setting",
+   "expect_options"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "Dutch strategy hidden when template disallows it",
+  "steps": [
+   {
+    "step": "open_event",
+    "args": {
+     "title": "make a new event then"
+    },
+    "note": "Open the existing event in its prepared state without rebuilding it."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "is_allowed_to_create_dutch_auction",
+     "value": "Off"
+    },
+    "note": "Apply and confirm the case's required Allow dutch auction setting before interacting with the event."
+   },
+   {
+    "step": "expect_options",
+    "args": {
+     "absent": [
+      "Dutch Auction"
+     ]
+    },
+    "note": "Read the open auction type choices and assert Dutch Auction is not offered, rather than merely disabled."
+   }
+  ]
+ }
+}

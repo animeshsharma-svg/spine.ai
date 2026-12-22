@@ -1,0 +1,94 @@
+{
+ "meta": {
+  "caseId": "DM_020",
+  "title": "Adding a PO item by hand pairs only that line.",
+  "group": "DM_020",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:01:03.805Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Identify which prerequisite Draft vendor invoice from DM_017 and DM_019 to use; no invoice identifier is supplied."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "dropped the question \"Choose and open the Draft vendor invoice on the Test PO with three lines after D\" — the browser is already signed in as the company's QA buyer and test values are the run's to make up",
+   "dropped the question \"Choose and open the Draft vendor invoice on the Test PO with three lines after D\" — the browser is already signed in as the company's QA buyer and test values are the run's to make up",
+   "can only test part of this — no step for: Identify which prerequisite Draft vendor invoice from DM_017 and DM_019 to use; no invoice identifier is supplied."
+  ],
+  "source": "llm",
+  "steps": 8,
+  "stepNames": [
+   "switch_portal",
+   "click",
+   "do_on_screen",
+   "fill_record_lines",
+   "wait",
+   "press",
+   "do_on_screen",
+   "expect_table"
+  ],
+  "ms": 45833
+ },
+ "plan": {
+  "title": "DM_020 — Manual invoice line pairs independently",
+  "steps": [
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "vendor"
+    },
+    "note": "Follow the explicit vendor-portal instruction without changing the already configured buyer company."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoices"
+    },
+    "note": "Open the vendor's invoice list using the case's stated menu label."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On the selected draft invoice, confirm there are three lines paired respectively with Test PO Lines A, B and C, then add exactly one line and set its Item to the actual item on Test PO Line B; stop on the invoice line grid."
+    },
+    "note": "Establish the prerequisite pairings and select the real PO item rather than inventing an item name."
+   },
+   {
+    "step": "fill_record_lines",
+    "args": {
+     "count": 4
+    },
+    "note": "Fill remaining required line columns while preserving values already entered."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 10
+    },
+    "note": "Allow the requested pairing update interval."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh the invoice page as requested."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On the refreshed invoice, verify against the Test PO that the fourth line's PO Line Item is PO Line B and that lines 1, 2 and 3 still show PO Lines A, B and C respectively; stop with the invoice line grid visible and report any mismatch."
+    },
+    "note": "Observe the actual pairing subject, including unchanged original lines, without treating A, B and C as invented literal item names."
+   },
+   {
+    "step": "expect_table",
+    "args": {
+     "rows": 4
+    },
+    "note": "Assert that the refreshed invoice contains exactly the three original lines plus the one manually added line."
+   }
+  ]
+ }
+}

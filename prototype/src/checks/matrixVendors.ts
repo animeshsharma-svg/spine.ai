@@ -193,8 +193,8 @@ async function record(v: QaVendor): Promise<void> {
 }
 
 /** Sign a vendor in by email OTP; returns a vendor ApiClient or the error text. */
-export async function vendorClient(workspaceId: number, email: string, baseURL?: string): Promise<{ api?: any; login?: any; error?: string }> {
-  if (!QA_EMAIL.test(email)) return { error: `refusing to sign in as ${email}: only qa_…@example.com test vendors` };
+export async function vendorClient(workspaceId: number, email: string, baseURL?: string, opts?: { /** a real vendor listed for this buyer in agents/approved-vendors.json (checked by the caller) */ allowReal?: boolean }): Promise<{ api?: any; login?: any; error?: string }> {
+  if (!QA_EMAIL.test(email) && !opts?.allowReal) return { error: `refusing to sign in as ${email}: only qa_…@example.com test vendors` };
   const [{ authenticate }, { CONFIG }, { ApiClient }] = await Promise.all([imp("auth/login.ts"), imp("config.ts"), imp("api/client.ts")]);
   const base = baseURL ?? CONFIG.baseURL;
   try {

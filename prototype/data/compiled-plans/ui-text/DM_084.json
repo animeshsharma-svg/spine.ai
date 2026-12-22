@@ -1,0 +1,102 @@
+{
+ "meta": {
+  "caseId": "DM_084",
+  "title": "A non-PO invoice isn't matched, so no bank warning.",
+  "group": "DM_084",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:07:25.438Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Identify which eligible KFIN Draft invoice the tester wants to use."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: Identify which eligible KFIN Draft invoice the tester wants to use."
+  ],
+  "source": "llm",
+  "steps": 9,
+  "stepNames": [
+   "click",
+   "ask_tester",
+   "fill",
+   "do_on_screen",
+   "fill",
+   "do_on_screen",
+   "wait",
+   "do_on_screen",
+   "expect_visible"
+  ],
+  "ms": 45263
+ },
+ "plan": {
+  "title": "DM_084 — Non-PO invoice has no bank warning",
+  "steps": [
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoices"
+    },
+    "note": "Open Invoices from the left menu in the already signed-in buyer session."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Choose and open the KFIN Draft invoice on the Test PO with Bill To and Ship To GSTIN filled."
+    },
+    "note": "The case explicitly requires the tester to select the invoice."
+   },
+   {
+    "step": "fill",
+    "args": {
+     "label": "Linked PO",
+     "value": ""
+    },
+    "note": "Ensure this is a non-PO invoice."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Save the invoice with Linked PO cleared; stop when the screen proves the save succeeded and Linked PO is blank."
+    },
+    "note": "Commit the non-PO state using the invoice's actual save control."
+   },
+   {
+    "step": "fill",
+    "args": {
+     "label": "Bank Account Number",
+     "value": "50100123456780"
+    },
+    "note": "Enter the specified bank account number."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Save the invoice's Bank Account Number as 50100123456780; stop when the screen proves the save succeeded."
+    },
+    "note": "Persist the bank details before checking matching behavior."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 10
+    },
+    "note": "Allow the requested time for matching or warning processing."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Refresh the invoice page and verify Linked PO remains blank, Bank Account Number remains 50100123456780, the header Matching Status is blank, and neither an alert icon nor a bank warning is shown; stop on the fully loaded invoice."
+    },
+    "note": "Observe the actual subject, including the header and icon states that have no dedicated catalog assertion."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "text": "Matching Status"
+    },
+    "note": "Confirm the invoice's matching-status header is rendered rather than accepting an unloaded page as evidence of absence."
+   }
+  ]
+ }
+}

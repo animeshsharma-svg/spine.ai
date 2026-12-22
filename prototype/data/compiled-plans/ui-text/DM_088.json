@@ -1,0 +1,58 @@
+{
+ "meta": {
+  "caseId": "DM_088",
+  "title": "A PO with no invoices shows a read-only Not Invoiced.",
+  "group": "DM_088",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:07:40.394Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`"
+  ],
+  "source": "llm",
+  "steps": 4,
+  "stepNames": [
+   "go_to",
+   "click",
+   "do_on_screen",
+   "expect_text"
+  ],
+  "ms": 28964
+ },
+ "plan": {
+  "title": "DM_088 — Uninvoiced PO status is read-only",
+  "steps": [
+   {
+    "step": "go_to",
+    "args": {
+     "screen": "path",
+     "path": "/purchase-orders"
+    },
+    "note": "Open Purchase Orders using the current buyer session."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "PO-IS"
+    },
+    "note": "Open the existing released and acknowledged test PO."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On PO-IS, verify that Invoice Status shows Not Invoiced and is read-only, using the field's rendered control state or the absence of an editing control; leave the PO unchanged and stop on its details screen showing Invoice Status."
+    },
+    "note": "Check read-only behavior directly rather than equating it with a disabled button."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Not Invoiced"
+    },
+    "note": "Assert the expected status remains visible after the read-only check."
+   }
+  ]
+ }
+}

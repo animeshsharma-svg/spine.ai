@@ -1,0 +1,102 @@
+{
+ "meta": {
+  "caseId": "DM_062",
+  "title": "Right number but linked to another PO -> must-fix.",
+  "group": "DM_062",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:04:49.295Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Identify which DM_058 KFIN Draft invoice and which second Released KFIN PO with the same items the tester intends to use."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: Identify which DM_058 KFIN Draft invoice and which second Released KFIN PO with the same items the tester intends to use."
+  ],
+  "source": "llm",
+  "steps": 9,
+  "stepNames": [
+   "ask_tester",
+   "click",
+   "do_on_screen",
+   "wait",
+   "do_on_screen",
+   "expect_visible",
+   "expect_text",
+   "do_on_screen",
+   "expect_text"
+  ],
+  "ms": 35656
+ },
+ "plan": {
+  "title": "DM_062 — Different linked PO requires correction",
+  "steps": [
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Choose the DM_058 KFIN Draft invoice and the second Released KFIN PO with the same items to use."
+    },
+    "note": "Resolve both unspecified record choices in one question without requesting a login or company."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoices"
+    },
+    "note": "Open Invoices from the already signed-in buyer's left menu."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the chosen KFIN Draft invoice, read its original Test PO number, restore Extracted PO Number to that number if changed and save, then select the chosen second Released KFIN PO in Linked PO and persist the change; stop with the invoice showing the correct extracted number and the second linked PO."
+    },
+    "note": "Use the records' actual values rather than inventing PO numbers or invoice identifiers."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 60
+    },
+    "note": "Allow the matching process the requested time to update."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Refresh the invoice page, click the alert icon next to the Matching Status header to open Match with PO, and verify that every invoice line reads Matched against the selected second PO; stop with the drawer open."
+    },
+    "note": "Refresh and operate the icon using the actual screen, and check every line rather than merely finding one Matched label."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "text": "Match with PO"
+    },
+    "note": "Assert that the matching drawer opened."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "MUST FIX",
+     "within": "Match with PO"
+    },
+    "note": "Check the required severity of the mismatch."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Verify in the open Match with PO drawer that MUST FIX specifically marks the PO number issue, despite every line being Matched against the second PO; then close the drawer to expose the invoice header."
+    },
+    "note": "Ensure the severity belongs to the PO-number issue, not an unrelated validation issue."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Mismatched",
+     "within": "Matching Status"
+    },
+    "note": "Assert the invoice header remains Mismatched despite the line-level matches."
+   }
+  ]
+ }
+}

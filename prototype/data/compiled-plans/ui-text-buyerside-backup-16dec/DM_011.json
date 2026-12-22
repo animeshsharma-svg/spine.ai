@@ -1,0 +1,54 @@
+{
+ "meta": {
+  "caseId": "DM_011",
+  "title": "Filling cleared qty back restores full match.",
+  "sig": "bce6d63e0026",
+  "group": "DM_011",
+  "sheet": "kfin-document-match-testcases-v3",
+  "compiledAt": "2026-12-14T19:43:57.203Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Access the DM_010 invoice in its cleared-quantity state on SEC preview with backend + AI #157 live on UAT, using KFIN 34020 and Internal Procol Vendor 59551.",
+   "Unconfirmed invoice-screen labels: Line C, Quantity Invoiced, and Matched; the mismatch icon has no confirmed selector."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: Access the DM_010 invoice in its cleared-quantity state on SEC preview with backend + AI #157 live on UAT, using KFIN 34020 and Internal Procol Vendor 59551.; Unconfirmed invoice-screen labels: Line C, Quantity Invoiced, and Matched; the mismatch icon has no confirmed selector."
+  ],
+  "source": "llm",
+  "steps": 3,
+  "stepNames": [
+   "ask_tester",
+   "do_on_screen",
+   "expect_text"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "DM_011 — Restore invoice full match",
+  "steps": [
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Provide the Buyer portal starting screen for the DM_010 invoice with Line C quantity cleared in the specified UAT and SEC preview environment."
+    },
+    "note": "The catalog cannot establish this invoice-specific starting state or provision the required deployment."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On the open DM_010 invoice, fill Line C Quantity Invoiced with 2 and commit the edit; verify every line and the header show Matched and the mismatch icon is gone, stopping on the invoice preview showing these results."
+    },
+    "note": "Check the complete matching outcome on the invoice itself, not an unrelated procurement screen."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Matched"
+    },
+    "note": "Assert the expected matching status remains visible; the preceding screen task must also prove all-line matching, header matching, and icon removal."
+   }
+  ]
+ }
+}

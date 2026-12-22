@@ -5,6 +5,7 @@ import type { RouteHandler } from "./index.js";
 import { chat } from "../ai/llm.js";
 import { citeOf, type RunBackend } from "../model/backendRules.js";
 import { cellText, cleanSteps, lineText } from "../prd/caseText.js";
+import { syncFromSet } from "../learn/caseFeedback.js";
 
 /**
  * TEST CASES FROM A FINISHED RUN — the "Write test cases from this run" button
@@ -44,7 +45,14 @@ const UI_TESTS = join(here, "..", "..", "..", "procol-ui-tests");
 const SAVED = join(DATA, "run-cases");
 
 /** A case as the table keeps it: what was written, plus what the tester did with it. */
-type KeptCase = RunCase & { why?: string; runId?: string | null; testedAt?: string; keep?: boolean; review?: Review };
+export type KeptCase = RunCase & {
+  why?: string; runId?: string | null; testedAt?: string; keep?: boolean; review?: Review;
+  /** the tester's review of the written set (learn/caseFeedback.ts): taken out and why; written by them; their rewording */
+  rejected?: { reason?: string; at?: string };
+  origin?: "tester";
+  addedId?: string;
+  editedFrom?: { scenario: string; expected: string };
+};
 /** A person's sign-off on spine.ai's Pass or Fail: pending until they approve it or change it. */
 type Review = { state: "pending" | "approved" | "changed"; by?: string; at?: string; from?: string };
 const reviewOf = (r: any): Review | undefined =>
@@ -147,8 +155,11 @@ function fromPage(c: any, i: number): KeptCase | null {
     why: cellText(c.why) || undefined,
     runId: safeId(c.runId) ?? null,
     testedAt: typeof c.testedAt === "string" && !Number.isNaN(Date.parse(c.testedAt)) ? c.testedAt : undefined,
-    keep: c.keep !== false,
+    keep: c.keep !== false && !c.rejected,
     review: reviewOf(c.review),
+    ...(c.rejected && typeof c.rejected === "object" ? { rejected: { reason: str(c.rejected.reason, 120) || undefined, at: typeof c.rejected.at === "string" ? c.rejected.at : undefined } } : {}),
+    ...(c.origin === "tester" && safeId(c.addedId) ? { origin: "tester" as const, addedId: safeId(c.addedId) } : {}),
+    ...(c.editedFrom && typeof c.editedFrom === "object" && lineText(c.editedFrom.scenario) ? { editedFrom: { scenario: lineText(c.editedFrom.scenario), expected: cellText(c.editedFrom.expected) } } : {}),
   };
 }
 
@@ -537,10 +548,14 @@ export const handle: RouteHandler = async (ctx) => {
       ctx.json({ error: "send the set's key and its cases" }, 400);
       return true;
     }
-    const cases = (b.cases as unknown[]).slice(0, 80).map(fromPage).filter((c): c is KeptCase => !!c);
+    const cases = (b.cases as unknown[]).slice(0, 200).map(fromPage).filter((c): c is KeptCase => !!c);
     const was = loadSet(key);
     const now = new Date().toISOString();
     saveSet({ key, runIds: was?.runIds ?? [key], ask: was?.ask ?? "", source: was?.source ?? "page", note: was?.note, createdAt: was?.createdAt ?? now, updatedAt: now, cases });
+    // a PRD's set: what the tester rejected, added and reworded is kept for the next write (learn/caseFeedback.ts)
+    if (was?.source === "prd") {
+      try { syncFromSet(key, cases.find((c) => c.module)?.module || was.ask.replace(/^PRD:\s*/, ""), cases); } catch (e) { console.warn(`[run-cases] review not kept: ${(e as Error).message}`); }
+    }
     ctx.json({ ok: true, savedAt: now });
     return true;
   }

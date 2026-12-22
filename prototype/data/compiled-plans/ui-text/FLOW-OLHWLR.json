@@ -1,0 +1,113 @@
+{
+ "meta": {
+  "caseId": "FLOW-OLHWLR",
+  "title": "Own flow: RFQ (2 lines) → 1 bid → award L1 → PO",
+  "sig": "4e4e93b7381b",
+  "group": "FLOW-OLHWLR",
+  "sheet": "your-own-flows",
+  "compiledAt": "2026-12-15T11:06:19.198Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Create the requested single-stage RFQ with two product lines, quantity 10 each, and an RFQ template: the prepared-state override requires using the existing one-line event.",
+   "Add Vendor999 and Ansh Test 1 by name on the create screen without pressing Invite Vendor: the prepared event has already been published.",
+   "Set and save a 10-minute bidding duration and 10-minute evaluation duration: scheduling changes are unavailable in this prepared state.",
+   "Have Vendor999 submit the requested new bid on both lines: the prepared state already contains a bid and only one line.",
+   "Wait for bidding to close, award both complete lines to L1, and submit or approve the award: the prepared bid state remains live and cannot be closed.",
+   "Generate and open one PO through the required PO form, then verify two lines at price 100 and quantity 10 with total 2000: the live prepared event cannot reach awarding or PO generation and contains only one line."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: Create the requested single-stage RFQ with two product lines, quantity 10 each, and an RFQ template: the prepared-state override requires using the existing one-line event.; Add Vendor999 and Ansh Test 1 by name on the create screen without pressing Invite Vendor: the prepared event has already been published.; Set and save a 10-minute bidding duration and 10-minute evaluation duration: scheduling changes are unavailable in this prepared state.; Have Vendor999 submit the requested new bid on both lines: the prepared state already contains a bid and only one line.; Wait for bidding to close, award both complete lines to L1, and submit or approve the award: the prepared bid state remains live and cannot be closed.; Generate and open one PO through the required PO form, then verify two lines at price 100 and quantity 10 with total 2000: the live prepared event cannot reach awarding or PO generation and contains only one line."
+  ],
+  "source": "llm",
+  "steps": 9,
+  "stepNames": [
+   "open_prepared",
+   "expect_qcs_vendors",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "expect_qcs_ranks",
+   "expect_qcs_amounts",
+   "open_participants",
+   "expect_participant",
+   "expect_participant"
+  ],
+  "state": "bid",
+  "screen": "master_qcs",
+  "ms": 0
+ },
+ "plan": {
+  "title": "FLOW-OLHWLR — RFQ bid and L1 checks",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Open the mandatory prepared event directly on Master QCS."
+   },
+   {
+    "step": "expect_qcs_vendors",
+    "args": {
+     "count": 1,
+     "vendors": [
+      "Vendor999"
+     ]
+    },
+    "note": "Check that the sole responding vendor is Vendor999."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "RFQ Rate",
+     "vendor": "Vendor999",
+     "number": 100
+    },
+    "note": "Verify the requested unit price on the available line."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Qty Offer",
+     "vendor": "Vendor999",
+     "number": 10
+    },
+    "note": "Verify the offered quantity on the available line."
+   },
+   {
+    "step": "expect_qcs_ranks",
+    "args": {},
+    "note": "Assert that the sole bidder is L1 on the available line."
+   },
+   {
+    "step": "expect_qcs_amounts",
+    "args": {
+     "vendor": "Vendor999"
+    },
+    "note": "Check rate-times-quantity arithmetic and the available bid total, not the unavailable two-line total."
+   },
+   {
+    "step": "open_participants",
+    "args": {},
+    "note": "Reach the published round's participant list."
+   },
+   {
+    "step": "expect_participant",
+    "args": {
+     "vendor": "Vendor999",
+     "selected": true
+    },
+    "note": "Assert that Vendor999 is included in this round."
+   },
+   {
+    "step": "expect_participant",
+    "args": {
+     "vendor": "Ansh Test 1",
+     "selected": true
+    },
+    "note": "Assert the second named vendor's participation without adding it or masking a missing participant."
+   }
+  ]
+ }
+}

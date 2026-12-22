@@ -19,6 +19,7 @@
  *
  * The display rows are plain; a RUN row keeps the exact request of an API case (the compiler needs it).
  */
+import { ensureFlowApiTwins } from "../checks/flowApi.js";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -648,6 +649,8 @@ export function splitFlow(c: SuiteCase): SuiteCase[] {
 // ── build, keep, serve ───────────────────────────────────────────────────────
 /** `rewrites: false` keeps every case's own words (the rewrite script judges and keys by them); `write: false` keeps the file as it is */
 export function buildSuite(opts: { write?: boolean; rewrites?: boolean } = {}): Suite {
+  // own flows saved before 15 Dec get their API version (flowApi.ts) the first time the suite is read
+  try { const n = ensureFlowApiTwins(); if (n) console.log(`[regression] ${n} own flow(s) given their API version`); } catch (e) { console.warn(`[regression] API versions of own flows: ${(e as Error).message}`); }
   const cases: SuiteCase[] = [];
   const seen = new Set<string>();
   // a sheet id used again in another sheet (SSR-001 in every version of a session's sheet, GEN-001 in every session)

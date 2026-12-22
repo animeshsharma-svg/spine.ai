@@ -1,0 +1,60 @@
+{
+ "meta": {
+  "caseId": "DM_064",
+  "title": "An empty IGST equals PO's 0 -> no issue.",
+  "group": "DM_064",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:04:49.703Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Identify which DM_038 KFIN Draft invoice on the Test PO from INV-OK the tester wants to use."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: Identify which DM_038 KFIN Draft invoice on the Test PO from INV-OK the tester wants to use."
+  ],
+  "source": "llm",
+  "steps": 4,
+  "stepNames": [
+   "click",
+   "ask_tester",
+   "do_on_screen",
+   "expect_text"
+  ],
+  "ms": 23384
+ },
+ "plan": {
+  "title": "DM_064 — Empty IGST matches PO zero",
+  "steps": [
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoices"
+    },
+    "note": "Open Invoices in the already signed-in buyer session."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Choose the KFIN Draft invoice on the Test PO from INV-OK created by DM_038 and open it."
+    },
+    "note": "Use the tester's intended existing invoice rather than guessing or creating another."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Inspect the opened draft invoice's Line A and its GST validation; verify CGST 9, SGST 9, empty IGST, and PO IGST 0, and confirm Line A shows no GST issue because empty IGST matches zero; stop with Line A visible."
+    },
+    "note": "Check the actual GST outcome, not merely that the invoice opens."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Line A"
+    },
+    "note": "Confirm the inspected invoice line remains visible as the final evidence."
+   }
+  ]
+ }
+}

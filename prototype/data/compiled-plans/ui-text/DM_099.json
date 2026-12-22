@@ -1,0 +1,129 @@
+{
+ "meta": {
+  "caseId": "DM_099",
+  "title": "An amended GRN drops back to Partially Received.",
+  "group": "DM_099",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:08:45.652Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The tester must identify which KFIN invoice on PO-GRN to use.",
+   "unconfirmed label \"Submit to HOD\" in an absence check (expect_visible) — a name the product does not use is always absent, so this proves nothing until the label is confirmed"
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "coverage partial: unconfirmed label \"Submit to HOD\" in an absence check (expect_visible) — a name the product does not use is always absent, so this proves nothing until the label is confirmed",
+   "can only test part of this — no step for: The tester must identify which KFIN invoice on PO-GRN to use."
+  ],
+  "source": "llm",
+  "steps": 12,
+  "stepNames": [
+   "click",
+   "do_on_screen",
+   "go_to",
+   "click",
+   "click",
+   "wait",
+   "press",
+   "click",
+   "ask_tester",
+   "do_on_screen",
+   "expect_text",
+   "expect_visible"
+  ],
+  "ms": 30253
+ },
+ "plan": {
+  "title": "DM_099 — Amended GRN returns to Partially Received",
+  "steps": [
+   {
+    "step": "click",
+    "args": {
+     "text": "Purchase Order"
+    },
+    "note": "Open Purchase Order from the left menu in the existing buyer session."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the existing PO-GRN purchase order; stop on its detail page showing Goods Receipt Note."
+    },
+    "note": "Use the purchase order left by DM_098 without creating replacement data."
+   },
+   {
+    "step": "go_to",
+    "args": {
+     "screen": "tab",
+     "name": "Goods Receipt Note"
+    },
+    "note": "Open the purchase order’s GRN records."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "GRN-2"
+    },
+    "note": "Open the GRN named in the case."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Amend GRN"
+    },
+    "note": "Amend GRN-2 as the current buyer."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 30
+    },
+    "note": "Allow the requested time for the amendment to propagate."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh the current page after the wait."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoices"
+    },
+    "note": "Open Invoices from the left menu."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Identify which KFIN invoice on PO-GRN to use and open it."
+    },
+    "note": "The case explicitly delegates invoice selection to the tester."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Inspect the selected PO-GRN invoice and verify that its GRN Status reads Partially Received; leave the invoice detail page open."
+    },
+    "note": "Verify the specific status field rather than an unrelated occurrence of the status text."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Partially Received"
+    },
+    "note": "Assert the expected status is visible on the invoice."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "role": "button",
+     "name": "Submit to HOD",
+     "visible": false
+    },
+    "note": "Assert Submit to HOD is hidden, not merely disabled."
+   }
+  ]
+ }
+}

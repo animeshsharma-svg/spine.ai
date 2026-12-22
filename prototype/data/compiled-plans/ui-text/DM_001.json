@@ -1,0 +1,70 @@
+{
+ "meta": {
+  "caseId": "DM_001",
+  "title": "Field can't be opened/edited on header or line.",
+  "sig": "c4bc1fa914ba",
+  "group": "DM_001",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T06:42:25.503Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The tester must identify which vendor invoice with a filled Matching Status to use at runtime."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: The tester must identify which vendor invoice with a filled Matching Status to use at runtime."
+  ],
+  "source": "llm",
+  "steps": 5,
+  "stepNames": [
+   "switch_portal",
+   "click",
+   "ask_tester",
+   "do_on_screen",
+   "expect_text"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "DM_001 — Invoice Matching Status is read-only",
+  "steps": [
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "vendor",
+     "vendor": "Internal Procol Vendor"
+    },
+    "note": "Use the specified vendor's portal, not the buyer's invoice view."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoices"
+    },
+    "note": "Open Invoices from the vendor portal's left menu."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Identify which vendor invoice with a filled Matching Status to use."
+    },
+    "note": "Obtain the invoice choice explicitly required by the case."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the invoice identified by the tester and record the filled Matching Status values in its header and Line 1. Click the header Matching Status and verify that no editor or dropdown opens and its value stays unchanged; then click Line 1 Matching Status and verify the same. Stop on the invoice showing both original values unchanged."
+    },
+    "note": "Check both distinct fields and their unchanged values using the invoice's actual layout."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Matching Status"
+    },
+    "note": "Confirm the invoice's Matching Status remains displayed after the read-only checks."
+   }
+  ]
+ }
+}

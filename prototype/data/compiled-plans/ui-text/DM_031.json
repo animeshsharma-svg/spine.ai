@@ -1,0 +1,116 @@
+{
+ "meta": {
+  "caseId": "DM_031",
+  "title": "Submit while matching runs is refused, then works.",
+  "sig": "378beee15e1e",
+  "group": "DM_031",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:41:48.269Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`"
+  ],
+  "source": "llm",
+  "steps": 11,
+  "stepNames": [
+   "click",
+   "do_on_screen",
+   "upload",
+   "do_on_screen",
+   "wait",
+   "press",
+   "do_on_screen",
+   "expect_message",
+   "wait",
+   "click",
+   "expect_text"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "DM_031 — Refuse submit during matching, then submit",
+  "steps": [
+   {
+    "step": "click",
+    "args": {
+     "text": "Purchase Order"
+    },
+    "note": "Open Purchase Order from the left menu in the already signed-in buyer session."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the existing KFIN Test PO and click Upload Invoice; stop with its invoice upload drawer open."
+    },
+    "note": "Use the existing PO; DM_030 cancellation is a supplied precondition."
+   },
+   {
+    "step": "upload",
+    "args": {
+     "file": "uploads/INV-OK.pdf"
+    },
+    "note": "Attach the specified invoice fixture."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Save the invoice upload drawer and return to the Test PO with the newly uploaded invoice available under its Invoice tab."
+    },
+    "note": "Complete the upload using the drawer's actual save control."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 60
+    },
+    "note": "Allow the initial matching process the requested 60 seconds."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh the PO page after waiting."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the newly uploaded invoice from the Test PO's Invoice tab; if its initial matching is still in progress after the 60-second wait, log a bug finding with the invoice number and observation time. Set Line A Quantity Invoiced to 9, save, and within 3 seconds click Submit Invoice; stop on the invoice showing the submission refusal."
+    },
+    "note": "Keep the save and immediate submission together so the first attempt tests matching triggered by the quantity change."
+   },
+   {
+    "step": "expect_message",
+    "args": {
+     "kind": "any",
+     "text": "Matching with Purchase Order is in progress..."
+    },
+    "note": "Assert the exact expected refusal from the first submission."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 5
+    },
+    "note": "Wait the specified interval before retrying submission."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Submit Invoice"
+    },
+    "note": "Retry submission on the same invoice."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Submitted"
+    },
+    "note": "Verify the second attempt succeeds and the invoice displays Submitted status."
+   }
+  ]
+ }
+}

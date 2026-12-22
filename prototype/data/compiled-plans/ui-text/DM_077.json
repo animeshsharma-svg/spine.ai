@@ -1,0 +1,151 @@
+{
+ "meta": {
+  "caseId": "DM_077",
+  "title": "A different bank account number flags but never blocks.",
+  "group": "DM_077",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:06:32.787Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Identify which Draft vendor invoice on the Test PO was created by DM_076 with the test bank details.",
+   "Verify that the drawer does not expose the master bank account value without a known value or a confirmed locator for it."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "dropped click with nothing to look for (empty name / label / text) — the model left the target blank",
+   "dropped the question \"Identify and open the Draft vendor invoice on the Test PO created by DM_076 with\" — the browser is already signed in as the company's QA buyer and test values are the run's to make up",
+   "dropped click with nothing to look for (empty name / label / text) — the model left the target blank",
+   "dropped the question \"Identify and open the Draft vendor invoice on the Test PO created by DM_076 with\" — the browser is already signed in as the company's QA buyer and test values are the run's to make up",
+   "can only test part of this — no step for: Identify which Draft vendor invoice on the Test PO was created by DM_076 with the test bank details.; Verify that the drawer does not expose the master bank account value without a known value or a confirmed locator for it."
+  ],
+  "source": "llm",
+  "steps": 14,
+  "stepNames": [
+   "switch_portal",
+   "click",
+   "expect_visible",
+   "fill",
+   "click",
+   "wait",
+   "press",
+   "expect_value",
+   "expect_text",
+   "expect_visible",
+   "expect_text",
+   "press",
+   "click",
+   "expect_text"
+  ],
+  "ms": 42675
+ },
+ "plan": {
+  "title": "DM_077 Bank mismatch does not block release",
+  "steps": [
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "vendor"
+    },
+    "note": "Use the supplier session while retaining the already signed-in buyer session."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoices"
+    },
+    "note": "Open the vendor's invoice list."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "label": "Bank Account Number"
+    },
+    "note": "Confirm the selected invoice exposes the bank account field."
+   },
+   {
+    "step": "fill",
+    "args": {
+     "label": "Bank Account Number",
+     "value": "50100123456780"
+    },
+    "note": "Enter the case's differing account number."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Save"
+    },
+    "note": "Save the invoice edit; this button label is unconfirmed for this screen."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 10
+    },
+    "note": "Allow matching to update as specified."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh the invoice page."
+   },
+   {
+    "step": "expect_value",
+    "args": {
+     "label": "Bank Account Number",
+     "value": "50100123456780"
+    },
+    "note": "Verify the saved account number survived refresh."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Mismatched",
+     "within": "Matching Status"
+    },
+    "note": "Assert the invoice header flags the mismatch."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "text": "Match with PO"
+    },
+    "note": "Verify the matching drawer opened."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Bank Account Number: 50100123456780 doesn't match the vendor master",
+     "within": "Match with PO"
+    },
+    "note": "Assert the specific bank-account mismatch explanation."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Escape"
+    },
+    "note": "Close the matching drawer."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Release Invoice"
+    },
+    "note": "Attempt normal release despite the mismatch."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Need Acknowledgement"
+    },
+    "note": "Prove release succeeded rather than being blocked by the warning."
+   }
+  ]
+ }
+}

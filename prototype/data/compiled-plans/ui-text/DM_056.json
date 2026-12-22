@@ -1,0 +1,137 @@
+{
+ "meta": {
+  "caseId": "DM_056",
+  "title": "Clearing both Bill-To and Ship-To blocks Submit.",
+  "group": "DM_056",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:04:06.054Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Identify which DM_050 KFIN Draft invoice on the Test PO to use; the case requires the tester to select it."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: Identify which DM_050 KFIN Draft invoice on the Test PO to use; the case requires the tester to select it."
+  ],
+  "source": "llm",
+  "steps": 13,
+  "stepNames": [
+   "click",
+   "ask_tester",
+   "expect_text",
+   "do_on_screen",
+   "do_on_screen",
+   "wait",
+   "press",
+   "expect_text",
+   "do_on_screen",
+   "expect_text",
+   "do_on_screen",
+   "attempt",
+   "expect_text"
+  ],
+  "ms": 26807
+ },
+ "plan": {
+  "title": "DM_056 — Blank GSTINs block invoice submission",
+  "steps": [
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoices"
+    },
+    "note": "Open Invoices without changing the existing buyer session or company."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Choose and open the DM_050 KFIN Draft invoice on the Test PO with Bill To and Ship To GSTIN filled."
+    },
+    "note": "Obtain the prerequisite invoice explicitly requested by the case."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Draft"
+    },
+    "note": "Confirm the selected invoice starts in Draft."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On the open invoice, clear Bill To GSTIN and save the change; stop when the invoice shows the saved field as blank."
+    },
+    "note": "Use the invoice's actual editing and saving controls."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On the open invoice, clear Ship To GSTIN and save the change; stop when the invoice shows both GSTIN fields saved as blank."
+    },
+    "note": "Save the second clearing separately, as required."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 10
+    },
+    "note": "Allow matching to update."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh the invoice after the specified wait."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Mismatched",
+     "within": "Matching Status"
+    },
+    "note": "Assert the header's matching outcome."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Click the alert icon beside the invoice header Matching Status; stop with the Match with PO drawer open."
+    },
+    "note": "Locate the icon visually rather than inventing its accessible name."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Match with PO"
+    },
+    "note": "Verify the matching drawer opened."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "In the Match with PO drawer, verify that both Bill To GSTIN and Ship To GSTIN issues are marked MUST FIX, then close the drawer."
+    },
+    "note": "Check each issue's own severity rather than an unrelated MUST FIX label."
+   },
+   {
+    "step": "attempt",
+    "args": {
+     "step": "click",
+     "args": {
+      "text": "Submit Invoice"
+     },
+     "expect": "refused"
+    },
+    "note": "Assert positive evidence that submission is blocked."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Draft"
+    },
+    "note": "Confirm the invoice remains Draft after the refused submission."
+   }
+  ]
+ }
+}

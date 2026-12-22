@@ -1,0 +1,335 @@
+{
+  "id": "prd-mxohlmze",
+  "key": "prd-mxohlmze",
+  "name": "Jindal Redesign — PO to GRN",
+  "companyId": 900004,
+  "company": "Jindal Redesign",
+  "createdAt": "2026-12-15T09:16:18.458Z",
+  "updatedAt": "2026-12-15T09:16:18.458Z",
+  "chars": 2248,
+  "text": "Jindal Redesign — Purchase Order to Goods Receipt Note (p2p-v4 redesign)\n\nPurpose: buyers at Jindal raise purchase orders on the redesigned Purchase Orders screens and record goods received against them as Goods Receipt Notes (GRN).\n\n1. Create a purchase order\n- New opens a draft PO with an auto-generated PO number, document date = today, currency INR and exchange rate 1.\n- The buyer fills the header (PO validity, payment terms, incoterms, incoterms location), the vendor (vendor name, supplier, street, postal code, city, country, telephone, fax), the line items (item no, material, short text, material group, item category, PO quantity, order unit, unit price, delivery date, plant, storage location, account assignment category), organizational data (company code, purchasing organization, purchasing group), payment and down payment, delivery and dispatch clauses, quality and penalties, commercial clauses, documents required, texts and attachments.\n- Picking a vendor fills its supplier name, address and phone from the vendor master.\n- Net price and total amount per line = PO quantity × unit price. The PO Summary shows subtotal, tax and total.\n2. Rules on submit\n- Every required field must be filled; the error names the missing field.\n- Quantity and unit price must be greater than zero. Retention % and down payment % must be between 0 and 100.\n- PO validity cannot be before the document date. A line delivery date cannot be in the past.\n- The PO number must be unique.\n3. Submit and release\n- Submit PO moves the PO to Submitted. Release PO (⋮ menu) moves it to Released. A released PO cannot be edited.\n4. Goods receipt\n- Create GRN is offered only on a Released PO. The GRN copies the vendor, the PO number and every PO line.\n- The buyer enters the received quantity per line; a partial receipt is allowed. Received quantity can never exceed the ordered quantity minus what was already received (over-quantity tolerance 0%).\n- After a GRN is submitted, the PO shows Total GR Quantity, GRN Open Quantity and GRN Consumption Status (Open / Partially Closed / Closed). When every line is fully received, no further GRN can be created.\n- Every GRN shows a real status (Draft, Submitted) and the material code, never an internal id.",
+  "module": "Purchase Orders and Goods Receipt Notes (p2p-v4 redesign)",
+  "summary": "The redesign lets buyers at Jindal raise purchase orders on redesigned Purchase Orders screens, submit them and release them. Buyers can record full or partial goods receipts against Released POs, with zero over-quantity tolerance and receipt progress shown on the PO.",
+  "features": [
+    {
+      "title": "1. Create a purchase order",
+      "rules": [
+        {
+          "id": "R1",
+          "feature": "1. Create a purchase order",
+          "text": "New opens a draft PO.",
+          "kind": "flow"
+        },
+        {
+          "id": "R2",
+          "feature": "1. Create a purchase order",
+          "text": "A new draft PO has an auto-generated PO number.",
+          "kind": "field"
+        },
+        {
+          "id": "R3",
+          "feature": "1. Create a purchase order",
+          "text": "A new draft PO has document date = today.",
+          "kind": "field"
+        },
+        {
+          "id": "R4",
+          "feature": "1. Create a purchase order",
+          "text": "A new draft PO has currency INR.",
+          "kind": "field"
+        },
+        {
+          "id": "R5",
+          "feature": "1. Create a purchase order",
+          "text": "A new draft PO has exchange rate 1.",
+          "kind": "field"
+        },
+        {
+          "id": "R6",
+          "feature": "1. Create a purchase order",
+          "text": "The buyer can fill the header fields PO validity, payment terms, incoterms and incoterms location.",
+          "kind": "field"
+        },
+        {
+          "id": "R7",
+          "feature": "1. Create a purchase order",
+          "text": "The buyer can fill the vendor fields vendor name, supplier, street, postal code, city, country, telephone and fax.",
+          "kind": "field"
+        },
+        {
+          "id": "R8",
+          "feature": "1. Create a purchase order",
+          "text": "The buyer can fill the line item fields item no, material, short text, material group, item category, PO quantity, order unit, unit price, delivery date, plant, storage location and account assignment category.",
+          "kind": "field"
+        },
+        {
+          "id": "R9",
+          "feature": "1. Create a purchase order",
+          "text": "The buyer can fill organizational data comprising company code, purchasing organization and purchasing group.",
+          "kind": "field"
+        },
+        {
+          "id": "R10",
+          "feature": "1. Create a purchase order",
+          "text": "The buyer can fill payment and down payment.",
+          "kind": "field"
+        },
+        {
+          "id": "R11",
+          "feature": "1. Create a purchase order",
+          "text": "The buyer can fill delivery and dispatch clauses.",
+          "kind": "field"
+        },
+        {
+          "id": "R12",
+          "feature": "1. Create a purchase order",
+          "text": "The buyer can fill quality and penalties.",
+          "kind": "field"
+        },
+        {
+          "id": "R13",
+          "feature": "1. Create a purchase order",
+          "text": "The buyer can fill commercial clauses.",
+          "kind": "field"
+        },
+        {
+          "id": "R14",
+          "feature": "1. Create a purchase order",
+          "text": "The buyer can fill documents required.",
+          "kind": "field"
+        },
+        {
+          "id": "R15",
+          "feature": "1. Create a purchase order",
+          "text": "The buyer can fill texts and attachments.",
+          "kind": "field"
+        },
+        {
+          "id": "R16",
+          "feature": "1. Create a purchase order",
+          "text": "Picking a vendor fills its supplier name from the vendor master.",
+          "kind": "rule"
+        },
+        {
+          "id": "R17",
+          "feature": "1. Create a purchase order",
+          "text": "Picking a vendor fills its address from the vendor master.",
+          "kind": "rule"
+        },
+        {
+          "id": "R18",
+          "feature": "1. Create a purchase order",
+          "text": "Picking a vendor fills its phone from the vendor master.",
+          "kind": "rule"
+        },
+        {
+          "id": "R19",
+          "feature": "1. Create a purchase order",
+          "text": "Net price per line = PO quantity × unit price.",
+          "kind": "calculation"
+        },
+        {
+          "id": "R20",
+          "feature": "1. Create a purchase order",
+          "text": "Total amount per line = PO quantity × unit price.",
+          "kind": "calculation"
+        },
+        {
+          "id": "R21",
+          "feature": "1. Create a purchase order",
+          "text": "The PO Summary shows subtotal, tax and total.",
+          "kind": "surface"
+        }
+      ]
+    },
+    {
+      "title": "2. Rules on submit",
+      "rules": [
+        {
+          "id": "R22",
+          "feature": "2. Rules on submit",
+          "text": "Every required field must be filled on submit.",
+          "kind": "rule"
+        },
+        {
+          "id": "R23",
+          "feature": "2. Rules on submit",
+          "text": "The error names the missing field.",
+          "kind": "message"
+        },
+        {
+          "id": "R24",
+          "feature": "2. Rules on submit",
+          "text": "Quantity must be greater than zero.",
+          "kind": "limit"
+        },
+        {
+          "id": "R25",
+          "feature": "2. Rules on submit",
+          "text": "Unit price must be greater than zero.",
+          "kind": "limit"
+        },
+        {
+          "id": "R26",
+          "feature": "2. Rules on submit",
+          "text": "Retention % must be between 0 and 100.",
+          "kind": "limit"
+        },
+        {
+          "id": "R27",
+          "feature": "2. Rules on submit",
+          "text": "Down payment % must be between 0 and 100.",
+          "kind": "limit"
+        },
+        {
+          "id": "R28",
+          "feature": "2. Rules on submit",
+          "text": "PO validity cannot be before the document date.",
+          "kind": "limit"
+        },
+        {
+          "id": "R29",
+          "feature": "2. Rules on submit",
+          "text": "A line delivery date cannot be in the past.",
+          "kind": "limit"
+        },
+        {
+          "id": "R30",
+          "feature": "2. Rules on submit",
+          "text": "The PO number must be unique.",
+          "kind": "integrity"
+        }
+      ]
+    },
+    {
+      "title": "3. Submit and release",
+      "rules": [
+        {
+          "id": "R31",
+          "feature": "3. Submit and release",
+          "text": "Submit PO moves the PO to Submitted.",
+          "kind": "flow"
+        },
+        {
+          "id": "R32",
+          "feature": "3. Submit and release",
+          "text": "Release PO is available in the ⋮ menu.",
+          "kind": "surface"
+        },
+        {
+          "id": "R33",
+          "feature": "3. Submit and release",
+          "text": "Release PO moves the PO to Released.",
+          "kind": "flow"
+        },
+        {
+          "id": "R34",
+          "feature": "3. Submit and release",
+          "text": "A released PO cannot be edited.",
+          "kind": "rule"
+        }
+      ]
+    },
+    {
+      "title": "4. Goods receipt",
+      "rules": [
+        {
+          "id": "R35",
+          "feature": "4. Goods receipt",
+          "text": "Create GRN is offered only on a Released PO.",
+          "kind": "rule"
+        },
+        {
+          "id": "R36",
+          "feature": "4. Goods receipt",
+          "text": "The GRN copies the vendor from the PO.",
+          "kind": "integrity"
+        },
+        {
+          "id": "R37",
+          "feature": "4. Goods receipt",
+          "text": "The GRN copies the PO number.",
+          "kind": "integrity"
+        },
+        {
+          "id": "R38",
+          "feature": "4. Goods receipt",
+          "text": "The GRN copies every PO line.",
+          "kind": "integrity"
+        },
+        {
+          "id": "R39",
+          "feature": "4. Goods receipt",
+          "text": "The buyer enters the received quantity per line.",
+          "kind": "field"
+        },
+        {
+          "id": "R40",
+          "feature": "4. Goods receipt",
+          "text": "A partial receipt is allowed.",
+          "kind": "rule"
+        },
+        {
+          "id": "R41",
+          "feature": "4. Goods receipt",
+          "text": "Received quantity can never exceed the ordered quantity minus what was already received (over-quantity tolerance 0%).",
+          "kind": "limit"
+        },
+        {
+          "id": "R42",
+          "feature": "4. Goods receipt",
+          "text": "After a GRN is submitted, the PO shows Total GR Quantity.",
+          "kind": "surface"
+        },
+        {
+          "id": "R43",
+          "feature": "4. Goods receipt",
+          "text": "After a GRN is submitted, the PO shows GRN Open Quantity.",
+          "kind": "surface"
+        },
+        {
+          "id": "R44",
+          "feature": "4. Goods receipt",
+          "text": "After a GRN is submitted, the PO shows GRN Consumption Status (Open / Partially Closed / Closed).",
+          "kind": "surface"
+        },
+        {
+          "id": "R45",
+          "feature": "4. Goods receipt",
+          "text": "When every line is fully received, no further GRN can be created.",
+          "kind": "rule"
+        },
+        {
+          "id": "R46",
+          "feature": "4. Goods receipt",
+          "text": "Every GRN shows a real status (Draft, Submitted).",
+          "kind": "surface"
+        },
+        {
+          "id": "R47",
+          "feature": "4. Goods receipt",
+          "text": "Every GRN shows the material code, never an internal id.",
+          "kind": "surface"
+        }
+      ]
+    }
+  ],
+  "known": [],
+  "openQuestions": [
+    "In §2 Rules on submit, which fields are required?",
+    "In §4 Goods receipt, how are Total GR Quantity and GRN Open Quantity calculated across lines with different order units?",
+    "Complete required-field coverage cannot be judged because §2 explicitly leaves the required-field list unresolved; provide the approved list to unblock the exhaustive validation case.",
+    "The PRD names Quick Fill only through BLUESTAR-BM009 and does not specify its availability or location; if the existing creation record exposes no Quick Fill control, this scenario cannot be exercised.",
+    "Purpose: Preservation of another account's existing PO and GRN experience cannot be judged until its approved pre-redesign screens, action inventory by record state and action outcomes are supplied; the PRD gives no non-Jindal reference behaviour.",
+    "TC-05.01 (Reject nonpositive quantities and prices; accept positive values): what is the exact numeric validation messages? the PO submission validation",
+    "TC-05.04 (Enforce inclusive retention and down payment percentage limits): what is the exact percentage validation messages? the PO submission validation",
+    "TC-09.02 (Submit rejects Quick Fill omissions with field-naming errors): what is the exact validation error wording? shown after clicking Submit PO"
+  ],
+  "readQuestions": [
+    "In §2 Rules on submit, which fields are required?",
+    "In §4 Goods receipt, how are Total GR Quantity and GRN Open Quantity calculated across lines with different order units?"
+  ],
+  "testData": [],
+  "prdCases": [],
+  "note": "Same checks for every variant: 2 added (ordinary valid draft: \"Reject nonpositive and ; accept positive values\"; dates must be valid: \"Reject nonpositive and ; accept positive values\") — confirm they apply. Self-review changed 21 cases. 1 case still outside the compact format: TC-11.01 (expected result longer than ~3 lines)."
+}

@@ -1,0 +1,104 @@
+{
+ "meta": {
+  "caseId": "DM_010",
+  "title": "Missing/blank invoiced quantity is a mismatch.",
+  "sig": "127963dfa6ec",
+  "group": "DM_010",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:26:30.152Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Identify which existing Draft vendor invoice on the Test PO to use; the case explicitly requires the tester to choose it."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: Identify which existing Draft vendor invoice on the Test PO to use; the case explicitly requires the tester to choose it."
+  ],
+  "source": "llm",
+  "steps": 9,
+  "stepNames": [
+   "switch_portal",
+   "click",
+   "ask_tester",
+   "do_on_screen",
+   "wait",
+   "press",
+   "expect_table",
+   "do_on_screen",
+   "expect_visible"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "DM_010 Blank invoice quantity mismatch",
+  "steps": [
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "vendor"
+    },
+    "note": "Use the vendor's own portal to edit the existing invoice."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoices"
+    },
+    "note": "Open Invoices from the vendor portal's left menu."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Choose the existing Draft vendor invoice on the Test PO and open it."
+    },
+    "note": "Obtain the invoice selection explicitly requested by the case without inventing an invoice identifier."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On the open draft vendor invoice, set Line B Unit Price to 200 and save; then clear Line C Quantity Invoiced and save. Stop on the invoice details showing the saved changes."
+    },
+    "note": "Restore Line B from the prior test and leave Line C's invoiced quantity blank using the invoice's own editing controls."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 10
+    },
+    "note": "Allow matching to update as specified."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh the invoice page after the wait."
+   },
+   {
+    "step": "expect_table",
+    "args": {
+     "row": "Line C",
+     "cells": {
+      "Matching Status": "Mismatched"
+     }
+    },
+    "note": "Assert the blank invoiced quantity produces a mismatch on Line C."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Click the alert icon next to the invoice header Matching Status to open Match with PO, and verify that its Line C row shows a blank invoice quantity against PO quantity 2. Stop with the drawer open and that row visible."
+    },
+    "note": "Check the quantity comparison directly without guessing the icon selector or drawer column labels."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "text": "Match with PO"
+    },
+    "note": "Confirm the comparison drawer remains visibly open for the checked result."
+   }
+  ]
+ }
+}

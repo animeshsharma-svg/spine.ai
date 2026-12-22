@@ -1,0 +1,107 @@
+{
+ "meta": {
+  "caseId": "DM_104",
+  "title": "Changing Quantity Received re-pairs like invoice lines do.",
+  "group": "DM_104",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:09:18.937Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`"
+  ],
+  "source": "llm",
+  "steps": 10,
+  "stepNames": [
+   "click",
+   "do_on_screen",
+   "fill",
+   "do_on_screen",
+   "expect_visible",
+   "wait",
+   "press",
+   "expect_value",
+   "click",
+   "expect_text"
+  ],
+  "ms": 40507
+ },
+ "plan": {
+  "title": "DM_104 — GRN quantity change clears and restores pairing",
+  "steps": [
+   {
+    "step": "click",
+    "args": {
+     "text": "Purchase Order"
+    },
+    "note": "Open Purchase Orders from the left menu in the existing buyer session."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open PO-GRN, open its Goods Receipt Note tab, and open draft GRN-5; verify Item Y has Quantity Received 1 and Invoice Line Item paired to the PO-GRN invoice Line B."
+    },
+    "note": "Reach the supplied draft and verify the starting pairing without creating replacement data."
+   },
+   {
+    "step": "fill",
+    "args": {
+     "label": "Quantity Received",
+     "value": "2"
+    },
+    "note": "Change the received quantity from 1 to 2."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Save GRN-5 and immediately verify that its Invoice Line Item field is blank; stop on the saved GRN detail screen."
+    },
+    "note": "Check the immediate clearing at save time, before the asynchronous re-pairing can occur."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "label": "Invoice Line Item"
+    },
+    "note": "Confirm the pairing field remains rendered on the saved GRN."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 30
+    },
+    "note": "Allow the requested re-pairing interval to elapse."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh the current GRN page after the wait."
+   },
+   {
+    "step": "expect_value",
+    "args": {
+     "label": "Invoice Line Item",
+     "value": "Line B"
+    },
+    "note": "Assert that the invoice line pairing has returned to Line B."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Cancel GRN"
+    },
+    "note": "Perform the final cancellation action requested by the case."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "GRN-5"
+    },
+    "note": "Confirm the cancellation action remains associated with the intended GRN rather than another record."
+   }
+  ]
+ }
+}

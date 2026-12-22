@@ -16,7 +16,8 @@
 import { z } from "zod";
 import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 type Helpers = {
   text: (v: unknown, max?: number) => any; fail: (m: string) => any; runDir: (run: string) => string;
@@ -27,8 +28,9 @@ type Helpers = {
 };
 
 const CFG_FILE = join(homedir(), ".procol/perm-companies.json");
-const PROBES_FILE = "/Users/animesh/Desktop/procol-rca-wt/agents/permissions/probes.json";
-const ROLE_APPROVALS = "/Users/animesh/Desktop/procol-rca-wt/agents/approved-for-roles.json";
+const AGENTS_DIR = join(dirname(fileURLToPath(import.meta.url)), ".."); // this checkout's agents/, not one laptop's
+const PROBES_FILE = join(AGENTS_DIR, "permissions/probes.json");
+const ROLE_APPROVALS = join(AGENTS_DIR, "approved-for-roles.json");
 const QA_EMAIL = /^qa_[a-z0-9_.-]+@example\.(com|org|net)$/i;
 const SECRETISH = /token|secret|otp|password|api_key|apikey|auth_key|session|phone/i;
 

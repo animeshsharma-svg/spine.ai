@@ -1,0 +1,126 @@
+{
+ "meta": {
+  "caseId": "DM_007",
+  "title": "Qty equal to the PO line is allowed.",
+  "sig": "9202b06acd7b",
+  "group": "DM_007",
+  "sheet": "kfin-document-match-testcases-v4",
+  "compiledAt": "2026-12-16T12:17:26.816Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Unconfirmed field label and region: Quantity Invoiced within Line A."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "added the create steps through publish before switch_portal — the vendor can only be shown an event this plan published and invited them to",
+   "added the create steps through publish before switch_portal — the vendor can only be shown an event this plan published and invited them to",
+   "resolved: “Locate and open the existing DM_005 invoice in the supplier portal without a supplied invoice identifier or confirmed na” — switch_portal / vendor_open_event open the supplier portal as the invited QA vendor in a second browser",
+   "can only test part of this — no step for: Unconfirmed field label and region: Quantity Invoiced within Line A."
+  ],
+  "source": "llm",
+  "steps": 15,
+  "stepNames": [
+   "open_create",
+   "compose_stages",
+   "set_title",
+   "select_template",
+   "add_line_items",
+   "expect_line_items",
+   "fill_sheet",
+   "set_schedule",
+   "invite_vendor",
+   "publish",
+   "expect_published",
+   "switch_portal",
+   "ask_tester",
+   "fill",
+   "expect_text"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "DM_007 — Invoiced quantity equal to PO",
+  "steps": [
+   {
+    "step": "open_create",
+    "args": {
+     "path": "erfx"
+    }
+   },
+   {
+    "step": "compose_stages",
+    "args": {
+     "stages": [
+      "rfq"
+     ]
+    }
+   },
+   {
+    "step": "set_title"
+   },
+   {
+    "step": "select_template"
+   },
+   {
+    "step": "add_line_items",
+    "args": {
+     "count": 1
+    }
+   },
+   {
+    "step": "expect_line_items",
+    "args": {
+     "count": 1
+    }
+   },
+   {
+    "step": "fill_sheet"
+   },
+   {
+    "step": "set_schedule"
+   },
+   {
+    "step": "invite_vendor"
+   },
+   {
+    "step": "publish"
+   },
+   {
+    "step": "expect_published"
+   },
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "vendor",
+     "vendor": "internal_procol_vendor_kfin@gmail.com"
+    },
+    "note": "Use Internal Procol Vendor's supplier session as explicitly instructed, not the buyer's KFIN session."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Open the existing DM_005 invoice in this supplier session on the screen where Line A's invoiced quantity can be edited."
+    },
+    "note": "Resolve only the missing invoice location; the supplier sign-in is handled by switch_portal."
+   },
+   {
+    "step": "fill",
+    "args": {
+     "label": "Quantity Invoiced",
+     "value": "10",
+     "within": "Line A"
+    },
+    "note": "Change Line A's invoiced quantity to exactly the PO line quantity of 10."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Matched",
+     "within": "Line A"
+    },
+    "note": "Assert that equality is allowed and Line A is matched."
+   }
+  ]
+ }
+}

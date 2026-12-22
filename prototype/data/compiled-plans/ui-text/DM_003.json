@@ -1,0 +1,79 @@
+{
+ "meta": {
+  "caseId": "DM_003",
+  "title": "Icon/drawer appear only on a Mismatched invoice.",
+  "group": "DM_003",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T06:59:18.897Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Obtain both invoice choices from the tester at runtime and verify the contextual alert icon is absent on the Matched invoice and present on the Mismatched invoice."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "dropped click with nothing to look for (empty name / label / text) — the model left the target blank",
+   "dropped click with nothing to look for (empty name / label / text) — the model left the target blank",
+   "can only test part of this — no step for: Obtain both invoice choices from the tester at runtime and verify the contextual alert icon is absent on the Matched invoice and present on the Mismatched invoice."
+  ],
+  "source": "llm",
+  "steps": 6,
+  "stepNames": [
+   "switch_portal",
+   "click",
+   "ask_tester",
+   "expect_text",
+   "expect_visible",
+   "expect_table"
+  ],
+  "ms": 25209
+ },
+ "plan": {
+  "title": "DM_003 Invoice mismatch alert and drawer",
+  "steps": [
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "vendor"
+    },
+    "note": "Use the supplier portal without changing the already configured buyer company."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoices"
+    },
+    "note": "Open the vendor’s Invoices list."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Choose the Matched and Mismatched invoices, verify their Matching Status alert icons are respectively absent and present, and leave the Mismatched invoice open."
+    },
+    "note": "Request the case’s runtime invoice choices once and explicitly report the icon checks as tester-assisted rather than automated coverage."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Mismatched"
+    },
+    "note": "Confirm the selected invoice displays the required mismatched status."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "text": "Match with PO"
+    },
+    "note": "Assert that the requested drawer opened."
+   },
+   {
+    "step": "expect_table",
+    "args": {
+     "within": "Match with PO",
+     "min": 1
+    },
+    "note": "Assert the drawer contains at least one data row."
+   }
+  ]
+ }
+}

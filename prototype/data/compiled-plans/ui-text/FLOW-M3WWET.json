@@ -1,0 +1,204 @@
+{
+ "meta": {
+  "caseId": "FLOW-M3WWET",
+  "title": "Own flow: PR → RFQ (2 lines) → 2 bids → award L1 → PO",
+  "sig": "eaacb88d21b5",
+  "group": "FLOW-M3WWET",
+  "sheet": "your-own-flows",
+  "compiledAt": "2026-12-14T06:50:38.026Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [
+   "Built from the flow, not by the model. Template: Buy Template — test4567 makes an open tender, and DEMO charges open tenders a mandatory bid fee that locks bids (14 Dec)."
+  ],
+  "source": "llm",
+  "steps": 32,
+  "stepNames": [
+   "open_purchase_requisitions",
+   "pr_tab",
+   "select_pr",
+   "purchase_items",
+   "choose_stages",
+   "expect_pr_items",
+   "select_template",
+   "fill_sheet",
+   "require_setting",
+   "set_title",
+   "set_schedule",
+   "invite_vendor",
+   "publish",
+   "expect_published",
+   "open_participants",
+   "expect_participant",
+   "expect_participant",
+   "expect_participant_count",
+   "place_surrogate_bid",
+   "expect_bid_submitted",
+   "place_surrogate_bid",
+   "expect_bid_submitted",
+   "expect_responses",
+   "close_event",
+   "open_master_qcs",
+   "expect_qcs_ranks",
+   "award_event",
+   "expect_awarded",
+   "do_on_screen",
+   "do_on_screen",
+   "expect_text",
+   "expect_text"
+  ],
+  "ms": 0,
+  "pinned": "flow"
+ },
+ "plan": {
+  "title": "PR to RFQ, L1 award and two-line PO",
+  "steps": [
+   {
+    "step": "open_purchase_requisitions"
+   },
+   {
+    "step": "pr_tab",
+    "args": {
+     "tab": "Open"
+    }
+   },
+   {
+    "step": "select_pr",
+    "args": {
+     "items": 2,
+     "avoid": [
+      "0150000342"
+     ]
+    }
+   },
+   {
+    "step": "purchase_items"
+   },
+   {
+    "step": "choose_stages",
+    "args": {
+     "stages": [
+      "rfq"
+     ]
+    }
+   },
+   {
+    "step": "expect_pr_items"
+   },
+   {
+    "step": "select_template",
+    "args": {
+     "name": "Buy Template"
+    }
+   },
+   {
+    "step": "fill_sheet"
+   },
+   {
+    "step": "set_title"
+   },
+   {
+    "step": "set_schedule",
+    "args": {
+     "minutes": 30
+    }
+   },
+   {
+    "step": "invite_vendor",
+    "args": {
+     "vendors": [
+      "QA_Platform Vendor 1 1790820862139",
+      "QA_Platform Vendor 2 1790821112465"
+     ],
+     "count": 2
+    }
+   },
+   {
+    "step": "publish"
+   },
+   {
+    "step": "expect_published"
+   },
+   {
+    "step": "open_participants"
+   },
+   {
+    "step": "expect_participant",
+    "args": {
+     "vendor": "QA_Platform Vendor 1 1790820862139",
+     "selected": true
+    }
+   },
+   {
+    "step": "expect_participant",
+    "args": {
+     "vendor": "QA_Platform Vendor 2 1790821112465",
+     "selected": true
+    }
+   },
+   {
+    "step": "expect_participant_count",
+    "args": {
+     "count": 2
+    }
+   },
+   {
+    "step": "place_surrogate_bid",
+    "args": {
+     "vendor": "QA_Platform Vendor 1 1790820862139",
+     "price": 100
+    }
+   },
+   {
+    "step": "place_surrogate_bid",
+    "args": {
+     "vendor": "QA_Platform Vendor 2 1790821112465",
+     "price": 90
+    }
+   },
+   {
+    "step": "expect_responses",
+    "args": {
+     "count": 2
+    }
+   },
+   {
+    "step": "close_event"
+   },
+   {
+    "step": "open_master_qcs",
+    "args": {
+     "vendors": [
+      "QA_Platform Vendor 1 1790820862139",
+      "QA_Platform Vendor 2 1790821112465"
+     ]
+    }
+   },
+   {
+    "step": "expect_qcs_vendors",
+    "args": {
+     "count": 2
+    }
+   },
+   {
+    "step": "award_event",
+    "args": {
+     "vendor": "lowest"
+    }
+   },
+   {
+    "step": "expect_awarded"
+   },
+   {
+    "step": "create_po"
+   },
+   {
+    "step": "expect_po_items",
+    "args": {
+     "count": 2
+    }
+   }
+  ]
+ }
+}

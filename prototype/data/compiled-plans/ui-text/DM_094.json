@@ -1,0 +1,75 @@
+{
+ "meta": {
+  "caseId": "DM_094",
+  "title": "A recreated PO starts at Not Invoiced.",
+  "group": "DM_094",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:08:17.728Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`"
+  ],
+  "source": "llm",
+  "steps": 6,
+  "stepNames": [
+   "click",
+   "do_on_screen",
+   "expect_value",
+   "click",
+   "do_on_screen",
+   "expect_value"
+  ],
+  "ms": 36693
+ },
+ "plan": {
+  "title": "DM_094 — Recreated PO is Not Invoiced",
+  "steps": [
+   {
+    "step": "click",
+    "args": {
+     "text": "Purchase Order"
+    },
+    "note": "Open purchase orders from the left menu in the already signed-in session."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Find and open a KFIN purchase order whose Invoice Status is Partially Invoiced; do not use PO-IS, which is Not Invoiced after DM_093, and stop on the source PO's details."
+    },
+    "note": "Resolve the unspecified source PO from the visible purchase orders rather than asking for an id."
+   },
+   {
+    "step": "expect_value",
+    "args": {
+     "label": "Invoice Status",
+     "value": "Partially Invoiced"
+    },
+    "note": "Verify the source PO meets the test's prerequisite."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Recreate PO"
+    },
+    "note": "Invoke the requested recreation action."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Complete the Recreate PO flow and open the newly created purchase order, not the source PO; stop on the new PO's details showing Invoice Status."
+    },
+    "note": "Handle the buyer-side recreation flow and reach the new record."
+   },
+   {
+    "step": "expect_value",
+    "args": {
+     "label": "Invoice Status",
+     "value": "Not Invoiced"
+    },
+    "note": "Assert the recreated PO starts at Not Invoiced."
+   }
+  ]
+ }
+}

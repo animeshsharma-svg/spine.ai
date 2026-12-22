@@ -1,0 +1,109 @@
+{
+ "meta": {
+  "caseId": "DUTC-SET-005·2",
+  "title": "Prepare QA Dutch Auction Live with the one-hour schedule — 2 of 2: Publish",
+  "sig": "009533cde027",
+  "group": "DUTC-SET-005·2",
+  "sheet": "regression",
+  "compiledAt": "2026-12-17T08:47:44.618Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Verify both prepared products and their specified quantities, prices and INR 1,550 gross total: the supplied prepared state contains only one line item.",
+   "Verify the exact prepared three-vendor audience and Vendor 4's exclusion: the supplied prepared state's audience is not established as that set.",
+   "Verify the confirmed delivery location and prepared terms against the preceding part: those baseline values are not available in the supplied prepared state.",
+   "Verify the prepared 9 December 2026, 10:00–11:00 schedule in the confirmed company time zone: that absolute schedule and time zone are not established by the supplied prepared state."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "dropped open_events_list — the API built this case's event; open_prepared opens its screen",
+   "dropped open_event — the API built this case's event; open_prepared opens its screen",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "dropped open_events_list — the API built this case's event; open_prepared opens its screen",
+   "dropped open_event — the API built this case's event; open_prepared opens its screen",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "can only test part of this — no step for: Verify both prepared products and their specified quantities, prices and INR 1,550 gross total: the supplied prepared state contains only one line item.; Verify the exact prepared three-vendor audience and Vendor 4's exclusion: the supplied prepared state's audience is not established as that set.; Verify the confirmed delivery location and prepared terms against the preceding part: those baseline values are not available in the supplied prepared state.; Verify the prepared 9 December 2026, 10:00–11:00 schedule in the confirmed company time zone: that absolute schedule and time zone are not established by the supplied prepared state."
+  ],
+  "source": "llm",
+  "steps": 9,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "expect_api_value",
+   "publish",
+   "expect_published",
+   "expect_event_status",
+   "filter_events",
+   "expect_event_status",
+   "expect_published"
+  ],
+  "state": "draft",
+  "screen": "draft",
+  "ms": 0
+ },
+ "plan": {
+  "title": "Publish prepared QA Dutch Auction",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "draft"
+    },
+    "note": "Resume the already-saved event rather than creating or modifying another auction."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "is_allowed_to_create_dutch_auction",
+     "value": "On"
+    },
+    "note": "Apply the case's required Dutch-auction setting before interacting with the event."
+   },
+   {
+    "step": "expect_api_value",
+    "args": {
+     "key": "title"
+    },
+    "note": "Verify that the reopened draft shows its prepared title."
+   },
+   {
+    "step": "publish",
+    "args": {},
+    "note": "Publish the prepared draft using the product's publishing flow."
+   },
+   {
+    "step": "expect_published",
+    "args": {},
+    "note": "Assert that publishing reaches a real event project page."
+   },
+   {
+    "step": "expect_event_status",
+    "args": {
+     "title": "QA Dutch Auction Live",
+     "status": "Live"
+    },
+    "note": "Assert that the requested auction is live, not merely saved or upcoming."
+   },
+   {
+    "step": "filter_events",
+    "args": {
+     "tab": "Drafts"
+    },
+    "note": "Inspect the separate event that must remain unpublished."
+   },
+   {
+    "step": "expect_event_status",
+    "args": {
+     "title": "QA Dutch Auction Draft",
+     "status": "Draft"
+    },
+    "note": "Assert that the separately named draft remains unpublished."
+   },
+   {
+    "step": "expect_published",
+    "args": {},
+    "note": "Confirm the reopened event is a published project."
+   }
+  ]
+ }
+}

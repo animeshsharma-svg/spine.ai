@@ -739,9 +739,15 @@ const server = createServer(async (req, res) => {
         return {
           id: s.id,
           ts: s.startedAt,
-          request: `test sheet: ${s.sheet} (${s.total} cases)`,
+          // 22 Dec ("it doesnt show the run that happened today"): it did, as "typed-cases (1 cases)" — name the cases
+          request: (() => {
+            const cs = full?.cases ?? [];
+            const named = cs.slice(0, 3).map((x: any) => `${x.id}${cs.length === 1 && x.title ? ` · ${x.title}` : ""}`).join(", ");
+            return cs.length ? `${named}${cs.length > 3 ? ` +${cs.length - 3} more` : ""}${s.sheet === "typed-cases" ? "" : ` — sheet ${s.sheet}`}` : `test sheet: ${s.sheet} (${s.total} cases)`;
+          })(),
           companyName: full?.companyId != null ? String(full.companyId) : null,
-          headline: c.Fail ? `${c.Fail} of ${s.total} cases failed` : null,
+          headline: c.Fail ? `${c.Fail} of ${s.total} cases failed`
+            : s.total === 1 && full?.cases[0] ? `${full.cases[0].status}: ${String(full.cases[0].why ?? "").replace(/\s+/g, " ").slice(0, 140)}` : null,
           passed: c.Pass ?? 0,
           failed: c.Fail ?? 0,
           inconclusive: inc,
@@ -1160,9 +1166,23 @@ const server = createServer(async (req, res) => {
           }
           if (compiled.gaps.length) send("line", { line: `Not covered by this API test: ${compiled.gaps.join("; ")}.` });
           send("plan", { cases: 1, runnable: 1, skipped: [] });
-          const result = await runApiPlan(plan, { companyId: c, baseURL: baseOverride(url), confirm: false, onLine: (line) => send("line", { line }) });
+          // EVERY REQUEST AS IT IS SENT (Aanya, 15 Dec: "why dont we see the logged requests in the request tab??"):
+          // the Requests tab got the plan's calls only after the whole run, and never the setup's (sign in, create,
+          // invite, bid). Each one now goes out the moment it answers; the check rows at the end update the same lines.
+          const result = await runApiPlan(plan, {
+            companyId: c, baseURL: baseOverride(url), confirm: false, onLine: (line) => send("line", { line }),
+            onSetupStep: (st) => {
+              if (!st.call) return;
+              send("request", { request: { key: `setup:${st.n}`, method: st.call.method, path: st.call.path, status: st.status, ms: st.ms, title: `Setup ${st.n}. ${st.title}`, pass: st.verdict === "worked" ? true : st.verdict === "broken" ? false : null, body: st.call.body, reply: st.response, message: st.message } });
+            },
+            onStep: (s) => {
+              if (!s.call) return;
+              send("request", { request: { key: `api:${plan.caseId}·${s.phase}${s.n}`, method: s.call.method, path: s.call.path, status: s.status, ms: s.ms, title: s.title, pass: s.verdict === "couldn't tell" || s.verdict === "not run" ? null : s.verdict === "passed" || s.verdict === "done", body: s.call.body, reply: s.reply, message: s.message } });
+            },
+          });
           for (const check of planCheckResults(result)) send("check", { check });
-          send("done", { ok: true, total: 1 });
+          // the saved run's id: the Requests tab's Postman export is built from its record (routes/postmanExport.ts)
+          send("done", { ok: true, total: 1, runId: result.runId });
           return res.end();
         }
         send("plan", { cases: 1, runnable: 1, skipped: [] });

@@ -244,21 +244,25 @@ function skillFor(text: string): string {
 }
 
 /** `opts.askOpen: false` — the caller asks its own questions about the document (the home screen's interview). */
-export async function runUnderstanding(s: Session, prdText: string, figmaLabels: string[], emit: (e: UnderstandEvent) => void, opts: { askOpen?: boolean } = {}): Promise<Session> {
+export async function runUnderstanding(s: Session, prdText: string, figmaLabels: string[], emit: (e: UnderstandEvent) => void, opts: { askOpen?: boolean; onlyAsk?: string } = {}): Promise<Session> {
   const say = (line: string) => emit({ type: "line", line });
   const notes: string[] = [];
   const text = prdText.trim();
   if (!text) { emit({ type: "error", why: "There is no requirement text to read. Give the PRD as text or a file first." }); return s; }
   const labels = figmaLabels.length ? `\n\nLABELS ON THE DESIGN'S SCREENS (use these exact words for controls when the PRD and the design agree): ${figmaLabels.slice(0, 150).join(" | ")}` : "";
+  // a one-line ask on Home (16 Dec, Aanya: "just what I asked"): the flows it names, nothing more. "Make a PO, submit
+  // it, release it" was read as 7–12 flows (empty fields, negative prices, past dates) — 68 s of a 125 s read, and
+  // every later step paid for them too. Documents are read as before.
+  const scope = opts.onlyAsk ? `\n\nTHE TESTER ASKED ONLY FOR: "${opts.onlyAsk}". Give only the flows this ask names, in order, each ending with what the person sees. No refusal, validation or negative flows unless the ask names them; what the note lists under "Not sure" stays a question, never a flow. Rules: only the ones these flows need.` : "";
   const ps = parts(text);
   let raw: any = null;
   await warmKnowledge(text.slice(0, 4000)).catch(() => {}); // the same text skillFor looks up
   if (ps.length === 1) {
     say(`Reading the requirement (${text.length.toLocaleString("en-IN")} characters) the way a tester reads it: features, roles, flows, rules with their source, states, data, and what it leaves unsaid…`);
-    raw = jsonOf(await chat([{ role: "system", content: SYSTEM + skillFor(text) }, { role: "user", content: `REQUIREMENT:\n${text}${labels}` }], { tier: "reason", temperature: 0.1, maxTokens: 14000, timeoutMs: 170_000 }).catch((e) => { notes.push(`the model could not be asked: ${String(e.message).slice(0, 120)}`); return ""; }));
+    raw = jsonOf(await chat([{ role: "system", content: SYSTEM + skillFor(text) }, { role: "user", content: `REQUIREMENT:\n${text}${labels}${scope}` }], { tier: "reason", temperature: 0.1, maxTokens: 14000, timeoutMs: 170_000 }).catch((e) => { notes.push(`the model could not be asked: ${String(e.message).slice(0, 120)}`); return ""; }));
     if (!raw) {
       say("The careful reading did not come back as JSON; asking once more on the fast tier.");
-      raw = jsonOf(await chat([{ role: "system", content: SYSTEM }, { role: "user", content: `REQUIREMENT:\n${text.slice(0, 12000)}${labels}` }], { tier: "fast", temperature: 0.1, maxTokens: 12000 }).catch(() => ""));
+      raw = jsonOf(await chat([{ role: "system", content: SYSTEM }, { role: "user", content: `REQUIREMENT:\n${text.slice(0, 12000)}${labels}${scope}` }], { tier: "fast", temperature: 0.1, maxTokens: 12000 }).catch(() => ""));
     }
   } else {
     say(`The requirement is long (${text.length.toLocaleString("en-IN")} characters): reading it in ${ps.length} parts, then merging.`);
@@ -275,7 +279,8 @@ export async function runUnderstanding(s: Session, prdText: string, figmaLabels:
   const c = normalise(raw, figmaLabels);
   // what Procol does by itself is not a flow of its own (the method): it stays as the end of the flow before it
   c.flows = c.flows.filter((f) => !/^(the )?(system|procol|platform)$/i.test(f.role.trim()) || c.flows.length <= 2);
-  const touched = await touchedFlows(text, c.flows, c.features).catch(() => [] as Flow[]);
+  // not for a one-line ask: it names its own flows (16 Dec: on the fast tier's 4 s this pass also timed out every time)
+  const touched = opts.onlyAsk ? [] : await touchedFlows(text, c.flows, c.features).catch(() => [] as Flow[]);
   if (touched.length) { c.flows.push(...touched); say(`${touched.length} more flow(s) the change runs through: ${touched.map((f) => f.name).join("; ")}.`); }
   say(`${c.features.length} feature(s), ${c.roles.length} role(s), ${c.flows.length} flow(s), ${c.rules.length} rule(s) with their source, ${c.questions.length} question(s) from the text.`);
   say("Grounding the card: the company settings the rules name, the features this environment has off, the cases already written, what broke before in this module…");

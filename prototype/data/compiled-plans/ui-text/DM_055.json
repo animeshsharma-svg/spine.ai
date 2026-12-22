@@ -1,0 +1,93 @@
+{
+ "meta": {
+  "caseId": "DM_055",
+  "title": "GSTIN compare ignores case and spaces.",
+  "group": "DM_055",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:04:00.623Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Identify which existing DM_050 KFIN Draft invoice on the Test PO the tester wants to use."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: Identify which existing DM_050 KFIN Draft invoice on the Test PO the tester wants to use."
+  ],
+  "source": "llm",
+  "steps": 8,
+  "stepNames": [
+   "click",
+   "ask_tester",
+   "fill",
+   "do_on_screen",
+   "wait",
+   "press",
+   "do_on_screen",
+   "expect_text"
+  ],
+  "ms": 25451
+ },
+ "plan": {
+  "title": "DM_055 — GSTIN ignores case and spaces",
+  "steps": [
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoices"
+    },
+    "note": "Open Invoices in the already signed-in buyer session."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Identify and open the DM_050 KFIN Draft invoice on the Test PO with Bill To and Ship To GSTIN filled."
+    },
+    "note": "Use the prerequisite invoice selected by the tester rather than inventing an invoice identifier."
+   },
+   {
+    "step": "fill",
+    "args": {
+     "label": "Bill To GSTIN",
+     "value": "24aaocs 0785m1zr"
+    },
+    "note": "Enter the exact lowercase and space-containing test value."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Save the invoice with Bill To GSTIN set to 24aaocs 0785m1zr; stop when the screen confirms the invoice was saved."
+    },
+    "note": "Save using the invoice screen's actual controls."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 10
+    },
+    "note": "Allow the requested comparison processing interval."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh the invoice page."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Inspect the refreshed invoice's GSTIN comparison header and verify that it has no alert icon; stop on the invoice showing the comparison result."
+    },
+    "note": "Check icon absence visually without inventing an accessible icon label."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Matched"
+    },
+    "note": "Assert that the refreshed invoice reports a GSTIN match despite case and spaces."
+   }
+  ]
+ }
+}

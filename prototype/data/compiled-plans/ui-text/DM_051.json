@@ -1,0 +1,155 @@
+{
+ "meta": {
+  "caseId": "DM_051",
+  "title": "A Ship-To GSTIN != PO Invoice-To blocks Submit.",
+  "group": "DM_051",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:03:43.661Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The case does not identify the DM_050 draft invoice or supply the alternate valid GSTIN; the tester must identify the invoice and provide that GSTIN."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: The case does not identify the DM_050 draft invoice or supply the alternate valid GSTIN; the tester must identify the invoice and provide that GSTIN."
+  ],
+  "source": "llm",
+  "steps": 15,
+  "stepNames": [
+   "click",
+   "ask_tester",
+   "expect_text",
+   "do_on_screen",
+   "wait",
+   "press",
+   "do_on_screen",
+   "expect_text",
+   "press",
+   "attempt",
+   "expect_text",
+   "do_on_screen",
+   "wait",
+   "press",
+   "expect_text"
+  ],
+  "ms": 27882
+ },
+ "plan": {
+  "title": "DM_051 Ship-To GSTIN mismatch blocks submission",
+  "steps": [
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoices"
+    },
+    "note": "Open invoices in the already signed-in buyer session."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Identify and open the KFIN Draft invoice created by DM_050 on the Test PO, and provide a valid alternate Ship To GSTIN different from 24AAOCS0785M1ZR."
+    },
+    "note": "Resolve both unspecified test-data inputs in one request."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Draft"
+    },
+    "note": "Verify the selected invoice starts in Draft."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Set Ship To GSTIN to the alternate valid GSTIN supplied by the tester and save the invoice; stop on the invoice showing the saved alternate GSTIN."
+    },
+    "note": "Use the invoice's actual editing and saving controls without guessing their labels."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 10
+    },
+    "note": "Allow invoice matching to update."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh the invoice page."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Click the alert icon beside Matching Status to open Match with PO; verify the Ship To GSTIN row compares the saved alternate GSTIN against PO Invoice To 24AAOCS0785M1ZR and marks that row MUST FIX, leaving the drawer open."
+    },
+    "note": "Inspect the specific mismatch row rather than merely checking that a drawer opens."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "MUST FIX",
+     "within": "Ship To GSTIN"
+    },
+    "note": "Assert the Ship To GSTIN mismatch requires correction."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Escape"
+    },
+    "note": "Close the matching drawer before submission."
+   },
+   {
+    "step": "attempt",
+    "args": {
+     "step": "click",
+     "args": {
+      "role": "button",
+      "name": "Submit Invoice"
+     },
+     "expect": "refused"
+    },
+    "note": "Require positive evidence that invoice submission is blocked."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Draft"
+    },
+    "note": "Assert the refused submission leaves the invoice in Draft."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Restore Ship To GSTIN to 24AAOCS0785M1ZR and save the invoice; stop on the invoice showing the restored saved GSTIN."
+    },
+    "note": "Remove the mismatch using the original GSTIN."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 10
+    },
+    "note": "Allow matching to recompute after restoration."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh to read the persisted matching outcome."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Matched",
+     "within": "Matching Status"
+    },
+    "note": "Assert the invoice header returns to Matched."
+   }
+  ]
+ }
+}

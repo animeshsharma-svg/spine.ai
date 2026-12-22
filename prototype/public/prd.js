@@ -125,6 +125,68 @@
     paint();
   }
 
+  // ── the tester's review: reject (with why), undo, add their own ──────────
+  // Kept with the set (PUT /api/run-cases); "Write again" then leaves the rejected ones out, keeps the added ones
+  // and writes reworded ones their way (src/learn/caseFeedback.ts). The newest set is read first, so a result the
+  // Test cases tab saved meanwhile is never overwritten.
+  const REASONS = ["Wrong", "Not needed", "Duplicate"];
+  async function review(change) {
+    S.err = "";
+    try {
+      const r = await fetch(`/api/prd?id=${encodeURIComponent(S.cur.prd.id)}`, { cache: "no-store" });
+      const d = await r.json();
+      if (!r.ok || !Array.isArray(d.cases)) throw new Error(d.error || "the cases could not be read");
+      change(d.cases);
+      const put = await fetch("/api/run-cases", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ key: d.prd.key, cases: d.cases }) });
+      if (!put.ok) throw new Error("the change could not be saved");
+      S.cur = { ...S.cur, ...d, cases: d.cases };
+    } catch (e) {
+      S.err = `Not saved: ${e.message}. Reload and try again.`;
+    }
+    S.rejecting = null;
+    paint();
+  }
+  const byId = (cases, id) => cases.find((c) => c.id === id);
+  function reject(id, reason) {
+    return review((cases) => {
+      const c = byId(cases, id);
+      if (!c) return;
+      if (c.origin === "tester") cases.splice(cases.indexOf(c), 1); // their own case: just gone
+      else Object.assign(c, { rejected: { reason, at: new Date().toISOString() }, keep: false });
+    });
+  }
+  function unreject(id) {
+    return review((cases) => {
+      const c = byId(cases, id);
+      if (c) { delete c.rejected; c.keep = true; }
+    });
+  }
+  function addCase(f) {
+    return review((cases) => {
+      const mine = cases.filter((c) => c.origin === "tester").length;
+      cases.push({
+        id: `TC-99.${String(mine + 1).padStart(2, "0")}`, module: S.cur.prd.module || "", feature: "", scenario: f.title, expected: f.expected,
+        steps: f.steps, preconditions: f.before, testData: "", priority: f.priority, type: f.type, layer: "UI",
+        sourceStep: "added by the tester", status: "Suggested", automated: "", scenarioId: "TS-99", scenarioTitle: "Cases you added",
+        origin: "tester", addedId: `add-${Date.now().toString(36)}`, keep: true,
+      });
+      S.adding = false;
+    });
+  }
+  function addForm() {
+    return (
+      `<li class="prd-add"><form id="prd-add-form">` +
+      `<label><span>Test case</span><input name="title" required maxlength="200" placeholder="What the tester does and what it proves"></label>` +
+      `<label><span>Before</span><input name="before" maxlength="400" placeholder="What must already exist (optional)"></label>` +
+      `<label><span>Steps</span><textarea name="steps" rows="4" placeholder="One step per line"></textarea></label>` +
+      `<label><span>Expected</span><textarea name="expected" rows="2" required placeholder="What the app must do"></textarea></label>` +
+      `<div class="prd-add-row"><label><span>Type</span><select name="type">${Object.keys(KIND).map((k) => `<option>${k}</option>`).join("")}</select></label>` +
+      `<label><span>Priority</span><select name="priority"><option>P0</option><option selected>P1</option><option>P2</option></select></label>` +
+      `<span class="home-spacer"></span><button type="button" class="prd-ghost" data-act="add-cancel">Cancel</button><button type="submit" class="prd-btn primary">Add the case</button></div>` +
+      `</form></li>`
+    );
+  }
+
   // ── running ───────────────────────────────────────────────────────────────
   /** The set as the Test cases tab keeps one; the tab runs it, reviews it and saves its results under the same key. */
   function setFor() {
@@ -166,7 +228,7 @@
   // ── the screen ────────────────────────────────────────────────────────────
   // Home's own shape (home.css): a centred head, one card to act in, a recent list. Then, with a PRD open:
   // the stat tiles (which are the kind filters), the cases, and a bar that asks what to run — and where.
-  const isSug = (c) => /^suggested$/i.test(c.status || "");
+  const isSug = (c) => !c.rejected && /^suggested$/i.test(c.status || "");
   function state(c) {
     if (/^pass/i.test(c.status || "")) return "pass";
     if (/^fail/i.test(c.status || "")) return "fail";
@@ -329,7 +391,8 @@
     cov = cov.filter((x) => x.state !== "Precondition / N/A");
     const covered = cov.filter((x) => x.cases.length).length;
     const pct = cov.length ? Math.round((covered / cov.length) * 100) : 0;
-    const kinds = Object.keys(KIND).map((k) => [k, cases.filter((c) => c.type === k).length]).filter(([, n]) => n);
+    const rejected = cases.filter((c) => c.rejected).length;
+    const kinds = Object.keys(KIND).map((k) => [k, cases.filter((c) => c.type === k && !c.rejected).length]).filter(([, n]) => n);
     const tally = { pass: 0, fail: 0, warn: 0, todo: 0 };
     for (const c of cases) tally[state(c)]++;
     const ran = tally.pass + tally.fail + tally.warn;
@@ -363,7 +426,7 @@
       (d.prd.summary ? `<p class="prd-summary">${h(d.prd.summary)}</p>` : "") +
       (S.err ? `<p class="prd-msg bad">${h(S.err)}</p>` : "") +
       `<section class="prd-tiles" aria-label="What was written" style="--n:${kinds.length}">` +
-      tile("all", "Test cases", cases.length, ran ? `<span class="prd-tile-s">${tally.pass ? `<i class="ok">${tally.pass} passed</i>` : ""}${tally.fail ? `<i class="bad">${tally.fail} failed</i>` : ""}${tally.todo ? `<i>${tally.todo} to run</i>` : ""}</span>` : `<span class="prd-tile-s">none run yet</span>`) +
+      tile("all", "Test cases", cases.length - rejected, rejected ? `<span class="prd-tile-s"><i>${rejected} rejected</i></span>` : ran ? `<span class="prd-tile-s">${tally.pass ? `<i class="ok">${tally.pass} passed</i>` : ""}${tally.fail ? `<i class="bad">${tally.fail} failed</i>` : ""}${tally.todo ? `<i>${tally.todo} to run</i>` : ""}</span>` : `<span class="prd-tile-s">none run yet</span>`) +
       `<div class="prd-tile prd-tile-cov"><span class="prd-tile-l">Rules covered</span><span class="prd-tile-v">${covered}<small>/${cov.length}</small></span><span class="prd-cov-bar"><i style="width:${pct}%"></i></span><button type="button" class="prd-link" data-act="rules" aria-expanded="${S.rulesOpen}">${S.rulesOpen ? "Hide the coverage map" : "Coverage map"}</button></div>` +
       kinds.map(([k, c]) => tile(k, KIND[k][0], c, "", KIND[k][1])).join("") +
       `</section>` +
@@ -399,9 +462,11 @@
       `<span class="prd-count">${n ? `${n} ticked` : `${shown.length} shown`}</span>` +
       `<button type="button" class="prd-link" data-act="tickall">Tick all</button><button type="button" class="prd-link" data-act="untick"${n ? "" : " disabled"}>Untick</button>` +
       `<span class="home-spacer"></span>` +
+      `<button type="button" class="prd-link" data-act="add"${S.adding ? " disabled" : ""} title="Write a case the platform missed — Write again keeps it">${ico("plus")}Add a case</button>` +
       `<button type="button" class="prd-link" data-x="xlsx">${ico("download")}Excel</button><button type="button" class="prd-link" data-x="csv">${ico("download")}CSV</button>` +
       `</div>` +
       `<ol class="prd-list">` +
+      (S.adding ? addForm() : "") +
       (groups.map((g) => `<li class="prd-group"><span class="prd-gid">${h(g.id)}</span><b>${h(g.title)}</b><span class="prd-count">${g.idx.length}</span></li>${g.idx.map((i) => row(cases[i], i)).join("")}`).join("") || `<li class="prd-empty">No case matches.</li>`) +
       `</ol></section>` +
       `<div class="prd-bar${S.step === "where" ? " where" : ""}">` +
@@ -422,11 +487,13 @@
     const rules = (c.sourceStep || "").match(/\bR\d+\b/g) || [];
     const [label, tone] = KIND[c.type] || [c.type, "none"];
     return (
-      `<li class="prd-case${opened ? " open" : ""}${S.sel.has(i) ? " sel" : ""}">` +
+      `<li class="prd-case${opened ? " open" : ""}${S.sel.has(i) ? " sel" : ""}${c.rejected ? " rejected" : ""}${c.origin === "tester" ? " mine" : ""}">` +
       `<div class="prd-row"><input type="checkbox" class="prd-pick" data-sel="${i}"${S.sel.has(i) ? " checked" : ""} aria-label="Tick ${h(c.id)}">` +
       `<button type="button" class="prd-title" data-more="${i}" aria-expanded="${opened}"><span>${rich(c.scenario)}</span><small><code>${h(c.id)}</code> ${rich(c.expected)}</small></button>` +
       `<span class="tag-v t-${tone}">${h(label)}</span>` +
-      `<span class="prd-st s-${st}" title="${h(st === "todo" ? "Not run yet" : c.status)}"><i></i>${h(st === "todo" ? "Not run" : c.status.replace(/ at step.*/i, ""))}</span></div>` +
+      (c.rejected
+        ? `<span class="prd-rej">Rejected${c.rejected.reason ? ` · ${h(c.rejected.reason)}` : ""}</span><button type="button" class="prd-link" data-unreject="${h(c.id)}">Undo</button></div>`
+        : `${c.origin === "tester" ? `<span class="prd-mine" title="You wrote this case; Write again keeps it">Yours</span>` : ""}<span class="prd-st s-${st}" title="${h(st === "todo" ? "Not run yet" : c.status)}"><i></i>${h(st === "todo" ? "Not run" : c.status.replace(/ at step.*/i, ""))}</span></div>`) +
       (c.qaComment && /^(?:Needs:[^.]*\.\s*)?\[(BUG-CONFIRM|KNOWN[ -]BEHAVIOU?R)\]/i.test(c.qaComment) && !opened ? `<p class="prd-qa-tag">${h(c.qaComment.slice(0, 140))}${c.qaComment.length > 140 ? "…" : ""}</p>` : "") +
       (opened
         ? `<div class="prd-body">` +
@@ -437,7 +504,13 @@
           (c.why && st !== "todo" ? `<p><b>Actual</b> ${h(c.why)} — ${h(c.status)}</p>` : "") +
           (rules.length ? `<p><b>From the PRD</b> ${rules.map((r) => `<code>${h(r)}</code>`).join(" ")}</p>` : "") +
           (c.qaComment ? `<p class="prd-qa"><b>QA comment</b> ${h(c.qaComment)}</p>` : "") +
-          `<p class="prd-body-acts">${c.runId ? `<a class="prd-link" href="#/session/${encodeURIComponent(c.runId)}">See the run</a>` : ""}<button type="button" class="prd-link" data-run-one="${i}">${ico("play")}Run just this one</button></p>` +
+          `<p class="prd-body-acts">${c.runId ? `<a class="prd-link" href="#/session/${encodeURIComponent(c.runId)}">See the run</a>` : ""}${c.rejected ? "" : `<button type="button" class="prd-link" data-run-one="${i}">${ico("play")}Run just this one</button>`}` +
+          (c.rejected
+            ? ""
+            : S.rejecting === c.id
+              ? `<span class="prd-why-rej">${c.origin === "tester" ? `<button type="button" class="prd-link danger" data-reject="${h(c.id)}" data-why="">Remove my case</button>` : `Why? ${REASONS.map((r) => `<button type="button" class="prd-chip" data-reject="${h(c.id)}" data-why="${h(r)}">${h(r)}</button>`).join("")}`}<button type="button" class="prd-link" data-act="rej-cancel">Cancel</button></span>`
+              : `<button type="button" class="prd-link danger" data-ask-reject="${h(c.id)}">${c.origin === "tester" ? "Remove" : "Reject"}</button>`) +
+          `</p>` +
           `</div>`
         : "") +
       `</li>`
@@ -565,6 +638,19 @@
         paint();
       }),
     );
+    el.querySelector('[data-act="add"]')?.addEventListener("click", () => ((S.adding = true), paint(), root().querySelector("#prd-add-form [name=title]")?.focus()));
+    el.querySelector('[data-act="add-cancel"]')?.addEventListener("click", () => ((S.adding = false), paint()));
+    el.querySelector("#prd-add-form")?.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const f = new FormData(e.target);
+      const v = (k) => String(f.get(k) || "").trim();
+      if (!v("title") || !v("expected")) return;
+      addCase({ title: v("title"), before: v("before"), steps: v("steps").split(/\n/).map((x) => x.replace(/^\s*\d+[.)]\s*/, "").trim()).filter(Boolean), expected: v("expected"), type: v("type") || "Positive", priority: v("priority") || "P1" });
+    });
+    el.querySelectorAll("[data-ask-reject]").forEach((b) => b.addEventListener("click", () => ((S.rejecting = b.dataset.askReject), paint())));
+    el.querySelector('[data-act="rej-cancel"]')?.addEventListener("click", () => ((S.rejecting = null), paint()));
+    el.querySelectorAll("[data-reject]").forEach((b) => b.addEventListener("click", () => reject(b.dataset.reject, b.dataset.why || "")));
+    el.querySelectorAll("[data-unreject]").forEach((b) => b.addEventListener("click", () => unreject(b.dataset.unreject)));
     el.querySelectorAll("[data-run-one]").forEach((b) =>
       b.addEventListener("click", () => {
         const i = Number(b.dataset.runOne);
@@ -576,7 +662,7 @@
     el.querySelectorAll("[data-choose]").forEach((b) =>
       b.addEventListener("click", () => {
         const which = b.dataset.choose;
-        const idx = which === "sel" ? [...S.sel].sort((a, b2) => a - b2) : cases.map((c, i) => ((which === "happy" ? c.type === "Positive" : true) && isSug(c) ? i : -1)).filter((i) => i >= 0);
+        const idx = which === "sel" ? [...S.sel].filter((i) => !cases[i]?.rejected).sort((a, b2) => a - b2) : cases.map((c, i) => ((which === "happy" ? c.type === "Positive" : true) && isSug(c) ? i : -1)).filter((i) => i >= 0);
         S.choice = { idx, label: which === "all" ? `Run all ${idx.length}` : which === "happy" ? `Run the positive cases (${idx.length})` : `Run the ${idx.length} ticked` };
         S.step = "where";
         paint();

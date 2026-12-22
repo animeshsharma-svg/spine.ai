@@ -1,0 +1,106 @@
+{
+ "meta": {
+  "caseId": "DM_058",
+  "title": "INV-OK's printed PO number fills Extracted PO Number, no issue.",
+  "group": "DM_058",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:04:26.046Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`"
+  ],
+  "source": "llm",
+  "steps": 10,
+  "stepNames": [
+   "click",
+   "do_on_screen",
+   "click",
+   "upload",
+   "do_on_screen",
+   "wait",
+   "press",
+   "click",
+   "do_on_screen",
+   "expect_text"
+  ],
+  "ms": 42383
+ },
+ "plan": {
+  "title": "DM_058 Invoice PO number matched",
+  "steps": [
+   {
+    "step": "click",
+    "args": {
+     "text": "Purchase Order"
+    },
+    "note": "Open Purchase Orders using the left menu in the already signed-in buyer session."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open KFIN Test PO, record its displayed PO number for comparison, and cancel any earlier non-cancelled invoices on it; stop on the Test PO showing that no non-cancelled invoices remain."
+    },
+    "note": "Establish the specified starting condition without creating another PO or changing users."
+   },
+   {
+    "step": "click",
+    "args": {
+     "name": "Upload Invoice",
+     "role": "button"
+    },
+    "note": "Open the PO's invoice upload drawer."
+   },
+   {
+    "step": "upload",
+    "args": {
+     "file": "uploads/INV-OK.pdf"
+    },
+    "note": "Attach the exact invoice fixture specified by the case."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Save the invoice upload drawer containing INV-OK.pdf; stop when the drawer closes and the PO shows the new invoice upload."
+    },
+    "note": "Commit the upload using the drawer's actual controls."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 60
+    },
+    "note": "Allow the requested processing interval."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh the PO page after processing."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoice"
+    },
+    "note": "Open the PO's Invoice tab."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the newly uploaded INV-OK invoice and verify that Extracted PO Number is nonempty and equals the Test PO number recorded earlier, the header reads Matched, and no PO-number issue alert icon appears; report an empty extraction as an OCR bug and stop on the invoice details."
+    },
+    "note": "Check the actual subject, including the dynamic PO-number comparison and absence of a PO-number issue."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Matched"
+    },
+    "note": "Assert the expected matched status on the opened invoice."
+   }
+  ]
+ }
+}

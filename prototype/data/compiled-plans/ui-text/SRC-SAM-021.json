@@ -1,50 +1,63 @@
 {
  "meta": {
   "caseId": "SRC-SAM-021",
-  "title": "Reschedule Event is not offered on a live RFQ where Vendor An and Vendor B have bid",
-  "sig": "98fc6ba42311",
+  "title": "Reschedule Event is not offered on a live RFQ where Vendor A and Vendor B have bid",
   "group": "SRC-SAM",
   "sheet": "procol-sourcing-test-cases-pr-to-po",
-  "compiledAt": "2026-12-14T10:46:19.165Z",
+  "compiledAt": "2026-11-13T12:47:14.317Z",
   "tier": "fast",
   "coverage": "full",
   "gaps": [],
-  "warnings": [],
+  "warnings": [
+   "moved open_prepared to the front — every later step acts on that screen",
+   "moved open_prepared to the front — every later step acts on that screen"
+  ],
   "source": "llm",
-  "steps": 3,
+  "steps": 4,
   "stepNames": [
    "open_prepared",
-   "open_event_settings",
-   "expect_options"
+   "require_setting",
+   "go_to",
+   "expect_settings_menu"
   ],
   "state": "two_bids",
   "screen": "summary",
-  "ms": 0
+  "ms": 5560
  },
  "plan": {
-  "title": "Reschedule Event is not offered on a live RFQ with bids",
+  "title": "Reschedule Event absent on live RFQ",
   "steps": [
    {
     "step": "open_prepared",
     "args": {
      "screen": "summary"
     },
-    "note": "Open the prepared event with bids"
+    "note": "Open the API-prepared live RFQ with two bids."
    },
    {
-    "step": "open_event_settings",
-    "args": {},
-    "note": "Open the event settings menu"
+    "step": "require_setting",
+    "args": {
+     "key": "rfx_project_enabled",
+     "value": "On"
+    },
+    "note": "Enable eRFX projects as required by the case."
    },
    {
-    "step": "expect_options",
+    "step": "go_to",
+    "args": {
+     "screen": "stage",
+     "stage": "rfq"
+    },
+    "note": "Navigate to the RFQ stage page where its Settings menu is available."
+   },
+   {
+    "step": "expect_settings_menu",
     "args": {
      "absent": [
       "Reschedule Event"
-     ],
-     "only": false
+     ]
     },
-    "note": "Assert Reschedule Event is not offered in the settings menu for a live event"
+    "note": "Assert that Reschedule Event is not offered for the live RFQ."
    }
   ]
  }

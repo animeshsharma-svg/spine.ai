@@ -1,0 +1,119 @@
+{
+ "meta": {
+  "caseId": "DM_006",
+  "title": "Qty below the PO line is allowed (partial).",
+  "group": "DM_006",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T06:59:14.781Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Ask the tester which existing Draft vendor invoice on the Test PO to use and open that invoice."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: Ask the tester which existing Draft vendor invoice on the Test PO to use and open that invoice."
+  ],
+  "source": "llm",
+  "steps": 10,
+  "stepNames": [
+   "switch_portal",
+   "click",
+   "ask_tester",
+   "expect_table",
+   "fill",
+   "click",
+   "wait",
+   "press",
+   "expect_table",
+   "expect_text"
+  ],
+  "ms": 21085
+ },
+ "plan": {
+  "title": "DM_006 — Partial invoice quantity remains matched",
+  "steps": [
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "vendor"
+    },
+    "note": "Use the vendor portal as required by the case."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoices"
+    },
+    "note": "Open Invoices from the vendor's left menu."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Identify and open the Draft vendor invoice created by DM_005 on the Test PO."
+    },
+    "note": "The case explicitly requires tester selection and supplies no invoice identifier."
+   },
+   {
+    "step": "expect_table",
+    "args": {
+     "eachRow": {
+      "Matching Status": "Matched"
+     },
+     "min": 1
+    },
+    "note": "Verify the prerequisite that all invoice lines are matched."
+   },
+   {
+    "step": "fill",
+    "args": {
+     "label": "Quantity Invoiced",
+     "value": "6",
+     "within": "Line A"
+    },
+    "note": "Reduce only Line A's invoiced quantity below its PO quantity of 10."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Save"
+    },
+    "note": "Save the invoice quantity change."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 10
+    },
+    "note": "Allow the specified matching-processing interval."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh the current invoice page."
+   },
+   {
+    "step": "expect_table",
+    "args": {
+     "row": "Line A",
+     "cells": {
+      "Quantity Invoiced": "6",
+      "Matching Status": "Matched"
+     }
+    },
+    "note": "Verify the saved partial quantity and Line A's persisted Matched status."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Matched",
+     "within": "Matching Status"
+    },
+    "note": "Verify that the invoice header's Matching Status also remains Matched."
+   }
+  ]
+ }
+}

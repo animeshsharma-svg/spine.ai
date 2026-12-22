@@ -1,0 +1,119 @@
+{
+ "meta": {
+  "caseId": "DM_024",
+  "title": "KFIN copy pairs vs KFIN PO and shows the same mismatch.",
+  "group": "DM_024",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:01:27.250Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Identify which Received KFIN copy of the DM_023 invoice to use; the invoice is supplied by the tester at runtime."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "dropped click with nothing to look for (empty name / label / text) — the model left the target blank",
+   "dropped click with nothing to look for (empty name / label / text) — the model left the target blank",
+   "can only test part of this — no step for: Identify which Received KFIN copy of the DM_023 invoice to use; the invoice is supplied by the tester at runtime."
+  ],
+  "source": "llm",
+  "steps": 11,
+  "stepNames": [
+   "click",
+   "ask_tester",
+   "do_on_screen",
+   "expect_text",
+   "wait",
+   "press",
+   "do_on_screen",
+   "expect_text",
+   "expect_visible",
+   "do_on_screen",
+   "expect_text"
+  ],
+  "ms": 48450
+ },
+ "plan": {
+  "title": "DM_024 KFIN invoice–PO mismatch",
+  "steps": [
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoices"
+    },
+    "note": "Open Invoices in the already signed-in buyer session."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Identify the Received KFIN copy of the DM_023 invoice to use."
+    },
+    "note": "Obtain the case's runtime invoice identity without requesting a login or company."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the invoice identified by the tester; stop on its invoice detail page."
+    },
+    "note": "Open the supplied invoice rather than substituting another record."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Received"
+    },
+    "note": "Verify the invoice's required starting status."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 60
+    },
+    "note": "Allow matching to complete for the specified interval."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh the current invoice page."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Verify that Linked PO shows KFIN Test PO, Line B reads Mismatched, and the invoice header's Matching Status reads Mismatched; stop on the invoice detail page."
+    },
+    "note": "Check the specific pairing and both mismatch locations, not merely any occurrence of Mismatched."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Mismatched"
+    },
+    "note": "Assert the mismatch remains visible after refresh."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "text": "Match with PO"
+    },
+    "note": "Verify the matching drawer opened."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "In the Match with PO drawer, verify the Unit Price 210 vs PO 200 row is marked as a warning; leave the drawer open."
+    },
+    "note": "Check the warning marking on the precise price discrepancy."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Unit Price 210 vs PO 200",
+     "within": "Match with PO"
+    },
+    "note": "Assert the expected invoice-versus-PO unit-price mismatch is displayed."
+   }
+  ]
+ }
+}

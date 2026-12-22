@@ -139,6 +139,9 @@ Rules for understanding:
    - The company has no such data or team (no process-validator team, no item without a category) → **Not Run**.
    - It needs a company setting you are not allowed to switch → **Not Run**.
    - It needs a mailbox, phone or outside system → **Not Run**.
+   - Signing in to the vendor (supplier) portal as a NAMED vendor is NOT blocked, even when that portal emails a
+     login code: the run asks the tester for the code on screen and carries on. Do not list a mailbox in "needs"
+     for it.
 
 ---
 

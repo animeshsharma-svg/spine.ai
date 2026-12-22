@@ -1,0 +1,135 @@
+{
+ "meta": {
+  "caseId": "DM_049",
+  "title": "A qty change keeps the pair but flags a must-fix.",
+  "group": "DM_049",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:03:39.246Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Access the vendor invoice portal and ask the tester to choose and open the Draft invoice on the Test PO from DM_005, with Line A matched after DM_048.",
+   "Unconfirmed invoice-screen labels: Line A, Quantity Invoiced, PO Line Item, Mismatched, Release Invoice, Draft."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "added place_bid — the test is about bidding and no bid step was planned",
+   "added publish — a bid needs a published event to bid on",
+   "added place_bid — the test is about bidding and no bid step was planned",
+   "added publish — a bid needs a published event to bid on",
+   "can only test part of this — no step for: Access the vendor invoice portal and ask the tester to choose and open the Draft invoice on the Test PO from DM_005, with Line A matched after DM_048.; Unconfirmed invoice-screen labels: Line A, Quantity Invoiced, PO Line Item, Mismatched, Release Invoice, Draft."
+  ],
+  "source": "llm",
+  "steps": 11,
+  "stepNames": [
+   "ask_tester",
+   "do_on_screen",
+   "wait",
+   "press",
+   "expect_table",
+   "expect_text",
+   "attempt",
+   "expect_text",
+   "do_on_screen",
+   "expect_table",
+   "expect_text"
+  ],
+  "ms": 41485
+ },
+ "plan": {
+  "title": "DM_049 Quantity change preserves invoice pairing",
+  "steps": [
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Open Invoices in the vendor portal and choose the Draft invoice on the Test PO from DM_005 with Line A matched after DM_048."
+    },
+    "note": "The event-specific vendor steps do not establish access to this existing vendor invoice; use the already signed-in buyer without requesting buyer credentials."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On the selected Draft vendor invoice, set Line A Quantity Invoiced to 11 and save; stop on the saved invoice showing Line A."
+    },
+    "note": "Perform the invoice-line edit without inventing an editor or save-control label."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 10
+    },
+    "note": "Allow the requested mismatch recalculation interval."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh the invoice page as requested."
+   },
+   {
+    "step": "expect_table",
+    "args": {
+     "row": "Line A",
+     "cells": {
+      "Quantity Invoiced": "11",
+      "PO Line Item": "PO Line A"
+     }
+    },
+    "note": "Assert that the changed quantity persisted without losing the existing pairing."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Mismatched",
+     "within": "Line A"
+    },
+    "note": "Assert the quantity change flags Line A as mismatched before restoring its quantity."
+   },
+   {
+    "step": "attempt",
+    "args": {
+     "step": "click",
+     "args": {
+      "role": "button",
+      "name": "Release Invoice"
+     },
+     "expect": "refused"
+    },
+    "note": "Require positive evidence that release is blocked, rather than merely checking that the control exists."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Draft"
+    },
+    "note": "Assert the refused release leaves the invoice in Draft status."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On the same invoice, set Line A Quantity Invoiced to 10 and save; stop on the saved invoice showing Line A."
+    },
+    "note": "Restore the requested original quantity after checking the mismatch and release refusal."
+   },
+   {
+    "step": "expect_table",
+    "args": {
+     "row": "Line A",
+     "cells": {
+      "Quantity Invoiced": "10",
+      "PO Line Item": "PO Line A"
+     }
+    },
+    "note": "Assert the restoration persisted and the PO pairing still remains intact."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Draft"
+    },
+    "note": "Confirm that the invoice remains a draft after the final save."
+   }
+  ]
+ }
+}

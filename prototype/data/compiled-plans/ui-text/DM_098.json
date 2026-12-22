@@ -1,0 +1,131 @@
+{
+ "meta": {
+  "caseId": "DM_098",
+  "title": "Receiving the rest makes it Fully Received and reveals Submit to HOD.",
+  "group": "DM_098",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:08:38.429Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The invoice to use is unspecified; the tester must identify the KFIN invoice on PO-GRN."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: The invoice to use is unspecified; the tester must identify the KFIN invoice on PO-GRN."
+  ],
+  "source": "llm",
+  "steps": 12,
+  "stepNames": [
+   "click",
+   "click",
+   "go_to",
+   "click",
+   "do_on_screen",
+   "click",
+   "wait",
+   "press",
+   "click",
+   "ask_tester",
+   "expect_value",
+   "expect_visible"
+  ],
+  "ms": 23353
+ },
+ "plan": {
+  "title": "DM_098 — Fully received invoice reveals Submit to HOD",
+  "steps": [
+   {
+    "step": "click",
+    "args": {
+     "role": "link",
+     "name": "Purchase Order"
+    },
+    "note": "Use the current buyer session and continue from the state after DM_097."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "PO-GRN"
+    },
+    "note": "Open the purchase order whose remaining quantities must be received."
+   },
+   {
+    "step": "go_to",
+    "args": {
+     "screen": "tab",
+     "name": "Goods Receipt Note"
+    },
+    "note": "Open the PO’s goods receipt records."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "New"
+    },
+    "note": "Start GRN-2."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Add exactly two GRN lines: Item X with Quantity Received 4 and Item Y with Quantity Received 5; fill other mandatory fields validly and stop on the GRN form ready to submit."
+    },
+    "note": "Configure the two distinct item-and-quantity pairs on the current buyer screen."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Submit GRN"
+    },
+    "note": "Submit the receipt for all remaining quantities."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 30
+    },
+    "note": "Allow the receipt status to update as specified."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh the page after the required wait."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "link",
+     "name": "Invoices"
+    },
+    "note": "Open the invoice list from the left menu."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Identify and open the KFIN invoice on PO-GRN to use for this check."
+    },
+    "note": "The case explicitly requires the tester to choose the invoice; no invoice identifier is provided."
+   },
+   {
+    "step": "expect_value",
+    "args": {
+     "label": "GRN Status",
+     "value": "Fully Received"
+    },
+    "note": "Assert the selected invoice reflects receipt of the remaining quantities."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "role": "button",
+     "name": "Submit to HOD"
+    },
+    "note": "Assert the fully received invoice now offers submission to HOD."
+   }
+  ]
+ }
+}

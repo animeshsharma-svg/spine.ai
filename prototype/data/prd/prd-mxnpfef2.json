@@ -1,0 +1,724 @@
+{
+  "id": "prd-mxnpfef2",
+  "key": "prd-mxnpfef2",
+  "name": "PRD - Forward RFQ to Dutch and Knockout Auction",
+  "fileName": "PRD - Forward RFQ to Dutch and Knockout Auction.pdf",
+  "companyId": null,
+  "createdAt": "2026-12-14T20:07:38.174Z",
+  "updatedAt": "2026-12-14T20:07:38.174Z",
+  "chars": 23236,
+  "text": "Product Requirements Document\nForward (Sell) RFQ to Dutch and Knockout Auction – H1-based Price Validation\nand Auction Flow\nField Value\nClient Not named in source – core Procol platform change (applies to all clients using\nForward/Reverse events with Dutch or Knockout auctions). Confirm if a specific\nclient requested it.\nProduct Procol – B2B procurement platform (RFX / Procure-to-Pay)\nModule Events (RFP → RFQ → Auction) – Forward (sell) and Reverse (buy)\nFeature Converting an RFQ into a Dutch or Knockout auction; Forward events validate\nauction prices against H1 (highest tax-inclusive Sum Total) instead of L1; Forward\nDutch and Forward Knockout auction behaviour; award and order document after\nthe auction\nUsers Buyer, invited Vendor, non-invited Vendor\nSource Reverse-engineered from test case file: Forward RFQ to Dutch / Knockout\nAuction Test Cases (FA-001 – FA-160)\nDocument date 15 December 2026\nStatus Draft for test-case generation\n1. Background and problem statement\nA Procol event can run in stages: an RFP (technical) stage, then an RFQ (commercial) stage, then\noptionally an auction. Events are either Reverse (buy), where the buyer wants the lowest price, or\nForward (sell), where the buyer is selling and wants the highest price.\nWhen an RFQ is converted into a Dutch or Knockout auction, the system checks the auction's start\nand end prices against the RFQ bids. This check always used L1 (lowest bid). That is correct for a\nReverse event, but wrong for a Forward event: on a sell event the auction must open above the best\n(highest) RFQ offer, otherwise the seller could accept less than vendors already offered.\nThis change makes Forward events validate against H1 (highest tax-inclusive Sum Total), with new\nerror messages, while Reverse events keep the existing L1 rule and messages. It also defines how\nForward Dutch (price falls) and Forward Knockout (price rises) auctions run, and how their result\nflows into award and the order document.\n2. Goals\n• Forward RFQ → Dutch/Knockout conversion validates start and end prices against H1\n(tax-inclusive Sum Total, latest valid bids).\n• Reverse RFQ → Dutch/Knockout conversion is unchanged (L1 rule, old messages).\n• Compare page ranks bids correctly: H1 first on Forward, L1 first on Reverse, always using\ntax-inclusive Sum Total.\n• Forward Dutch and Forward Knockout auctions run correctly, fairly and securely, with a single clear\nwinner or a clear no-winner outcome.\n• The auction price flows correctly into award, approval and the PO / sales document.\n• The same rules are enforced in the UI and in the API.\nPRD – Forward RFQ to Dutch and Knockout Auction Page 1\n3. Scope\n3.1 In scope\n• Project creation with RFP stage; vendor RFP responses; RFP evaluation and qualification.\n• RFQ stage (Forward and Reverse), vendor bids with tax, multi-line RFQs, surrogate bids.\n• RFQ compare page ranking (H1 / L1).\n• Stage timing rules (RFP vs RFQ duration, start/end validation, automatic move to evaluation).\n• Conversion of RFQ to Dutch / Knockout auction (UI and API POST /trade/move_to_auction), and\ndirect creation of Dutch / Knockout events.\n• Price validation rules for Forward (H1) and Reverse (L1); common auction field validation.\n• Forward Dutch, Forward Knockout, Reverse Dutch, Reverse Knockout auction run-time behaviour.\n• Award, approval, PO (Reverse) / sales document (Forward), ERP push, reports, notifications,\naudit.\n3.2 Out of scope\n• Multi-currency bids and conversion to event currency before ranking (marked out of scope for this\nrelease).\n• English (standard) auctions.\n• Changes to RFP template design.\n4. Users, roles and access\nRole Access\nBuyer Creates the event and stages, evaluates RFP, manages RFQ audience, views compare\npage, converts RFQ to auction or creates auctions directly, monitors live auction,\ncancels, awards, generates PO / sales document. Can enter surrogate responses/bids\non behalf of vendors.\nInvited vendor Responds to RFP, bids in RFQ (only if RFP response submitted and, when gating is on,\nqualified), takes part in the auction. Sees only their own data.\nNon-invited vendor Cannot open the event or act on it, in UI or API.\n5. Key terms\nTerm Meaning\nSum Total A vendor's total RFQ bid including tax, across all line items: Σ (unit price × quantity × (1 +\nGST%)). Rounded to 2 decimals. Example: ■80 × 10 × 1.18 = ■944.00.\nH1 Highest Sum Total among valid RFQ bids. Rank 1 on a Forward (sell) RFQ.\nL1 Lowest Sum Total among valid RFQ bids. Rank 1 on a Reverse (buy) RFQ.\nValid bid Latest revision of a submitted bid that is not rejected or withdrawn. Surrogate bids are valid\nbids.\nDutch auction One price per round, moving by one tick each round. The first vendor to accept wins and\nthe auction closes. Forward: price falls from start to end. Reverse: price rises from start to\nend.\nKnockout auction One offer per round to all remaining vendors. Vendors who accept stay in; those who do\nnot are knocked out. Forward: price rises each round. Reverse: price falls each round.\nPRD – Forward RFQ to Dutch and Knockout Auction Page 2\nTerm Meaning\nTick Fixed price step between rounds.\nRound time Length of each round (minimum 1 minute).\nSurrogate A response or bid entered by the buyer on a vendor's behalf; stamped as surrogate with\nthe buyer recorded as the person who entered it.\nFast Bidding Mode Event setting that must be on for multi-line Dutch / Knockout auctions.\n6. End-to-end flow\n• 1. Buyer creates a project with line items and vendors, adds an RFP stage with a template, and\npublishes.\n• 2. Vendors submit RFP responses; RFP closes automatically and moves to evaluation; buyer\nqualifies / disqualifies vendors.\n• 3. Buyer adds an RFQ stage (order type Sell = Forward, or Buy = Reverse) for qualified vendors\nand publishes.\n• 4. Vendors (or the buyer as surrogate) bid with tax; the compare page ranks by Sum Total.\n• 5. Buyer converts the RFQ to a Dutch or Knockout auction, entering start price, end price (Dutch\nonly), tick and round time. Prices are validated against H1 (Forward) or L1 (Reverse). The RFQ is\nthen frozen.\n• 6. Auction runs; a winner is decided (or no winner).\n• 7. Event moves to cost breakdown / evaluation; buyer awards the winner at the auction price; after\napproval a PO (Reverse) or sales document (Forward) is generated and can go to ERP.\n7. Functional requirements\n7.1 Project and RFP stage\nID Requirement\nFR-01 Buyer can create a project with line items, vendors and an RFP (technical) stage using an RFP\ntemplate, and publish it. Invited vendors are notified and can open the RFP.\nFR-02 Vendor can fill the technical form, attach documents and submit. The response is visible to the\nbuyer with its submission time.\nFR-03 Mandatory RFP fields are enforced: submission with a blank mandatory field is blocked with a\nfield-level message.\nFR-04 Buyer can evaluate RFP responses and qualify or disqualify each vendor.\nFR-05 When qualification gating is on, only qualified vendors appear in the RFQ audience selector;\ndisqualified vendors cannot be added.\nFR-06 A vendor who has not submitted an RFP response cannot open or take part in the RFQ.\nFR-07 The RFP must end before the RFQ opens. Publishing with an RFP end time later than the RFQ\nend time is blocked with a validation message.\nFR-08 When the RFP submission deadline passes, submission closes and the evaluation stage opens\nautomatically (no manual trigger).\nFR-09 Buyer can submit a surrogate RFP response for a vendor; it is saved against that vendor, marked\nsurrogate, and records the buyer as the person who entered it.\nPRD – Forward RFQ to Dutch and Knockout Auction Page 3\n7.2 RFQ stage and bidding\nID Requirement\nFR-10 Buyer can add an RFQ stage after the RFP with order type Sell (Forward) or Buy (Reverse),\nquantity, delivery location and dates, and publish it to selected vendors. The stage shows its order\ntype.\nFR-11 Quantity, delivery location and end time are mandatory for the buyer; publishing with any blank is\nblocked with a message per field.\nFR-12 RFQ end time must be after start time. End before start, or end equal to start (zero duration),\nblocks publishing with a validation message.\nFR-13 Vendor enters unit price and GST % per line and submits. Sum Total (FR-term §5) is shown on the\nvendor screen and the compare page and must be identical in both.\nFR-14 A blank or zero price cannot be submitted; a field-level validation message is shown.\nFR-15 Multi-line RFQ: each vendor's Sum Total is the sum of their line totals including tax.\nFR-16 Sum Total is rounded to 2 decimals the same way everywhere (vendor screen, compare page,\nvalue used for ranking and validation).\nFR-17 Vendor can revise a bid; the latest revision replaces the earlier one in ranking, and the earlier bid is\nshown as revised.\nFR-18 Buyer can place a surrogate RFQ bid for a vendor; it appears on the compare page with a\nsurrogate stamp and its Sum Total.\nFR-19 When the RFQ deadline passes, the RFQ closes and evaluation starts automatically.\n7.3 Compare page ranking\nID Requirement\nFR-20 Forward (sell) RFQ: bids ranked high to low by Sum Total; highest is marked H1 / rank 1.\nFR-21 Reverse (buy) RFQ: bids ranked low to high by Sum Total; lowest is marked L1 / rank 1.\nFR-22 Ranking always uses the tax-inclusive Sum Total, never the base price. Example (qty 10): VA\n■100 at 0% GST = ■1,000.00; VB ■95 at 18% GST = ■1,121.00 → Forward H1 = VB, Reverse L1\n= VA.\nFR-23 Rejected or withdrawn bids are excluded from ranking; H1 / L1 move to the next valid bid.\nFR-24 With a single bid, that bid is both H1 and L1.\nFR-25 Ties on Sum Total follow a defined tie rule (see open questions); the H1 / L1 value is the tied value\neither way.\nFR-26 Partial bids (vendor quotes only some lines) are ranked per a defined business rule (see open\nquestions).\nFR-27 Vendors see only their own bid and (if configured) their own rank; never other vendors' names or\nprices.\n7.4 Converting to an auction\nID Requirement\nFR-28 A Forward (sell) RFQ offers conversion to both Dutch and Knockout. Reverse RFQs offer the\nsame.\nFR-29 Dutch and Knockout events can also be created directly, without an RFQ, and run end to end.\nPRD – Forward RFQ to Dutch and Knockout Auction Page 4\nID Requirement\nFR-30 Conversion form fields: start price, end price (Dutch only), tick size, round time. Knockout has no\nend price field and no end-price validation.\nFR-31 RFQ with no bids: the UI warns or disables conversion. The API (POST /trade/move_to_auction)\nstill allows it and creates the auction (no 4xx), since there is no H1/L1 to validate against.\nFR-32 Multi-line RFQ: price validation uses the RFQ-level Sum Total (all lines), never a per-line H1/L1.\nFast Bidding Mode must be enabled for multi-line Dutch/Knockout.\nFR-33 Once the auction is published from the RFQ, the RFQ is frozen: no edits, no extension, and\nvendors cannot revise RFQ bids.\nFR-34 The RFQ audience is carried into the auction per a defined rule (RFQ bidders only, or all invited –\nsee open questions).\n7.5 Forward (sell) price validation – the main change\nReference data used in examples: Forward RFQ with H1 = ■1,000 and L1 = ■800.\nID Rule Examples\nFR-35 Start price must be strictly greater than H1\n(Dutch and Knockout).\nBlocked: 1,000 (= H1), 999.99, 900 (between L1 and\nH1), 700 (below L1 – old L1 logic would have\nallowed it). Accepted: 1,000.01.\nFR-36 Dutch end price must be greater than or\nequal to H1.\nBlocked: 999.99, 850. Accepted: 1,000 (= H1),\n1,050.\nFR-37 Dutch end price must be below start price\n(price falls).\nBlocked: start 1,100 / end 1,200. End = start:\nblocked or single round (confirm).\nFR-38 If both start and end are invalid, only the\nstart-price error is returned (start checked\nfirst).\nStart 1,000 / end 900 → only start-price message.\nFR-39 H1 = tax-inclusive Sum Total. H1 ■1,121 incl. tax (■1,000 base): start 1,100\nblocked.\nFR-40 H1 = latest revised bid. V3 revised to 1,050: start 1,040 blocked, 1,050.01\naccepted.\nFR-41 H1 ignores rejected / withdrawn bids. H1 1,000 rejected → H1 900: start 950 accepted.\nFR-42 Surrogate bids count for H1. Highest surrogate 1,000: start 1,000 blocked,\n1,000.01 accepted.\nFR-43 Single bid: H1 = L1 = that bid. Bid 900: start 900 blocked, 900.01 accepted.\nFR-44 Prices with more than 2 decimals are rounded\nor rejected consistently; a value that rounds to\nH1 is never accepted as above H1.\nStart 1,000.001.\nFR-45 Editing auction prices before the auction starts\nre-runs the same validation with the same\nmessage.\nEdit start to H1 → save blocked.\n7.6 Reverse (buy) price validation – unchanged (regression)\nReference data: Reverse RFQ with L1 = ■1,000 and H1 = ■1,200. Validation must never use H1 on\na Reverse event.\nPRD – Forward RFQ to Dutch and Knockout Auction Page 5\nID Rule Examples\nFR-46 Start price must be strictly less than L1\n(Dutch and Knockout).\nAccepted: 950. Blocked: 1,000 (= L1), 1,050, 1,100\n(between L1 and H1).\nFR-47 Dutch end price must be less than or equal\nto L1.\nAccepted: 1,000. Blocked: 1,000.01, 1,100.\nFR-48 Reverse Dutch start must be below end (price\nrises).\nBlocked: start 700 / end 500.\nFR-49 Validation uses the latest L1. L1 975: start 980 blocked, 970 accepted.\nFR-50 Existing L1 error messages are unchanged;\nno H1 wording appears on a Reverse event.\n–\n7.7 Validation messages and API errors\nCase UI message (exact) API (POST\n/trade/move_to_auction)\nForward: start ≤ H1 Starting price must be more than the highest RFQ\n(H1) Sum Total\nHTTP 422, error code 2062\nForward: Dutch end < H1 End price cannot be less than the highest RFQ\n(H1) Sum Total\nHTTP 422, error code 2063\nReverse: start ≥ L1 Existing L1 start-price message (unchanged) HTTP 422, error code 966\nReverse: Dutch end > L1 Existing L1 end-price message (unchanged) HTTP 422, error code 968\nOn any 422, no auction stage is created. Forward messages must contain the exact text \"(H1) Sum\nTotal\" and no L1 wording.\n7.8 Common auction field validation (Forward and Reverse)\nID Requirement\nFR-51 Start price, end price (Dutch), tick size and round time are mandatory; each blank field shows its\nown validation and the auction is not created.\nFR-52 Tick size must be greater than 0: 0 and negative values are rejected with a validation message.\nFR-53 Dutch tick size cannot exceed the gap between start and end price (e.g. start 1,200, end 1,150, tick\n100 → blocked).\nFR-54 Round time must be at least 1 minute: 0 and negative values are rejected; 1 minute is accepted.\nFR-55 Start price 0 or negative is rejected.\n7.9 Forward Dutch auction (price falls)\nID Requirement\nFR-56 Auction goes Live at its configured start time; round 1 offers the start price.\nFR-57 Price falls by exactly one tick each round and never rises (e.g. 1,200 → 1,150 → 1,100 → 1,050).\nFR-58 Price never goes below the end price (and so never below H1).\nFR-59 If (start − end) is not a multiple of the tick, rounds stop at the last full tick above the end price; the\nend price itself is not offered (start 1,200, end 1,030, tick 50 → last round 1,050).\nFR-60 Each round lasts the configured round time; vendors see a countdown timer to the next price\nchange.\nPRD – Forward RFQ to Dutch and Knockout Auction Page 6\nID Requirement\nFR-61 All vendors see the same round number, price and remaining time, driven by server time. A vendor\nwho reconnects mid-auction sees the correct round and price from server time, not the browser\nclock.\nFR-62 Before start, vendors see the start time and cannot accept.\nFR-63 Vendor clicks Accept, confirms in a pop-up, and wins at the current round's price.\nFR-64 The first acceptance closes the auction for everyone; others can no longer accept and submission\nends.\nFR-65 Near-simultaneous acceptances in the same round: only the first received wins; others get a clear\n\"auction closed\" message; exactly one acceptance is stored.\nFR-66 Accepting an earlier round (e.g. API accepted_round_no for a past round) is refused, so a vendor\ncannot get a higher past price.\nFR-67 Accept after the auction has ended is refused; duplicate accepts from the same vendor are\nprevented (one recorded); an accepted offer cannot be edited.\nFR-68 If nobody accepts, rounds continue to the last allowed price and the auction closes with no winner.\nFR-69 After acceptance, the buyer sees the winning vendor and price; other vendors are not selected; the\nevent moves to cost breakdown / evaluation (same as Reverse).\nFR-70 Buyer has a live view: current round, price, time left, and the acceptance when it happens.\nFR-71 Buyer can cancel before any acceptance; vendors are told; accept is refused afterwards.\n7.10 Forward Knockout auction (price rises)\nID Requirement\nFR-72 Auction starts at the start price in round 1 for all eligible vendors; price rises by exactly one tick\neach round (e.g. 1,050 → 1,100 → 1,150).\nFR-73 All remaining vendors get the same round, price and timer.\nFR-74 A vendor who accepts within the round goes through to the next round; a vendor who does not\naccept by the round end is knocked out and gets no further offers.\nFR-75 A knocked-out vendor cannot return (UI and API).\nFR-76 Responses after the round timer are refused and count as not accepted. After accepting, the\nvendor cannot reject or change it. Each acceptance is recorded against its round only.\nFR-77 Simultaneous acceptances by several vendors are each recorded once and all go through.\nFR-78 If only one vendor accepts a round, that vendor is the sole remaining vendor and wins at that\nround's price.\nFR-79 If nobody accepts round 1, the auction ends with no winner, recorded clearly.\nFR-80 If two or more keep accepting, the price keeps rising until a defined end condition (one drops, a\nceiling, or a required number of remaining vendors) – never an arbitrary winner. If the last two both\ndrop in the same round, a documented tie rule decides.\nFR-81 Buyer live view shows round, price, and accepted / knocked-out vendors per round. Buyer can\ncancel mid-auction; vendors are told; no further rounds run.\nFR-82 Final result keeps winner, final price, and all line items and quantities correctly.\n7.11 Reverse Dutch and Reverse Knockout (regression)\nPRD – Forward RFQ to Dutch and Knockout Auction Page 7\nID Requirement\nFR-83 Reverse Dutch: price rises by one tick per round and never exceeds the end price; first acceptance\nwins at that round's price; later accepts refused; if nobody accepts it runs to the end and closes\nwith no winner.\nFR-84 Reverse Knockout: price falls by one tick per round; non-acceptors are knocked out; the last\nremaining vendor wins at that round's price.\n7.12 Award, PO and sales document\nID Requirement\nFR-85 Award is not available while the auction is live.\nFR-86 After the auction, the winning vendor is available for evaluation and can be awarded (Forward\nDutch, Forward Knockout, Reverse Dutch, Reverse Knockout).\nFR-87 Award price = accepted round price (Dutch) or final round price (Knockout); never the RFQ bid or\nthe start price.\nFR-88 Awarding a vendor that did not win is blocked, or allowed only with a justification (rule to confirm).\nFR-89 No winner: nothing is awarded automatically; buyer gets defined options (award from RFQ, re-run,\nclose).\nFR-90 Award goes through the approval workflow: status Pending approval; no PO / document until\napproved.\nFR-91 Partial / split award: awarded quantities correct; over-award blocked unless allowed.\nFR-92 Vendors see award status (winner: Awarded; others: Not awarded). Winner and buyer are notified.\nFR-93 Reverse (buy): PO created only after award. Forward (sell): a sales order / contract is created after\naward, with the buying vendor as customer and the auction price.\nFR-94 PO / sales document data: vendor, all line items, quantities, delivery location, unit price = auction\nprice, tax and total all correct. Service / multi-line events carry remaining service lines and final\nvalues correctly.\nFR-95 A PO cannot be created twice for one award (blocked or returns the same PO). PO has a unique\nnumber, correct status and a downloadable PDF matching the screen.\nFR-96 Award report includes auction rounds, prices and acceptances. If ERP is integrated, the PO\nreaches ERP with matching values.\n8. Security and data visibility\nID Requirement\nSEC-01 Vendors never see other vendors' names, prices, acceptances or (in Knockout) who is still in, in the\nUI or in network/API responses, unless explicitly configured.\nSEC-02 Non-invited vendors cannot open the event or accept, via UI link or API.\nSEC-03 All acceptance, round and price decisions are made server-side using server time.\n9. Audit, history and notifications\n• Vendors are notified when the auction starts; all participants are told when it closes or is cancelled.\n• Audit log records each acceptance: vendor, round, price, timestamp.\nPRD – Forward RFQ to Dutch and Knockout Auction Page 8\n• Event history has one entry per round with its price; Knockout history also shows who accepted\nand who was knocked out each round, with timestamps.\n10. Non-functional requirements\nID Requirement\nNFR-01 Concurrency: simultaneous accepts are handled atomically (Dutch: exactly one winner; Knockout:\neach acceptance recorded once).\nNFR-02 Timing: round length within a few seconds of the configured round time.\nNFR-03 Consistency: UI and API enforce identical validation rules.\nNFR-04 Calculation: all money values use the same 2-decimal rounding throughout.\n11. Acceptance criteria\n• Forward conversion blocks any start ≤ H1 and any Dutch end < H1 with the exact new messages\n(UI) or 422 + 2062/2063 (API); accepts start H1 + 0.01 and end = H1.\n• Reverse conversion still validates against L1 with old messages / 966/968, even when a price sits\nbetween L1 and H1.\n• H1/L1 always use tax-inclusive, latest, non-rejected Sum Totals, including surrogate bids and\nmulti-line totals.\n• Forward Dutch falls tick by tick to the last allowed price; first acceptance wins; past-round and late\naccepts refused.\n• Forward Knockout rises tick by tick; non-acceptors are knocked out and cannot return; last\nremaining vendor wins.\n• Award uses the auction price; PO (Reverse) / sales document (Forward) is created only after\napproved award with correct data.\n• Vendors only ever see their own data.\n12. Assumptions and open questions\n• Client: not named in the test case file. Confirm whether this was raised for a specific client.\n• Partial bids: excluded from H1/L1, or ranked on quoted lines only?\n• Ties: same rank for both, or earlier bid first?\n• Forward Dutch end = start: blocked, or allowed as a single-round auction? Exact message for\nend > start?\n• Audience carried into auction: RFQ bidders only, or all invited vendors?\n• Forward Knockout end condition: price ceiling? Required number of remaining vendors? Tie\nrule when the last two drop together?\n• No winner: exact buyer options (award from RFQ, re-run, close).\n• Award to a non-winner: blocked, or allowed with justification?\n• Forward document type: sales order or contract?\n• Reverse Dutch example in source shows the price rising to ■1,200 with L1 = ■1,000, which\nconflicts with the end ≤ L1 rule; confirm intended reference data.\nPRD – Forward RFQ to Dutch and Knockout Auction Page 9\n• Assumption: start price strictly greater than H1 for Forward, strictly less than L1 for Reverse (per\nhandover).\nPRD – Forward RFQ to Dutch and Knockout Auction Page 10",
+  "module": "Events (RFP → RFQ → Auction) – Forward (sell) and Reverse (buy)",
+  "summary": "Forward RFQ conversion to Dutch or Knockout auctions validates prices against H1, the highest tax-inclusive Sum Total from latest valid bids, while Reverse conversion retains L1 validation and existing messages. The PRD defines auction execution, access controls, timing, results, and the flow into award, approval, PO or sales document, reporting and ERP.",
+  "features": [
+    {
+      "title": "5. Key terms",
+      "rules": [
+        {
+          "id": "R1",
+          "feature": "5. Key terms",
+          "text": "Sum Total is Σ (unit price × quantity × (1 + GST%)) across all line items, rounded to 2 decimals consistently on the vendor screen, compare page, and in ranking and validation.",
+          "kind": "calculation"
+        },
+        {
+          "id": "R2",
+          "feature": "5. Key terms",
+          "text": "A valid bid is the latest revision of a submitted bid that is not rejected or withdrawn, including surrogate bids.",
+          "kind": "integrity"
+        }
+      ]
+    },
+    {
+      "title": "7.1 Project and RFP stage",
+      "rules": [
+        {
+          "id": "R3",
+          "feature": "7.1 Project and RFP stage",
+          "text": "Buyer can create and publish a project with line items, vendors and an RFP (technical) stage using an RFP template, making the RFP accessible to notified invited vendors.",
+          "kind": "role"
+        },
+        {
+          "id": "R4",
+          "feature": "7.1 Project and RFP stage",
+          "text": "Vendor can submit a technical form with attached documents, and the buyer can see the response with its submission time.",
+          "kind": "surface"
+        },
+        {
+          "id": "R5",
+          "feature": "7.1 Project and RFP stage",
+          "text": "Submitting an RFP response with a blank mandatory field is blocked with a field-level message.",
+          "kind": "field"
+        },
+        {
+          "id": "R6",
+          "feature": "7.1 Project and RFP stage",
+          "text": "Buyer can evaluate RFP responses and qualify or disqualify each vendor.",
+          "kind": "role"
+        },
+        {
+          "id": "R7",
+          "feature": "7.1 Project and RFP stage",
+          "text": "When qualification gating is on, the RFQ audience selector permits only qualified vendors and excludes disqualified vendors.",
+          "kind": "config"
+        },
+        {
+          "id": "R8",
+          "feature": "7.1 Project and RFP stage",
+          "text": "A vendor who has not submitted an RFP response cannot open or take part in the RFQ.",
+          "kind": "role"
+        },
+        {
+          "id": "R9",
+          "feature": "7.1 Project and RFP stage",
+          "text": "The RFP must end before the RFQ opens, with publishing blocked by a validation message when the RFP end time is later than the RFQ end time.",
+          "kind": "timing"
+        },
+        {
+          "id": "R10",
+          "feature": "7.1 Project and RFP stage",
+          "text": "When the RFP submission deadline passes, submission closes and evaluation opens automatically without a manual trigger.",
+          "kind": "flow"
+        },
+        {
+          "id": "R11",
+          "feature": "7.1 Project and RFP stage",
+          "text": "Buyer can submit a surrogate RFP response saved against the vendor, marked surrogate, and recording the buyer as the person who entered it.",
+          "kind": "integrity"
+        }
+      ]
+    },
+    {
+      "title": "7.2 RFQ stage and bidding",
+      "rules": [
+        {
+          "id": "R12",
+          "feature": "7.2 RFQ stage and bidding",
+          "text": "Buyer can add and publish an RFQ stage after the RFP to selected vendors with quantity, delivery location, dates and a displayed order type of Sell (Forward) or Buy (Reverse).",
+          "kind": "flow"
+        },
+        {
+          "id": "R13",
+          "feature": "7.2 RFQ stage and bidding",
+          "text": "Publishing an RFQ with a blank quantity, delivery location or end time is blocked with a message per field.",
+          "kind": "field"
+        },
+        {
+          "id": "R14",
+          "feature": "7.2 RFQ stage and bidding",
+          "text": "Publishing an RFQ whose end time is before its start time is blocked with a validation message.",
+          "kind": "timing"
+        },
+        {
+          "id": "R15",
+          "feature": "7.2 RFQ stage and bidding",
+          "text": "Publishing an RFQ whose end time equals its start time is blocked with a validation message.",
+          "kind": "timing"
+        },
+        {
+          "id": "R16",
+          "feature": "7.2 RFQ stage and bidding",
+          "text": "Vendor submits unit price and GST % per line, with identical Sum Total shown on the vendor screen and compare page.",
+          "kind": "surface"
+        },
+        {
+          "id": "R17",
+          "feature": "7.2 RFQ stage and bidding",
+          "text": "A blank RFQ price cannot be submitted and shows a field-level validation message.",
+          "kind": "field"
+        },
+        {
+          "id": "R18",
+          "feature": "7.2 RFQ stage and bidding",
+          "text": "A zero RFQ price cannot be submitted and shows a field-level validation message.",
+          "kind": "limit"
+        },
+        {
+          "id": "R19",
+          "feature": "7.2 RFQ stage and bidding",
+          "text": "Revising a vendor bid replaces the earlier revision in ranking and shows the earlier bid as revised.",
+          "kind": "integrity"
+        },
+        {
+          "id": "R20",
+          "feature": "7.2 RFQ stage and bidding",
+          "text": "Buyer can place a surrogate RFQ bid for a vendor that appears on the compare page with a surrogate stamp and its Sum Total.",
+          "kind": "surface"
+        },
+        {
+          "id": "R21",
+          "feature": "7.2 RFQ stage and bidding",
+          "text": "When the RFQ deadline passes, the RFQ closes and evaluation starts automatically.",
+          "kind": "flow"
+        }
+      ]
+    },
+    {
+      "title": "7.3 Compare page ranking",
+      "rules": [
+        {
+          "id": "R22",
+          "feature": "7.3 Compare page ranking",
+          "text": "Forward RFQ bids are ranked high to low by tax-inclusive Sum Total, never base price, with the highest marked H1 / rank 1.",
+          "kind": "calculation"
+        },
+        {
+          "id": "R23",
+          "feature": "7.3 Compare page ranking",
+          "text": "Reverse RFQ bids are ranked low to high by tax-inclusive Sum Total, never base price, with the lowest marked L1 / rank 1.",
+          "kind": "calculation"
+        },
+        {
+          "id": "R24",
+          "feature": "7.3 Compare page ranking",
+          "text": "With a single valid bid, that bid is both H1 and L1.",
+          "kind": "calculation"
+        }
+      ]
+    },
+    {
+      "title": "7.4 Converting to an auction",
+      "rules": [
+        {
+          "id": "R25",
+          "feature": "7.4 Converting to an auction",
+          "text": "Forward and Reverse RFQs offer conversion to both Dutch and Knockout auctions, which can also be created directly without an RFQ and run end to end.",
+          "kind": "flow"
+        },
+        {
+          "id": "R26",
+          "feature": "7.4 Converting to an auction",
+          "text": "The conversion form contains start price, tick size and round time, with an end price field and end-price validation only for Dutch.",
+          "kind": "field"
+        },
+        {
+          "id": "R27",
+          "feature": "7.4 Converting to an auction",
+          "text": "For an RFQ with no bids, the UI warns or disables conversion but POST /trade/move_to_auction creates the auction without a 4xx because there is no H1/L1 to validate against.",
+          "kind": "rule"
+        },
+        {
+          "id": "R28",
+          "feature": "7.4 Converting to an auction",
+          "text": "Multi-line Dutch/Knockout conversion requires Fast Bidding Mode and validates prices against the RFQ-level Sum Total across all lines rather than per-line H1/L1.",
+          "kind": "config"
+        },
+        {
+          "id": "R29",
+          "feature": "7.4 Converting to an auction",
+          "text": "Publishing an auction from the RFQ freezes the RFQ against edits, extensions and vendor bid revisions.",
+          "kind": "integrity"
+        }
+      ]
+    },
+    {
+      "title": "7.5 Forward (sell) price validation – the main change",
+      "rules": [
+        {
+          "id": "R30",
+          "feature": "7.5 Forward (sell) price validation – the main change",
+          "text": "Forward Dutch and Knockout start prices must be strictly greater than H1, including when the proposed start equals H1, lies between L1 and H1, or lies below L1.",
+          "kind": "limit"
+        },
+        {
+          "id": "R31",
+          "feature": "7.5 Forward (sell) price validation – the main change",
+          "text": "Forward Dutch end price must be greater than or equal to H1.",
+          "kind": "limit"
+        },
+        {
+          "id": "R32",
+          "feature": "7.5 Forward (sell) price validation – the main change",
+          "text": "Forward Dutch end price above start price is blocked because the price falls.",
+          "kind": "limit"
+        },
+        {
+          "id": "R33",
+          "feature": "7.5 Forward (sell) price validation – the main change",
+          "text": "When both Forward start and end prices are invalid, only the start-price error is returned because start is checked first.",
+          "kind": "message"
+        },
+        {
+          "id": "R34",
+          "feature": "7.5 Forward (sell) price validation – the main change",
+          "text": "Prices with more than 2 decimals are rounded or rejected consistently, and a value that rounds to H1 is never accepted as above H1.",
+          "kind": "calculation"
+        },
+        {
+          "id": "R35",
+          "feature": "7.5 Forward (sell) price validation – the main change",
+          "text": "Editing auction prices before the auction starts re-runs the same validation with the same message.",
+          "kind": "rule"
+        }
+      ]
+    },
+    {
+      "title": "7.6 Reverse (buy) price validation – unchanged (regression)",
+      "rules": [
+        {
+          "id": "R36",
+          "feature": "7.6 Reverse (buy) price validation – unchanged (regression)",
+          "text": "Reverse Dutch and Knockout start prices must be strictly less than the latest L1 and must never be validated against H1.",
+          "kind": "limit"
+        },
+        {
+          "id": "R37",
+          "feature": "7.6 Reverse (buy) price validation – unchanged (regression)",
+          "text": "Reverse Dutch end price must be less than or equal to L1.",
+          "kind": "limit"
+        },
+        {
+          "id": "R38",
+          "feature": "7.6 Reverse (buy) price validation – unchanged (regression)",
+          "text": "Reverse Dutch start price must be below end price because the price rises.",
+          "kind": "limit"
+        }
+      ]
+    },
+    {
+      "title": "7.7 Validation messages and API errors",
+      "rules": [
+        {
+          "id": "R39",
+          "feature": "7.7 Validation messages and API errors",
+          "text": "Forward start ≤ H1 shows \"Starting price must be more than the highest RFQ (H1) Sum Total\" in the UI and returns HTTP 422 with error code 2062 from POST /trade/move_to_auction.",
+          "kind": "message"
+        },
+        {
+          "id": "R40",
+          "feature": "7.7 Validation messages and API errors",
+          "text": "Forward Dutch end < H1 shows \"End price cannot be less than the highest RFQ (H1) Sum Total\" in the UI and returns HTTP 422 with error code 2063 from POST /trade/move_to_auction.",
+          "kind": "message"
+        },
+        {
+          "id": "R41",
+          "feature": "7.7 Validation messages and API errors",
+          "text": "Reverse start ≥ L1 retains the existing L1 start-price message without H1 wording and returns HTTP 422 with error code 966.",
+          "kind": "message"
+        },
+        {
+          "id": "R42",
+          "feature": "7.7 Validation messages and API errors",
+          "text": "Reverse Dutch end > L1 retains the existing L1 end-price message without H1 wording and returns HTTP 422 with error code 968.",
+          "kind": "message"
+        },
+        {
+          "id": "R43",
+          "feature": "7.7 Validation messages and API errors",
+          "text": "Any HTTP 422 from POST /trade/move_to_auction creates no auction stage.",
+          "kind": "integrity"
+        }
+      ]
+    },
+    {
+      "title": "7.8 Common auction field validation (Forward and Reverse)",
+      "rules": [
+        {
+          "id": "R44",
+          "feature": "7.8 Common auction field validation (Forward and Reverse)",
+          "text": "Blank start price, Dutch end price, tick size or round time shows its own validation and prevents auction creation.",
+          "kind": "field"
+        },
+        {
+          "id": "R45",
+          "feature": "7.8 Common auction field validation (Forward and Reverse)",
+          "text": "Tick size must be greater than 0 and, for Dutch, cannot exceed the gap between start and end price.",
+          "kind": "limit"
+        },
+        {
+          "id": "R46",
+          "feature": "7.8 Common auction field validation (Forward and Reverse)",
+          "text": "Round time must be at least 1 minute, with 0 and negative values rejected and 1 minute accepted.",
+          "kind": "limit"
+        },
+        {
+          "id": "R47",
+          "feature": "7.8 Common auction field validation (Forward and Reverse)",
+          "text": "Start price 0 or negative is rejected.",
+          "kind": "limit"
+        }
+      ]
+    },
+    {
+      "title": "7.9 Forward Dutch auction (price falls)",
+      "rules": [
+        {
+          "id": "R48",
+          "feature": "7.9 Forward Dutch auction (price falls)",
+          "text": "Forward Dutch goes Live at its configured start time with round 1 offering the start price, while vendors before start see the start time and cannot accept.",
+          "kind": "timing"
+        },
+        {
+          "id": "R49",
+          "feature": "7.9 Forward Dutch auction (price falls)",
+          "text": "Forward Dutch price falls by exactly one tick per round without going below end price or H1, stopping at the last full tick above end when the gap is not a multiple of the tick.",
+          "kind": "calculation"
+        },
+        {
+          "id": "R50",
+          "feature": "7.9 Forward Dutch auction (price falls)",
+          "text": "Each round lasts the configured round time and all vendors see the same server-driven round number, price and countdown to the next price change.",
+          "kind": "timing"
+        },
+        {
+          "id": "R51",
+          "feature": "7.9 Forward Dutch auction (price falls)",
+          "text": "A vendor reconnecting mid-auction sees the correct round and price from server time rather than the browser clock.",
+          "kind": "timing"
+        },
+        {
+          "id": "R52",
+          "feature": "7.9 Forward Dutch auction (price falls)",
+          "text": "Vendor clicks Accept and confirms in a pop-up to accept the current round's price.",
+          "kind": "flow"
+        },
+        {
+          "id": "R53",
+          "feature": "7.9 Forward Dutch auction (price falls)",
+          "text": "The first received acceptance closes the auction for everyone with exactly one stored acceptance and winner, including near-simultaneous attempts whose losing vendors receive a clear \"auction closed\" message.",
+          "kind": "integrity"
+        },
+        {
+          "id": "R54",
+          "feature": "7.9 Forward Dutch auction (price falls)",
+          "text": "An acceptance for an earlier round, including an API accepted_round_no for a past round, is refused.",
+          "kind": "rule"
+        },
+        {
+          "id": "R55",
+          "feature": "7.9 Forward Dutch auction (price falls)",
+          "text": "Acceptance after the auction has ended is refused.",
+          "kind": "rule"
+        },
+        {
+          "id": "R56",
+          "feature": "7.9 Forward Dutch auction (price falls)",
+          "text": "Duplicate accepts from the same vendor are prevented with one acceptance recorded and the accepted offer immutable.",
+          "kind": "integrity"
+        },
+        {
+          "id": "R57",
+          "feature": "7.9 Forward Dutch auction (price falls)",
+          "text": "If nobody accepts, rounds continue to the last allowed price and the auction closes with no winner.",
+          "kind": "flow"
+        },
+        {
+          "id": "R58",
+          "feature": "7.9 Forward Dutch auction (price falls)",
+          "text": "Buyer live view shows current round, price, time left and acceptance, then shows the winning vendor and price with other vendors unselected as the event moves to cost breakdown / evaluation.",
+          "kind": "surface"
+        },
+        {
+          "id": "R59",
+          "feature": "7.9 Forward Dutch auction (price falls)",
+          "text": "Buyer can cancel before any acceptance, notifying vendors and refusing acceptance afterwards.",
+          "kind": "flow"
+        }
+      ]
+    },
+    {
+      "title": "7.10 Forward Knockout auction (price rises)",
+      "rules": [
+        {
+          "id": "R60",
+          "feature": "7.10 Forward Knockout auction (price rises)",
+          "text": "Forward Knockout starts at the start price in round 1 and rises by exactly one tick each round, with all remaining eligible vendors receiving the same round, price and timer.",
+          "kind": "calculation"
+        },
+        {
+          "id": "R61",
+          "feature": "7.10 Forward Knockout auction (price rises)",
+          "text": "A vendor accepting within the round goes through to the next round.",
+          "kind": "flow"
+        },
+        {
+          "id": "R62",
+          "feature": "7.10 Forward Knockout auction (price rises)",
+          "text": "A vendor not accepting by round end is knocked out and receives no further offers.",
+          "kind": "flow"
+        },
+        {
+          "id": "R63",
+          "feature": "7.10 Forward Knockout auction (price rises)",
+          "text": "A knocked-out vendor cannot return through either UI or API.",
+          "kind": "role"
+        },
+        {
+          "id": "R64",
+          "feature": "7.10 Forward Knockout auction (price rises)",
+          "text": "Responses after the round timer are refused and count as not accepted.",
+          "kind": "timing"
+        },
+        {
+          "id": "R65",
+          "feature": "7.10 Forward Knockout auction (price rises)",
+          "text": "An acceptance is recorded only against its round and cannot subsequently be rejected or changed.",
+          "kind": "integrity"
+        },
+        {
+          "id": "R66",
+          "feature": "7.10 Forward Knockout auction (price rises)",
+          "text": "Simultaneous acceptances by several vendors are each recorded once and all accepting vendors go through.",
+          "kind": "integrity"
+        },
+        {
+          "id": "R67",
+          "feature": "7.10 Forward Knockout auction (price rises)",
+          "text": "If only one vendor accepts a round, that vendor wins at that round's price.",
+          "kind": "flow"
+        },
+        {
+          "id": "R68",
+          "feature": "7.10 Forward Knockout auction (price rises)",
+          "text": "If nobody accepts round 1, the auction ends with a clearly recorded no-winner result.",
+          "kind": "flow"
+        },
+        {
+          "id": "R69",
+          "feature": "7.10 Forward Knockout auction (price rises)",
+          "text": "When two or more vendors keep accepting, price continues rising until a defined end condition rather than an arbitrary winner.",
+          "kind": "flow"
+        },
+        {
+          "id": "R70",
+          "feature": "7.10 Forward Knockout auction (price rises)",
+          "text": "Buyer live view shows round, price and accepted / knocked-out vendors per round, and cancelling mid-auction notifies vendors and stops further rounds.",
+          "kind": "surface"
+        }
+      ]
+    },
+    {
+      "title": "7.11 Reverse Dutch and Reverse Knockout (regression)",
+      "rules": [
+        {
+          "id": "R71",
+          "feature": "7.11 Reverse Dutch and Reverse Knockout (regression)",
+          "text": "Reverse Dutch rises by one tick per round without exceeding end price, with first acceptance winning at that round's price, later accepts refused, and no acceptance producing closure with no winner at the end.",
+          "kind": "flow"
+        },
+        {
+          "id": "R72",
+          "feature": "7.11 Reverse Dutch and Reverse Knockout (regression)",
+          "text": "Reverse Knockout falls by one tick per round, knocks out non-acceptors and awards the last remaining vendor victory at that round's price.",
+          "kind": "flow"
+        }
+      ]
+    },
+    {
+      "title": "7.12 Award, PO and sales document",
+      "rules": [
+        {
+          "id": "R73",
+          "feature": "7.12 Award, PO and sales document",
+          "text": "Award is unavailable while the auction is live and the winning vendor becomes available for evaluation and award after Forward Dutch, Forward Knockout, Reverse Dutch or Reverse Knockout.",
+          "kind": "flow"
+        },
+        {
+          "id": "R74",
+          "feature": "7.12 Award, PO and sales document",
+          "text": "Award price equals the accepted round price for Dutch or final round price for Knockout, never the RFQ bid or start price.",
+          "kind": "calculation"
+        },
+        {
+          "id": "R75",
+          "feature": "7.12 Award, PO and sales document",
+          "text": "A no-winner result causes no automatic award.",
+          "kind": "flow"
+        },
+        {
+          "id": "R76",
+          "feature": "7.12 Award, PO and sales document",
+          "text": "Award enters Pending approval and cannot produce a PO / document until approved.",
+          "kind": "flow"
+        },
+        {
+          "id": "R77",
+          "feature": "7.12 Award, PO and sales document",
+          "text": "Partial / split awards preserve correct awarded quantities and block over-award unless allowed.",
+          "kind": "integrity"
+        },
+        {
+          "id": "R78",
+          "feature": "7.12 Award, PO and sales document",
+          "text": "Vendors see Awarded for the winner and Not awarded for others, with the winner and buyer notified.",
+          "kind": "surface"
+        },
+        {
+          "id": "R79",
+          "feature": "7.12 Award, PO and sales document",
+          "text": "Approved Reverse awards produce a PO and approved Forward awards produce a sales order / contract with the buying vendor as customer and the auction price.",
+          "kind": "flow"
+        },
+        {
+          "id": "R80",
+          "feature": "7.12 Award, PO and sales document",
+          "text": "PO / sales document data preserves vendor, all line items, quantities, delivery location, unit price = auction price, tax and total, including remaining service lines and final values for service / multi-line events.",
+          "kind": "surface"
+        },
+        {
+          "id": "R81",
+          "feature": "7.12 Award, PO and sales document",
+          "text": "Creating a PO twice for one award is blocked or returns the same PO.",
+          "kind": "integrity"
+        },
+        {
+          "id": "R82",
+          "feature": "7.12 Award, PO and sales document",
+          "text": "PO has a unique number, correct status and a downloadable PDF matching the screen.",
+          "kind": "surface"
+        },
+        {
+          "id": "R83",
+          "feature": "7.12 Award, PO and sales document",
+          "text": "Award report includes auction rounds, prices and acceptances.",
+          "kind": "surface"
+        },
+        {
+          "id": "R84",
+          "feature": "7.12 Award, PO and sales document",
+          "text": "When ERP is integrated, the PO reaches ERP with matching values.",
+          "kind": "integrity"
+        }
+      ]
+    },
+    {
+      "title": "8. Security and data visibility",
+      "rules": [
+        {
+          "id": "R85",
+          "feature": "8. Security and data visibility",
+          "text": "Vendors see only their own data and, if configured, their own rank, with other vendors' names, prices, acceptances and Knockout participation hidden in UI and network/API responses unless explicitly configured.",
+          "kind": "role"
+        },
+        {
+          "id": "R86",
+          "feature": "8. Security and data visibility",
+          "text": "Non-invited vendors cannot open or act on the event, including accepting through a UI link or API.",
+          "kind": "role"
+        },
+        {
+          "id": "R87",
+          "feature": "8. Security and data visibility",
+          "text": "All acceptance, round and price decisions are made server-side using server time.",
+          "kind": "integrity"
+        }
+      ]
+    },
+    {
+      "title": "9. Audit, history and notifications",
+      "rules": [
+        {
+          "id": "R88",
+          "feature": "9. Audit, history and notifications",
+          "text": "Vendors are notified when the auction starts and all participants are told when it closes or is cancelled.",
+          "kind": "rule"
+        },
+        {
+          "id": "R89",
+          "feature": "9. Audit, history and notifications",
+          "text": "Audit log records each acceptance's vendor, round, price and timestamp.",
+          "kind": "surface"
+        },
+        {
+          "id": "R90",
+          "feature": "9. Audit, history and notifications",
+          "text": "Event history has one entry per round with its price, and Knockout history additionally records accepted and knocked-out vendors with timestamps.",
+          "kind": "surface"
+        }
+      ]
+    },
+    {
+      "title": "10. Non-functional requirements",
+      "rules": [
+        {
+          "id": "R91",
+          "feature": "10. Non-functional requirements",
+          "text": "Round length is within a few seconds of the configured round time.",
+          "kind": "timing"
+        },
+        {
+          "id": "R92",
+          "feature": "10. Non-functional requirements",
+          "text": "UI and API enforce identical validation rules.",
+          "kind": "integrity"
+        },
+        {
+          "id": "R93",
+          "feature": "10. Non-functional requirements",
+          "text": "All money values use the same 2-decimal rounding throughout.",
+          "kind": "calculation"
+        }
+      ]
+    }
+  ],
+  "known": [
+    "An RFQ with no bids can still be converted through POST /trade/move_to_auction without a 4xx, despite a UI warning or disabled conversion, because there is no H1/L1 to validate against.",
+    "Forward Dutch does not offer the end price when the start–end gap is not a multiple of the tick because rounds stop at the last full tick above the end price.",
+    "Multi-currency bids and conversion to event currency before ranking are out of scope for this release."
+  ],
+  "openQuestions": [
+    "§12 Assumptions and open questions: Was this change raised for a specific client, despite the stated core-platform applicability?",
+    "§7.1 FR-07: Must publishing enforce RFP end before RFQ start, as the first clause requires, or only block RFP end later than RFQ end, as the stated validation describes?",
+    "§7.3 FR-26 and §12: Are partial bids excluded from H1/L1 or ranked on quoted lines only?",
+    "§7.3 FR-25 and §12: Do tied Sum Totals receive the same rank or rank by earlier bid?",
+    "§7.4 FR-34 and §12: Does conversion carry RFQ bidders only or all invited vendors into the auction?",
+    "§7.10 FR-80 and §12: What price ceiling, required number of remaining vendors or other end condition terminates Forward Knockout, and what tie rule applies when the last two vendors drop together?",
+    "§7.12 FR-89 and §12: Which exact buyer options are available after no winner—award from RFQ, re-run or close?",
+    "§7.12 FR-88 and §12: Is awarding a non-winner blocked or permitted with justification?",
+    "§7.12 FR-93 and §12: Is the Forward document a sales order or a contract?",
+    "§12: What intended Reverse Dutch reference data resolves the example rising to ■1,200 with L1 = ■1,000 despite the end ≤ L1 rule?",
+    "§7.5 FR-44 and §10 NFR-04: Are input prices with more than 2 decimals rounded or rejected, and what rounding method applies throughout?",
+    "§7.12 FR-91: What configuration permits over-award?",
+    "§7.12 FR-94: How does an RFQ-level auction Sum Total map to unit price = auction price and individual line values for multi-line or service documents?",
+    "§10 NFR-02: What numeric tolerance constitutes 'within a few seconds' of the configured round time?",
+    "§7.3 FR-27, §8 SEC-01 and §11: Which explicit configuration permits disclosure of other vendors' data despite the statements that vendors never see others' names or prices and only ever see their own data?",
+    "§7.4 FR-31 and §10 NFR-03: Is the no-bid UI/API conversion difference an explicit exception to identical UI and API validation?",
+    "Tie ordering and partial-bid ranking cannot be judged: §7.3 FR-25–FR-26 and §12 leave both business rules unresolved. The tie cases assert only the shared H1/L1 value and use complete bids."
+  ],
+  "readQuestions": [
+    "§12 Assumptions and open questions: Was this change raised for a specific client, despite the stated core-platform applicability?",
+    "§7.1 FR-07: Must publishing enforce RFP end before RFQ start, as the first clause requires, or only block RFP end later than RFQ end, as the stated validation describes?",
+    "§7.3 FR-26 and §12: Are partial bids excluded from H1/L1 or ranked on quoted lines only?",
+    "§7.3 FR-25 and §12: Do tied Sum Totals receive the same rank or rank by earlier bid?",
+    "§7.5 FR-37 and §12: Is Forward Dutch end = start blocked or allowed as a single-round auction, and what is the exact message for end > start?",
+    "§7.4 FR-34 and §12: Does conversion carry RFQ bidders only or all invited vendors into the auction?",
+    "§7.10 FR-80 and §12: What price ceiling, required number of remaining vendors or other end condition terminates Forward Knockout, and what tie rule applies when the last two vendors drop together?",
+    "§7.12 FR-89 and §12: Which exact buyer options are available after no winner—award from RFQ, re-run or close?",
+    "§7.12 FR-88 and §12: Is awarding a non-winner blocked or permitted with justification?",
+    "§7.12 FR-93 and §12: Is the Forward document a sales order or a contract?",
+    "§12: What intended Reverse Dutch reference data resolves the example rising to ■1,200 with L1 = ■1,000 despite the end ≤ L1 rule?",
+    "§7.5 FR-44 and §10 NFR-04: Are input prices with more than 2 decimals rounded or rejected, and what rounding method applies throughout?",
+    "§7.12 FR-91: What configuration permits over-award?",
+    "§7.12 FR-94: How does an RFQ-level auction Sum Total map to unit price = auction price and individual line values for multi-line or service documents?",
+    "§10 NFR-02: What numeric tolerance constitutes 'within a few seconds' of the configured round time?",
+    "§7.3 FR-27, §8 SEC-01 and §11: Which explicit configuration permits disclosure of other vendors' data despite the statements that vendors never see others' names or prices and only ever see their own data?",
+    "§7.4 FR-31 and §10 NFR-03: Is the no-bid UI/API conversion difference an explicit exception to identical UI and API validation?"
+  ],
+  "testData": [
+    "§5 Sum Total example: ■80 × 10 × 1.18 = ■944.00 — verify tax-inclusive calculation and 2-decimal display.",
+    "FR-22 ranking example (qty 10): VA ■100 at 0% GST = ■1,000.00; VB ■95 at 18% GST = ■1,121.00 → Forward H1 = VB, Reverse L1 = VA.",
+    "§7.5 reference Forward RFQ: H1 = ■1,000 and L1 = ■800 — use for Forward conversion validation.",
+    "FR-35 Forward start prices: Blocked: 1,000 (= H1), 999.99, 900 (between L1 and H1), 700 (below L1 – old L1 logic would have allowed it). Accepted: 1,000.01.",
+    "FR-36 Forward Dutch end prices: Blocked: 999.99, 850. Accepted: 1,000 (= H1), 1,050.",
+    "FR-37 Forward Dutch direction example: start 1,100 / end 1,200 — blocked.",
+    "FR-38 simultaneous invalid prices: Start 1,000 / end 900 → only start-price message.",
+    "FR-39 tax-inclusive H1 example: H1 ■1,121 incl. tax (■1,000 base): start 1,100 blocked.",
+    "FR-40 revised bid: V3 revised to 1,050: start 1,040 blocked, 1,050.01 accepted.",
+    "FR-41 rejected highest bid: H1 1,000 rejected → H1 900: start 950 accepted.",
+    "FR-42 surrogate bid: Highest surrogate 1,000: start 1,000 blocked, 1,000.01 accepted.",
+    "FR-43 single bid: Bid 900: start 900 blocked, 900.01 accepted.",
+    "FR-44 precision example: Start 1,000.001 — verify rounding or rejection prevents acceptance as above H1.",
+    "FR-45 pre-start edit: Edit start to H1 → save blocked.",
+    "§7.6 reference Reverse RFQ: L1 = ■1,000 and H1 = ■1,200 — verify validation never uses H1.",
+    "FR-46 Reverse start prices: Accepted: 950. Blocked: 1,000 (= L1), 1,050, 1,100 (between L1 and H1).",
+    "FR-47 Reverse Dutch end prices: Accepted: 1,000. Blocked: 1,000.01, 1,100.",
+    "FR-48 Reverse Dutch direction example: start 700 / end 500 — blocked.",
+    "FR-49 latest L1 example: L1 975: start 980 blocked, 970 accepted.",
+    "FR-53 Dutch tick-gap example: start 1,200, end 1,150, tick 100 → blocked.",
+    "FR-57 Forward Dutch rounds: 1,200 → 1,150 → 1,100 → 1,050 — verify one-tick price falls.",
+    "FR-59 non-divisible Forward Dutch gap: start 1,200, end 1,030, tick 50 → last round 1,050.",
+    "FR-72 Forward Knockout rounds: 1,050 → 1,100 → 1,150 — verify one-tick price rises.",
+    "§12 conflicting Reverse Dutch source example: price rising to ■1,200 with L1 = ■1,000 — confirm reference data before using it for regression."
+  ],
+  "prdCases": [],
+  "note": "17 cases added for PRD cases or rules the first pass missed. Self-review changed 47 cases."
+}

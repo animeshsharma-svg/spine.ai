@@ -1,0 +1,104 @@
+{
+ "meta": {
+  "caseId": "DM_073",
+  "title": "Cancelling on vendor side doesn't move KFIN's numbers.",
+  "group": "DM_073",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:06:06.432Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Selecting the specific 700-quantity vendor invoice on PO-RQ requires the tester's identification, as the case explicitly requests.",
+   "Verify that KFIN's PO-RQ Line A Remaining Quantity remains 699: the supplied session is PROCOL DEMO, and no catalog step can reach KFIN's separate company view without a known QA company identifier."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: Selecting the specific 700-quantity vendor invoice on PO-RQ requires the tester's identification, as the case explicitly requests.; Verify that KFIN's PO-RQ Line A Remaining Quantity remains 699: the supplied session is PROCOL DEMO, and no catalog step can reach KFIN's separate company view without a known QA company identifier."
+  ],
+  "source": "llm",
+  "steps": 9,
+  "stepNames": [
+   "switch_portal",
+   "click",
+   "ask_tester",
+   "click",
+   "wait",
+   "press",
+   "click",
+   "click",
+   "expect_table"
+  ],
+  "ms": 44689
+ },
+ "plan": {
+  "title": "DM_073 Vendor invoice cancellation quantity isolation",
+  "steps": [
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "vendor"
+    },
+    "note": "Use the supplier session without changing the existing buyer identity."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoices"
+    },
+    "note": "Open the vendor's invoice list."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Identify and open the active 700-quantity vendor invoice on PO-RQ."
+    },
+    "note": "Obtain the invoice selection explicitly required by the case rather than guessing."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Cancel Invoice"
+    },
+    "note": "Cancel the selected vendor invoice."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 10
+    },
+    "note": "Allow the requested processing interval."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "F5"
+    },
+    "note": "Refresh the vendor invoice page as requested."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Purchase Order"
+    },
+    "note": "Open the vendor's purchase orders."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "PO-RQ"
+    },
+    "note": "Open the purchase order associated with the cancelled invoice."
+   },
+   {
+    "step": "expect_table",
+    "args": {
+     "row": "Line A",
+     "cells": {
+      "Remaining Quantity": "700"
+     }
+    },
+    "note": "Check the vendor-side expected quantity; this does not prove that KFIN's quantity remains 699."
+   }
+  ]
+ }
+}

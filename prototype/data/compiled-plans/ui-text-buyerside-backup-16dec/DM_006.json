@@ -1,0 +1,54 @@
+{
+ "meta": {
+  "caseId": "DM_006",
+  "title": "Qty below the PO line is allowed (partial).",
+  "sig": "430c58048e3d",
+  "group": "DM_006",
+  "sheet": "kfin-document-match-testcases-v3",
+  "compiledAt": "2026-12-14T19:15:28.745Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Provision or confirm the specified UAT/SEC preview environment with backend + AI #157, KFIN 34020, Internal Procol Vendor 59551, and the DM_005 invoice in Draft."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: Provision or confirm the specified UAT/SEC preview environment with backend + AI #157, KFIN 34020, Internal Procol Vendor 59551, and the DM_005 invoice in Draft."
+  ],
+  "source": "llm",
+  "steps": 3,
+  "stepNames": [
+   "ask_tester",
+   "do_on_screen",
+   "expect_text"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "DM_006 — Partial PO quantity matching",
+  "steps": [
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Provide buyer access to the specified UAT/SEC preview environment with the DM_005 invoice in Draft and its required company, vendor, and feature prerequisites."
+    },
+    "note": "These environment and invoice prerequisites cannot be provisioned by the catalog."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the DM_005 draft invoice on the buyer portal, confirm Line A has PO quantity 10, change its Quantity Invoiced to 6, and commit the edit; stop only when Line A shows Matched and the invoice header shows Matched."
+    },
+    "note": "Exercise the partial-quantity matching behaviour and require screen evidence for both matching outcomes."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Matched",
+     "within": "Line A"
+    },
+    "note": "Assert the edited invoice line is explicitly marked Matched."
+   }
+  ]
+ }
+}

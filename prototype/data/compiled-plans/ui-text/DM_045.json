@@ -1,0 +1,103 @@
+{
+ "meta": {
+  "caseId": "DM_045",
+  "title": "The pre-save upload drawer shows the PDF's vendor.",
+  "group": "DM_045",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:03:15.492Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "unconfirmed label \"Vendor GSTIN\" in an absence check (expect_visible) — a name the product does not use is always absent, so this proves nothing until the label is confirmed"
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "coverage partial: unconfirmed label \"Vendor GSTIN\" in an absence check (expect_visible) — a name the product does not use is always absent, so this proves nothing until the label is confirmed",
+   "can only test part of this — a generic step relies on a label not yet confirmed from the app"
+  ],
+  "source": "llm",
+  "steps": 9,
+  "stepNames": [
+   "click",
+   "do_on_screen",
+   "click",
+   "upload",
+   "do_on_screen",
+   "expect_value",
+   "capture_screen",
+   "do_on_screen",
+   "expect_visible"
+  ],
+  "ms": 36039
+ },
+ "plan": {
+  "title": "DM_045 — Invoice drawer shows PDF vendor",
+  "steps": [
+   {
+    "step": "click",
+    "args": {
+     "text": "Purchase Order"
+    },
+    "note": "Use the already signed-in buyer's left menu without changing company or identity."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the KFIN Test PO from the Purchase Order list; stop on its detail page showing Upload Invoice."
+    },
+    "note": "Reach the existing test PO rather than creating an event or another PO."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Upload Invoice"
+    },
+    "note": "Open the invoice upload flow."
+   },
+   {
+    "step": "upload",
+    "args": {
+     "file": "uploads/INV-OTHER.pdf"
+    },
+    "note": "Attach the specified PDF containing HOOZINC's GSTIN."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Wait for the pre-save invoice upload drawer to populate, verify that Vendor GSTIN identifies the HOOZINC vendor printed in INV-OTHER.pdf, and record separately whether Vendor GSTIN and Vendor Name are editable without changing or saving either field."
+    },
+    "note": "Check the GSTIN's vendor association and record both controls' editability without inventing a GSTIN value."
+   },
+   {
+    "step": "expect_value",
+    "args": {
+     "label": "Vendor Name",
+     "value": "HOOZINC"
+    },
+    "note": "Assert that the drawer identifies the PDF's vendor, rather than Internal Procol Vendor."
+   },
+   {
+    "step": "capture_screen",
+    "args": {
+     "label": "dm045-presave-vendor-fields"
+    },
+    "note": "Preserve the populated vendor fields and control-state evidence before dismissal."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Close the invoice upload drawer without saving or submitting the invoice; stop back on the Test PO."
+    },
+    "note": "Dismiss the inspected upload without persisting it."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "label": "Vendor GSTIN",
+     "visible": false
+    },
+    "note": "Confirm that the upload drawer's field is no longer visible after closing."
+   }
+  ]
+ }
+}

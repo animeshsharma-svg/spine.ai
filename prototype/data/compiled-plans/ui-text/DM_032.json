@@ -1,0 +1,141 @@
+{
+ "meta": {
+  "caseId": "DM_032",
+  "title": "A price/HSN warning does not block Submit.",
+  "sig": "30a00979c689",
+  "group": "DM_032",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:49:48.723Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`"
+  ],
+  "source": "llm",
+  "steps": 14,
+  "stepNames": [
+   "click",
+   "do_on_screen",
+   "click",
+   "upload",
+   "do_on_screen",
+   "wait",
+   "do_on_screen",
+   "fill",
+   "do_on_screen",
+   "wait",
+   "do_on_screen",
+   "click",
+   "expect_text",
+   "expect_text"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "DM_032 — Warning permits invoice submission",
+  "steps": [
+   {
+    "step": "click",
+    "args": {
+     "text": "Purchase Order"
+    },
+    "note": "Open Purchase Orders in the already signed-in buyer session."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open KFIN Test PO, cancel any earlier non-cancelled invoices on this PO, and return to the Test PO with no non-cancelled invoices remaining."
+    },
+    "note": "Establish the case's clean invoice precondition without creating another PO."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Upload Invoice"
+    },
+    "note": "Open the invoice upload drawer."
+   },
+   {
+    "step": "upload",
+    "args": {
+     "file": "uploads/INV-OK.pdf"
+    },
+    "note": "Attach the specified invoice fixture."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Save the invoice upload drawer containing INV-OK.pdf and stop on the Test PO after the upload is saved."
+    },
+    "note": "Commit the upload using the drawer's actual controls."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 60
+    },
+    "note": "Allow invoice processing the specified time."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Refresh the Test PO page, open its Invoice tab, and open the newly uploaded INV-OK.pdf invoice."
+    },
+    "note": "Inspect the processed invoice rather than an earlier invoice."
+   },
+   {
+    "step": "fill",
+    "args": {
+     "label": "Unit Price",
+     "value": "210",
+     "within": "Line B"
+    },
+    "note": "Introduce the requested mismatch against the PO price of 200."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Save the invoice's Line B Unit Price change to 210 and remain on this invoice."
+    },
+    "note": "Persist the price change before matching is recalculated."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 10
+    },
+    "note": "Allow the specified matching recalculation interval."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Refresh the current invoice page and stop on the refreshed invoice showing its line items and submission controls."
+    },
+    "note": "Read persisted matching results before submission."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Submit Invoice"
+    },
+    "note": "Attempt normal submission despite the price warning."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Mismatched",
+     "within": "Line B"
+    },
+    "note": "Assert that the affected line retains the mismatch warning."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Submitted"
+    },
+    "note": "Assert that the warning did not prevent the invoice reaching Submitted status."
+   }
+  ]
+ }
+}

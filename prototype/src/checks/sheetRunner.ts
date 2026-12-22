@@ -14,12 +14,13 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sheetCaseProse, sheetPrep, type SheetCase, compilePrepared } from "./sheetCases.js";
+import { sheetCaseProse, sheetPrep, type SheetCase, compilePrepared, sheetCases, sheetCaseById } from "./sheetCases.js";
 import { compileTestCase, lintPlan } from "../agents/planner.js";
 import { saveTextPlan, storedTextPlan, testerHoldsThePoint, textPlanIsFresh } from "./compiledUiText.js";
 import { compileApiPlan, applyLineItemCount } from "../agents/apiPlanner.js";
 import { runApiPlan } from "./apiPlanRunner.js";
 import { isFeatureCase, runFeatureCase } from "../packs/index.js";
+import { isFlowApiCase, runFlowApi } from "./flowApi.js";
 import { apiResultInWords, API_CHECK_GUIDE, isServerError, wrongPlaceOnly, type HumanApiStep } from "./humanApi.js";
 import { runUiPlan, readPlanResult } from "../ui/uiFlowRunner.js";
 import { contextForPlan } from "../ui/prepareForPlan.js";
@@ -36,7 +37,11 @@ import { appAnswers, causeOf, groupBlocks, modelAnswers, waitFor, type BlockGrou
 import { applyAnswer, askFor, type Parked, type RunAsk } from "./runAsks.js";
 import { builderLimits, hasNumbers, readBackDiff, recipeFrom, shapeFrom, stateFor } from "../ui/stateRecipe.js";
 import { readBackEvent } from "../ui/setupReadBack.js";
-import { agentEngine, runCaseWithAgent } from "../claude/claudeCase.js";
+import { agentEngine, closeAgentBrowser, runCaseWithAgent } from "../claude/claudeCase.js";
+import { spawn as spawnProc } from "node:child_process";
+import { waitMin, waitMs } from "./unattended.js";
+import { runSummary, tellTester } from "./watchdog.js";
+import { startData } from "./startData.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const RUNS = join(here, "..", "..", "data", "sheet-runs");
@@ -54,6 +59,10 @@ export interface SheetBug {
   shots: Shot[];
 }
 export interface SheetRunCase {
+  /** the watchdog ended a frozen try of this case and started it again (how many times) */
+  watchdog?: number;
+  /** what only a person can answer, asked while the case ran (unattended runs list them together in the report, 19 Dec 2026) */
+  questions?: string[];
   /** the run asked the tester about this case and no answer came before it ended: answering runs it again */
   ask?: { id: string; kind: string; text: string; need?: string };
   /** the model did not write this case's steps just now; it ran from the ones saved earlier (counts towards "the model is not answering") */
@@ -74,6 +83,8 @@ export interface SheetRunCase {
   api?: { summary: string; steps: HumanApiStep[] };
   ms: number;
   planRunId?: string;
+  /** an own flow run through the API (flowApi.ts): the saved API run — its requests open in Sessions and export to Postman */
+  apiRunId?: string;
   /** the execution agent's own record of the case (claude/claudeCase.ts AgentTrace) — Home shows it step by step */
   agent?: import("../claude/claudeCase.js").AgentTrace;
   /** set when the agent repaired its own automation and ran the case again */
@@ -103,6 +114,12 @@ export interface SheetRun {
   blocks?: BlockGroup[];
   /** the server process running it: a record still "running" whose process is gone was cut off (closeOrphanRuns) */
   pid?: number;
+  /** every case the run was asked to run, in order — what "Continue" carries on with (19 Dec 2026) */
+  ids?: string[];
+  /** the end-of-run summary (watchdog.ts runSummary): what passed, failed, the bugs, what needs the tester */
+  summary?: string;
+  /** each time the run carried on after a stop: when, and why ("Continue" pressed, or the server came back) */
+  continued?: Array<{ at: string; how: "continue" | "server restart"; left: number }>;
 }
 export type SheetEvent =
   | { type: "case-start"; id: string; title: string; index: number; total: number }
@@ -123,6 +140,8 @@ export type SheetEvent =
   | { type: "answered"; ask: string; did: string }
   /** the same thing is stopping case after case: said ONCE, with what the run does about it */
   | { type: "block"; cause: "model" | "network"; say: string; waiting?: number }
+  /** an API case's request as it happens (15 Dec: "instead of the browser it should show the requests log") */
+  | { type: "request"; id: string; n: number; title: string; method: string; path: string; status: number | null; ms: number | null; pass: boolean | null }
   | { type: "case-done"; result: SheetRunCase }
   | { type: "done"; run: SheetRun };
 
@@ -140,6 +159,15 @@ export function answerRunAsk(runId: string | null, askId: string, value: string)
 export function activeSheetRun(): string | null {
   return active?.id ?? null;
 }
+/**
+ * The last pictures of the case running now, buyer and vendor (17 Dec 2026, Aanya: "i dont see it on browser tho").
+ * The run panel got pictures only over the SSE of the tab that pressed Run, so a reload or a second tab showed
+ * nothing. /api/sheets/live hands these to any Test sheets page, which then draws both side by side.
+ */
+export const sheetLive: { caseId: string; frame: string | null; side: string | null; sideLabel: string; sideState: string; at: number; sheet?: string; companyId?: number; written?: string[]; plan?: string[]; restarting?: boolean; planAt?: number; planEnd?: boolean } = { caseId: "", frame: null, side: null, sideLabel: "", sideState: "", at: 0 };
+/** "Correct the steps" on the run screen (21 Dec 2026): stop the case running now and start it again with the corrected steps */
+let restartHook: ((caseId: string) => boolean) | null = null;
+export function restartLiveCase(caseId: string): boolean { return restartHook?.(caseId) ?? false; }
 /** Delete a finished sheet run's record (Sessions' bin, 13 Dec — sheet runs could not be deleted). A run still going is kept. */
 export function deleteSheetRun(id: string): boolean {
   if (!/^sheet-[a-z0-9-]+$/i.test(id) || active?.id === id) return false;
@@ -175,6 +203,37 @@ export function pidAlive(pid: number): boolean {
     return (e as NodeJS.ErrnoException).code === "EPERM";
   }
 }
+/**
+ * CARRY ON A STOPPED RUN (19 Dec 2026, Aanya: "fix … resume runs"). 1,411 of a 1,422-case regression were lost to one
+ * Stop on 13 Dec, and a stopped run could only start again from the top. What a stopped run still has to do: every
+ * case stopped before it finished, and every case never reached (from `ids`, or the stopped rows of older records).
+ */
+/** A case's questions for a person: its own list, or (runs from before 19 Dec 2026) the agent's "Question for a person:" words. */
+export function questionsOf(c: SheetRunCase): string[] {
+  if (c.questions?.length) return c.questions;
+  const m = String(c.why ?? "").match(/Question for a person:\s*([\s\S]+)$/);
+  return m ? [m[1].trim()] : c.ask?.text ? [c.ask.text] : [];
+}
+const stoppedRow = (x: SheetRunCase) => x.status === "Not run" && /run was stopped|server stopped/i.test(x.why ?? "");
+export function leftOf(run: SheetRun): SheetCase[] {
+  const done = new Set((run.cases ?? []).filter((x) => !stoppedRow(x)).map((x) => x.id));
+  const byId = new Map((run.cases ?? []).filter((x) => x.case).map((x) => [x.id, x.case] as const));
+  const ids = run.ids ?? (run.cases ?? []).map((x) => x.id);
+  const pool = ids.some((id) => !byId.has(id)) ? sheetCases(run.sheet) : [];
+  return ids.filter((id, i) => !done.has(id) && ids.indexOf(id) === i).map((id) => byId.get(id) ?? pool.find((c) => c.id === id)).filter((c): c is SheetCase => !!c);
+}
+/** Start the rest of a stopped run in the same record (no tab needs to stay open: its pictures go to /api/sheets/live). */
+export function continueSheetRun(id: string, how: "continue" | "server restart" = "continue", emit: (e: SheetEvent) => void = () => {}): { ok: true; left: number } | { ok: false; why: string } {
+  if (active) return { ok: false, why: `Another run is going (${active.id}). Continue this one when it ends.` };
+  const run = loadSheetRun(id);
+  if (!run) return { ok: false, why: "That run is not on this computer." };
+  if (run.status === "running") return { ok: false, why: "That run is still going." };
+  const left = leftOf(run);
+  if (!left.length) return { ok: false, why: "Every case of that run already finished." };
+  void runSheetCases(left, { companyId: run.companyId, sheet: run.sheet, repair: true, resume: { run, how }, emit }).catch((e) => console.log(`[sheet-runs] carrying on ${id} failed: ${(e as Error).message}`));
+  return { ok: true, left: left.length };
+}
+
 export function closeOrphanRuns(dir = RUNS, isAlive: (pid: number) => boolean = pidAlive, now = Date.now()): string[] {
   if (!existsSync(dir)) return [];
   const closed: string[] = [];
@@ -223,7 +282,7 @@ export function loadSheetRun(id: string): SheetRun | null {
   const f = join(RUNS, `${id.replace(/[^\w.-]/g, "")}.json`);
   return existsSync(f) ? (JSON.parse(readFileSync(f, "utf8")) as SheetRun) : null;
 }
-export function listSheetRuns(limit = 30): Array<Pick<SheetRun, "id" | "sheet" | "startedAt" | "endedAt" | "status" | "total"> & { counts: Record<string, number> }> {
+export function listSheetRuns(limit = 30): Array<Pick<SheetRun, "id" | "sheet" | "startedAt" | "endedAt" | "status" | "total"> & { counts: Record<string, number>; left?: number }> {
   if (!existsSync(RUNS)) return [];
   return readdirSync(RUNS)
     .filter((f) => f.endsWith(".json"))
@@ -234,7 +293,11 @@ export function listSheetRuns(limit = 30): Array<Pick<SheetRun, "id" | "sheet" |
       const r = JSON.parse(readFileSync(join(RUNS, f), "utf8")) as SheetRun;
       const counts: Record<string, number> = {};
       for (const c of r.cases) counts[c.status] = (counts[c.status] ?? 0) + 1;
-      return { id: r.id, sheet: r.sheet, startedAt: r.startedAt, endedAt: r.endedAt, status: r.status, total: r.total, counts };
+      // a stopped run says how many cases it can still carry on with (the Continue button, 19 Dec 2026)
+      let left = 0;
+      // (not a campaign's own run: the campaign carries on by itself)
+      if (r.status === "stopped" && !campaignRunIds().has(r.id)) try { left = leftOf(r).length; } catch { /* unreadable cases: no Continue */ }
+      return { id: r.id, sheet: r.sheet, startedAt: r.startedAt, endedAt: r.endedAt, status: r.status, total: r.total, counts, ...(left ? { left } : {}) };
     });
 }
 
@@ -404,13 +467,52 @@ function savedApiPlan(c: SheetCase) {
   return sp && sp.meta.validated && sp.plan && (!sp.meta.title || sp.meta.title.trim() === c.title.trim()) && sp.meta.coverage !== "none" ? sp : undefined;
 }
 
-export async function runSheetCases(cases: SheetCase[], opts: { companyId: number; sheet: string; headed?: boolean; repair?: boolean | "light"; understand?: boolean; /** the tester said, for THIS run: switch the settings the cases need on this company and put them back */ switchSettings?: boolean; /** set: a stuck case is set aside with a question (checks/runAsks.ts) instead of being marked; answers come through answerRunAsk */ onAsk?: (a: RunAsk) => void; /** the company's name, for the questions */ companyName?: string; /** how long the run waits at its end for answers still open (minutes; default 0) */ askWaitMin?: number; /** stand-ins for the unit tests of the same-cause rule (scripts/session-unit-tests.ts) — never set by the app */ doubles?: { runCase: (c: SheetCase, modelDown: boolean) => Promise<{ status: SheetVerdict; why: string }>; model: () => Promise<{ ok: boolean; why: string }>; app: () => Promise<{ ok: boolean; why: string }>; minuteMs: number; noSave?: boolean }; emit: (e: SheetEvent) => void }): Promise<SheetRun> {
+export async function runSheetCases(cases: SheetCase[], opts: { companyId: number; sheet: string; headed?: boolean; repair?: boolean | "light"; understand?: boolean; /** the tester said, for THIS run: switch the settings the cases need on this company and put them back */ switchSettings?: boolean; /** set: a stuck case is set aside with a question (checks/runAsks.ts) instead of being marked; answers come through answerRunAsk */ onAsk?: (a: RunAsk) => void; /** the company's name, for the questions */ companyName?: string; /** how long the run waits at its end for answers still open (minutes; default 0) */ askWaitMin?: number; /** carry on this stopped run: its finished cases stay, `cases` are the ones still to run (continueSheetRun) */ resume?: { run: SheetRun; how: "continue" | "server restart" }; /** no notification at the end (a campaign's module runs: the campaign sends one) */ quiet?: boolean; /** the agent's shared browser for this run (a campaign passes its own, so its modules sign in once; it closes it) */ browserKey?: string; /** stand-ins for the unit tests of the same-cause rule (scripts/session-unit-tests.ts) — never set by the app */ doubles?: { runCase: (c: SheetCase, modelDown: boolean) => Promise<{ status: SheetVerdict; why: string }>; model: () => Promise<{ ok: boolean; why: string }>; app: () => Promise<{ ok: boolean; why: string }>; minuteMs: number; noSave?: boolean }; emit: (e: SheetEvent) => void }): Promise<SheetRun> {
   if (active) throw new Error(`a sheet run is already going (${active.id}) — wait for it or stop it`);
-  const run: SheetRun = { id: `sheet-${opts.doubles ? "test-" : ""}${Date.now().toString(36)}`, sheet: opts.sheet, companyId: opts.companyId, startedAt: new Date().toISOString(), status: "running", total: cases.length, cases: [], pid: process.pid };
+  const run: SheetRun = opts.resume
+    ? (() => {
+        // CARRY ON (19 Dec 2026): the same record — what finished stays, the stopped/not-started cases run now
+        const r = opts.resume!.run;
+        const kept = (r.cases ?? []).filter((x) => !cases.some((c) => c.id === x.id));
+        const ids = r.ids ?? [...kept.map((x) => x.id), ...cases.map((c) => c.id)];
+        return { ...r, status: "running" as const, endedAt: undefined, blocks: undefined, cases: kept, ids, total: ids.length, pid: process.pid, continued: [...(r.continued ?? []), { at: new Date().toISOString(), how: opts.resume!.how, left: cases.length }] };
+      })()
+    : { id: `sheet-${opts.doubles ? "test-" : ""}${Date.now().toString(36)}`, sheet: opts.sheet, companyId: opts.companyId, startedAt: new Date().toISOString(), status: "running", total: cases.length, cases: [], pid: process.pid, ids: cases.map((c) => c.id) };
+  // the questions a browser case asked while it ran (its "tester" events), kept with the case when it is recorded
+  const asked = new Map<string, string[]>();
+  const emitOut = opts.emit;
+  let liveCase = "";
+  // THE WATCHDOG's clock (watchdog.ts): the case's own words and steps are signs of life; pictures are not (a frozen
+  // screen still sends pictures)
+  let lastLife = Date.now();
+  opts = { ...opts, emit: (e: SheetEvent) => {
+    if (e.type === "case-start") { liveCase = e.id; Object.assign(sheetLive, { plan: [], written: [], restarting: false, planAt: 0, planEnd: false }); }
+    if (e.type !== "frame" && e.type !== "spot") lastLife = Date.now();
+    // the agent's pictures reach the shared live view too, so a run nobody's tab started (Continue, a restart) is watchable
+    if (e.type === "frame" && e.frame && !(e as { pane?: string }).pane) {
+      if (sheetLive.caseId !== liveCase) Object.assign(sheetLive, { caseId: liveCase, frame: null, side: null, sideLabel: "", sideState: "" });
+      sheetLive.frame = e.frame;
+      sheetLive.at = Date.now();
+    }
+    // the vendor portal's picture beside the buyer's (the agent's second tab, 21 Dec)
+    if (e.type === "frame" && e.frame && (e as { pane?: string }).pane === "side") {
+      if (sheetLive.caseId !== liveCase) Object.assign(sheetLive, { caseId: liveCase, frame: null, side: null, sideLabel: "", sideState: "" });
+      Object.assign(sheetLive, { side: e.frame, sideLabel: (e as { label?: string }).label ?? "Vendor portal" });
+    }
+    if (e.type === "tester" && !e.ask?.answered && e.ask?.question) asked.set(e.id, [...(asked.get(e.id) ?? []), String(e.ask.question).replace(/\s+/g, " ").trim()]);
+    emitOut(e);
+  } };
   let stopped = false;
   let stopChild: (() => void) | null = null;
   const answers = new Map<string, string>();
   active = { id: run.id, stop: () => { stopped = true; stopChild?.(); }, answers };
+  // one browser for the whole run (or the whole campaign, which passes its own key): signed in once (claudeCase.ts)
+  const browserKey = opts.browserKey ?? run.id;
+  let restartAsked = false;
+  restartHook = (id) => { if (!liveCase || liveCase.toUpperCase() !== id.toUpperCase()) return false; restartAsked = true; sheetLive.restarting = true; stopChild?.(); return true; };
+  // the Mac stays awake while the run goes (19–20 Dec: it slept from 00:20 and 25 GMMCO cases froze). caffeinate -i
+  // stops idle sleep, -s system sleep on power; closing the lid on battery still sleeps.
+  const awake = opts.doubles || process.platform !== "darwin" ? null : (() => { try { return spawnProc("caffeinate", ["-i", "-s", "-w", String(process.pid)], { stdio: "ignore" }); } catch { return null; } })();
   save(run);
   // THE SAME REASON AGAIN AND AGAIN (runBlocks.ts). Two reasons are about the moment and not about the case: the
   // model that writes the steps is not answering, or the test site cannot be reached. After three cases in a row
@@ -431,7 +533,11 @@ export async function runSheetCases(cases: SheetCase[], opts: { companyId: numbe
   const askedOf = new Map<string, number>();
   let howAsks = 0;
   let grant = opts.switchSettings === true;
-  const record = (r: SheetRunCase) => { run.cases.push(r); save(run); opts.emit({ type: "case-done", result: r }); };
+  const record = (r: SheetRunCase) => {
+    const q = [...(r.questions ?? []), ...(asked.get(r.id) ?? []), ...(r.ask?.text ? [r.ask.text] : [])];
+    if (q.length) r.questions = [...new Set(q)];
+    run.cases.push(r); save(run); opts.emit({ type: "case-done", result: r });
+  };
   /** take the answers that came in: run the cases again as the answer says, or let their first result stand */
   const drain = (): boolean => {
     let any = false;
@@ -458,6 +564,35 @@ export async function runSheetCases(cases: SheetCase[], opts: { companyId: numbe
     run.cases = run.cases.filter((r) => !ids.includes(r.id));
     return back;
   };
+  /**
+   * THE WATCHDOG (19 Dec 2026, Aanya: "it restarts a case that's frozen"): a case with no sign of life for FROZEN_MIN
+   * minutes is ended and started once more; frozen twice, it is "Couldn't tell" with that reason and the run goes on.
+   */
+  const FROZEN_MS = (opts.doubles ? opts.doubles.minuteMs : 60_000) * Number(process.env.SPINE_FROZEN_MIN ?? 10);
+  const watched = async (c: SheetCase, fn: () => Promise<SheetRunCase>, refresh?: () => void): Promise<SheetRunCase> => {
+    for (let attempt = 1; ; attempt++) {
+      lastLife = Date.now();
+      let froze = false;
+      const timer = setInterval(() => {
+        if (stopped || Date.now() - lastLife < FROZEN_MS) return;
+        froze = true;
+        clearInterval(timer);
+        opts.emit({ type: "line", id: c.id, line: `Watchdog: nothing happened for ${Math.round(FROZEN_MS / 60_000) || 1} minutes, so this try is ended${attempt === 1 ? " and the case starts again" : ""}.` });
+        stopChild?.();
+      }, Math.min(15_000, Math.max(50, FROZEN_MS / 4)));
+      let r: SheetRunCase;
+      try { r = await fn(); } finally { clearInterval(timer); }
+      if (restartAsked && !stopped) {
+        // the tester corrected the steps while it ran: start again with them (not a freeze — the count stays)
+        restartAsked = false; attempt--;
+        refresh?.();
+        opts.emit({ type: "line", id: c.id, line: "» Starting this case again with your corrected steps." });
+        continue;
+      }
+      if (!froze || stopped) return attempt > 1 ? { ...r, watchdog: attempt - 1 } : r;
+      if (attempt >= 2) return { ...base(c, "Couldn't tell", `The case froze twice (nothing happened for ${Math.round(FROZEN_MS / 60_000) || 1} minutes each time), so the watchdog ended it. This is the automation getting stuck, not a bug in Procol.`, r.ms), steps: r.steps ?? [], watchdog: 2 };
+    }
+  };
   try {
     for (let qi = 0; qi < queue.length || aside.length || parked.size; qi++) {
       drain();
@@ -480,7 +615,7 @@ export async function runSheetCases(cases: SheetCase[], opts: { companyId: numbe
         // every case has had its turn; some are set aside with a question. Wait a while for the tester, then let the
         // first results stand — each keeps its question, so an answer after the run still runs it again.
         if (parked.size && !stopped) {
-          const until = Date.now() + (opts.askWaitMin ?? 0) * MIN_MS;
+          const until = Date.now() + (opts.doubles ? opts.askWaitMin ?? 0 : waitMin(opts.askWaitMin ?? 0)) * MIN_MS; // unit tests keep their own wait
           if (Date.now() < until) opts.emit({ type: "waiting", cases: [...parked.values()].reduce((n, p) => n + p.items.length, 0), questions: parked.size });
           while (parked.size && !answers.size && !stopped && Date.now() < until) await new Promise((r) => setTimeout(r, Math.min(1500, MIN_MS)));
           if (drain()) { qi--; continue; }
@@ -524,7 +659,15 @@ export async function runSheetCases(cases: SheetCase[], opts: { companyId: numbe
           }
           if (u?.difference) line(`The case and the PRD differ — judging by the PRD: ${u.difference}`);
         }
-        const cc: SheetCase = u?.judgeBy ? { ...c, oracle: oracleText(u) } : c;
+        let cc: SheetCase = u?.judgeBy ? { ...c, oracle: oracleText(u) } : c;
+        // START DATA, FOUND FIRST (startData.ts, 19 Dec 2026): the records the case starts from go into its Test Data;
+        // none on the company → "Not run — needs set-up" before any browser starts
+        let needSetUp = "";
+        if (cc.layer === "ui" && !opts.doubles) {
+          const sd = await startData(cc, opts.companyId, line).catch((e) => { line(`Start data could not be looked up (${String((e as Error).message).slice(0, 100)}); the case runs as written.`); return null; });
+          if (sd?.note) cc = { ...cc, testData: [cc.testData, sd.note].filter((x) => x && String(x).trim()).join("\n") };
+          if (sd?.missing) needSetUp = sd.missing;
+        }
         // A case that needs a company set up a certain way: its "Configs Needed" names the settings (else they are
         // looked up from the pre-condition's words); switch them for this case, switch them back.
         const listed = parseConfigs(c.configs);
@@ -554,7 +697,10 @@ export async function runSheetCases(cases: SheetCase[], opts: { companyId: numbe
         // live and narrates each step; otherwise the built-in runner (16 Dec 2026)
         const viaAgent = async (x: SheetCase): Promise<SheetRunCase> => {
           let a: Awaited<ReturnType<typeof runCaseWithAgent>>;
-          try { a = await runCaseWithAgent(x, { companyId: opts.companyId, visible: !!opts.headed }, line, (f) => opts.emit({ type: "frame", frame: f }), (s) => (stopChild = s)); }
+          Object.assign(sheetLive, { caseId: x.id, sheet: x.sheet, companyId: opts.companyId, written: [...(x.steps ?? [])], plan: [], restarting: false, planAt: 0, planEnd: false });
+          // 22 Dec ("if i can see it on my platform then why another browser is opening here?"): the platform's live pane is
+          // the view; a Chrome window on the Mac only when SPINE_AGENT_WINDOW=1, whatever "headed" the page sent
+          try { a = await runCaseWithAgent(x, { companyId: opts.companyId, visible: process.env.SPINE_AGENT_WINDOW === "1", browserKey, onPlan: (p) => { if (sheetLive.caseId === x.id) Object.assign(sheetLive, { plan: p, planAt: 0, planEnd: false }); }, onStep: (n, end) => { if (sheetLive.caseId === x.id) Object.assign(sheetLive, { planAt: n, planEnd: !!end }); } }, line, (f, pane) => opts.emit(pane ? { type: "frame", frame: f, pane: "side", label: "Vendor portal" } as any : { type: "frame", frame: f }), (s) => (stopChild = s)); }
           catch (e) {
             // the agent's browser could not start: the built-in runner takes the case, so the run never stops on it
             line(`» The live browser could not start (${mask((e as Error).message).slice(0, 120)}), so this case runs on the built-in runner.`);
@@ -565,9 +711,16 @@ export async function runSheetCases(cases: SheetCase[], opts: { companyId: numbe
           if (a.trace) rr.agent = a.trace;
           if (a.bug) rr.bug = { ...a.bug, shots: [] };
           if (a.settings?.length) rr.settings = a.settings;
+          if (a.questions?.length) rr.questions = a.questions;
+          if (a.shots?.length) rr.shots = a.shots;
           return rr;
         };
-        const runOne = () => opts.doubles ? opts.doubles.runCase(cc, !!modelDown).then((d) => base(cc, d.status, d.why, 0)) : (agentEngine().ok && process.env.SPINE_API_VIA_AGENT !== "off" ? viaAgent(cc) : cc.layer === "api" ? runApiCase(cc, opts.companyId, line, !!modelDown) : runUiWithRepair(cc, caseOpts, line, (s) => (stopChild = s), (e) => opts.emit(e)));
+        const runOne = () => watched(cc, () => runBare(), () => {
+          // the corrected case from the sheet store (steps, data, expected) — the rest of this case's set-up stays
+          const f = sheetCaseById(cc.id, cc.sheet);
+          if (f) cc = { ...cc, steps: f.steps, expected: f.expected, preconditions: f.preconditions, testData: f.testData };
+        });
+        const runBare = () => opts.doubles ? opts.doubles.runCase(cc, !!modelDown).then((d) => base(cc, d.status, d.why, 0)) : (cc.layer === "api" && !(agentEngine().ok && process.env.SPINE_API_VIA_AGENT === "on") ? runApiCase(cc, opts.companyId, line, !!modelDown, (q) => opts.emit({ type: "request", id: cc.id, ...q })) : agentEngine().ok ? viaAgent(cc) : runUiWithRepair(cc, caseOpts, line, (s) => (stopChild = s), (e) => opts.emit(e)));
         // The single-stage drawer re-renders when its event type is changed and loses the choice (the drawer
         // "closed before Save"): 6 cases in a row on 10 Nov, 20 min each. The create screen opens with the
         // company's default event type, so a case whose plan configures one (rfq / rfp / auction — the values
@@ -587,6 +740,7 @@ export async function runSheetCases(cases: SheetCase[], opts: { companyId: numbe
         }
         const setting = listed.length ? `the settings in its "Configs Needed"` : companySetting(c.preconditions);
         if (u?.blocked) r = base(c, "Not run", `Blocked: ${u.blocked}`, 0);
+        else if (needSetUp) r = base(c, "Not run", needSetUp, 0);
         else if (setting) {
           const needed = listed.length ? listed.map((n) => ({ key: n.key, value: n.value, why: n.why ?? "named in the case" })) : await settingsFor(setting).catch(() => null);
           if (!needed) {
@@ -644,9 +798,7 @@ export async function runSheetCases(cases: SheetCase[], opts: { companyId: numbe
           line("Bug written in plain words.");
         } catch { /* the technical wording stands */ }
       }
-      run.cases.push(r);
-      save(run);
-      opts.emit({ type: "case-done", result: r });
+      record(r);
       // Is it the same passing reason for the third time running? A case that ran from its saved steps says nothing
       // about the model either way (it neither counts nor clears the count) — unless it had to fall back to them.
       const blockedBy = stopped ? null : causeOf(r.status, r.why);
@@ -694,8 +846,13 @@ export async function runSheetCases(cases: SheetCase[], opts: { companyId: numbe
     run.blocks = groupBlocks(run.cases);
     run.status = stopped ? "stopped" : "done";
     run.endedAt = new Date().toISOString();
+    run.summary = runSummary(run);
     save(run);
     active = null;
+    restartHook = null;
+    try { awake?.kill(); } catch { /* gone */ }
+    if (!opts.browserKey) closeAgentBrowser(browserKey);
+    if (!opts.doubles && !opts.quiet) tellTester(run);
   }
   opts.emit({ type: "done", run });
   return run;
@@ -1082,10 +1239,17 @@ async function runUiCase(c: SheetCase, opts: { companyId: number; headed?: boole
   let stoppedByRun = false;
   await new Promise<void>((resolve) => {
     // a sheet runs unattended: a question to the tester waits 2 minutes, not 15, then the case ends "Couldn't tell"
-    const h = runUiPlan({ plan: toRun, companyId: opts.companyId, runId: planRunId, headed: !!opts.headed, askMs: 120_000, settingsApplied: applied, allowVendors: /^FLOW-/i.test(c.id) ? c.realVendors ?? [] : [] }, (e: any) => {
+    const h = runUiPlan({ plan: toRun, companyId: opts.companyId, runId: planRunId, headed: !!opts.headed, askMs: waitMs(120_000), settingsApplied: applied, allowVendors: /^FLOW-/i.test(c.id) ? c.realVendors ?? [] : [] }, (e: any) => {
       if (e.type === "log" || e.type === "run-error") { tail.push(String(e.line ?? "")); if (tail.length > 25) tail.shift(); }
       if (e.type === "done") exitCode = e.exitCode;
-      if (e.type === "frame" && e.frame) emit({ type: "frame", frame: e.frame });
+      // the vendor portal's own pictures ("side") stay apart from the buyer's: the Home screen shows them as the lower half
+      if (e.type === "frame" && (e.frame || e.pane === "side")) {
+        if (sheetLive.caseId !== c.id) Object.assign(sheetLive, { caseId: c.id, frame: null, side: null, sideLabel: "", sideState: "" });
+        if (e.pane === "side") Object.assign(sheetLive, { ...(e.frame ? { side: e.frame } : {}), ...(e.label ? { sideLabel: String(e.label) } : {}), ...(e.state ? { sideState: String(e.state) } : {}) });
+        else sheetLive.frame = e.frame;
+        sheetLive.at = Date.now();
+      }
+      if (e.type === "frame" && (e.frame || e.pane === "side")) emit({ type: "frame", frame: e.frame, ...(e.pane === "side" ? { pane: "side", ...(e.label ? { label: e.label } : {}), ...(e.state ? { state: e.state } : {}) } : {}) } as any);
       if (e.type === "spot") emit({ type: "spot", spot: e.spot ?? e });
       if (e.type === "ask" && e.ask) emit({ type: "tester", id: c.id, ask: e.ask });
       const ended = e.type === "log" ? String(e.line ?? "").match(/\[plan\] (\d+)\/(\d+) \S+ (✓|✗|⊘|—)\s*(.*)$/) : null;
@@ -1153,7 +1317,16 @@ async function runUiCase(c: SheetCase, opts: { companyId: number; headed?: boole
     r.why = `Blocked at step ${gapAt + 1} (${r.steps[gapAt].words}): it was not done — ${mask(String(g.detail ?? "")).slice(0, 220)}. ${later ? `The ${later} step${later === 1 ? "" : "s"} after it did not run, so the case's check was never made.` : "The case's check was never made."}`;
     r.failedStep = g.step;
   } else if (failedAt < 0) {
-    const gaps = [...(compiled.coverage === "partial" ? compiled.gaps : []), ...skippedParts];
+    // A compile gap that the plan itself answered with an ask_tester step which ran is no gap (17 Dec 2026, DM_001:
+    // "the tester must identify which invoice to use at runtime" was asked, answered from the saved route, the invoice
+    // opened and every check held — and the case still read "Partly checked"). Matched by the words the two share.
+    const words = (t: string) => new Set(String(t).toLowerCase().match(/[a-z]{4,}/g) ?? []);
+    const answered = steps.filter((s) => s.step === "ask_tester" && s.status === "ok").map((s) => words(String(s.args?.need ?? s.args?.question ?? "")));
+    const coveredByAsk = (g: string) => {
+      const gw = words(g);
+      return answered.some((aw) => aw.size > 0 && [...aw].filter((w) => gw.has(w)).length >= Math.max(3, Math.ceil(aw.size * 0.6)));
+    };
+    const gaps = [...(compiled.coverage === "partial" ? compiled.gaps.filter((g) => !coveredByAsk(g)) : []), ...skippedParts];
     // A step done differently from what was written is not the step (13 Dec 2026, SRC-SET-001: "pick 24 Hrs" came back
     // "asked 1440 min, the app kept its default" and the case still read Pass). Said as a part not checked.
     const notAsWritten = steps.map((s, i) => ({ s, i })).filter(({ s }) => /asked \d+ min, the app kept/i.test(String(s.detail ?? ""))).map(({ s, i }) => `step ${i + 1} (${r.steps[i].words}): ${mask(String(s.detail ?? "")).replace(/^.*?— /, "").slice(0, 120)}`);
@@ -1324,7 +1497,11 @@ async function runUiCase(c: SheetCase, opts: { companyId: number; headed?: boole
   return r;
 }
 
-async function runApiCase(c: SheetCase, companyId: number, line: (l: string) => void, modelDown = false): Promise<SheetRunCase> {
+/** One request of an API case, for the page's live Requests list. */
+export type ApiRequestSeen = { n: number; title: string; method: string; path: string; status: number | null; ms: number | null; pass: boolean | null };
+async function runApiCase(c: SheetCase, companyId: number, line: (l: string) => void, modelDown = false, onRequest?: (q: ApiRequestSeen) => void): Promise<SheetRunCase> {
+  // a Build-your-own-flow case through the API: the event journey walks the flow itself, no test is written (15 Dec)
+  if (isFlowApiCase(c)) return runFlowApiCase(c, companyId, line, onRequest);
   const prose = `${sheetCaseProse(c)}\n${API_CHECK_GUIDE}`;
   // The API test saved for this very case (data/compiled-plans/api — written, validated and re-checked earlier) is
   // used as it is when it speaks for the case: no model call, the same test every run. 24 Nov: 355 cases read
@@ -1352,7 +1529,16 @@ async function runApiCase(c: SheetCase, companyId: number, line: (l: string) => 
   if (!compiled?.plan || compiled.coverage === "none" || compiled.errors?.length)
     return base(c, "Not run", compiled?.gaps?.length ? `The API test could not be written: ${compiled.gaps.join("; ")}.` : "The API test could not be written from these steps.", 0);
   // a failure is re-checked on a second fresh record before it counts (confirm), so one flaky answer is not a bug
-  const result = await runApiPlan(compiled.plan, { companyId, confirm: true, onLine: line });
+  let seen = 0;
+  const result = await runApiPlan(compiled.plan, {
+    companyId,
+    confirm: true,
+    onLine: line,
+    onStep: (st) => {
+      if (!st.call || !onRequest) return;
+      onRequest({ n: ++seen, title: st.title, method: String(st.call.method).toUpperCase(), path: st.call.path, status: st.status ?? null, ms: st.ms ?? null, pass: st.verdict === "passed" || st.verdict === "done" ? true : st.verdict === "failed" ? false : null });
+    },
+  });
   const h = apiResultInWords(result);
   let status: SheetVerdict = result.verdict === "passed" ? (compiled.gaps?.length ? "Partly checked" : "Pass") : result.verdict === "failed" ? "Fail" : result.verdict === "not run" ? "Not run" : "Couldn't tell";
   let why = h.summary + (status === "Partly checked" ? ` Not covered: ${compiled.gaps.join("; ")}.` : "");
@@ -1380,6 +1566,30 @@ async function runApiCase(c: SheetCase, companyId: number, line: (l: string) => 
       expected: c.expected,
       where: decisive?.call ? `${decisive.call.method} ${decisive.call.path}` : undefined,
       appSaid: decisive?.message,
+      shots: [],
+    };
+  }
+  return r;
+}
+
+/** FLOW-…-API (flowApi.ts): the flow's PR, vendors and prices walked through the API, each request saved with the run. */
+async function runFlowApiCase(c: SheetCase, companyId: number, line: (l: string) => void, onRequest?: (q: ApiRequestSeen) => void): Promise<SheetRunCase> {
+  const res = await runFlowApi(c, companyId, line, (st) => {
+    if (!st.call || !onRequest) return;
+    onRequest({ n: st.n, title: st.title, method: String(st.call.method).toUpperCase(), path: st.call.path, status: st.status ?? null, ms: st.ms ?? null, pass: st.verdict === "worked" ? true : st.verdict === "broken" || st.verdict === "refused" ? false : null });
+  });
+  const r = base(c, res.status, res.why, res.ms);
+  r.steps = res.steps;
+  if (res.runId) r.apiRunId = res.runId;
+  if (res.status === "Fail" && res.failed) {
+    const s = res.failed;
+    r.bug = {
+      title: `${c.title} — ${s.title} ${s.status && s.status >= 500 ? "broke with a server error" : "was refused"}`,
+      severity: s.status && s.status >= 500 ? "Critical" : SEV[c.priority.toLowerCase()] ?? "Medium",
+      whatHappened: res.why,
+      expected: s.expected,
+      where: s.call ? `${s.call.method} ${s.call.path}` : undefined,
+      appSaid: s.message,
       shots: [],
     };
   }
@@ -1444,4 +1654,23 @@ function ruleWords(rule: unknown): string {
 if (/[\\/]server\.ts$/.test(process.argv[1] ?? "")) {
   const closed = closeOrphanRuns();
   if (closed.length) console.log(`[sheet-runs] closed ${closed.length} run(s) a stopped server left "running": ${closed.join(", ")}`);
+  // …and carries them on (19 Dec 2026: a restart no longer ends a run). Sheet and regression runs only: a Home session's
+  // run is driven by its page, a campaign resumes its own (sheetCampaign.resumeCampaigns). One at a time, newest first,
+  // after the campaign's own 15 s, and only when nothing else took the runner.
+  const carry = closed.filter((id) => { const r = loadSheetRun(id); return !!r && !/^session-/.test(r.sheet) && !campaignRunIds().has(id) && leftOf(r).length > 0; }).reverse();
+  if (carry.length) setTimeout(function next() {
+    const id = carry.shift();
+    if (!id) return;
+    if (active) { carry.unshift(id); setTimeout(next, 60_000); return; }
+    const r = continueSheetRun(id, "server restart");
+    console.log(`[sheet-runs] ${r.ok ? `carrying on ${id} after the restart: ${r.left} case(s) left` : `could not carry on ${id}: ${r.why}`}`);
+    if (carry.length) setTimeout(next, 60_000);
+  }, 25_000);
+}
+/** the sheet runs that belong to a campaign (they carry on with it) */
+function campaignRunIds(): Set<string> {
+  const ids = new Set<string>();
+  const dir = join(RUNS, "..", "sheet-campaigns");
+  try { for (const n of readdirSync(dir).filter((x) => x.endsWith(".json"))) for (const m of JSON.parse(readFileSync(join(dir, n), "utf8")).modules ?? []) for (const r of m.runIds ?? []) ids.add(r); } catch { /* none */ }
+  return ids;
 }

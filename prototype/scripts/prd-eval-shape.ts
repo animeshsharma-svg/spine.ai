@@ -1,5 +1,5 @@
 /**
- * THE SHAPE OF A GENERATED SUITE (15 Dec 2026, benchmark PRD): checks counted in code, no AI call, so they run on
+ * THE SHAPE OF A GENERATED SUITE (15 Dec 2026, GEMSL benchmark): checks counted in code, no AI call, so they run on
  * any saved eval report too (`prd-eval.ts --fixture <name> --shape <report.json>`).
  *
  *   runnable recall      golden cases fully covered by at least one case QA can run alone (no dev harness, not blocked)
@@ -11,7 +11,12 @@
  *   variant gaps         for "for each" variants (tabs, request types…): a check one variant has and another lacks
  *   sort cases as Edge   plain number / date / text sorting labelled Edge (it is Positive)
  *   priority inversions  a scenario group whose edge / negative case outranks its core happy-path case
+ *   max variants         the most variants one case runs (auction 15: at most 5)
+ *   E2E per flow         an "End-to-end: …" case for each main flow (fixture flows.json / --flows; auction 16)
+ *   invented names       Client / Tenant / Org lines in test data the PRD does not name (auction 18)
+ *   floor at P0          isolation / access and concurrency cases at P0 (auction 21: 100%); all floor kinds too
  */
+import { variantCount, isE2E, dropInventedOrgs, floorWhy } from "../src/prd/caseText.js";
 
 export const HARNESS_TAG = "[needs dev harness]";
 const RANK: Record<string, number> = { P0: 0, P1: 1, P2: 2 };
@@ -28,6 +33,7 @@ export interface ShapeCase {
   type?: string;
   harness?: string;
   status?: string;
+  preconditions?: string;
 }
 export interface ShapeMatch {
   gold: string;
@@ -52,7 +58,7 @@ const groupOf = (c: ShapeCase) => c.scenarioId || c.id.replace(/\.\d+$/, "");
 /** Words that make a harness case a database re-check of a screen case: dropped before titles are compared. */
 const DB_WORDS = /\b(?:db|database|records?|rows?|stored|persisted|backend|query|queries|sql|api|server|data ?source|matches|match|agree|agrees|against|confirm(?:s|ed)?|verif(?:y|ies|ied)|check(?:s|ed)?)\b/gi;
 
-export const PLACEHOLDER = /<[^<>\n]{2,80}>|\(to confirm\)|\bTBD\b|\bTODO\b/i;
+export const PLACEHOLDER = /<[^<>\n]{2,80}>|\(to confirm\)|\bTBD\b|\bTODO\b|[•●]{2,}|[■\u25A0\uFFFD]/i;
 const SORTING = /\bsort(?:s|ed|ing)?\b|\bascending\b|\bdescending\b|\border(?:ed)? by\b/i;
 /** Sorting that IS an edge: blanks, ties, mixed or odd values, many pages, races. */
 const SORT_EDGE = /\b(?:blank|empty|null|missing|tie|ties|equal|same value|duplicate|mixed|special char|unicode|negative|zero|decimal|leading zero|pagination|next page|across pages|race|while loading|stale|time ?zone)\b/i;
@@ -106,7 +112,7 @@ export function variantGaps(cases: ShapeCase[], variants: string[]): Array<{ var
   return out;
 }
 
-export function shapeOf(cases: ShapeCase[], matches: ShapeMatch[], opts: { variants?: string[]; cap?: number } = {}) {
+export function shapeOf(cases: ShapeCase[], matches: ShapeMatch[], opts: { variants?: string[]; cap?: number; flows?: string[]; prdText?: string } = {}) {
   const n = cases.length;
   const byId = new Map(cases.map((c) => [c.id, c]));
   const runnableCase = (id: string) => {
@@ -137,7 +143,10 @@ export function shapeOf(cases: ShapeCase[], matches: ShapeMatch[], opts: { varia
   // a group whose last case number is exactly the cap (TC-03.10) is the cap's fingerprint, even after merges
   const capped = [...groups].filter(([, cs]) => Math.max(...cs.map((c) => Number(c.id.match(/\.(\d+)$/)?.[1] ?? 0))) === cap).map(([g]) => g);
 
-  const variants = variantsIn(cases, opts.variants);
+  // the fixture's own variants when it names them; read from the cases only when that list is short — a "Repeat for
+  // each" line that carries fixtures ("FR-22: VA 1,000.00; …") is not a list of tabs (auction: 147 "variants")
+  const derived = variantsIn(cases);
+  const variants = opts.variants?.length ? variantsIn([], opts.variants) : derived.length <= 8 ? derived : [];
   const gaps = variantGaps(cases, variants);
 
   const sortAsEdge = cases.filter((c) => c.type === "Edge" && SORTING.test(`${title(c)} ${(c.steps ?? []).join(" ")}`) && !SORT_EDGE.test(`${title(c)} ${c.expected ?? ""}`)).map((c) => c.id);
@@ -151,8 +160,28 @@ export function shapeOf(cases: ShapeCase[], matches: ShapeMatch[], opts: { varia
     if (edge) inversions.push({ group: g, core: core.id, corePriority: core.priority ?? "?", edge: edge.id, edgePriority: edge.priority ?? "?" });
   }
 
+  // 15. the most variants one case runs
+  const variantRuns = cases.map((c) => ({ id: c.id, n: variantCount(c.testData) })).sort((a, b) => b.n - a.n);
+  const overCap = variantRuns.filter((v) => v.n > 5);
+  // 16. an end-to-end case per main flow: its title names every word of the flow
+  const e2e = cases.filter((c) => isE2E(c));
+  const flows = (opts.flows ?? []).map((f) => ({ flow: f, ids: e2e.filter((c) => toks(f).every((w) => toks(title(c)).includes(w))).map((c) => c.id) }));
+  // 18. client / tenant / org names the PRD does not give
+  const invented = opts.prdText ? dropInventedOrgs(cases.map((c) => ({ id: c.id, testData: c.testData ?? "", preconditions: c.preconditions })), opts.prdText).log : [];
+  // 21. the floor: isolation / access and races at P0 (the target), and every floor kind
+  const floor = cases.map((c) => ({ c, why: floorWhy({ scenario: title(c), expected: c.expected, type: c.type }) })).filter((x) => x.why);
+  const secConc = floor.filter((x) => /isolation|concurrency/.test(x.why));
+  const share = (xs: typeof floor) => (xs.length ? xs.filter((x) => x.c.priority === "P0").length / xs.length : 1);
+
   return {
     metrics: {
+      maxVariants: variantRuns[0]?.n ?? 0,
+      casesOver5Variants: overCap.length,
+      e2eCases: e2e.length,
+      e2eFlowsMissing: flows.filter((f) => !f.ids.length).length,
+      inventedNames: invented.length,
+      secConcAtP0: share(secConc),
+      floorAtP0: share(floor),
       runnableRecall: matches.length ? (full.length - onlyHarness.length) / matches.length : 0,
       onlyHarnessGolden: onlyHarness.length,
       harnessShare: n ? harness.length / n : 0,
@@ -166,6 +195,10 @@ export function shapeOf(cases: ShapeCase[], matches: ShapeMatch[], opts: { varia
       priorityInversions: inversions.length,
     },
     lists: {
+      overCap,
+      e2eFlows: flows,
+      inventedNames: invented,
+      floorNotP0: floor.filter((x) => x.c.priority !== "P0").map((x) => ({ id: x.c.id, priority: x.c.priority, why: x.why })),
       onlyHarnessGolden: onlyHarness.map((m) => ({ gold: m.gold, ids: m.ids })),
       harnessTwins: twins,
       placeholders,

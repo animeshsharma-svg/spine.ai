@@ -1,0 +1,61 @@
+{
+ "meta": {
+  "caseId": "DUTC-SET-004",
+  "title": "Prepare QA Dutch Auction Draft with all required details",
+  "sig": "47d2b21b55a4",
+  "group": "DUTC-SET",
+  "sheet": "gen-s-mxramnxdzmzx",
+  "compiledAt": "2026-12-17T08:51:14.510Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Execute and verify the original creation and draft-saving workflow; the prepared state already exists and disallows creation, scheduling, invitation and draft-saving steps.",
+   "Retain both Product A and Product B with their distinct quantities, delivery locations, available quantities, prices and totals, and verify Gross Total INR 1,550 with no additional charges; the prepared state contains only one line item.",
+   "Establish and verify the exact draft audience of QA_Platform Vendor 1, QA_Platform Vendor 2 and QA_Platform Vendor 3, including mandatory invitation fields and exclusion of QA_Platform Vendor 4; the fixed prepared audience does not establish these conditions.",
+   "Set and verify the saved absolute schedule of 9 December 2026, 10:00–11:00 in the confirmed company time zone.",
+   "Verify every saved Dutch configuration field against the confirmed valid values, which the case does not specify and no catalog assertion reads comprehensively.",
+   "Retain and verify the unspecified template default terms plus the additional delivery clause.",
+   "Verify that the draft is independent of QA Dutch Auction Live; the prepared state provides no comparison or independence assertion."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: Execute and verify the original creation and draft-saving workflow; the prepared state already exists and disallows creation, scheduling, invitation and draft-saving steps.; Retain both Product A and Product B with their distinct quantities, delivery locations, available quantities, prices and totals, and verify Gross Total INR 1,550 with no additional charges; the prepared state contains only one line item.; Establish and verify the exact draft audience of QA_Platform Vendor 1, QA_Platform Vendor 2 and QA_Platform Vendor 3, including mandatory invitation fields and exclusion of QA_Platform Vendor 4; the fixed prepared audience does not establish these conditions.; Set and verify the saved absolute schedule of 9 December 2026, 10:00–11:00 in the confirmed company time zone.; Verify every saved Dutch configuration field against the confirmed valid values, which the case does not specify and no catalog assertion reads comprehensively.; Retain and verify the unspecified template default terms plus the additional delivery clause.; Verify that the draft is independent of QA Dutch Auction Live; the prepared state provides no comparison or independence assertion."
+  ],
+  "source": "llm",
+  "steps": 3,
+  "stepNames": [
+   "open_prepared",
+   "expect_text",
+   "expect_text"
+  ],
+  "state": "dutch",
+  "screen": "summary",
+  "ms": 0
+ },
+ "plan": {
+  "title": "DUTC-SET-004 — Dutch auction draft readiness",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "summary"
+    },
+    "note": "Open the already-prepared Dutch auction draft, as required by the prepared-state override."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "QA Dutch Auction Draft"
+    },
+    "note": "Assert that the prepared event has the requested draft identity rather than the live event's title."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Draft"
+    },
+    "note": "Assert visible evidence that the event remains unpublished; this does not prove that all requested details were saved."
+   }
+  ]
+ }
+}

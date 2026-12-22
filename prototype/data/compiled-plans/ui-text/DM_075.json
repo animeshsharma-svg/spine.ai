@@ -1,0 +1,124 @@
+{
+ "meta": {
+  "caseId": "DM_075",
+  "title": "Two lines of 150 (299 left) each count the other.",
+  "group": "DM_075",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:06:13.155Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Identify the intended KFIN Draft invoice or supply its invoice PDF; the case provides quantities but no invoice identifier or upload file.",
+   "unconfirmed label \"Mismatched\" in an absence check (expect_count) — a name the product does not use is always absent, so this proves nothing until the label is confirmed"
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "coverage partial: unconfirmed label \"Mismatched\" in an absence check (expect_count) — a name the product does not use is always absent, so this proves nothing until the label is confirmed",
+   "can only test part of this — no step for: Identify the intended KFIN Draft invoice or supply its invoice PDF; the case provides quantities but no invoice identifier or upload file."
+  ],
+  "source": "llm",
+  "steps": 11,
+  "stepNames": [
+   "click",
+   "ask_tester",
+   "do_on_screen",
+   "wait",
+   "press",
+   "expect_count",
+   "do_on_screen",
+   "wait",
+   "press",
+   "expect_count",
+   "expect_count"
+  ],
+  "ms": 33599
+ },
+ "plan": {
+  "title": "DM_075 — Invoice lines share remaining quantity",
+  "steps": [
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoices"
+    },
+    "note": "Open Invoices in the existing QA buyer session without changing company or identity."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Identify the KFIN Draft invoice on PO-RQ with two lines of 150 on PO Line A, or provide its invoice PDF if it must be created."
+    },
+    "note": "Resolve the case's missing invoice identity or file without guessing an upload fixture."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the identified KFIN Draft invoice, or create it using the provided PDF or an available manual invoice flow; stop on its line-item screen showing two lines on PO Line A with Quantity Invoiced 150 each and verify PO-RQ has 299 left."
+    },
+    "note": "Reach and verify the specified starting invoice using the buyer's available controls."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 10
+    },
+    "note": "Allow the initial matching calculation to settle."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh the invoice page as requested."
+   },
+   {
+    "step": "expect_count",
+    "args": {
+     "text": "Mismatched",
+     "within": "table",
+     "count": 2
+    },
+    "note": "Assert both invoice lines are initially Mismatched."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On the open invoice, change only Line 2's Quantity Invoiced from 150 to 149 and save; stop on the invoice line-item screen showing Line 1 at 150 and Line 2 at 149."
+    },
+    "note": "Edit the second line without inventing a row selector or save-control label."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 10
+    },
+    "note": "Allow matching to recalculate after saving."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh to check persisted matching results."
+   },
+   {
+    "step": "expect_count",
+    "args": {
+     "text": "Mismatched",
+     "within": "table",
+     "count": 0
+    },
+    "note": "Assert neither line remains Mismatched."
+   },
+   {
+    "step": "expect_count",
+    "args": {
+     "text": "Matched",
+     "within": "table",
+     "count": 2
+    },
+    "note": "Assert both lines now read Matched, including the unchanged first line."
+   }
+  ]
+ }
+}

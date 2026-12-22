@@ -11,6 +11,7 @@ import { addSheetCases, importSheetBuffer, listSheets, removeSheetCases, renameS
 import { existingFor, sameTitle } from "../agents/deriveCases.js";
 import { advance, updateSession, type Session } from "./store.js";
 import type { Understanding } from "./understanding.js";
+import { record, type FeedbackEntry } from "../learn/caseFeedback.js";
 
 export interface ReviewState {
   sheet: string;
@@ -40,10 +41,24 @@ export function reviewState(s: Session): ReviewState {
 const EDITABLE = new Set(["title", "role", "portal", "preconditions", "configs", "testData", "steps", "expected", "priority", "testType", "module", "scenario", "why", "source"]);
 
 /** Patch the cells of one generated case; steps may come as an array or as numbered lines. */
+/** The feature this session writes for: the scope its review is kept under (learn/caseFeedback.ts). */
+export function reviewScope(s: Session): { scope: string; module: string } {
+  const card = s.understanding as unknown as Understanding | undefined;
+  const title = card?.title ?? s.name;
+  return { scope: `session:${slug(title)}`, module: String((card as any)?.module ?? title) };
+}
+const keepReview = (s: Session, e: Omit<FeedbackEntry, "scope" | "module" | "at">) => {
+  try { record({ ...reviewScope(s), ...e }); } catch (err) { console.warn(`[review] not kept: ${(err as Error).message}`); }
+};
+
 export function editCase(s: Session, id: string, patch: Record<string, unknown>): SheetCase | null {
   const sheet = genSheet(s);
   const c = sheetCases(sheet).find((x) => x.id.toUpperCase() === id.toUpperCase());
   if (!c) return null;
+  // a generated case reworded by the tester: the next write writes it their way (an uploaded one is "added" already)
+  const nt = patch.title !== undefined ? String(patch.title ?? "").trim() : c.title;
+  const ne = patch.expected !== undefined ? String(patch.expected ?? "").trim() : c.expected;
+  if (!/^uploaded/.test(c.scenario ?? "") && (nt !== c.title || ne !== c.expected)) { const { sheet: _s, id: _id, ...kept } = c; keepReview(s, { kind: "edited", title: c.title, expected: c.expected, now: { title: nt, expected: ne }, case: kept as unknown as Record<string, unknown> }); }
   const next: SheetCase = { ...c };
   for (const [k, v] of Object.entries(patch)) {
     if (!EDITABLE.has(k)) continue;
@@ -55,7 +70,11 @@ export function editCase(s: Session, id: string, patch: Record<string, unknown>)
   return next;
 }
 
-export function dropCases(s: Session, ids: string[]): number {
+export function dropCases(s: Session, ids: string[], reasons: Record<string, string> = {}): number {
+  const want = new Set(ids.map((x) => x.toUpperCase()));
+  for (const c of sheetCases(genSheet(s)).filter((x) => want.has(x.id.toUpperCase()))) {
+    keepReview(s, { kind: "rejected", title: c.title, expected: c.expected, reason: reasons[c.id] ?? reasons[c.id.toUpperCase()] });
+  }
   const n = removeSheetCases(genSheet(s), ids);
   updateSession(s, (f) => { const prev = (f.review as any) ?? {}; f.review = { ...prev, dropped: Number(prev.dropped ?? 0) + n }; });
   return n;
@@ -80,6 +99,11 @@ export function mergeSheet(s: Session, name: string, data: string): { added: She
     added.push(row);
   }
   if (added.length) addSheetCases(added.map(({ sheet: _sheet, ...r }) => r), sheet);
+  // the tester's own cases: the next write keeps them and does not repeat them
+  for (const c of added) {
+    const { sheet: _s, id: _id, ...kept } = c;
+    keepReview(s, { kind: "added", title: c.title, expected: c.expected, addedId: `${s.id}-${c.source ?? c.id}`.replace(/[^\w.-]+/g, "-").slice(0, 80), case: kept as unknown as Record<string, unknown> });
+  }
   removeSheetCases(info.id, incoming.map((c) => c.id));
   updateSession(s, (f) => { const prev = (f.review as any) ?? {}; f.review = { ...prev, merged: Number(prev.merged ?? 0) + added.length, duplicatesSeen: Number(prev.duplicatesSeen ?? 0) + duplicates.length }; });
   return { added, duplicates };

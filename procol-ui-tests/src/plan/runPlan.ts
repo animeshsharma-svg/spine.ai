@@ -1,5 +1,6 @@
 import { Download, Page, expect, test, type Locator } from "@playwright/test";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { fillRecordLines, hasRecordLines } from "../helpers/recordLines.js";
+import { mkdtempSync, readFileSync, existsSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { EventsPage } from "../pages/EventsPage.js";
@@ -108,6 +109,28 @@ async function bidderEmail(want?: unknown): Promise<string> {
   } else if (!invitedVendors.length) {
     // No invite step recorded who is on the event: the profile's vendor, as before.
     pool = [{ name: "the profile's vendor", email: CONFIG.vendorEmail }];
+    // A case with no event that names its vendor ("As the vendor on the vendor portal" of Internal Procol Vendor —
+    // KFIN Document Match, 17 Dec 2026: invoices and POs, no event) signs in as THAT vendor of the client, found by
+    // name among the client's vendors with a login — the profile's vendor was a different company and every
+    // vendor-side case stopped at step 1.
+    // no vendor named: the client's own portal vendor (config/portal-vendors.json), when it has one
+    if (!want) {
+      try {
+        const j = JSON.parse(readFileSync(new URL("../../config/portal-vendors.json", import.meta.url), "utf8"));
+        const v = j[String(Number(process.env.COMPANY_ID) || "")];
+        if (typeof v === "string" && v.trim()) want = v.trim();
+      } catch {
+        /* no file: the profile's vendor, as before */
+      }
+    }
+    if (want && typeof want !== "number" && !/^\d+$/.test(String(want))) {
+      const cid = Number(process.env.COMPANY_ID) || null;
+      const failed = failedVendorEmails(cid);
+      const known = [...(await vendorLogins()), ...learnedVendorLogins(cid).map((v) => ({ name: v.name, email: v.email }))].filter((v) => !failed.has(v.email.toLowerCase()));
+      const w = String(want).trim().toLowerCase();
+      const named = known.filter((v) => v.name.trim().toLowerCase() === w || v.email.toLowerCase() === w);
+      if (named.length) pool = [...named, ...pool];
+    }
   } else {
     // The client's vendors with a login (the database), plus logins earlier runs
     // learned (the Vendors module, or the tester) — minus ones that failed before.
@@ -1397,7 +1420,11 @@ async function switchPortal(s: RunState, to: "buyer" | "vendor", vendor?: unknow
   else if (!named && biddersUsed.length) email = biddersUsed[biddersUsed.length - 1];
   else if (!named && s.context.vendorEmail) email = String(s.context.vendorEmail);
   else email = await bidderEmail(named || undefined);
-  const vendorCtx = await browser.newContext();
+  // one vendor sign-in for many cases (Aanya, 16 Dec: "dont logout and login again and again"): the portal's own
+  // signed-in state is kept after a sign-in and reused for 8 hours, so the emailed code is asked once, not per case
+  const vendorState = joinInv(process.cwd(), ".plans", `vendor-signed-in-${email.replace(/[^\w.@-]+/g, "_")}-${new URL(CONFIG.vendorUrl).host}.json`);
+  const vendorSaved = (() => { try { return existsSync(vendorState) && Date.now() - statSync(vendorState).mtimeMs < 8 * 60 * 60_000; } catch { return false; } })();
+  const vendorCtx = await browser.newContext(vendorSaved ? { storageState: vendorState } : {});
   const vendorPage = await vendorCtx.newPage();
   shareObserver(buyerPage, vendorPage);
   installSpotlight(vendorPage, joinInv(process.cwd(), "evidence", (process.env.QA_RUN_ID ?? `plan-${Date.now().toString(36)}`).replace(/[^\w.-]+/g, "_")));
@@ -1406,7 +1433,17 @@ async function switchPortal(s: RunState, to: "buyer" | "vendor", vendor?: unknow
   let how = "";
   try {
     await portal.goto();
-    how = await portal.login(email);
+    // a kept sign-in: the portal's home opens without /login, no code needed
+    if (vendorSaved) {
+      await vendorPage.goto(`${CONFIG.vendorUrl.replace(/\/$/, "")}/`, { ...NAV, timeout: Math.max(NAV.timeout, 150_000) }).catch(() => {});
+      await vendorPage.waitForTimeout(6000);
+    }
+    if (vendorSaved && !vendorPage.url().includes("/login")) how = "the sign-in kept from the last case";
+    else {
+      if (!vendorPage.url().includes("/login")) await portal.goto();
+      how = await portal.login(email);
+    }
+    await vendorCtx.storageState({ path: vendorState }).catch(() => {});
   } catch (e) {
     await side.stop().catch(() => {});
     await vendorCtx.close().catch(() => {});
@@ -1510,6 +1547,36 @@ async function vendorOpenEvent(s: RunState, a: Record<string, unknown>): Promise
 /** A goal that is the vendor's — the supplier portal, a vendor's sign-in or bid — never done in the buyer's browser. */
 const VENDOR_GOAL = /\b(vendor|supplier)s?\b[^.]*\b(log ?in|sign ?in|login|portal|bid)\b|\b(log ?in|sign ?in|login)\b[^.]*\b(as|with)\b[^.]*\b(vendor|supplier)\b|\bvendor portal\b/i;
 
+/**
+ * THE VENDOR'S DOCUMENTS (17 Dec 2026, KFIN Document Match): Supplier Hub's top bar is Events / Business Partners /
+ * Help Centre — there is no "Invoices". A vendor's invoices, POs and credit notes are tabs of the client's page:
+ * Business Partners → "Client Details" on the client's card → Credit Note | Invoice | Purchase Order (Aanya: "this is
+ * what you have to do"). A click on "Invoices" / "Purchase Orders" / "Credit Notes" on the vendor portal goes there.
+ */
+const VENDOR_DOC_TAB: Array<[RegExp, string]> = [
+  [/^\s*invoices?\s*$/i, "Invoice"],
+  [/^\s*purchase\s+orders?\s*$|^\s*pos?\s*$/i, "Purchase Order"],
+  [/^\s*credit\s+notes?\s*$/i, "Credit Note"],
+];
+export async function vendorDocsTab(page: Page, tab: string): Promise<string> {
+  const tabLoc = () => page.getByRole("tab", { name: new RegExp(`^\\s*${tab}\\s*$`, "i") }).filter({ visible: true }).first();
+  if (!(await tabLoc().count().catch(() => 0))) {
+    await page.getByText(/^\s*Business Partners\s*$/i).filter({ visible: true }).first().click({ timeout: 15_000 });
+    await page.waitForLoadState("domcontentloaded").catch(() => {});
+    const details = page.getByRole("button", { name: /Client Details/i }).filter({ visible: true });
+    await details.first().waitFor({ state: "visible", timeout: 20_000 });
+    // the client this run tests, when the vendor deals with several (its card carries the client's name)
+    const client = String(process.env.COMPANY_NAME ?? "").trim();
+    const card = client ? page.locator("div", { hasText: client }).filter({ has: page.getByRole("button", { name: /Client Details/i }) }).last() : null;
+    const btn = card && (await card.count().catch(() => 0)) ? card.getByRole("button", { name: /Client Details/i }).first() : details.first();
+    await btn.click({ timeout: 10_000 });
+    await tabLoc().waitFor({ state: "visible", timeout: 20_000 });
+  }
+  await tabLoc().click({ timeout: 10_000 });
+  await page.waitForTimeout(2_000);
+  return `opened the vendor's ${tab} tab (Business Partners → Client Details → ${tab})`;
+}
+
 async function runStep(s: RunState, step: PlanStep): Promise<string | undefined> {
   // "<stamp>" in any step's words is this run's one stamp (a product named "QA DPO Spare <stamp>" by fill_required
   // and searched for later by the same name, 4 Dec 2026)
@@ -1519,6 +1586,11 @@ async function runStep(s: RunState, step: PlanStep): Promise<string | undefined>
   const known: Record<string, unknown> = { ...(s.context?.values ?? {}), eventGroupUuid: s.context?.eventGroupUuid, stageUuid: s.context?.stageUuid };
   const fill = (v: unknown): unknown => (typeof v === "string" ? v.replace(/\{([A-Za-z][\w]*)\}/g, (m, k) => (known[k] !== undefined && known[k] !== null && known[k] !== "" ? String(known[k]) : m)) : v);
   if (step.args) for (const k of Object.keys(step.args)) step.args[k] = fill(step.args[k]);
+  if (s.portal?.on === "vendor" && step.step === "click") {
+    const words = String(step.args?.text ?? step.args?.name ?? step.args?.label ?? "");
+    const tab = VENDOR_DOC_TAB.find(([re]) => re.test(words))?.[1];
+    if (tab) return vendorDocsTab(s.portal.page, tab);
+  }
   // "Vendor A" / "Vendor B" / "Vendor C" are the house placeholders for the QA test vendors (caseStyle.ts; the guided
   // session's generator writes nothing else since 19 Nov). They are never a company's name: the screen shows the real
   // one, so "Vendor A" on screen failed and an invite of "Vendor A" fell through to the product's suggestions
@@ -2706,18 +2778,25 @@ async function runStep(s: RunState, step: PlanStep): Promise<string | undefined>
         if (questionnaire && !sheet) return "no line items entered: this single-stage RFP's template is a questionnaire, with no price sheet to add products to";
         // The single-stage sheet takes one product row typed in place; the
         // journey that publishes single-stage events does exactly this.
-        await s.single.fillFirstLineItem(String(a.product ?? a.search ?? "a"), a.quantity !== undefined ? String(a.quantity) : undefined, a.location !== undefined ? String(a.location) : undefined);
+        // EVERY ROW THE CASE ASKS FOR (15 Dec, Home quick check: "Add the two intended line items" filled row 1 only,
+        // then row 2's check read an empty Product and the flow was called broken). The sheet keeps a blank row under
+        // the last filled one; each product named (a.products) goes on its own row, else a different product per row.
+        const wanted0 = Math.max(1, asInt(a.count, Array.isArray(a.products) ? (a.products as unknown[]).length : 1));
+        const named = Array.isArray(a.products) ? (a.products as unknown[]).map(String) : [];
+        for (let r = 0; r < wanted0; r++) {
+          const what = named[r] ?? (r === 0 ? String(a.product ?? a.search ?? "a") : "a");
+          await s.single.fillLineItem(r, what, a.quantity !== undefined ? String(a.quantity) : undefined, a.location !== undefined ? String(a.location) : undefined);
+        }
         // Required cells the typed-in-place fill left empty (13 Nov, SRC-AUC-008: Delivery location, Price and
         // Quantity Available stayed blank on the Buy template and Publish said "Sheet partially filled") are
         // completed by their column header: a location from the company's own list, a number elsewhere.
         const completed = await completeRequiredCells(s).catch(() => [] as string[]);
         if (completed.length) console.log(`[single-stage] completed required cell(s) by header: ${completed.join(", ")}`);
-        s.lineItemsAdded = 1;
+        s.lineItemsAdded = wanted0;
         const ranges = await s.single.fillRangeCells();
         if (ranges) console.log(`[single-stage] filled ${ranges} traffic-light range cell(s) on the line item`);
-        const wanted = asInt(a.count, 1);
-        return wanted > 1
-          ? `1 line item filled in the single-stage sheet (the case asked for ${wanted}; this screen's sheet takes one product row per flow here)`
+        return wanted0 > 1
+          ? `${wanted0} line items filled in the single-stage sheet, one product per row`
           : `1 line item filled in the single-stage sheet${a.quantity !== undefined ? ` (quantity typed and read back: ${a.quantity})` : ""}${a.location !== undefined ? ` (delivery location: ${a.location})` : ""}`;
       }
       const count = asInt(a.count, 1);
@@ -2813,8 +2892,24 @@ async function runStep(s: RunState, step: PlanStep): Promise<string | undefined>
         }
         s.widgets = {};
       }
+      // a record with a line grid (a PO's "PO Line Item"): its lines' required cells are mandatory fields too (16 Dec)
+      let linesSaid = "";
+      if (await hasRecordLines(s.page)) {
+        const lr = await fillRecordLines(s.page);
+        if (lr.filled.length) linesSaid = `; ${lr.filled.length} required line cell(s) filled on ${lr.rows} line(s)`;
+        if (lr.left.length) all.left.push(...lr.left);
+      }
       const opened = named ? `opened “${named.opened}”${named.saved ? " and saved it" : ""}; ` : "";
-      return opened + (sweepSaid(all) || "no mandatory field was left empty on screen");
+      return opened + (sweepSaid(all) || "no mandatory field was left empty on screen") + linesSaid;
+    }
+    case "fill_record_lines": {
+      // A record's line grid filled directly (helpers/recordLines.ts): the explorer took ~80 AI turns for 2 PO lines.
+      const values = a.values && typeof a.values === "object" ? Object.fromEntries(Object.entries(a.values as Record<string, unknown>).map(([k, v]) => [k, String(v ?? "")])) : undefined;
+      const count = a.count === undefined ? undefined : Number(a.count);
+      const lr = await fillRecordLines(s.page, { ...(count ? { count } : {}), ...(values ? { values } : {}), ...(a.tab ? { tab: String(a.tab) } : {}) });
+      if (count && lr.rows < count) throw new Error(`the record has ${lr.rows} line(s), not ${count}: New did not add a line every time`);
+      if (lr.left.length) throw new Error(`required line cell(s) still empty after filling and checking the saved record: ${lr.left.join(", ")}`);
+      return `${lr.rows} line(s)${lr.added ? ` (${lr.added} added)` : ""}; every required cell filled and kept by the record${lr.filled.length ? ` — ${lr.filled.length} cell(s) filled` : ""}`;
     }
     case "fill_questionnaires": {
       if (await isSingleStageScreen(s)) {
@@ -3865,9 +3960,10 @@ async function runStep(s: RunState, step: PlanStep): Promise<string | undefined>
       // ("14 December 2026 06:28 PM") — and the window must be the asked minutes
       const asked = Number((s as any).askedMinutes ?? 0);
       if (asked > 0) {
-        const D = /(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})\s+(\d{1,2}):(\d{2})\s*([AP]M)/g;
+        // 15 Dec (own flow on PROCOL DEMO): the table can show 24-hour times ("15 December 2026 17:58") — AM/PM is optional
+        const D = /(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})\s+(\d{1,2}):(\d{2})(?:\s*([AP]M))?/gi;
         const MON = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
-        const at = (x: RegExpExecArray) => { let h = Number(x[4]) % 12; if (/pm/i.test(x[6])) h += 12; return Date.UTC(Number(x[3]), MON.indexOf(x[2].slice(0, 3).toLowerCase()), Number(x[1]), h, Number(x[5])) / 60000; };
+        const at = (x: RegExpExecArray) => { let h = x[6] ? Number(x[4]) % 12 : Number(x[4]); if (x[6] && /pm/i.test(x[6])) h += 12; return Date.UTC(Number(x[3]), MON.indexOf(x[2].slice(0, 3).toLowerCase()), Number(x[1]), h, Number(x[5])) / 60000; };
         let row = "";
         for (let i = 0; i < 8; i++) {
           if (i) await s.page.waitForTimeout(1_500);
@@ -4041,7 +4137,21 @@ async function runStep(s: RunState, step: PlanStep): Promise<string | undefined>
       // THE VENDOR'S PART IS NEVER DONE IN THE BUYER'S BROWSER (6 Nov, plan-mw57y3sv: "login with the vendor who's
       // invited" became an on-screen goal here and signed the buyer out of this very page). A goal about signing in
       // as a vendor, the supplier portal or a vendor's bid is place_bid's: it opens a browser of its own.
-      if (VENDOR_GOAL.test(goal)) {
+      // 16 Dec 2026 (KFIN Document Match, DM_001): "Open any vendor invoice in the current buyer portal session" matched
+      // VENDOR_GOAL ("vendor … portal") and became a BID as a random event vendor (amd@gmail.com, a code emailed to a real
+      // vendor). Now: a goal that names the buyer's side stays here; on the supplier portal already, the goal is done
+      // there; vendor work that is not about an event (a PO, an invoice) signs in as the vendor the goal names and is done
+      // on that portal. Only an event's vendor part (a bid, a quote, the event) is still place_bid's.
+      const buyerSide = /\b(buyer|client|kfin)('s)?\s+(portal|console|side|session|screen|copy)\b|\bas the buyer\b/i.test(goal);
+      const eventPart = /\b(bids?|quotes?|quotations?|events?|rfq|rfp|auctions?|counter ?offers?)\b/i.test(goal);
+      if (s.portal?.on === "vendor" && !buyerSide) {
+        console.log(`[plan] “${goal.slice(0, 80)}” — on the supplier portal as ${s.portal.email}, doing it there`);
+      } else if (VENDOR_GOAL.test(goal) && !buyerSide && !eventPart) {
+        const named = goal.match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/)?.[0];
+        if (!named) throw new Error(`could not tell: “${goal.slice(0, 120)}” is the vendor's part but names no vendor login — add switch_portal{to:"vendor", vendor:<email>} before it`);
+        console.log(`[plan] “${goal.slice(0, 80)}” is the vendor's part — signing in to the supplier portal as ${mask(named)} and doing it there`);
+        await switchPortal(s, "vendor", named);
+      } else if (VENDOR_GOAL.test(goal) && !buyerSide) {
         console.log(`[plan] “${goal.slice(0, 80)}” is the vendor's part — doing it as place_bid in a vendor browser; the buyer stays signed in`);
         return runStep(s, { step: "place_bid", args: {} });
       }
@@ -4436,7 +4546,21 @@ async function prStep(s: RunState, name: string, a: Record<string, unknown>): Pr
         }
       }
       const row = a.pr ? rows.filter({ hasText: String(a.pr) }).first() : rows.filter({ hasText: OURS }).first();
-      expect(await visibleNow(row), a.pr ? `no PR “${a.pr}” on this tab` : "no line of a QA team PR (\"QA_Platform …\") on this page of the tab — other people's PRs are never ticked").toBe(true);
+      // A NAMED PR NOT ON THE FIRST PAGE (15 Dec, own flow FLOW-OHKCSM: PR 0100000184 is open, but the Open tab holds
+      // 1,398 PRs and only page 1 was looked at): search the list for it — the Search button (Shift+F) at the top right.
+      if (a.pr && !(await visibleNow(row, 5_000))) {
+        const opener = page.getByRole("button", { name: /^\s*search\b/i }).or(page.getByText(/^\s*Search\s*$/)).filter({ visible: true }).first();
+        await opener.click({ timeout: 5_000 }).catch(() => page.keyboard.press("Shift+F").catch(() => {}));
+        const box = page.locator('input[placeholder*="earch" i], input[type="search"]').filter({ visible: true }).first();
+        if (await visibleNow(box, 5_000)) {
+          await box.fill(String(a.pr));
+          await box.press("Enter").catch(() => {});
+          console.log(`[plan] PR ${a.pr} was not on page 1 of the tab — searched the list for it`);
+          await page.waitForTimeout(1_500);
+          await page.locator('tr[data-row-key] a[href*="/purchase-requisitions/"]').first().waitFor({ state: "visible", timeout: 30_000 }).catch(() => {});
+        }
+      }
+      expect(await visibleNow(row), a.pr ? `no PR “${a.pr}” on this tab (searched the list too)` : "no line of a QA team PR (\"QA_Platform …\") on this page of the tab — other people's PRs are never ticked").toBe(true);
       const box = row.locator("input[type='checkbox']").first();
       await box.check({ force: true }).catch(async () => {
         await row.locator(".ant-checkbox-wrapper, .ant-checkbox, label").first().click();
@@ -5111,6 +5235,12 @@ export async function runPlan(page: Page, plan: TestPlan): Promise<PlanResult> {
   }
   // The supplier portal, when a step opened one: its last frame stays in the stream, the browser closes.
   if (s.portal) {
+    // a case that ended on the vendor portal shows THAT screen as its "After" picture, not the buyer's idle dashboard
+    // (17 Dec 2026, DM_001: the vendor invoice was checked, the report's last picture was KFIN's home page)
+    if (s.portal.on === "vendor") {
+      const dir = join(process.cwd(), "evidence", String(process.env.QA_RUN_ID ?? "plan").replace(/[^\w.-]+/g, "_"));
+      await s.portal.page.screenshot({ path: join(dir, "vendor-end.png") }).catch(() => {});
+    }
     await s.portal.side.stop().catch(() => {});
     await s.portal.ctx.close().catch(() => {});
     s.page = s.portal.buyer.page;

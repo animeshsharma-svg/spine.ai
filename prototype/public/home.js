@@ -881,6 +881,33 @@
    * accessibility tree, clicks by its refs, text/value checks, console and failed-call notes
    * (procol-ui-tests/src/explore/ariaView.ts). Machine-wide, for runs started after the click.
    */
+  /**
+   * "Unattended runs" (19 Dec 2026, Aanya: "i cant sit here and monitor it"): on, no run waits for a person — a
+   * question gives up at once, the case keeps it, and the report lists every question together. Machine-wide.
+   */
+  function initUnattended() {
+    const btn = q$("#sb-unattended");
+    if (!btn) return;
+    const show = (s) => {
+      btn.setAttribute("aria-checked", String(!!s.on));
+      btn.title = s.on
+        ? "On: runs never wait for you. Questions are listed in the report at the end. Click when you are watching and want to answer as it runs."
+        : "Off: runs wait for your answers (2–8 minutes). Click so they never wait.";
+    };
+    fetch("/api/unattended").then((r) => (r.ok ? r.json() : null)).then((s) => s && show(s)).catch(() => {});
+    btn.addEventListener("click", async () => {
+      const on = btn.getAttribute("aria-checked") !== "true";
+      show({ on });
+      try {
+        const r = await fetch("/api/unattended", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ on }) });
+        if (!r.ok) throw new Error(String(r.status));
+        show(await r.json());
+      } catch {
+        show({ on: !on });
+      }
+    });
+  }
+
   function initPwView() {
     const btn = q$("#sb-pwview");
     if (!btn) return;
@@ -1366,6 +1393,7 @@
     initMenus();
     initAsk();
     initPwView();
+    initUnattended();
     initTypewriter();
     initClicks();
     pollBrowser();

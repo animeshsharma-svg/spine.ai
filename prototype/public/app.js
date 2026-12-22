@@ -61,7 +61,7 @@ let runStopRequested = false;
 // plan = Plan a run (public/plan.js), which replaced API automation and UI automation
 // sessions = every run kept, as sessions (public/sessions.js), which replaced Reports
 // bugs = Bugs (public/bugs.js), which replaced the bug sheet; stuck = its Stuck points and steps still needed; sheets = Test sheets
-const VIEWS = ["home", "welcome", "login", "plan", "run", "api", "ui", "journeys", "cases", "prd", "guided", "reports", "sessions", "bugs", "stuck", "crosscheck", "product", "matrix", "success", "history", "screens", "sheets", "regression", "questions", "agents"];
+const VIEWS = ["home", "welcome", "login", "plan", "run", "api", "ui", "journeys", "cases", "prd", "guided", "reports", "sessions", "bugs", "stuck", "crosscheck", "product", "matrix", "success", "history", "screens", "sheets", "regression", "questions", "agents", "workflows"];
 
 /**
  * Old addresses that now live elsewhere: the hash is rewritten, so a bookmark
@@ -2268,8 +2268,15 @@ function runApiInstruction(text, onEnd) {
     else rows.push(lastRow);
     window.spineSession?.apiCheck(lastRow);
   });
-  es.addEventListener("done", () => {
+  // each request the run makes, the moment it answers (setup included) — the Requests tab fills as it goes
+  es.addEventListener("request", (ev) => {
+    const r = JSON.parse(ev.data).request;
+    if (r) window.spineSession?.request(r);
+  });
+  es.addEventListener("done", (ev) => {
     es.close();
+    // the saved API run: the Requests tab exports it for Postman from its record
+    try { const d = JSON.parse(ev.data || "{}"); if (d.runId) window.spineSession?.apiRunSaved?.(d.runId); } catch {}
     end();
   });
   es.addEventListener("fatal", (ev) => {
@@ -2818,6 +2825,8 @@ function wireRunStream(es, write, onEnd) {
     // the sheet. Until a run finishes there is nothing to point at, which is
     // why the bar is hidden before this.
     const runId = d.runId || "";
+    // the saved run: the session's Requests tab can export it for Postman (routes/postmanExport.ts)
+    if (runId && journeyLive) window.spineSession?.apiRunSaved?.(runId);
     showReportsFor({
       label: "This run:",
       testHref: "/api/test-report" + (runId ? `?run=${encodeURIComponent(runId)}` : ""),

@@ -1,0 +1,155 @@
+{
+ "meta": {
+  "caseId": "DM_071",
+  "title": "With 0 left, a KFIN 1-qty invoice is blocked.",
+  "group": "DM_071",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:05:50.110Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The case does not identify an invoice PDF or a supported manual invoice creation method; the tester must supply one."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: The case does not identify an invoice PDF or a supported manual invoice creation method; the tester must supply one."
+  ],
+  "source": "llm",
+  "steps": 15,
+  "stepNames": [
+   "click",
+   "click",
+   "do_on_screen",
+   "ask_tester",
+   "do_on_screen",
+   "wait",
+   "press",
+   "go_to",
+   "do_on_screen",
+   "wait",
+   "press",
+   "do_on_screen",
+   "expect_text",
+   "attempt",
+   "expect_text"
+  ],
+  "ms": 40345
+ },
+ "plan": {
+  "title": "DM_071: Block invoice quantity with zero remaining",
+  "steps": [
+   {
+    "step": "click",
+    "args": {
+     "text": "Purchase Order"
+    },
+    "note": "Open purchase orders in the already signed-in buyer session."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "PO-RQ"
+    },
+    "note": "Open the existing KFIN PO from DM_070."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Verify PO-RQ Line A has PO quantity 1000, all 1000 used or received, and remaining quantity 0; stop on the PO details."
+    },
+    "note": "Check the prerequisite without creating or modifying another PO."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Supply the invoice PDF for PO-RQ, or identify the supported manual way to create this invoice."
+    },
+    "note": "Resolve the case's explicit missing invoice input without guessing a fixture."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On PO-RQ, create the invoice using the supplied PDF through Upload Invoice and save the upload drawer, or use the tester-confirmed manual creation method; stop on the PO page after invoice creation."
+    },
+    "note": "Carry out the supported invoice creation path using the supplied input."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 60
+    },
+    "note": "Allow invoice processing the time specified by the case."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh the PO page after processing."
+   },
+   {
+    "step": "go_to",
+    "args": {
+     "screen": "tab",
+     "name": "Invoice"
+    },
+    "note": "Open the PO's invoices."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the invoice just created for PO-RQ, set Line A Quantity Invoiced to 1, and save; stop on that invoice's details."
+    },
+    "note": "Enter the requested quantity on the invoice rather than on the PO or an event sheet."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 10
+    },
+    "note": "Allow mismatch recalculation."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Reload the saved invoice."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Verify the reloaded invoice's Line A shows Quantity Invoiced 1 against PO remaining quantity 0; stop with Line A visible."
+    },
+    "note": "Confirm the saved quantity and zero-remaining comparison survived refresh."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Mismatched",
+     "within": "Line A"
+    },
+    "note": "Assert the specific line's expected mismatch outcome."
+   },
+   {
+    "step": "attempt",
+    "args": {
+     "step": "click",
+     "args": {
+      "role": "button",
+      "name": "Submit Invoice"
+     },
+     "expect": "refused"
+    },
+    "note": "Require positive evidence that invoice submission is blocked."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Draft"
+    },
+    "note": "Assert the invoice remains Draft after the refused submission."
+   }
+  ]
+ }
+}

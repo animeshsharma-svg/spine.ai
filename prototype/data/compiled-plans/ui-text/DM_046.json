@@ -1,0 +1,150 @@
+{
+ "meta": {
+  "caseId": "DM_046",
+  "title": "Qty above the PO line's remaining blocks Submit.",
+  "group": "DM_046",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:03:17.557Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`"
+  ],
+  "source": "llm",
+  "steps": 15,
+  "stepNames": [
+   "click",
+   "do_on_screen",
+   "click",
+   "upload",
+   "do_on_screen",
+   "wait",
+   "press",
+   "go_to",
+   "do_on_screen",
+   "wait",
+   "press",
+   "do_on_screen",
+   "attempt",
+   "do_on_screen",
+   "expect_text"
+  ],
+  "ms": 36750
+ },
+ "plan": {
+  "title": "DM_046 Invoice quantity exceeds PO remaining",
+  "steps": [
+   {
+    "step": "click",
+    "args": {
+     "text": "Purchase Order"
+    },
+    "note": "Use the already signed-in buyer's left menu."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open KFIN Test PO, cancel any earlier non-cancelled invoices on it, and verify Line A has PO quantity 10 and remaining quantity 10; end on the Test PO."
+    },
+    "note": "Establish the required remaining quantity without changing company or identity."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Upload Invoice"
+    },
+    "note": "Open the invoice upload drawer."
+   },
+   {
+    "step": "upload",
+    "args": {
+     "file": "uploads/INV-OK.pdf"
+    },
+    "note": "Attach the specified invoice fixture."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Save the invoice upload drawer containing INV-OK.pdf; stop on the Test PO after the drawer closes."
+    },
+    "note": "Save through the drawer's actual controls."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 60
+    },
+    "note": "Allow invoice processing as specified."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh the PO page."
+   },
+   {
+    "step": "go_to",
+    "args": {
+     "screen": "tab",
+     "name": "Invoice"
+    },
+    "note": "Open the PO's Invoice tab."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the newly uploaded INV-OK.pdf invoice, set Line A Quantity Invoiced to 11, and save; stop on that invoice."
+    },
+    "note": "Edit the invoice line using the actual record controls."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 10
+    },
+    "note": "Allow the saved change to settle."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Reload before submission to test the persisted value."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Verify the reloaded invoice shows Line A Quantity Invoiced 11 against PO remaining quantity 10; stay on the invoice."
+    },
+    "note": "Confirm the intended over-quantity condition survived saving."
+   },
+   {
+    "step": "attempt",
+    "args": {
+     "step": "click",
+     "args": {
+      "text": "Submit Invoice"
+     },
+     "expect": "refused"
+    },
+    "note": "Require positive evidence that submission is blocked."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Verify the submission refusal identifies Line A's invoiced quantity exceeding the PO line's remaining quantity as an error that must be fixed; stay on the invoice."
+    },
+    "note": "Check the required error meaning without inventing exact message wording."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Draft"
+    },
+    "note": "Assert the refused invoice remains Draft."
+   }
+  ]
+ }
+}

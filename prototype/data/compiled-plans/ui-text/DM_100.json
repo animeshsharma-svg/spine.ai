@@ -1,0 +1,161 @@
+{
+ "meta": {
+  "caseId": "DM_100",
+  "title": "Receiving more than invoiced is allowed and marked, never blocked.",
+  "group": "DM_100",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:09:05.195Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Identify which KFIN invoice on PO-GRN the tester wants to use."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: Identify which KFIN invoice on PO-GRN the tester wants to use."
+  ],
+  "source": "llm",
+  "steps": 16,
+  "stepNames": [
+   "click",
+   "click",
+   "go_to",
+   "click",
+   "do_on_screen",
+   "expect_table",
+   "wait",
+   "click",
+   "wait",
+   "do_on_screen",
+   "expect_no_error",
+   "click",
+   "ask_tester",
+   "do_on_screen",
+   "expect_text",
+   "expect_visible"
+  ],
+  "ms": 47466
+ },
+ "plan": {
+  "title": "DM_100 — Over-received GRN submits successfully",
+  "steps": [
+   {
+    "step": "click",
+    "args": {
+     "text": "Purchase Order"
+    },
+    "note": "Open Purchase Order from the current buyer session without changing company or login."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "PO-GRN"
+    },
+    "note": "Open the existing purchase order."
+   },
+   {
+    "step": "go_to",
+    "args": {
+     "screen": "tab",
+     "name": "Goods Receipt Note"
+    },
+    "note": "Access the order's goods receipts."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "GRN-2"
+    },
+    "note": "Open the receipt amended in DM_099."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On GRN-2, set Item Y's Quantity Received to 7 and save; stop on the saved receipt showing Item Y's Quantity Received as 7."
+    },
+    "note": "Edit the existing receipt using its actual line-editing and save controls."
+   },
+   {
+    "step": "expect_table",
+    "args": {
+     "row": "Item Y",
+     "cells": {
+      "Quantity Received": "7"
+     }
+    },
+    "note": "Verify the saved over-received quantity before submitting."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 30
+    },
+    "note": "Allow the requested processing interval."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Submit GRN"
+    },
+    "note": "Submit the receipt despite receiving 7 against 5 invoiced."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 30
+    },
+    "note": "Allow submission processing to complete."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Refresh the current GRN-2 page and verify the receipt persisted as submitted rather than blocked; stop on the refreshed receipt."
+    },
+    "note": "Check persisted submission after the requested refresh."
+   },
+   {
+    "step": "expect_no_error",
+    "args": {},
+    "note": "Assert that over-receipt did not produce an application error."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoices"
+    },
+    "note": "Open the invoice list."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Identify which KFIN invoice on PO-GRN to use."
+    },
+    "note": "Obtain the invoice choice explicitly requested by the case."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the tester-identified KFIN invoice on PO-GRN and verify Line B has received quantity 7 against invoiced quantity 5; stop on that invoice showing its GRN Status."
+    },
+    "note": "Verify the quantities on the intended invoice, not an unrelated record."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Over Received",
+     "within": "GRN Status"
+    },
+    "note": "Assert the invoice marks the over-receipt rather than blocking it."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "role": "button",
+     "name": "Submit to HOD"
+    },
+    "note": "Assert that the expected next submission action remains shown."
+   }
+  ]
+ }
+}

@@ -214,7 +214,9 @@ export const HARNESS_TAG = "[needs dev harness]";
 const HARNESS: Array<[RegExp, string]> = [
   [/\bpaus(?:e|es|ed|ing)\b[^.;]{0,60}\b(?:pipeline|processing|pairing|matching|linking|job|queue|before|after)\b/i, "pausing processing mid-run"],
   [/\b(?:hold|holds|held|holding|replay|replays|delay|delays)\b[^.;]{0,40}\b(?:response|request|result|message)s?\b/i, "holding or replaying a backend response"],
-  [/\b(?:outage|unavailable|take (?:it |the \w+ )?down|stop(?:s|ped)? the [\w -]*service|kill(?:s|ed)? the [\w -]*service|fault injection|inject(?:s|ed)? (?:a |an )?(?:fault|failure|error))\b/i, "forcing a service outage"],
+  // "unavailable" alone is a screen state ("the award action is unavailable"), not an outage (auction: two E2E cases
+  // were tagged harness for it)
+  [/\b(?:outage|(?:service|server|api|erp|backend|system|network|gateway|endpoint)s? (?:is |are |goes |go |being )?(?:down|unavailable)|take (?:it |the \w+ )?down|stop(?:s|ped)? the [\w -]*service|kill(?:s|ed)? the [\w -]*service|fault injection|inject(?:s|ed)? (?:a |an )?(?:fault|failure|error))\b/i, "forcing a service outage"],
   [/\b(?:network (?:panel|tab|traffic|responses?)|devtools|request traces?|server logs?|trace shows|from the trace)\b/i, "reading network traffic or traces"],
   // "select .* from" read every "Select Purchase from the list" as SQL (15 Dec): only a real query counts
   [/\b(?:rails console|run the (?:sql|query)|database query|select\s+(?:\*|[a-z_][a-z0-9_]*(?:\s*,\s*[a-z_][a-z0-9_]*)*)\s+from\s+[a-z_][a-z0-9_]*(?=\s+where\b|\s*;|\s*$)|read-only (?:db|database)|approved (?:inspection|read-only) tool)\b/i, "read-only database access"],
@@ -226,7 +228,7 @@ export function harnessNeed(c: { steps?: string[]; preconditions?: string }): st
 }
 
 /**
- * A case whose title, harness field and notes disagree about needing developer help (15 Dec, a client PRD: titled
+ * A case whose title, harness field and notes disagree about needing developer help (15 Dec, Crompton: titled
  * "[needs dev harness]", harness "read-only database access", and the note "no developer harness is needed").
  * Returns each disagreement in plain words; [] when the case is consistent.
  */
@@ -250,8 +252,8 @@ export const OPTIONAL_DEV = /^\s*(?:dev check \(optional\)|db \(dev check\))\s*:
 export const DEV_LINE = "Dev check (optional):";
 
 /**
- * RUNNABLE WITHOUT DEVELOPER HELP (15 Dec, a client PRD: 16 of 81 cases leaned on a harness or a developer's reference
- * data; benchmark PRD finding 10: a harness case was the twin of a plain case). In order:
+ * RUNNABLE WITHOUT DEVELOPER HELP (15 Dec, Crompton: 16 of 81 cases leaned on a harness or a developer's reference
+ * data; GEMSL 10: a harness case was the twin of a plain case). In order:
  *  1. a harness the steps don't need (the database or a trace only CONFIRMS what the screen already shows) is
  *     cleared, and the confirmation becomes the case's optional last line "Dev check (optional): …";
  *  2. a harness case that repeats a plain case of its scenario goes, its check kept on the plain case as that line;
@@ -314,7 +316,7 @@ export function settleRunnability<T extends { id: string; scenario: string; step
 }
 
 /**
- * REFERENCE DATA NOBODY HAS (15 Dec, a client PRD: "unchanged field lists" and "the same as <another product>" spread a developer
+ * REFERENCE DATA NOBODY HAS (15 Dec, Crompton: "unchanged field lists" and "the same as M3M" spread a developer
  * dependency over many cases). Cases whose harness asks for such data are grouped by the missing input; per input ONE
  * case stays, marked BLOCKED (status "Blocked", title "BLOCKED: …", the input named), and the others lose the
  * dependency — they check what the screen shows on its own. Each missing input becomes an open question.
@@ -322,7 +324,7 @@ export function settleRunnability<T extends { id: string; scenario: string; step
 export function blockedOnReference<T extends { id: string; scenario: string; expected: string; qaComment?: string; harness?: string; status: string }>(cases: T[]): { cases: T[]; log: string[]; questions: string[] } {
   const log: string[] = [];
   const questions: string[] = [];
-  const GENERIC = new Set(["developer", "must", "supply", "provid", "identify", "prepar", "all", "four", "each", "the", "and", "for", "stat", "current", "configur"].map((w) => w));
+  const GENERIC = new Set(["developer", "must", "supply", "provid", "identify", "prepar", "all", "four", "each", "the", "and", "for", "stat", "current", "configur", "crompton"].map((w) => w));
   const key = (need: string) => [...contentWords(need)].filter((w) => !GENERIC.has(w));
   // a case the writer already titled "BLOCKED: …" is blocked (the cleanup sets every status to Suggested)
   const out = cases.map((c) => (/^\s*BLOCKED:/i.test(c.scenario) ? { ...c, status: "Blocked" } : { ...c }));
@@ -482,10 +484,10 @@ export function coverageOf(
 }
 
 /**
- * THE MAP FROM WHAT THE CASES DO (15 Dec, a client PRD: R3 / R68 / R69 read NOT COVERED although TC-01.x, TC-07.x and
+ * THE MAP FROM WHAT THE CASES DO (15 Dec, Crompton: R3 / R68 / R69 read NOT COVERED although TC-01.x, TC-07.x and
  * TC-08.x exercise them in their steps). A product rule no case claims is given to the case whose steps and expected
  * result carry most of its meaning words (at least half, at least two); a rule about a role or access may also be met
- * by the case's preconditions (benchmark PRD, finding 12: "Buyer can filter" is proved by a case run as the Buyer that filters).
+ * by the case's preconditions (GEMSL 12: "Buyer can filter" is proved by a case run as the Buyer that filters).
  * Returns the cases (sourceStep extended) and one log line per rule added.
  */
 export function coverFromContent<T extends { id: string; steps: string[]; expected: string; preconditions?: string; sourceStep: string }>(rules: CoverRule[], cases: T[]): { cases: T[]; log: string[] } {
@@ -567,13 +569,19 @@ export function renumber<T extends { id: string; scenarioId?: string }>(cases: T
 export function formatIssues(c: { steps: string[]; preconditions?: string; expected?: string; testData?: string; scenario?: string; side?: string; prdRef?: string; harness?: string; client?: string }): string[] {
   const out: string[] = [];
   const n = c.steps.length;
-  if (n < 2 || n > 5) out.push(`${n} steps (keep 2-5)`);
+  // an end-to-end journey is long by design: one path, first stage to final document (auction 16)
+  const e2e = isE2E(c);
+  if (e2e ? n > 12 : n < 2 || n > 5) out.push(`${n} steps (keep ${e2e ? "an end-to-end journey to 12" : "2-5"})`);
+  const vn = variantCount(c.testData);
+  if (vn > MAX_VARIANTS) out.push(`${vn} variants in one case — at most ${MAX_VARIANTS}; split it by meaningful group (e.g. "Forward H1 fixtures" / "Forward H1 exclusions"), each under ${MAX_VARIANTS + 1}`);
+  const masked = maskedIn(c.expected);
+  if (masked.length) out.push(`masked or placeholder value in the expected result (${masked.join(", ")}) — write the PRD's literal code, message or amount`);
   const pre = c.preconditions ?? "";
   if (pre.length > 220 || (pre.match(/[.;](\s|$)/g) ?? []).length > 2) out.push("preconditions longer than one line");
   if ((c.expected ?? "").length > 420) out.push("expected result longer than ~3 lines");
   const checks = checksIn(c.expected);
-  if (checks > 4) out.push(`${checks} checks in the expected result — keep one component's related checks, at most 4, so one failure points to one cause`);
-  if (sidesOf(c).length > 1) out.push("tests the vendor portal and the buyer side in one case — split it, one side (one login, one copy) per case");
+  if (!e2e && checks > 4) out.push(`${checks} checks in the expected result — keep one component's related checks, at most 4, so one failure points to one cause`);
+  if (!e2e && sidesOf(c).length > 1) out.push("tests the vendor portal and the buyer side in one case — split it, one side (one login, one copy) per case");
   if (!lineText(c.prdRef)) out.push("no PRD reference (its own case id and/or section)");
   const all = `${c.steps.join(" ")} ${c.testData ?? ""} ${pre}`;
   const ph = all.match(/<[A-Z][A-Z0-9_]{2,}>/g);
@@ -593,10 +601,10 @@ const BLOCKING = /\b(required|mandatory|validation|blocked|cannot (?:save|submit
 const DATA_LOSS = /\b(data loss|lost|loses|deleted|overwrit\w*|not saved|disappear\w*|duplicat\w*|kept|retain\w*)\b/i;
 
 /**
- * Priorities by what a case protects (15 Dec, a client PRD: 28 of 81 cases were P0 because every per-variant copy kept it):
+ * Priorities by what a case protects (15 Dec, Crompton: 28 of 81 cases were P0 because every per-variant copy kept it):
  *  P0 = the core flow working at all, a blocking validation, data loss, access control · P1 = secondary behaviour ·
  *  P2 = cosmetic, edge, stability. Then, per scenario, the core happy-path case is never below its edge / negative /
- *  boundary cases (benchmark PRD, finding 14); then at most ~25% P0 — the least important P0s go to P1, edge cases before core ones.
+ *  boundary cases (GEMSL 14); then at most ~25% P0 — the least important P0s go to P1, edge cases before core ones.
  */
 export function settlePriorities<T extends { id: string; scenario: string; expected: string; type: string; priority: string; scenarioId?: string; harness?: string }>(cases: T[], cap = 0.25): { cases: T[]; log: string[] } {
   const log: string[] = [];
@@ -608,7 +616,7 @@ export function settlePriorities<T extends { id: string; scenario: string; expec
     c.priority = p;
   };
   const text = (c: T) => `${c.scenario} ${c.expected}`;
-  // a refusal of access is an edge of the scenario too (benchmark PRD, finding 14: "Block creation without access" P0 above its core case)
+  // a refusal of access is an edge of the scenario too (GEMSL 14: "Block creation without access" P0 above its core case)
   const edgeType = (c: T) => /^(Edge|Boundary|Negative|Performance|Security)$/.test(c.type);
   // 1. cosmetic / stability → P2; a harness case is never P0
   for (const c of out) {
@@ -689,7 +697,7 @@ function variantSpan(a: string, b: string): [string, string] | undefined {
 const without = (t: string, v: string) => toks(t).join(" ").replace(new RegExp(`\\b${v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "g"), " ").split(/\s+/).filter(Boolean);
 
 /**
- * The same check written once per variant (15 Dec, a client PRD: "dropdowns filter partial text" × Purchase / BOQ /
+ * The same check written once per variant (15 Dec, Crompton: "dropdowns filter partial text" × Purchase / BOQ /
  * Amendment / General, each a P0) becomes ONE case: the first copy stays, its title loses the variant's name, its
  * test data starts "Repeat for each: …", and it keeps the rules and PRD references of all the copies. Copies must sit
  * in the same scenario, on the same side, of the same type, and match word for word once the variant's name is taken
@@ -708,6 +716,8 @@ export function collapseVariants<T extends { id: string; scenario: string; steps
     for (let j = i + 1; j < cases.length; j++) {
       const b = cases[j];
       if (gone.has(b.id) || b.scenarioId !== a.scenarioId || b.type !== a.type || (b.side ?? "") !== (a.side ?? "")) continue;
+      // two end-to-end paths (Forward Dutch / Reverse Dutch) are two journeys, never variants of one check (auction 16)
+      if (isE2E(a) || isE2E(b)) continue;
       const span = variantSpan(a.scenario, b.scenario);
       if (!span) continue;
       const [va, vb] = span;
@@ -868,7 +878,7 @@ export function unconfirmedKnown(known: string[], cases: Array<{ scenario: strin
   });
 }
 
-// ── every variant gets the same checks (benchmark PRD, finding 9, 15 Dec) ───────────────────
+// ── every variant gets the same checks (GEMSL 9, 15 Dec) ───────────────────
 
 const REPEAT_LINE = /Repeat for each(?: [a-z ]+)?:\s*([^\n]+)/i;
 const VARIANT_STOP = new Set(["the", "a", "an", "and", "or", "of", "on", "in", "to", "for", "with", "each", "every", "all", "tab", "tabs", "type", "types", "page", "list", "view"]);
@@ -881,7 +891,7 @@ export const repeatList = (testData: string | undefined): string[] =>
 
 /**
  * The "for each" lists of a suite (tabs, request types…) and the checks each variant gets. A check that most variants
- * of a family have (at least half, at least two) and one lacks is a gap — the benchmark suite lost the Rejected tab's
+ * of a family have (at least half, at least two) and one lacks is a gap — the GEMSL suite lost the Rejected tab's
  * "all fields empty", "fix and re-apply", "AND-combine" and "zero-match" cases to a per-group cap. A gap is filled:
  * the missing variant joins the check's "Repeat for each" list, or — when the variants were written as separate
  * cases — the last sibling is copied for it, flagged for the tester. A variant with a case of its own on that check
@@ -947,13 +957,13 @@ export function variantParity<T extends { id: string; scenario: string; steps: s
   return { cases: out, log, gaps };
 }
 
-// ── plain sorting is Positive (benchmark PRD, finding 11, 15 Dec) ───────────────────────────
+// ── plain sorting is Positive (GEMSL 11, 15 Dec) ───────────────────────────
 
 const SORTING = /\bsort(?:s|ed|ing)?\b|\bascending\b|\bdescending\b|\border(?:ed)? by\b/i;
 /** Sorting that IS an edge: blanks, ties, mixed or odd values, paging, races. */
 const SORT_EDGE = /\b(?:blank|empty|null|missing|tie|ties|equal|same value|duplicate|mixed|special char|unicode|negative|zero|decimal|leading zero|pagination|next page|across pages|race|while loading|stale|time ?zone)\b/i;
 
-/** Ordinary number / date / text sorting is the feature working: Positive, not Edge (46 of 98 benchmark cases were Edge). */
+/** Ordinary number / date / text sorting is the feature working: Positive, not Edge (46 of 98 GEMSL cases were Edge). */
 export function settleSorting<T extends { id: string; scenario: string; steps: string[]; expected: string; type: string }>(cases: T[]): { cases: T[]; log: string[] } {
   const log: string[] = [];
   const out = cases.map((c) => {
@@ -964,7 +974,7 @@ export function settleSorting<T extends { id: string; scenario: string; steps: s
   return { cases: out, log };
 }
 
-// ── concrete expected results (benchmark PRD, finding 13, 15 Dec) ───────────────────────────
+// ── concrete expected results (GEMSL 13, 15 Dec) ───────────────────────────
 
 const ASK_LINE = /\bExact ([\w ]{2,40}?) not in the PRD:?\s*([^.;\n]+)/i;
 /**
@@ -1010,3 +1020,348 @@ const clipWords = (t: string, n = 10) => {
   const w = t.split(/\s+/);
   return w.length > n ? `${w.slice(0, n).join(" ")}…` : t;
 };
+
+// ── the auction benchmark (changes 15-22, 15 Dec) ──────────────────────────
+
+/** An end-to-end journey: its title starts "End-to-end:" (or "E2E"). */
+export const isE2E = (c: { scenario?: string }) => /^\s*(?:\[[^\]]*\]\s*)?(?:end[- ]to[- ]end|e2e)\b/i.test(c.scenario ?? "");
+
+// 15. at most 5 variants in one case
+export const MAX_VARIANTS = 5;
+const repeatBody = (testData: string | undefined) => (testData ?? "").match(REPEAT_LINE)?.[1] ?? "";
+/** "Repeat for each: A, B, C; A: 10 × 100; B: …" → head ["A","B","C"], tail ["A: 10 × 100", "B: …"]. */
+function repeatParts(testData: string | undefined): { head: string[]; tail: string[] } {
+  const body = repeatBody(testData);
+  if (!body) return { head: [], tail: [] };
+  const [h, ...t] = body.split(/;\s*/);
+  return { head: h.split(/,\s*/).map((v) => v.trim().replace(/\.$/, "")).filter((v) => v.length > 1), tail: t.map((s) => s.trim()).filter(Boolean) };
+}
+/** A fixture segment with an outcome of its own ("FR-40 V3 revised H1 1,050: blocked 1,040, accepted 1,050.01"). */
+const FIXTURE = /\d.*\b(?:blocked|accepted|rejected|allowed|=|H1|L1|wins?|winner)\b|\b(?:blocked|accepted)\b.*\d/i;
+/**
+ * How many variants a case runs: the items of its "Repeat for each" list; when that list is a single item, the
+ * fixtures after it that each carry their own outcome (the auction TC-03.03: "Forward Dutch and Forward Knockout for
+ * every fixture; Reference H1 1,000: blocked …; FR-40 …: blocked …" — about 20 runs in one case).
+ */
+export function variantCount(testData: string | undefined): number {
+  const { head, tail } = repeatParts(testData);
+  if (head.length >= 2) return head.length;
+  const fixtures = tail.filter((s) => FIXTURE.test(s)).length;
+  return Math.max(head.length, fixtures);
+}
+
+/**
+ * A case over more than 5 variants is split (auction: TC-03.02 had 13, TC-03.03 about 20): items that share a first
+ * word stay together ("FR-22 Forward" / "FR-22 Reverse"), groups are packed into parts of at most 5, and each part
+ * keeps the fixtures that name its variants plus the ones that name none. A part's title says which group it runs.
+ */
+export function capVariants<T extends { id: string; scenario: string; testData: string; qaComment?: string }>(cases: T[], max = MAX_VARIANTS): { cases: T[]; log: string[] } {
+  const log: string[] = [];
+  const out: T[] = [];
+  for (const c of cases) {
+    if (isE2E(c) || variantCount(c.testData) <= max) {
+      out.push(c);
+      continue;
+    }
+    const { head, tail } = repeatParts(c.testData);
+    // the units being split: the list's items, or (one-item list) its outcome fixtures
+    const byHead = head.length >= 2;
+    const units = byHead ? head : tail.filter((s) => FIXTURE.test(s));
+    const shared = byHead ? tail : tail.filter((s) => !FIXTURE.test(s));
+    const key = (u: string) => (u.match(/^[^\s:]+/)?.[0] ?? u).toLowerCase();
+    const groups: string[][] = [];
+    for (const u of units) {
+      const g = groups.find((x) => key(x[0]) === key(u) && x.length < max);
+      if (g) g.push(u);
+      else groups.push([u]);
+    }
+    // pack groups into parts of at most `max`, in order
+    const parts: string[][] = [];
+    for (const g of groups) {
+      const p = parts[parts.length - 1];
+      if (p && p.length + g.length <= max) p.push(...g);
+      else parts.push([...g]);
+    }
+    const rest = (c.testData ?? "").replace(REPEAT_LINE, "").replace(/^\s*\n/, "").trim();
+    parts.forEach((p, k) => {
+      const keys = new Set(p.map(key));
+      const own = byHead ? tail.filter((s) => keys.has(key(s)) || p.some((u) => s.toLowerCase().startsWith(u.toLowerCase()))) : [];
+      const neutral = byHead ? tail.filter((s) => !units.some((u) => key(s) === key(u) || s.toLowerCase().startsWith(u.toLowerCase()))) : shared;
+      const line = byHead
+        ? `Repeat for each: ${p.join(", ")}${[...own, ...neutral].length ? `; ${[...own, ...neutral].join("; ")}` : ""}`
+        : `Repeat for each: ${head.join(", ")}${[...p, ...neutral].length ? `; ${[...p, ...neutral].join("; ")}` : ""}`;
+      const label = p.length === 1 ? p[0].split(":")[0] : `${p[0].split(":")[0]} … ${p[p.length - 1].split(":")[0]}`;
+      out.push({ ...c, id: `${c.id}-v${k + 1}`, scenario: `${c.scenario} (${clipWords(label, 8)})`, testData: rest ? `${line}\n${rest}` : line });
+    });
+    log.push(`${c.id}: ${units.length} variants split into ${parts.length} cases of at most ${max}`);
+  }
+  return { cases: out, log };
+}
+
+// 17. no masked or placeholder values
+/** What a tester cannot check: a mask (••••), a lost glyph (■), a placeholder (<…>), "(to confirm)", TBD. */
+export function maskedIn(expected: string | undefined): string[] {
+  const e = expected ?? "";
+  const out: string[] = [];
+  if (/[•●]{2,}|\*{4,}/.test(e)) out.push("••••");
+  if (/[■■�]/.test(e)) out.push("■");
+  if (/<[^<>\n]{2,80}>/.test(e)) out.push("<…>");
+  if (/\(to confirm\)|\bto confirm\b/i.test(e)) out.push("to confirm");
+  if (/\b(?:TBD|TODO)\b/.test(e)) out.push("TBD");
+  return out;
+}
+/** ■ next to an amount is the rupee sign the PDF text lost ("■1,000.00" → "₹1,000.00"); any other ■ goes. */
+export const rupee = (t: string) => t.replace(/[■■](?=\s?\d)/g, "₹").replace(/\s?[■■�]\s?/g, " ");
+/**
+ * The output check: an expected result keeps no mask or lost glyph. ■ is mended (it is ₹); a mask cannot be — the case
+ * is listed as REJECTED with an open question asking for the PRD's literal value. Every text field is mended for ■.
+ */
+export function unmask<T extends { id: string; scenario: string; expected: string; steps: string[]; testData: string; preconditions?: string; qaComment?: string }>(cases: T[]): { cases: T[]; log: string[]; questions: string[]; rejected: string[] } {
+  const log: string[] = [];
+  const questions: string[] = [];
+  const rejected: string[] = [];
+  const out = cases.map((c) => {
+    const n = { ...c, scenario: rupee(c.scenario), expected: rupee(c.expected), steps: c.steps.map(rupee), testData: rupee(c.testData), ...(c.preconditions ? { preconditions: rupee(c.preconditions) } : {}), ...(c.qaComment ? { qaComment: rupee(c.qaComment) } : {}) };
+    if (JSON.stringify(n) !== JSON.stringify(c)) log.push(`${c.id}: ■ read back as ₹`);
+    const left = maskedIn(n.expected);
+    if (left.length) {
+      rejected.push(`${c.id} (${left.join(", ")})`);
+      questions.push(`${c.id} (${clipWords(c.scenario)}): the expected result has a masked value (${left.join(", ")}) — what exact code, message or amount does the PRD give?`);
+    }
+    return n as T;
+  });
+  return { cases: out, log, questions, rejected };
+}
+
+// 18. never invent a client, tenant or org
+const ORG_LINE = /^\s*(?:client|tenant|company|organi[sz]ation|org|customer|buyer (?:org|company|account)|account)\s*(?:name)?\s*[:=–-]\s*(.+?)\s*$/i;
+/**
+ * A "Client: …" / "Tenant: …" / "Org: …" line in test data or preconditions whose name the PRD does not contain is
+ * dropped (auction: "Client: PROCOL DEMO" — the account picked on screen, not the PRD's; the PRD said the client is not
+ * named). A name the PRD gives stays. "any other client" and other descriptions stay too.
+ */
+export function dropInventedOrgs<T extends { id: string; testData: string; preconditions?: string }>(cases: T[], prdText: string): { cases: T[]; log: string[] } {
+  const log: string[] = [];
+  const prd = prdText.toLowerCase();
+  const invented = (name: string) => {
+    const v = name.replace(/[."']+$/g, "").trim();
+    if (!v || /^(?:any|another|a |an |the |other|not named|none|n\/a|—|-)/i.test(v)) return false;
+    return !prd.includes(v.toLowerCase());
+  };
+  const clean = (t: string, where: string, id: string) =>
+    t
+      .split("\n")
+      .filter((l) => {
+        const m = l.match(ORG_LINE);
+        if (!m || !invented(m[1])) return true;
+        log.push(`${id}: "${l.trim()}" removed from ${where} — the PRD names no such client`);
+        return false;
+      })
+      .join("\n");
+  const out = cases.map((c) => ({ ...c, testData: clean(c.testData ?? "", "test data", c.id), ...(c.preconditions ? { preconditions: clean(c.preconditions, "preconditions", c.id) } : {}) }));
+  return { cases: out, log };
+}
+
+// 19. "the same for all users" needs two different accounts
+const SAME_FOR_ALL = /\b(?:same|identical|consistent)\b[\w ,'-]{0,40}\b(?:for|to|across) (?:all|every|each|both)\b[\w ]{0,15}\b(vendors?|users?|bidders?|participants?|buyers?|suppliers?)\b|\b(?:all|every|each|both) (vendors?|users?|bidders?|participants?|suppliers?) (?:see|sees|get|gets|receive|receives|are shown)\b[\w ]{0,15}\b(?:same|identical)\b/i;
+const ONE_ACCOUNT = /\b(?:two|2|second|another|other|new) (?:browser )?(?:tabs?|windows?)\b|\bsame (?:vendor|user|login|account|session)\b|\bincognito\b/i;
+/**
+ * A check that something is the same for every user / vendor is proved on two DIFFERENT accounts of that role (auction:
+ * "same price for all vendors" ran in two tabs of one vendor). Tabs become two accounts; a case naming no second
+ * account gets the precondition.
+ */
+export function twoAccounts<T extends { id: string; scenario: string; steps: string[]; expected: string; preconditions?: string }>(cases: T[]): { cases: T[]; log: string[] } {
+  const log: string[] = [];
+  const out = cases.map((c) => {
+    const m = `${c.scenario} ${c.expected}`.match(SAME_FOR_ALL);
+    if (!m) return c;
+    const role = roleOf(m);
+    if (onTwoAccounts(c, role)) return c;
+    const swap = (t: string) => t.replace(/\b(?:two|2) (?:browser )?(?:tabs|windows)(?: of (?:the )?same [\w ]{1,20}?)?\b/gi, `two different ${role} accounts`).replace(/\b(?:a |the )?(?:second|another|other|new) (?:browser )?(?:tab|window)\b/gi, `a second ${role} account`);
+    const pre = `Two different ${role} accounts signed in, in separate browsers (not two tabs of one account).`;
+    const n = { ...c, steps: c.steps.map(swap), preconditions: c.preconditions && !/two different/i.test(c.preconditions) ? `${pre} ${c.preconditions}` : c.preconditions || pre };
+    log.push(`${c.id}: "the same for every ${role}" is proved on two different ${role} accounts, not one account twice`);
+    return n;
+  });
+  return { cases: out, log };
+}
+
+const roleOf = (m: RegExpMatchArray) => (m[1] ?? m[2] ?? "user").toLowerCase().replace(/s$/, "");
+const onTwoAccounts = (c: { steps: string[]; preconditions?: string }, role: string) => {
+  const all = `${c.steps.join(" ")} ${c.preconditions ?? ""}`;
+  const two = new RegExp(`\\b(?:two|2) (?:different |separate )?${role}s?(?: accounts?| logins?)?\\b|\\b${role} [A-Z0-9]{1,3}\\b.*\\b${role} [A-Z0-9]{1,3}\\b|\\b(?:as|sign in as|log in as) V[A-Z0-9]{1,2}\\b.*\\bV[A-Z0-9]{1,2}\\b`, "i");
+  return two.test(all) && !ONE_ACCOUNT.test(all);
+};
+/**
+ * The PRD's "same for all vendors" rules no case proves on two different accounts (auction: FR-61 "All vendors see the
+ * same round number, price and remaining time" was checked in two tabs of one vendor login, TC-05.03).
+ */
+export function missingTwoAccounts(rules: CoverRule[], cases: Array<{ scenario: string; expected: string; steps: string[]; preconditions?: string }>): Array<{ rule: CoverRule; role: string }> {
+  const out: Array<{ rule: CoverRule; role: string }> = [];
+  for (const r of rules) {
+    const m = isProcessRule(r) ? null : r.text.match(SAME_FOR_ALL);
+    if (!m) continue;
+    const role = roleOf(m);
+    if (!cases.some((c) => asserts(r, c) >= 0.34 && onTwoAccounts(c, role))) out.push({ rule: r, role });
+  }
+  return out;
+}
+
+// 20. every notification the PRD lists, for each recipient
+const NOTIFY = /\b(?:notif\w*|told|informed|alerted|emailed|e-?mail|sms|alert)\b/i;
+const EVENTS: Array<[string, RegExp]> = [
+  ["start", /\bstart(?:s|ed|ing)?\b|\bgoes live\b|\blaunch\w*/i],
+  ["close", /\bclos(?:e|es|ed|ing)\b|\bends?\b|\bended\b/i],
+  ["cancel", /\bcancel\w*/i],
+  ["award", /\baward\w*/i],
+  ["extend", /\bextend\w*|\bextension\b/i],
+  ["publish", /\bpublish\w*|\binvit\w*/i],
+  ["reject", /\breject\w*/i],
+  ["approve", /\bapprov\w*/i],
+];
+const RECIPIENTS: Array<[string, RegExp]> = [
+  ["winner", /\bwinn(?:er|ing vendor)s?\b/i],
+  ["buyer", /\bbuyers?\b/i],
+  ["approver", /\bapprovers?\b/i],
+  ["participants", /\b(?:all )?participants?\b|\beveryone\b|\ball (?:invited )?vendors\b/i],
+  ["vendors", /\b(?:invited |other |losing )?vendors?\b|\bsuppliers?\b|\bbidders?\b/i],
+];
+/**
+ * The notifications a PRD lists, as event × recipient (auction: "Vendors are notified when the auction starts; all
+ * participants are told when it closes or is cancelled", "Winner and buyer are notified" of the award), and the ones
+ * no case's expected result asserts.
+ */
+const TOLD = /\b(?:is|are|get|gets|will be|must be|should be)\s+(?:notified|told|informed|alerted|emailed)\b|\breceives? (?:a |an )?(?:notification|email|alert)\b/gi;
+export function notificationPairs(rules: CoverRule[]): Array<{ rule: string; event: string; to: string }> {
+  const out: Array<{ rule: string; event: string; to: string }> = [];
+  const recipients = (span: string) => {
+    // "the winner" is a vendor: "vendors" only when the span names vendors apart from the winner
+    const to = RECIPIENTS.filter(([k, re]) => re.test(k === "vendors" ? span.replace(/\bwinn(?:er|ing vendor)s?\b/gi, " ") : span)).map(([k]) => k);
+    return to.filter((k) => !(k === "vendors" && to.includes("participants")));
+  };
+  for (const r of rules) {
+    if (isProcessRule(r) || !NOTIFY.test(r.text)) continue;
+    for (const s of r.text.split(/(?<=[.;])\s+/).filter((x) => NOTIFY.test(x))) {
+      const hits = [...s.matchAll(TOLD)];
+      // who: the words just before "are notified" (after the last comma / "which"); what: the clause after it
+      const parts = hits.length
+        ? hits.map((m, i) => ({
+            who: (s.slice(hits[i - 1] ? hits[i - 1].index! + hits[i - 1][0].length : 0, m.index).split(/[,;]|\bwhich\b|\bthat\b|\bthen\b|\band (?=all\b)/i).pop() ?? "").split(/\s+/).slice(-6).join(" "),
+            when: s.slice(m.index! + m[0].length, hits[i + 1]?.index ?? s.length),
+          }))
+        : [{ who: s, when: s }];
+      for (const { who, when } of parts) {
+        let ev = EVENTS.filter(([, re]) => re.test(when)).map(([e]) => e);
+        if (!ev.length) ev = EVENTS.filter(([, re]) => re.test(s)).map(([e]) => e);
+        if (!ev.length) ev = EVENTS.filter(([, re]) => re.test(r.text)).map(([e]) => e).slice(0, 1);
+        for (const e of ev) for (const t of recipients(who)) if (!out.some((x) => x.event === e && x.to === t)) out.push({ rule: r.id, event: e, to: t });
+      }
+    }
+  }
+  return out;
+}
+export function missingNotifications(rules: CoverRule[], cases: Array<{ scenario: string; expected: string; steps?: string[] }>): Array<{ rule: string; event: string; to: string }> {
+  const ev = new Map(EVENTS);
+  const rc = new Map(RECIPIENTS);
+  return notificationPairs(rules).filter(
+    (p) =>
+      !cases.some((c) => {
+        // the lines of the expected result that speak of a notification
+        const lines = c.expected.split(/\n|;|(?<=\.)\s+/).filter((l) => NOTIFY.test(l));
+        const ctx = `${c.scenario} ${(c.steps ?? []).join(" ")}`;
+        // the winner may be named by the PRD's own fixture ("VB is notified of the award" where VB shows Awarded)
+        // the participants of an auction are its vendors: "the vendor receives a closure notification" counts
+        const to = (l: string) => rc.get(p.to)!.test(l) || (p.to === "participants" && /\b(?:vendors?|V[A-Z0-9]{1,2}|both|each|every)\b/.test(l)) || (p.to === "winner" && /\b(?:V[A-Z0-9]{1,2}|vendor [A-Z0-9]{1,3})\b/.test(l) && /\bawarded\b|\bwins\b|\bwinner\b/i.test(c.expected));
+        return lines.some((l) => to(l) && (ev.get(p.event)!.test(l) || ev.get(p.event)!.test(ctx)));
+      }),
+  );
+}
+
+// 21. the priority floor
+const ISOLATION = /\b(?:isolat\w*|data isolation|cross[- ](?:tenant|client|company|account)|other (?:tenant|client|company|account|vendor)s?'?s? (?:data|bids?|prices?|records?)|access control|unauthori[sz]ed|without (?:access|permission|the role)|no access|permission|cannot (?:see|view|open|reach) (?:other|another|the other)|hidden from (?:other|another))\b/i;
+const CONCURRENCY = /\b(?:concurren\w*|race|racing|simultaneous\w*|at the same (?:time|moment|second|instant)|both (?:vendors? )?(?:accept|bid|click)\w*|double[- ]?click\w*|parallel|two (?:users|vendors|buyers|sessions) (?:at once|together))\b/i;
+const MONEY = /\b(?:price|prices|amount|total|sum total|bid|bids|tax|gst|rate|cost|₹|rupees?|currency|h1|l1|tick|start(?:ing)? price|end price|value)\b/i;
+const CRITICAL = /\b(?:award\w*|purchase order|\bpo\b|sales document|rank\w*|h1|l1|approval|price|total|bid)\b/i;
+/**
+ * P0 whatever the cap (auction 21): data isolation / access control, concurrency and races, money and price validation,
+ * regression of unchanged critical rules, and an end-to-end main path. Cosmetic cases are left alone.
+ */
+export function floorWhy(c: { scenario: string; expected?: string; type?: string }): "" | "data isolation / access control" | "concurrency / race" | "money / price validation" | "regression of an unchanged critical rule" | "an end-to-end main path" {
+  const t = `${c.scenario} ${c.expected ?? ""}`;
+  const title = c.scenario;
+  if (COSMETIC.test(title) && !/race|concurren|simultaneous/i.test(title)) return "";
+  if (c.type === "Security" || ISOLATION.test(t)) return "data isolation / access control";
+  if (CONCURRENCY.test(title) || (c.type === "Edge" && CONCURRENCY.test(t))) return "concurrency / race";
+  if (/^(?:Negative|Boundary)$/.test(c.type ?? "") && MONEY.test(title)) return "money / price validation";
+  if (c.type === "Regression" && CRITICAL.test(t)) return "regression of an unchanged critical rule";
+  if (isE2E(c)) return "an end-to-end main path";
+  return "";
+}
+export function priorityFloor<T extends { id: string; scenario: string; expected: string; type: string; priority: string }>(cases: T[]): { cases: T[]; log: string[] } {
+  const log: string[] = [];
+  const out = cases.map((c) => {
+    if (c.priority === "P0") return c;
+    const why = floorWhy(c);
+    if (!why) return c;
+    log.push(`${c.id}: ${c.priority} → P0 (always P0: ${why})`);
+    return { ...c, priority: "P0" };
+  });
+  return { cases: out, log };
+}
+
+// 22. a buyer-side case for every live view / monitoring rule
+const LIVE_VIEW = /\b(?:live (?:view|monitor\w*|dashboard|screen|status|board|page)|monitor\w*|real[- ]?time (?:view|status|updates?)|watch(?:es)? (?:the )?(?:auction|bids?|rounds?|progress)|as it happens|in real time)\b/i;
+/** The live-view / monitoring rules no buyer-side case asserts (auction: the buyer's Knockout live view was missed). */
+export function missingBuyerLiveView(rules: CoverRule[], cases: Array<{ scenario: string; expected: string; side?: string; user?: string; steps: string[]; preconditions?: string; prdRef?: string; sourceStep?: string; harness?: string }>): CoverRule[] {
+  // a plain buyer case: a live view seen only inside a dev-harness race case is not tested (auction: FR-81 / TC-13.01)
+  const buyerCases = cases.filter((c) => {
+    if (c.harness || /^\s*\[needs dev harness\]/i.test(c.scenario)) return false;
+    const who = `${c.side ?? ""} ${c.user ?? ""}`;
+    if (who.trim()) return /buyer|admin|approver/i.test(who) && !/vendor|supplier/i.test(c.side ?? "");
+    return sidesOf(c).includes("buyer");
+  });
+  // the words of a section that set it apart ("Knockout" in "§7 Forward Knockout auction"): those fewer than half the
+  // cases use — a Dutch buyer view does not prove the Knockout one (auction: FR-81 matched TC-05.04 on generic words)
+  const caseWords = cases.map((c) => contentWords(`${c.scenario} ${c.steps.join(" ")} ${c.expected}`));
+  const rare = (w: string) => caseWords.filter((x) => x.has(w)).length < Math.max(2, cases.length * 0.5);
+  return rules.filter((r) => {
+    // a roles list ("Buyer can create …, monitor and cancel auctions, award …") is not a live-view rule
+    if (isProcessRule(r) || r.kind === "role" || !LIVE_VIEW.test(r.text) || /\bvendors? (?:only|portal only)\b/i.test(r.text) || (r.text.match(/,/g) ?? []).length >= 5) return false;
+    const marks = [...contentWords(r.feature ?? "")].filter(rare);
+    // … or the case cites the rule's own section ("§7.10", not "§7.1") or the rule itself
+    const secNo = (r.feature ?? "").match(/\d+(?:\.\d+)*/)?.[0];
+    const cites = (c: { prdRef?: string; sourceStep?: string }) =>
+      new RegExp(`\\b${r.id}\\b`).test(`${c.sourceStep ?? ""} ${c.prdRef ?? ""}`) || (!!secNo && new RegExp(`§\\s?${secNo.replace(/\./g, "\\.")}(?![\\d.])`).test(c.prdRef ?? ""));
+    return !buyerCases.some((c) => {
+      const t = `${c.scenario} ${c.steps.join(" ")} ${c.expected}`;
+      const w = contentWords(t);
+      return asserts(r, c) >= 0.34 && LIVE_VIEW.test(t) && (!marks.length || marks.some((m) => w.has(m)) || cites(c));
+    });
+  });
+}
+
+const NOTICE: Record<string, string> = { start: "that the auction has started", close: "that the auction has closed", cancel: "that the auction was cancelled", award: "of the award", publish: "that the event is published", extend: "of the extension", reject: "of the rejection", approve: "of the approval" };
+const WHO: Record<string, string> = { vendors: "The invited vendors are", participants: "All participants are", winner: "The winner is", buyer: "The buyer is", approver: "The approver is" };
+/**
+ * The fallback for 20 (auction run 2: the gap pass called "vendors are told of a cancellation" already proved; no case
+ * asserted it): each notification still unasserted goes, as the PRD's own words, into the expected result of the
+ * runnable case that triggers the event — its title names the event, else its steps do.
+ */
+export function assertNotifications<T extends { id: string; scenario: string; steps: string[]; expected: string; harness?: string }>(rules: CoverRule[], cases: T[]): { cases: T[]; log: string[]; open: string[] } {
+  const log: string[] = [];
+  const open: string[] = [];
+  const out = cases.map((c) => ({ ...c }));
+  const ev = new Map(EVENTS);
+  for (const p of missingNotifications(rules, out)) {
+    const re = ev.get(p.event)!;
+    const plain = out.filter((c) => !c.harness && !/^\s*\[needs dev harness\]/i.test(c.scenario));
+    const host = plain.find((c) => re.test(c.scenario)) ?? plain.find((c) => re.test(c.steps.join(" ")));
+    if (!host) {
+      open.push(`${p.rule}: ${p.to} notified on ${p.event}`);
+      continue;
+    }
+    host.expected = `${host.expected.replace(/\s+$/, "")}\n${WHO[p.to] ?? `The ${p.to} are`} notified ${NOTICE[p.event] ?? `of the ${p.event}`} (${p.rule}).`;
+    log.push(`${host.id}: asserts the ${p.event} notification to ${p.to} (${p.rule}) — no case did`);
+  }
+  return { cases: out, log, open };
+}

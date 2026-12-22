@@ -1,0 +1,147 @@
+{
+ "meta": {
+  "caseId": "DM_089",
+  "title": "A Draft invoice leaves the PO Not Invoiced.",
+  "group": "DM_089",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:07:58.284Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The case supplies no invoice PDF or confirmed manual invoice-creation method; a tester must supply and upload the appropriate PDF as a Draft invoice."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: The case supplies no invoice PDF or confirmed manual invoice-creation method; a tester must supply and upload the appropriate PDF as a Draft invoice."
+  ],
+  "source": "llm",
+  "steps": 14,
+  "stepNames": [
+   "click",
+   "do_on_screen",
+   "expect_text",
+   "click",
+   "ask_tester",
+   "wait",
+   "press",
+   "click",
+   "do_on_screen",
+   "expect_table",
+   "expect_text",
+   "wait",
+   "do_on_screen",
+   "expect_text"
+  ],
+  "ms": 32846
+ },
+ "plan": {
+  "title": "DM_089 Draft invoice preserves Not Invoiced",
+  "steps": [
+   {
+    "step": "click",
+    "args": {
+     "role": "link",
+     "name": "Purchase Order"
+    },
+    "note": "Use the already signed-in buyer's left-menu entry."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the existing PO-IS purchase order from the Purchase Order list; stop on its detail page."
+    },
+    "note": "Use the prepared Released and acknowledged PO, not a newly created replacement."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "PO-IS"
+    },
+    "note": "Confirm the intended purchase order is open."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Upload Invoice"
+    },
+    "note": "Open the invoice upload drawer."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Supply the invoice PDF for PO-IS, upload it in the open drawer, and save it as a Draft invoice."
+    },
+    "note": "No PDF is specified; do not substitute an unrelated fixture."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 60
+    },
+    "note": "Allow the upload processing interval required by the case."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh the purchase order page."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "tab",
+     "name": "Invoice"
+    },
+    "note": "Access the purchase order's invoices."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the newly uploaded invoice for PO-IS, set Line A Quantity Invoiced to 400, and save without submitting; stop on the saved invoice showing quantity 400 and Draft status."
+    },
+    "note": "Edit the specific line while preserving the Draft state that this test depends on."
+   },
+   {
+    "step": "expect_table",
+    "args": {
+     "row": "Line A",
+     "cells": {
+      "Quantity Invoiced": "400"
+     }
+    },
+    "note": "Verify the saved invoice quantity."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Draft"
+    },
+    "note": "Confirm the invoice was not submitted."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 15
+    },
+    "note": "Allow any purchase order status update to complete."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Return to the Purchase Order list and reopen PO-IS; stop on its detail page with Invoice Status visible."
+    },
+    "note": "Read the persisted PO state after reopening rather than relying on the invoice page."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Not Invoiced",
+     "within": "Invoice Status"
+    },
+    "note": "Assert the requested outcome: a Draft invoice does not change PO-IS to an invoiced status."
+   }
+  ]
+ }
+}

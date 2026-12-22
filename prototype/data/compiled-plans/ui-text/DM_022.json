@@ -1,0 +1,123 @@
+{
+ "meta": {
+  "caseId": "DM_022",
+  "title": "Vendor Release refused when a line qty is above remaining.",
+  "group": "DM_022",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:01:00.953Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Identify which existing Draft vendor invoice on the Test PO was created by DM_005 and updated by DM_049."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: Identify which existing Draft vendor invoice on the Test PO was created by DM_005 and updated by DM_049."
+  ],
+  "source": "llm",
+  "steps": 11,
+  "stepNames": [
+   "switch_portal",
+   "click",
+   "ask_tester",
+   "expect_text",
+   "do_on_screen",
+   "wait",
+   "press",
+   "expect_table",
+   "attempt",
+   "expect_field_error",
+   "expect_text"
+  ],
+  "ms": 23824
+ },
+ "plan": {
+  "title": "DM_022 — Refuse invoice release above remaining quantity",
+  "steps": [
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "vendor"
+    },
+    "note": "Perform the invoice actions in the supplier portal rather than as another buyer."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoices"
+    },
+    "note": "Open the vendor's invoices list."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Identify and open the existing Draft vendor invoice on the Test PO created by DM_005 and updated by DM_049."
+    },
+    "note": "The case requires selection of a particular existing invoice without providing its identifier."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Draft"
+    },
+    "note": "Confirm the selected invoice starts in Draft status."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On the open vendor invoice, verify Line A has PO quantity 10, set its Quantity Invoiced to 11 and save; stop on the invoice showing the saved Line A quantity."
+    },
+    "note": "Edit and save the invoice using its actual line controls."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 10
+    },
+    "note": "Preserve the required delay after saving."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh the invoice before attempting release."
+   },
+   {
+    "step": "expect_table",
+    "args": {
+     "row": "Line A",
+     "cells": {
+      "Quantity Invoiced": "11"
+     }
+    },
+    "note": "Confirm the excessive invoiced quantity persisted through refresh."
+   },
+   {
+    "step": "attempt",
+    "args": {
+     "step": "click",
+     "args": {
+      "text": "Release Invoice"
+     },
+     "expect": "refused"
+    },
+    "note": "Require positive evidence that release is blocked."
+   },
+   {
+    "step": "expect_field_error",
+    "args": {
+     "field": "Quantity Invoiced"
+    },
+    "note": "Verify the refusal identifies the quantity problem rather than an unrelated prerequisite."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Draft"
+    },
+    "note": "Verify the invoice remains Draft after the refused release."
+   }
+  ]
+ }
+}

@@ -1,0 +1,90 @@
+{
+ "meta": {
+  "caseId": "DM_095",
+  "title": "A Validated invoice with no GRN shows Not Received, no Submit to HOD.",
+  "group": "DM_095",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:08:22.588Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The tester must identify the Validated KFIN invoice on PO-GRN to use at runtime.",
+   "unconfirmed label \"Submit to HOD\" in an absence check (expect_count) — a name the product does not use is always absent, so this proves nothing until the label is confirmed"
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "coverage partial: unconfirmed label \"Submit to HOD\" in an absence check (expect_count) — a name the product does not use is always absent, so this proves nothing until the label is confirmed",
+   "can only test part of this — no step for: The tester must identify the Validated KFIN invoice on PO-GRN to use at runtime."
+  ],
+  "source": "llm",
+  "steps": 7,
+  "stepNames": [
+   "click",
+   "ask_tester",
+   "expect_text",
+   "expect_value",
+   "do_on_screen",
+   "expect_value",
+   "expect_count"
+  ],
+  "ms": 33356
+ },
+ "plan": {
+  "title": "DM_095 — Validated invoice without GRN",
+  "steps": [
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoices"
+    },
+    "note": "Open Invoices from the left menu in the already authenticated buyer session."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Identify and open the Validated KFIN invoice on PO-GRN to use for this test."
+    },
+    "note": "The case explicitly requires the tester to choose the invoice at runtime."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Validated"
+    },
+    "note": "Confirm the selected invoice is in the required Validated state."
+   },
+   {
+    "step": "expect_value",
+    "args": {
+     "label": "GRN Status",
+     "value": "Not Received"
+    },
+    "note": "Check the invoice's status when no GRN exists."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Verify on the open invoice that GRN Status is read-only and cannot be edited; leave the invoice unchanged."
+    },
+    "note": "Check read-only behavior without assuming that a read-only field is disabled."
+   },
+   {
+    "step": "expect_value",
+    "args": {
+     "label": "GRN Status",
+     "value": "Not Received"
+    },
+    "note": "Confirm the status remains unchanged after the read-only check."
+   },
+   {
+    "step": "expect_count",
+    "args": {
+     "role": "button",
+     "name": "Submit to HOD",
+     "count": 0
+    },
+    "note": "Assert that the invoice offers no Submit to HOD button."
+   }
+  ]
+ }
+}

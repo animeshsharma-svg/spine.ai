@@ -1,0 +1,116 @@
+{
+  "meta": {
+    "caseId": "DM_026",
+    "title": "INV-OK from a Released PO on KFIN pairs and matches.",
+    "sig": "f294cf9fa7ff",
+    "group": "DM_026",
+    "sheet": "kfin-document-match-testcases-v5",
+    "compiledAt": "2026-12-17T07:28:28.904Z",
+    "tier": "fast",
+    "coverage": "full",
+    "gaps": [],
+    "warnings": [
+      "the QA memory is not built, so the plan was written without it \u2014 run `npm run rag:build`"
+    ],
+    "source": "llm",
+    "steps": 11,
+    "stepNames": [
+      "click",
+      "do_on_screen",
+      "click",
+      "upload",
+      "do_on_screen",
+      "wait",
+      "press",
+      "go_to",
+      "do_on_screen",
+      "expect_text",
+      "expect_text"
+    ],
+    "ms": 0
+  },
+  "plan": {
+    "title": "DM_026 \u2014 INV-OK pairs and matches PO lines",
+    "steps": [
+      {
+        "step": "click",
+        "args": {
+          "text": "Purchase Order"
+        },
+        "note": "Open Purchase Order from the left menu in the already authenticated buyer session."
+      },
+      {
+        "step": "do_on_screen",
+        "args": {
+          "goal": "Open the KFIN Test PO PO/2026/102 (search it in the Purchase Order list, or go to /flexi_record/Y3BaUWs=/Z3BaTlhY). It is Acknowledged, in INR, with two lines: Line A 1.5 Ton AC 10 x 100 (HSN 998311) and Line B 3 Ply Inner Box PU GB-110 5 x 200. Do not cancel or change anything. Stop on the Test PO."
+        },
+        "note": "Identify the specified PO and establish the required clean starting state without inventing an identifier."
+      },
+      {
+        "step": "click",
+        "args": {
+          "role": "button",
+          "name": "Upload Invoice"
+        },
+        "note": "Open the PO's invoice upload drawer."
+      },
+      {
+        "step": "upload",
+        "args": {
+          "file": "uploads/INV-OK.pdf"
+        },
+        "note": "Attach the exact invoice fixture requested by the case."
+      },
+      {
+        "step": "do_on_screen",
+        "args": {
+          "goal": "Save the invoice upload drawer containing INV-OK.pdf and return to the Test PO."
+        },
+        "note": "Submit the upload through the drawer's actual save control."
+      },
+      {
+        "step": "wait",
+        "args": {
+          "seconds": 60
+        },
+        "note": "Allow the requested invoice processing interval."
+      },
+      {
+        "step": "press",
+        "args": {
+          "key": "Control+r"
+        },
+        "note": "Refresh the PO page after processing."
+      },
+      {
+        "step": "go_to",
+        "args": {
+          "screen": "tab",
+          "name": "Invoice"
+        },
+        "note": "Access invoices linked to this PO."
+      },
+      {
+        "step": "do_on_screen",
+        "args": {
+          "goal": "Open the newly uploaded INV-OK invoice (invoice number DM-OK-00n) from this PO; verify its two lines pair to PO Line A (1.5 Ton AC) and PO Line B (3 Ply Inner Box PU GB-110), and verify each line and the invoice header read Matched; stop on the invoice detail screen."
+        },
+        "note": "Require visible proof of all three pairings and every matching result in the custom invoice screen."
+      },
+      {
+        "step": "expect_text",
+        "args": {
+          "text": "Draft"
+        },
+        "note": "Assert the new invoice has the expected Draft status."
+      },
+      {
+        "step": "expect_text",
+        "args": {
+          "text": "Matched"
+        },
+        "note": "Assert the matching result remains visible on the invoice detail screen."
+      }
+    ]
+  }
+}

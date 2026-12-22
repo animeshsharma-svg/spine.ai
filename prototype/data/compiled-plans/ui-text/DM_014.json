@@ -1,0 +1,151 @@
+{
+ "meta": {
+  "caseId": "DM_014",
+  "title": "OCR list upload finds PO from printed number and matches.",
+  "group": "DM_014",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:00:37.129Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Compare Linked PO with the prepared Test PO's actual printed number and verify that no alert icon appears on the vendor invoice."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "dropped click with nothing to look for (empty name / label / text) — the model left the target blank",
+   "dropped the question \"Verify that Linked PO equals the prepared Test PO's printed number and that the \" — the browser is already signed in as the company's QA buyer and test values are the run's to make up",
+   "dropped click with nothing to look for (empty name / label / text) — the model left the target blank",
+   "dropped the question \"Verify that Linked PO equals the prepared Test PO's printed number and that the \" — the browser is already signed in as the company's QA buyer and test values are the run's to make up",
+   "can only test part of this — no step for: Compare Linked PO with the prepared Test PO's actual printed number and verify that no alert icon appears on the vendor invoice."
+  ],
+  "source": "llm",
+  "steps": 13,
+  "stepNames": [
+   "do_on_screen",
+   "switch_portal",
+   "click",
+   "click",
+   "upload",
+   "click",
+   "wait",
+   "press",
+   "expect_text",
+   "expect_table",
+   "expect_table",
+   "expect_table",
+   "expect_count"
+  ],
+  "ms": 59337
+ },
+ "plan": {
+  "title": "DM_014 OCR invoice PO matching",
+  "steps": [
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "In the already signed-in buyer session, prepare or locate the KFIN Test PO to Internal Procol Vendor in INR with Line A quantity 10 and price 100, HSN 998311, CGST 9 and SGST 9; Line B quantity 5 and price 200; and Line C quantity 2 and price 1000. Ensure it is released and acknowledged, cancel any earlier non-cancelled invoices, and stop on its details showing its actual PO number and these prerequisites."
+    },
+    "note": "Establish the case's isolated PO prerequisite without changing company or buyer identity."
+   },
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "vendor",
+     "vendor": "Internal Procol Vendor"
+    },
+    "note": "Perform the specified upload in the supplier's own portal."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoices"
+    },
+    "note": "Open the vendor invoice list."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Upload OCR"
+    },
+    "note": "Start OCR upload from the list."
+   },
+   {
+    "step": "upload",
+    "args": {
+     "file": "uploads/INV-OK.pdf"
+    },
+    "note": "Upload the supplied invoice containing the Test PO's printed number."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Save",
+     "within": "dialog"
+    },
+    "note": "Save the upload; this drawer button label is unconfirmed."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 60
+    },
+    "note": "Allow the specified OCR processing interval."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh the vendor invoice list."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Linked PO"
+    },
+    "note": "Confirm that the invoice exposes its PO linkage."
+   },
+   {
+    "step": "expect_table",
+    "args": {
+     "rows": 3,
+     "row": "1",
+     "cells": {
+      "PO Line Item": "PO Line A"
+     }
+    },
+    "note": "Assert three invoice lines and the first PO-line mapping."
+   },
+   {
+    "step": "expect_table",
+    "args": {
+     "row": "2",
+     "cells": {
+      "PO Line Item": "PO Line B"
+     }
+    },
+    "note": "Assert the second PO-line mapping."
+   },
+   {
+    "step": "expect_table",
+    "args": {
+     "row": "3",
+     "cells": {
+      "PO Line Item": "PO Line C"
+     }
+    },
+    "note": "Assert the third PO-line mapping."
+   },
+   {
+    "step": "expect_count",
+    "args": {
+     "text": "Matched",
+     "min": 4
+    },
+    "note": "Require a matched indicator for the header and each of the three lines."
+   }
+  ]
+ }
+}

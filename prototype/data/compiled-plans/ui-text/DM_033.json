@@ -1,0 +1,84 @@
+{
+ "meta": {
+  "caseId": "DM_033",
+  "title": "A non-PO invoice has blank statuses, not blocked by matching.",
+  "group": "DM_033",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:02:01.605Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Tester selection of the KFIN Draft invoice created by DM_050, linked to Test PO, with Bill To and Ship To GSTIN filled."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: Tester selection of the KFIN Draft invoice created by DM_050, linked to Test PO, with Bill To and Ship To GSTIN filled."
+  ],
+  "source": "llm",
+  "steps": 7,
+  "stepNames": [
+   "click",
+   "ask_tester",
+   "do_on_screen",
+   "wait",
+   "press",
+   "do_on_screen",
+   "expect_enabled"
+  ],
+  "ms": 29722
+ },
+ "plan": {
+  "title": "DM_033 Non-PO invoice matching",
+  "steps": [
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoices"
+    },
+    "note": "Open Invoices in the existing buyer session."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Identify which KFIN Draft invoice created by DM_050 on Test PO has Bill To and Ship To GSTIN filled."
+    },
+    "note": "The case explicitly requires the tester to choose the invoice."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the invoice identified by the tester, clear Linked PO, and save; stop on the saved invoice showing Linked PO blank."
+    },
+    "note": "Modify the selected existing invoice without creating a replacement."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 10
+    },
+    "note": "Allow matching to update for the specified interval."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh the invoice page."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On the refreshed invoice, verify Linked PO is blank, header Matching Status and every invoice line's Matching Status are blank, and no matching alert icon is present; stop on the invoice."
+    },
+    "note": "Check actual blank values and icon absence rather than merely finding the status labels."
+   },
+   {
+    "step": "expect_enabled",
+    "args": {
+     "control": "Submit Invoice"
+    },
+    "note": "Assert matching does not block invoice submission."
+   }
+  ]
+ }
+}

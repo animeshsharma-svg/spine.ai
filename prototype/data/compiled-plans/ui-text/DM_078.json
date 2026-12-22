@@ -1,0 +1,165 @@
+{
+ "meta": {
+  "caseId": "DM_078",
+  "title": "Spaces in the account number don't matter.",
+  "group": "DM_078",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:06:47.340Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The DM_076 Bank Name and Bank IFSC Code are missing; a tester must supply them and fill those fields.",
+   "The Test PO is not identified by its actual displayed number or title; the navigation label Test PO is unconfirmed.",
+   "The supplier upload drawer and bank form Save button labels are unconfirmed.",
+   "The starting condition of no non-cancelled invoices on the Test PO, including cancellation of earlier invoices, is assumed rather than verified by this plan."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "dropped the question \"Open the newly uploaded INV-OK invoice and fill Bank Name and Bank IFSC Code wit\" — the browser is already signed in as the company's QA buyer and test values are the run's to make up",
+   "dropped the question \"Open the newly uploaded INV-OK invoice and fill Bank Name and Bank IFSC Code wit\" — the browser is already signed in as the company's QA buyer and test values are the run's to make up",
+   "can only test part of this — no step for: The DM_076 Bank Name and Bank IFSC Code are missing; a tester must supply them and fill those fields.; The Test PO is not identified by its actual displayed number or title; the navigation label Test PO is unconfirmed.; The supplier upload drawer and bank form Save button labels are unconfirmed.; The starting condition of no non-cancelled invoices on the Test PO, including cancellation of earlier invoices, is assumed rather than verified by this plan."
+  ],
+  "source": "llm",
+  "steps": 16,
+  "stepNames": [
+   "switch_portal",
+   "click",
+   "click",
+   "click",
+   "upload",
+   "click",
+   "wait",
+   "press",
+   "go_to",
+   "expect_visible",
+   "fill",
+   "click",
+   "wait",
+   "press",
+   "expect_value",
+   "expect_no_error"
+  ],
+  "ms": 40908
+ },
+ "plan": {
+  "title": "DM_078 Account number ignores spaces",
+  "steps": [
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "vendor"
+    },
+    "note": "Use the supplier portal without changing the already configured buyer company."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Purchase Order"
+    },
+    "note": "Open the supplier purchase orders."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Test PO"
+    },
+    "note": "Closest navigation to the required PO; its actual displayed identifier is not supplied."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Upload Invoice"
+    },
+    "note": "Open the invoice upload drawer."
+   },
+   {
+    "step": "upload",
+    "args": {
+     "file": "uploads/INV-OK.pdf"
+    },
+    "note": "Attach the case's specified invoice fixture."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Save",
+     "within": "dialog"
+    },
+    "note": "Save the upload; the drawer's exact confirmation label is unconfirmed."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 60
+    },
+    "note": "Allow invoice processing for the requested interval."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "ControlOrMeta+r"
+    },
+    "note": "Refresh the PO after processing."
+   },
+   {
+    "step": "go_to",
+    "args": {
+     "screen": "tab",
+     "name": "Invoice"
+    },
+    "note": "Reach the PO's invoice records."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "label": "Bank Account Number"
+    },
+    "note": "Verify that the invoice bank form is actually open."
+   },
+   {
+    "step": "fill",
+    "args": {
+     "label": "Bank Account Number",
+     "value": "5010 0123 456789"
+    },
+    "note": "Enter the exact account number with embedded spaces."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Save"
+    },
+    "note": "Persist the bank details; the exact save-control label is unconfirmed."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 10
+    },
+    "note": "Allow matching to update for the requested interval."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "ControlOrMeta+r"
+    },
+    "note": "Reload to check the persisted matching outcome."
+   },
+   {
+    "step": "expect_value",
+    "args": {
+     "label": "Matching Status",
+     "value": "Matched"
+    },
+    "note": "Check the invoice matching status rather than merely confirming that saving succeeded."
+   },
+   {
+    "step": "expect_no_error",
+    "args": {},
+    "note": "Check that the spaced account number produced no application error."
+   }
+  ]
+ }
+}

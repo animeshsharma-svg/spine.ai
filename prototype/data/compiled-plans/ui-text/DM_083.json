@@ -1,0 +1,94 @@
+{
+ "meta": {
+  "caseId": "DM_083",
+  "title": "A vendor lacking bank details in the master gives the no-value warning.",
+  "group": "DM_083",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:07:05.689Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Identify which KFIN vendor has no bank details in the master and which KFIN Draft invoice on the Test PO with bank boxes filled the tester intends to use."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: Identify which KFIN vendor has no bank details in the master and which KFIN Draft invoice on the Test PO with bank boxes filled the tester intends to use."
+  ],
+  "source": "llm",
+  "steps": 8,
+  "stepNames": [
+   "click",
+   "ask_tester",
+   "do_on_screen",
+   "wait",
+   "do_on_screen",
+   "expect_visible",
+   "expect_text",
+   "expect_text"
+  ],
+  "ms": 27844
+ },
+ "plan": {
+  "title": "DM_083 — Missing vendor-master bank details",
+  "steps": [
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoices"
+    },
+    "note": "Open Invoices in the current buyer session without changing company or login."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Identify the KFIN vendor with no bank details in the master and the KFIN Draft invoice on the Test PO with bank boxes filled to use."
+    },
+    "note": "Ask once for the two unspecified test-data identities."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the tester-identified KFIN Draft invoice on the Test PO, confirm its bank boxes are filled, and select the tester-identified vendor with no master bank details in Vendor Name; stop with that vendor selected."
+    },
+    "note": "Use the identified invoice and vendor rather than inventing either."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 10
+    },
+    "note": "Allow the vendor change to settle for the requested interval."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Refresh the current invoice page, then click the alert icon next to Matching Status; stop with the Match with PO drawer open."
+    },
+    "note": "Perform the refresh and locate the alert icon on the actual invoice screen."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "text": "Match with PO"
+    },
+    "note": "Confirm the matching drawer opened."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "no value in the vendor master",
+     "within": "Match with PO"
+    },
+    "note": "Assert the expected missing-bank-details warning."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "MUST FIX",
+     "within": "Vendor Name"
+    },
+    "note": "Assert MUST FIX belongs to Vendor Name, not merely another matching field."
+   }
+  ]
+ }
+}

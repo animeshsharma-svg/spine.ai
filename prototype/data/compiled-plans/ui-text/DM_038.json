@@ -1,0 +1,166 @@
+{
+ "meta": {
+  "caseId": "DM_038",
+  "title": "HSN compare is exact; blank vs value is a difference.",
+  "group": "DM_038",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:02:33.579Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "\"Confirm Line A HSN remains blank, then click the alert icon beside Mat…\" is expect_value{label:\"Line A HSN\", value:\"\"} — read off the form, not worked out on screen",
+   "\"Confirm Line A HSN remains blank, then click the alert icon beside Mat…\" is expect_value{label:\"Line A HSN\", value:\"\"} — read off the form, not worked out on screen"
+  ],
+  "source": "llm",
+  "steps": 17,
+  "stepNames": [
+   "click",
+   "do_on_screen",
+   "upload",
+   "do_on_screen",
+   "wait",
+   "press",
+   "do_on_screen",
+   "wait",
+   "press",
+   "do_on_screen",
+   "expect_text",
+   "expect_text",
+   "do_on_screen",
+   "wait",
+   "press",
+   "expect_value",
+   "expect_text"
+  ],
+  "ms": 31863
+ },
+ "plan": {
+  "title": "DM_038 — Exact and blank HSN mismatch",
+  "steps": [
+   {
+    "step": "click",
+    "args": {
+     "text": "Purchase Order"
+    },
+    "note": "Open Purchase Orders from the left menu in the current buyer session."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the Test PO and click Upload Invoice; stop with the invoice upload drawer open."
+    },
+    "note": "Reach the specified PO without creating an event or using the submitted DM_037 invoice."
+   },
+   {
+    "step": "upload",
+    "args": {
+     "file": "uploads/INV-OK.pdf"
+    },
+    "note": "Attach the specified invoice fixture."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Save the invoice upload drawer; stop on the Test PO after the upload is saved."
+    },
+    "note": "Commit the upload using the drawer's actual save control."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 60
+    },
+    "note": "Allow invoice processing as specified."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh the PO."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the newly uploaded Draft invoice from the Test PO's Invoice tab, confirm Line A initially has HSN 998311, then set Line A HSN to 9983.11 and save; stop on that invoice."
+    },
+    "note": "Edit the new draft rather than the already submitted invoice."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 10
+    },
+    "note": "Allow matching to update."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Reload the saved invoice."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Click the alert icon beside Matching Status to open Match with PO; verify the HSN row compares invoice 9983.11 against PO 998311 and is marked warning, then leave the drawer open."
+    },
+    "note": "Check exact comparison and the warning on the HSN row, not merely the header status."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "9983.11",
+     "within": "Match with PO"
+    },
+    "note": "Assert the drawer displays the dotted invoice HSN."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "998311",
+     "within": "Match with PO"
+    },
+    "note": "Assert the drawer retains the distinct PO HSN."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Close Match with PO, clear Line A HSN completely, and save the invoice; stop on the saved invoice."
+    },
+    "note": "Exercise blank versus value on the same invoice line."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 10
+    },
+    "note": "Allow matching to update after clearing HSN."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Reload the invoice to check the persisted blank."
+   },
+   {
+    "step": "expect_value",
+    "args": {
+     "label": "Line A HSN",
+     "value": ""
+    }
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "998311",
+     "within": "Match with PO"
+    },
+    "note": "Assert the final comparison drawer still displays the PO's HSN."
+   }
+  ]
+ }
+}

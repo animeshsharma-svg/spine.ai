@@ -1,0 +1,80 @@
+{
+ "meta": {
+  "caseId": "DM_015",
+  "title": "Upload with no/unknown PO number links no PO.",
+  "group": "DM_015",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:00:17.971Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`"
+  ],
+  "source": "llm",
+  "steps": 7,
+  "stepNames": [
+   "switch_portal",
+   "do_on_screen",
+   "upload",
+   "do_on_screen",
+   "wait",
+   "do_on_screen",
+   "expect_screen_clean"
+  ],
+  "ms": 30829
+ },
+ "plan": {
+  "title": "DM_015 — Invoice without PO remains unmatched",
+  "steps": [
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "vendor",
+     "vendor": "Internal Procol Vendor"
+    },
+    "note": "Use the specified vendor's supplier portal without changing the buyer identity or company."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open Invoices from the vendor portal's left menu and click Upload OCR; stop with the invoice upload drawer open."
+    },
+    "note": "Reach the invoice upload flow, which has no dedicated domain step."
+   },
+   {
+    "step": "upload",
+    "args": {
+     "file": "uploads/INV-NOPO.pdf"
+    },
+    "note": "Attach the specified invoice with no printed PO number."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Save the invoice upload drawer containing INV-NOPO.pdf; stop on the invoice list after the upload is accepted."
+    },
+    "note": "Submit using the drawer's actual save control rather than guessing its label."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 60
+    },
+    "note": "Allow the required OCR processing interval."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Refresh the invoice list and open the newly uploaded INV-NOPO.pdf invoice at the top; verify from the rendered invoice that Linked PO is blank, Matching Status is blank in the header and every line, and no alert icon is displayed, leaving the invoice details open."
+    },
+    "note": "Check the actual linkage and matching outcomes, including the icon whose selector is not catalogued."
+   },
+   {
+    "step": "expect_screen_clean",
+    "args": {},
+    "note": "Ensure the final invoice view has no crash, server error, or raw null/undefined values masquerading as blank fields."
+   }
+  ]
+ }
+}

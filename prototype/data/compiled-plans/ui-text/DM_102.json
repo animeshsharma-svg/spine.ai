@@ -1,0 +1,142 @@
+{
+ "meta": {
+  "caseId": "DM_102",
+  "title": "A manually set Invoice Line Item on a GRN line is respected.",
+  "group": "DM_102",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:09:03.371Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Identify which KFIN invoice on PO-GRN to use; the case explicitly requires the tester to choose it."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: Identify which KFIN invoice on PO-GRN to use; the case explicitly requires the tester to choose it."
+  ],
+  "source": "llm",
+  "steps": 13,
+  "stepNames": [
+   "click",
+   "click",
+   "go_to",
+   "click",
+   "do_on_screen",
+   "expect_table",
+   "wait",
+   "press",
+   "expect_table",
+   "click",
+   "ask_tester",
+   "do_on_screen",
+   "expect_text"
+  ],
+  "ms": 27375
+ },
+ "plan": {
+  "title": "DM_102 — Preserve manual GRN invoice-line mapping",
+  "steps": [
+   {
+    "step": "click",
+    "args": {
+     "text": "Purchase Order"
+    },
+    "note": "Use the current buyer session and the requested left-menu entry."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "PO-GRN"
+    },
+    "note": "Open the existing purchase order from the state after DM_101."
+   },
+   {
+    "step": "go_to",
+    "args": {
+     "screen": "tab",
+     "name": "Goods Receipt Note"
+    },
+    "note": "Reach the PO's GRN records."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "New"
+    },
+    "note": "Start GRN-3."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On the new GRN, add exactly one line for Item X with Quantity Received 6, manually select Invoice Line Item as the PO-GRN invoice Line A, and click Submit GRN; stop on the saved GRN showing its line and invoice-line mapping."
+    },
+    "note": "Complete the GRN-specific form using its actual controls without guessing its line-grid layout."
+   },
+   {
+    "step": "expect_table",
+    "args": {
+     "row": "Item X",
+     "cells": {
+      "Quantity Received": "6",
+      "Invoice Line Item": "Line A"
+     }
+    },
+    "note": "Assert the submitted GRN has the requested quantity and manual mapping."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 30
+    },
+    "note": "Allow the requested background processing interval."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh to test persisted data rather than unsaved browser state."
+   },
+   {
+    "step": "expect_table",
+    "args": {
+     "row": "Item X",
+     "cells": {
+      "Quantity Received": "6",
+      "Invoice Line Item": "Line A"
+     }
+    },
+    "note": "Verify GRN-3 still retains the manually selected invoice Line A after refresh."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoices"
+    },
+    "note": "Open the requested invoice list."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Choose which KFIN invoice on PO-GRN to use and open it."
+    },
+    "note": "Obtain the invoice selection explicitly required by the case."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On the selected PO-GRN invoice, verify GRN Status is Over Received and its receipt totals are Line A 10/10 and Line B 7/5; stop with the invoice status visible."
+    },
+    "note": "Check the exact line totals using the invoice's actual displayed fields."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Over Received"
+    },
+    "note": "Assert the expected invoice status is rendered."
+   }
+  ]
+ }
+}

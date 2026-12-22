@@ -15,6 +15,7 @@ import { activeSheetRun, answerRunAsk, listSheetRuns, preflight, preflightWords,
 import { sheetPrep } from "../checks/sheetCases.js";
 import { restorePendingSettings } from "../checks/companySettings.js";
 import { listPacks, packState } from "../packs/index.js";
+import { waitMin } from "../checks/unattended.js";
 
 /**
  * THE RUN ON SCREEN, AFTER A RELOAD (13 Dec): every event of the current suite run is kept here (the browser pictures
@@ -112,7 +113,7 @@ export const handle: RouteHandler = async (ctx) => {
       const sheet = `regression-${Date.now().toString(36)}`;
       // ask as you go: a stuck case is set aside with one question (the "ask" event) and the run goes on; the page
       // answers through POST /api/regression/answer
-      const run = await runSheetCases(rows, { companyId, sheet, headed: !!b?.headed, repair: true, switchSettings: b?.switchSettings === true, understand: !pack, companyName: pack?.companyName, onAsk: () => {}, askWaitMin: Number(process.env.SHEET_ASK_WAIT_MIN ?? 5), emit });
+      const run = await runSheetCases(rows, { companyId, sheet, headed: !!b?.headed, repair: true, switchSettings: b?.switchSettings === true, understand: !pack, companyName: pack?.companyName, onAsk: () => {}, askWaitMin: waitMin(Number(process.env.SHEET_ASK_WAIT_MIN ?? 5)), emit });
       const tally: Record<string, number> = {};
       for (const c of run.cases) tally[c.status] = (tally[c.status] ?? 0) + 1;
       await learnFromRun(run, (l) => emit({ type: "line", line: l }));

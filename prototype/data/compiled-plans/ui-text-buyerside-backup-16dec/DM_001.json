@@ -1,0 +1,60 @@
+{
+ "meta": {
+  "caseId": "DM_001",
+  "title": "Field can't be opened/edited on header or line.",
+  "sig": "673ab0626dd4",
+  "group": "DM_001",
+  "sheet": "kfin-document-match-testcases-v4",
+  "compiledAt": "2026-12-16T11:42:23.241Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`"
+  ],
+  "source": "llm",
+  "steps": 3,
+  "stepNames": [
+   "do_on_screen",
+   "attempt",
+   "attempt"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "DM_001 — Matching Status is read-only",
+  "steps": [
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open any vendor invoice in the current buyer portal session; stop with Matching Status visible on the header and at least one line, confirming the first Matching Status match is the header and the second is the line."
+    },
+    "note": "Reach the invoice using the already signed-in QA buyer without changing company or identity."
+   },
+   {
+    "step": "attempt",
+    "args": {
+     "step": "click",
+     "args": {
+      "text": "Matching Status",
+      "nth": 1
+     },
+     "expect": "nothing_opens"
+    },
+    "note": "Assert clicking the header's Matching Status opens no dialog, drawer or editor."
+   },
+   {
+    "step": "attempt",
+    "args": {
+     "step": "click",
+     "args": {
+      "text": "Matching Status",
+      "nth": 2
+     },
+     "expect": "nothing_opens"
+    },
+    "note": "Assert clicking the line's Matching Status opens no dialog, drawer or editor."
+   }
+  ]
+ }
+}

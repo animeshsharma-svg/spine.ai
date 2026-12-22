@@ -1,0 +1,109 @@
+{
+ "meta": {
+  "caseId": "DM_082",
+  "title": "A bank warning on a released invoice carries to the KFIN copy.",
+  "group": "DM_082",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:07:02.838Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The invoice identity is supplied by the tester at run time, not available in the case."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: The invoice identity is supplied by the tester at run time, not available in the case."
+  ],
+  "source": "llm",
+  "steps": 10,
+  "stepNames": [
+   "click",
+   "ask_tester",
+   "do_on_screen",
+   "expect_text",
+   "do_on_screen",
+   "expect_text",
+   "expect_text",
+   "press",
+   "click",
+   "expect_text"
+  ],
+  "ms": 30050
+ },
+ "plan": {
+  "title": "DM_082 Bank warning carries to KFIN",
+  "steps": [
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoices"
+    },
+    "note": "Open Invoices in the current KFIN buyer session."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Identify the Received KFIN copy of the released DM_077 vendor invoice with the wrong account number."
+    },
+    "note": "Obtain only the invoice identity required by the case."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the invoice identified by the tester from the Invoices list; stop on its detail screen."
+    },
+    "note": "Reach the specified invoice without guessing its identifier."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Received"
+    },
+    "note": "Confirm the prerequisite KFIN copy status."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Click the alert icon next to Matching Status to open Match with PO, and verify that the drawer carries the Bank Account Number warning for the wrong account number from DM_077."
+    },
+    "note": "Inspect the actual alert control and require evidence of the carried bank warning, not merely a bank field."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Match with PO"
+    },
+    "note": "Assert the matching drawer opened."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Bank Account Number"
+    },
+    "note": "Record an explicit assertion on the bank-warning subject while the drawer is open."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Escape"
+    },
+    "note": "Close the matching drawer."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Validate Invoice"
+    },
+    "note": "Validate the invoice despite the bank warning."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Validated"
+    },
+    "note": "Assert validation succeeded and the invoice displays the expected status."
+   }
+  ]
+ }
+}

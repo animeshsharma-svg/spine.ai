@@ -1,0 +1,608 @@
+{
+  "id": "prd-mxk3ini0",
+  "key": "prd-mxk3ini0",
+  "name": "KFIN Document Match - requirements only (prd-brain compare)",
+  "companyId": 34020,
+  "company": "KFin Technologies",
+  "createdAt": "2026-12-12T07:30:59.832Z",
+  "updatedAt": "2026-12-12T07:30:59.832Z",
+  "chars": 11845,
+  "text": "Document Match (2-way, invoice vs PO): KFIN UAT testing guide\nFor: QA, product, reviewers.\nFeature: Generic document match. PR #18963. Technical doc: document-match.md. Frontend: document-match-handoff.md.\nWhere: UAT, KFIN only: buyer workspace 34020 (KFin Technologies) and vendor portal 59551 (\"Internal Procol Vendor\", KFIN's test vendor).\nClient flow: \"PO-to-Invoice: To-Be Process in Procol (Final)\", sections 5 and 6 (OCR 2-way match). Only what is built today is tested here; §8 lists what isn't.\nWhere to start. First time: read §1 to §4, then do §3 before any case. While testing: §5 and §6. Before reporting a bug: §7 and §8.\n1. What is changing\n1.1 In plain words\nAn invoice is raised against a PO. The system now checks every invoice against its PO by itself, a few seconds after the invoice is created or changed. It runs on both sides: on the vendor portal while the vendor prepares the invoice (against the vendor's copy of the PO), and again on KFIN's copy once the vendor releases it.\n\t•\tLinking. Each invoice line is paired with the PO line it bills (field PO Line Item). For an OCR invoice the AI pairs them by item name and description. A line that has no PO line is Item Not Found in PO.\n\t•\tChecking. For every paired line: Quantity Invoiced must be at most the PO line's Quantity, and Unit Price must equal the PO line's Unit Price. For the invoice, on the KFIN side: Vendor Name must equal the PO's (on the vendor portal the vendor is always the uploader). Currency is not checked (not in KFIN's requirements).\n\t•\tStatus. Every line and the invoice get a Matching Status: Matched, Mismatched, Item Not Found in PO (lines only) or Pending. The field is read-only.\n\t•\tIssues. A Mismatched invoice shows a red alert icon next to the actions. Clicking it opens the Match with PO drawer, which lists each problem with both values.\n\t•\tBlocking (both sides, KFIN's answers of 11 Dec). These are must fix: a line Quantity Invoiced above the PO, a line not on the PO (Item Not Found in PO) and, on the KFIN side, a different Vendor Name. The vendor's Release Invoice and KFIN's Validate / Submit / Release are refused until they are fixed. A different Unit Price is a warning: the invoice goes through, marked Mismatched.\n1.2 One example\nPO-1 has Line A: 10 units × ₹100 and Line B: 5 units × ₹200. The vendor uploads an invoice.\nInvoice line\nLine status\nWhy\nItem A, 10 units × ₹100\nMatched\nSame item, quantity not above 10, same price\nItem B, 3 units × ₹200\nMatched\nPartial quantity is allowed (3 ≤ 5)\nItem B, 6 units × ₹200\nMismatched\n6 is more than the PO's 5\nItem A, 10 units × ₹110\nMismatched\nPrice differs (110 vs 100)\nItem Z (not on the PO)\nItem Not Found in PO\nNo PO line to pair with\nItem A, quantity left blank\nMismatched\nA value that is missing (not printed, or OCR couldn't read it) counts as a mismatch\n\nThe invoice is Matched only when every line is Matched and its header checks pass; otherwise Mismatched.\n2. KFIN screens and what each does\nInvoices are created only by OCR upload on UAT (manual invoice creation is off for KFIN, and the PO's \"Create Invoice\" button never shows).\nWhere\nYou do\nStatus becomes\nMatching runs?\nCan a mismatch stop it?\nVendor portal, PO (Acknowledged)\nUpload Invoice (PDF)\nDraft\nYes, after OCR finishes\n—\nVendor portal, Invoices list\nUpload OCR\nDraft\nYes\n—\nVendor portal, invoice\nEdit a line or header field in Draft\nDraft\nYes, within seconds\n—\nVendor portal, invoice\nRelease Invoice\nTo be released → Need Acknowledgement (automatic)\n—\nYes, if something must be fixed (quantity above the PO, line not on the PO)\nKFIN, invoice from the vendor\n(arrives by itself)\nReceived\nYes, on KFIN's own copy\n—\nKFIN, Received invoice\nValidate Invoice\nValidated\n—\nYes, if something must be fixed (Vendor Name, quantity above the PO, line not on the PO)\nKFIN, Validated invoice\nEdit Invoice\nDraft\n—\nNo\nKFIN, Invoices list / PO (Released, Acknowledged)\nUpload OCR / Upload Invoice\nDraft\nYes\n—\nKFIN, Draft invoice\nSubmit Invoice\nSubmitted\n—\nYes, if something must be fixed (Vendor Name, quantity above the PO, line not on the PO)\nKFIN, Submitted invoice\nRelease\nReleased\n—\nYes, if something must be fixed (Vendor Name, quantity above the PO, line not on the PO)\nEither side\nCancel Invoice\nCancelled\nNo (end state)\nNo\n\n⚠️ Don't test statuses the KFIN flow doesn't reach by hand: In Approval, Acknowledged and Rejected on invoices come from approvals and automations, which are never blocked.\n3. Before you start\n3.1 Is the feature live?\nAsk dev to confirm all three, otherwise results will be wrong:\n\t•\tThe latest main-uat-test is deployed to UAT (backend sec-api).\n\t•\tThe AI matching service (procol-ai PR #157) is deployed to UAT. Without it OCR lines stay Item Not Found in PO.\n\t•\tWhich frontend to use. Until the frontend is merged, use the preview https://client-feat-document-match-preview.preview.procol.tech/ and pick SEC as the backend on the login page.\nQuick check: open invoice NS/26-27/004 on KFIN (§9). Its header shows Mismatched and the red alert icon.\n3.2 Access\n\t•\tA KFIN (buyer) login on 34020 and the vendor login for Internal Procol Vendor (59551). Ask dev; don't put logins in the test sheet.\n\t•\tOnly the Internal Procol Vendor portal has the new vendor setup. Other KFIN vendors get it later (§8).\n3.3 Your test PO\n\t•\tKFIN: Purchase Orders → New. Vendor Internal Procol Vendor, currency INR, three lines with different items:\n\t•\tLine A: 10 × ₹100, HSN Code 998311\n\t•\tLine B: 5 × ₹200 (no HSN)\n\t•\tLine C: 2 × ₹1,000 (no HSN)\n\t•\tSubmit PO, then Release PO. The PO is sent to the vendor portal.\n\t•\tVendor portal: open the PO and acknowledge it. Upload Invoice shows only on an Acknowledged PO.\n\t•\tPrepare invoice PDFs from Internal Procol Vendor to KFIN:\n\t•\tINV-OK: the same three items, quantities and prices as the PO, with your PO's number printed on it (needed for uploads from the Invoices list, which find the PO by that number);\n\t•\tINV-EXTRA: the three items plus one item that is not on the PO;\n\t•\tINV-NOPO: any invoice with no PO number printed;\n\t•\tINV-OTHER: an invoice from another KFIN vendor that has a GSTIN on UAT (e.g. HOOZINC, AS IT CONSULTING PRIVATE LIMITED), with its GSTIN and your PO's number printed;\n\t•\tINV-BADGST: an invoice printing a GSTIN that belongs to no KFIN vendor;\n\t•\tINV-NOGST: an invoice with no GSTIN printed.\nIt is fine to change values in Draft after uploading instead of making many PDFs.\n4. Reading the results\nWhere\nWhat you see\nInvoice header\nMatching Status chip: Matched / Mismatched / Pending (read-only)\nInvoice lines table\nMatching Status column per line, and PO Line Item (the PO line it was paired with)\nHeader actions\nRed alert icon: only when the header is Mismatched\nAlert icon → drawer Match with PO\nOne row per problem: Line 2 · Quantity Invoiced: 6 vs Purchase Order 5, Line 3 · Item Not Found in PO, Line 1 · Unit Price: 210 vs Purchase Order 200. Must-fix rows first, then warnings\n\nPending means there is nothing to compare yet: the invoice has no lines, or its PO was deleted.\n5. How to check a case\n\t•\tDo the step, then wait about 10 seconds and refresh. After an OCR upload, allow up to a minute: OCR runs first, then the AI pairs the lines.\n\t•\tCheck, in this order:\n\t•\tPO Line Item on each line;\n\t•\teach line's Matching Status;\n\t•\tthe header Matching Status;\n\t•\tthe icon and the drawer.\n\t•\tNote the invoice number and the time if something is wrong (§6.9).\n7. If something looks wrong\nYou see\nCheck\nNo status at all\nWaited 10 s (a minute after OCR) and refreshed? Does the invoice have a Linked PO (no PO = no status)?\nEvery line Item Not Found in PO after an OCR upload\nAI service deployed (§3.1)? Did the PO have the items? Report with the invoice number\nStatus didn't change after an edit\nDid the edit save? Was the invoice Cancelled / Rejected (never re-matched)?\nInvoice from another KFIN vendor shows no status\nExpected for now (§8)\nPartial quantity shows Mismatched\nOld result from before the change: edit any value or Re-match lines, then check again\nSubmit refused with \"in progress\" for more than a minute\nReport it with the invoice number and time\nRelease / Submit refused for a quantity above the PO or a line not on the PO\nExpected since 11 Dec (must fix). Fix the line, wait 10 s, try again\n\n8. Known behaviour (not bugs)\nBehaviour\nWhy\nFollow-up\nBlocking covers only part of KFIN's 11 Dec answers. Blocks today: quantity above the PO, line not on the PO, vendor (KFIN side). Flags: price. Currency is not checked\nBuyer GSTIN, PO number, bill-to / ship-to GSTIN and GST rate need new invoice fields or PO data; remaining quantity and bank details are later builds\nDev\nQuantity is compared with the PO line quantity, not the remaining quantity. Earlier invoices against the same PO line are not subtracted\nClient doc §6 needs \"PO quantity minus already consumed\", which is a later build (waiting for KFIN: invoiced or GRN quantity)\nLater phase\nNot checked yet: Buyer GSTIN, PO number printed on the invoice, bill-to / ship-to GSTIN, HSN (flag), GST rate (must fix), bank details\nNeed new invoice fields, and HSN / tax code on PO lines\nLater phases\nA value that is missing on the invoice is a mismatch (not skipped). It counts at the check's level: on a must-fix check (quantity) a blank value blocks, on a warning check (price, currency) it only flags\nDecided 11 Dec\nNone\nSeller details on a vendor upload always match the PO\nOn the vendor portal the invoice's Vendor Name is set to the uploading vendor (automation \"Update vendor details on Invoice Creation\", same as Laxmi), not read from the PDF. On a KFIN upload the vendor is picked by the GSTIN printed on the PDF (§6.10)\nNone\nA KFIN upload is refused when the printed GSTIN belongs to no KFIN vendor\nThe vendor is found by GSTIN among KFIN's vendors. On UAT most KFIN vendors have no GSTIN on their profile, so their invoices are refused on KFIN uploads\nFill vendor GSTINs (prod check before go-live)\nVendor workspaces added after the last vendor setup sync don't have the vendor-side setup yet (on UAT: Tiyatel Communications, added 11 Dec after the sync)\nThe setup reaches a vendor workspace through KFIN's vendor setup sync\nRun the sync again\nChanging a line's Item, HSN or UOM re-pairs the line: its PO Line Item is cleared on save and filled again a few seconds later (or the line stays Item Not Found in PO). Changing Quantity or Price keeps the pairing and shows a mismatch instead\nThe pairing must follow the item; quantity and price are what is compared\nNone\nExact compare. 100 and 100.00 match; 100 and 100.01 don't\nNo tolerance agreed\nNone\nStatus updates a few seconds after the save\nMatching runs in the background\nNone\nInvoices matched before this change show the old result until they are edited or re-matched\nResults are computed on change, not all at once\nNone\nIf the AI service is down, existing pairs are kept and it retries for a few minutes; new lines stay Item Not Found meanwhile, which blocks Release / Submit until they are paired (by the AI or by hand)\nBy design\nReport only if it lasts\n\n9. Test data (KFIN UAT)\nRecord\nSide\nStatus\nUse for\nYour PO, INV-OK, INV-EXTRA, INV-NOPO, INV-OTHER, INV-BADGST, INV-NOGST\nBoth\nCreated by you (§3.3)\n to\nInvoice NS/26-27/004 (vendor GOLDMARK CREATIONS, PO PO/2026/61)\nKFIN\nReceived, Mismatched\n, quick check §3.1: 2 invoice lines against a 1-line PO\n\n10. Setup and rollback (dev)\nUAT setup (2026-12-10 / 11):\n\t•\tKFIN invoice (6100): setting fx_datasources.configuration['document_match'], status buckets, icon template 42880, matching_status read-only in templates 6061 and 6062.\n\t•\tVendor invoice (6105, workspace 59551): setting with AI pairing, icon template 43486.\n\t•\tQuantity rule src <= tgt: on both 6100 and 6105.\nRollback (instant, config only, results already written stay):\nds = FxDatasource.find(6100) # or 6105\nds.update!(configuration: ds.configuration.except('document_match'))",
+  "module": "Document Match (2-way, invoice vs PO)",
+  "summary": "Generic document match automatically pairs invoice lines with PO lines and checks quantities, unit prices and, on KFIN's side, Vendor Name. It exposes read-only matching statuses and a problem drawer, blocks must-fix mismatches, and allows price warnings through on the configured KFIN UAT buyer and vendor workspaces.",
+  "features": [
+    {
+      "title": "1.1 In plain words",
+      "rules": [
+        {
+          "id": "R1",
+          "feature": "1.1 In plain words",
+          "text": "The system checks an invoice against its PO automatically a few seconds after the invoice is created.",
+          "kind": "timing"
+        },
+        {
+          "id": "R2",
+          "feature": "1.1 In plain words",
+          "text": "The system checks an invoice against its PO automatically a few seconds after the invoice is changed.",
+          "kind": "timing"
+        },
+        {
+          "id": "R3",
+          "feature": "1.1 In plain words",
+          "text": "Matching on the vendor portal compares the invoice against the vendor's copy of the PO while the vendor prepares the invoice.",
+          "kind": "rule"
+        },
+        {
+          "id": "R4",
+          "feature": "1.1 In plain words",
+          "text": "Matching runs again on KFIN's copy once the vendor releases the invoice.",
+          "kind": "flow"
+        },
+        {
+          "id": "R5",
+          "feature": "1.1 In plain words",
+          "text": "Each invoice line is paired with the PO line it bills through the field PO Line Item.",
+          "kind": "integrity"
+        },
+        {
+          "id": "R6",
+          "feature": "1.1 In plain words",
+          "text": "For an OCR invoice, the AI pairs invoice lines with PO lines by item name and description.",
+          "kind": "rule"
+        },
+        {
+          "id": "R7",
+          "feature": "1.1 In plain words",
+          "text": "An invoice line that has no PO line has the status Item Not Found in PO.",
+          "kind": "rule"
+        },
+        {
+          "id": "R8",
+          "feature": "1.1 In plain words",
+          "text": "For every paired line, Quantity Invoiced must be at most the PO line's Quantity.",
+          "kind": "limit"
+        },
+        {
+          "id": "R9",
+          "feature": "1.1 In plain words",
+          "text": "For every paired line, Unit Price must equal the PO line's Unit Price.",
+          "kind": "rule"
+        },
+        {
+          "id": "R10",
+          "feature": "1.1 In plain words",
+          "text": "On the KFIN side, the invoice's Vendor Name must equal the PO's Vendor Name.",
+          "kind": "rule"
+        },
+        {
+          "id": "R11",
+          "feature": "1.1 In plain words",
+          "text": "Currency is not checked.",
+          "kind": "rule"
+        },
+        {
+          "id": "R12",
+          "feature": "1.1 In plain words",
+          "text": "Every invoice line gets a Matching Status of Matched, Mismatched, Item Not Found in PO or Pending.",
+          "kind": "field"
+        },
+        {
+          "id": "R13",
+          "feature": "1.1 In plain words",
+          "text": "The invoice gets a Matching Status of Matched, Mismatched or Pending.",
+          "kind": "field"
+        },
+        {
+          "id": "R14",
+          "feature": "1.1 In plain words",
+          "text": "Matching Status is read-only.",
+          "kind": "field"
+        },
+        {
+          "id": "R15",
+          "feature": "1.1 In plain words",
+          "text": "A line Quantity Invoiced above the PO blocks the vendor's Release Invoice and KFIN's Validate / Submit / Release until it is fixed.",
+          "kind": "rule"
+        },
+        {
+          "id": "R16",
+          "feature": "1.1 In plain words",
+          "text": "A line not on the PO, marked Item Not Found in PO, blocks the vendor's Release Invoice and KFIN's Validate / Submit / Release until it is fixed.",
+          "kind": "rule"
+        },
+        {
+          "id": "R17",
+          "feature": "1.1 In plain words",
+          "text": "A different Vendor Name on the KFIN side blocks KFIN's Validate / Submit / Release until it is fixed.",
+          "kind": "rule"
+        },
+        {
+          "id": "R18",
+          "feature": "1.1 In plain words",
+          "text": "A different Unit Price is a warning that allows the invoice to go through marked Mismatched.",
+          "kind": "rule"
+        }
+      ]
+    },
+    {
+      "title": "1.2 One example",
+      "rules": [
+        {
+          "id": "R19",
+          "feature": "1.2 One example",
+          "text": "A missing Quantity Invoiced value, whether not printed or unreadable by OCR, is Mismatched and blocks as a must-fix quantity check.",
+          "kind": "rule"
+        },
+        {
+          "id": "R20",
+          "feature": "1.2 One example",
+          "text": "The invoice is Matched only when every line is Matched and its header checks pass; otherwise it is Mismatched.",
+          "kind": "calculation"
+        }
+      ]
+    },
+    {
+      "title": "2. KFIN screens and what each does",
+      "rules": [
+        {
+          "id": "R21",
+          "feature": "2. KFIN screens and what each does",
+          "text": "Invoices are created only by OCR upload on UAT because manual invoice creation is off for KFIN.",
+          "kind": "config"
+        },
+        {
+          "id": "R22",
+          "feature": "2. KFIN screens and what each does",
+          "text": "The PO's \"Create Invoice\" button never shows for KFIN.",
+          "kind": "surface"
+        },
+        {
+          "id": "R23",
+          "feature": "2. KFIN screens and what each does",
+          "text": "Upload Invoice (PDF) from an Acknowledged PO on the vendor portal creates a Draft invoice and runs matching after OCR finishes.",
+          "kind": "flow"
+        },
+        {
+          "id": "R24",
+          "feature": "2. KFIN screens and what each does",
+          "text": "Upload OCR from the vendor portal's Invoices list creates a Draft invoice and runs matching.",
+          "kind": "flow"
+        },
+        {
+          "id": "R25",
+          "feature": "2. KFIN screens and what each does",
+          "text": "Editing a line in a vendor Draft invoice keeps it Draft and runs matching within seconds.",
+          "kind": "flow"
+        },
+        {
+          "id": "R26",
+          "feature": "2. KFIN screens and what each does",
+          "text": "Editing a header field in a vendor Draft invoice keeps it Draft and runs matching within seconds.",
+          "kind": "flow"
+        },
+        {
+          "id": "R27",
+          "feature": "2. KFIN screens and what each does",
+          "text": "The vendor's Release Invoice moves the invoice through To be released → Need Acknowledgement automatically.",
+          "kind": "flow"
+        },
+        {
+          "id": "R28",
+          "feature": "2. KFIN screens and what each does",
+          "text": "An invoice from the vendor arrives automatically on KFIN's side as Received and runs matching on KFIN's own copy.",
+          "kind": "flow"
+        },
+        {
+          "id": "R29",
+          "feature": "2. KFIN screens and what each does",
+          "text": "Validate Invoice on a KFIN Received invoice changes its status to Validated.",
+          "kind": "flow"
+        },
+        {
+          "id": "R30",
+          "feature": "2. KFIN screens and what each does",
+          "text": "Edit Invoice on a KFIN Validated invoice changes its status to Draft without being stopped by a mismatch.",
+          "kind": "flow"
+        },
+        {
+          "id": "R31",
+          "feature": "2. KFIN screens and what each does",
+          "text": "Upload OCR from KFIN's Invoices list creates a Draft invoice and runs matching.",
+          "kind": "flow"
+        },
+        {
+          "id": "R32",
+          "feature": "2. KFIN screens and what each does",
+          "text": "Upload Invoice from a KFIN Released PO creates a Draft invoice and runs matching.",
+          "kind": "flow"
+        },
+        {
+          "id": "R33",
+          "feature": "2. KFIN screens and what each does",
+          "text": "Upload Invoice from a KFIN Acknowledged PO creates a Draft invoice and runs matching.",
+          "kind": "flow"
+        },
+        {
+          "id": "R34",
+          "feature": "2. KFIN screens and what each does",
+          "text": "Submit Invoice on a KFIN Draft invoice changes its status to Submitted.",
+          "kind": "flow"
+        },
+        {
+          "id": "R35",
+          "feature": "2. KFIN screens and what each does",
+          "text": "Release on a KFIN Submitted invoice changes its status to Released.",
+          "kind": "flow"
+        },
+        {
+          "id": "R36",
+          "feature": "2. KFIN screens and what each does",
+          "text": "Cancel Invoice on either side is not blocked by a mismatch and changes the invoice to the end state Cancelled without running matching.",
+          "kind": "flow"
+        },
+        {
+          "id": "R37",
+          "feature": "2. KFIN screens and what each does",
+          "text": "Approvals producing the invoice statuses In Approval, Acknowledged and Rejected are never blocked by matching.",
+          "kind": "rule"
+        },
+        {
+          "id": "R38",
+          "feature": "2. KFIN screens and what each does",
+          "text": "Automations producing the invoice statuses In Approval, Acknowledged and Rejected are never blocked by matching.",
+          "kind": "rule"
+        }
+      ]
+    },
+    {
+      "title": "3.1 Is the feature live?",
+      "rules": [
+        {
+          "id": "R39",
+          "feature": "3.1 Is the feature live?",
+          "text": "Before testing, ask dev to confirm that the latest main-uat-test backend sec-api and AI matching service procol-ai PR #157 are deployed to UAT, confirm which frontend to use, and until the frontend is merged use https://client-feat-document-match-preview.preview.procol.tech/ with SEC selected as the backend.",
+          "kind": "process"
+        }
+      ]
+    },
+    {
+      "title": "3.2 Access",
+      "rules": [
+        {
+          "id": "R40",
+          "feature": "3.2 Access",
+          "text": "Obtain a KFIN buyer login on 34020 and an Internal Procol Vendor login on 59551 from dev without putting logins in the test sheet.",
+          "kind": "process"
+        },
+        {
+          "id": "R41",
+          "feature": "3.2 Access",
+          "text": "Only the Internal Procol Vendor portal has the new vendor setup on UAT.",
+          "kind": "config"
+        }
+      ]
+    },
+    {
+      "title": "3.3 Your test PO",
+      "rules": [
+        {
+          "id": "R42",
+          "feature": "3.3 Your test PO",
+          "text": "Create the specified three-line INR PO for Internal Procol Vendor, Submit PO, Release PO, acknowledge it on the vendor portal, and prepare the specified invoice PDFs before running cases.",
+          "kind": "process"
+        },
+        {
+          "id": "R43",
+          "feature": "3.3 Your test PO",
+          "text": "Uploads from the Invoices list find the PO by the PO number printed on the invoice.",
+          "kind": "rule"
+        }
+      ]
+    },
+    {
+      "title": "4. Reading the results",
+      "rules": [
+        {
+          "id": "R44",
+          "feature": "4. Reading the results",
+          "text": "The invoice header shows a read-only Matching Status chip with Matched / Mismatched / Pending.",
+          "kind": "surface"
+        },
+        {
+          "id": "R45",
+          "feature": "4. Reading the results",
+          "text": "The invoice lines table shows a Matching Status column per line.",
+          "kind": "surface"
+        },
+        {
+          "id": "R46",
+          "feature": "4. Reading the results",
+          "text": "The invoice lines table shows PO Line Item as the PO line each invoice line was paired with.",
+          "kind": "surface"
+        },
+        {
+          "id": "R47",
+          "feature": "4. Reading the results",
+          "text": "A red alert icon appears next to the header actions only when the header is Mismatched.",
+          "kind": "surface"
+        },
+        {
+          "id": "R48",
+          "feature": "4. Reading the results",
+          "text": "Clicking the alert icon opens the Match with PO drawer with one row per problem and both values for comparisons.",
+          "kind": "surface"
+        },
+        {
+          "id": "R49",
+          "feature": "4. Reading the results",
+          "text": "The Match with PO drawer lists must-fix rows before warnings.",
+          "kind": "surface"
+        },
+        {
+          "id": "R50",
+          "feature": "4. Reading the results",
+          "text": "An invoice with no lines has Matching Status Pending because there is nothing to compare yet.",
+          "kind": "rule"
+        },
+        {
+          "id": "R51",
+          "feature": "4. Reading the results",
+          "text": "An invoice whose PO was deleted has Matching Status Pending because there is nothing to compare yet.",
+          "kind": "rule"
+        }
+      ]
+    },
+    {
+      "title": "5. How to check a case",
+      "rules": [
+        {
+          "id": "R52",
+          "feature": "5. How to check a case",
+          "text": "After a step, wait about 10 seconds and refresh; after an OCR upload, allow up to a minute for OCR followed by AI line pairing.",
+          "kind": "process"
+        },
+        {
+          "id": "R53",
+          "feature": "5. How to check a case",
+          "text": "Check PO Line Item, each line's Matching Status, the header Matching Status, and then the icon and drawer in that order, recording the invoice number and time if something is wrong.",
+          "kind": "process"
+        }
+      ]
+    },
+    {
+      "title": "7. If something looks wrong",
+      "rules": [
+        {
+          "id": "R54",
+          "feature": "7. If something looks wrong",
+          "text": "An invoice without a Linked PO has no matching status.",
+          "kind": "rule"
+        },
+        {
+          "id": "R55",
+          "feature": "7. If something looks wrong",
+          "text": "A Cancelled invoice is never re-matched.",
+          "kind": "rule"
+        },
+        {
+          "id": "R56",
+          "feature": "7. If something looks wrong",
+          "text": "A Rejected invoice is never re-matched.",
+          "kind": "rule"
+        }
+      ]
+    },
+    {
+      "title": "8. Known behaviour (not bugs)",
+      "rules": [
+        {
+          "id": "R57",
+          "feature": "8. Known behaviour (not bugs)",
+          "text": "Quantity is compared with the PO line quantity without subtracting quantities from earlier invoices against the same PO line.",
+          "kind": "calculation"
+        },
+        {
+          "id": "R58",
+          "feature": "8. Known behaviour (not bugs)",
+          "text": "A missing Unit Price value is a mismatch that only flags because price is a warning check.",
+          "kind": "rule"
+        },
+        {
+          "id": "R59",
+          "feature": "8. Known behaviour (not bugs)",
+          "text": "On a vendor upload, Vendor Name is set to the uploading vendor by \"Update vendor details on Invoice Creation\" rather than read from the PDF.",
+          "kind": "rule"
+        },
+        {
+          "id": "R60",
+          "feature": "8. Known behaviour (not bugs)",
+          "text": "On a KFIN upload, the vendor is picked by the GSTIN printed on the PDF among KFIN's vendors.",
+          "kind": "rule"
+        },
+        {
+          "id": "R61",
+          "feature": "8. Known behaviour (not bugs)",
+          "text": "A KFIN upload is refused when the printed GSTIN belongs to no KFIN vendor.",
+          "kind": "rule"
+        },
+        {
+          "id": "R62",
+          "feature": "8. Known behaviour (not bugs)",
+          "text": "Vendor workspaces added after the last vendor setup sync do not have the vendor-side setup until KFIN's vendor setup sync reaches them.",
+          "kind": "config"
+        },
+        {
+          "id": "R63",
+          "feature": "8. Known behaviour (not bugs)",
+          "text": "Changing a line's Item clears its PO Line Item on save and re-pairs it a few seconds later or leaves it Item Not Found in PO.",
+          "kind": "integrity"
+        },
+        {
+          "id": "R64",
+          "feature": "8. Known behaviour (not bugs)",
+          "text": "Changing a line's HSN clears its PO Line Item on save and re-pairs it a few seconds later or leaves it Item Not Found in PO.",
+          "kind": "integrity"
+        },
+        {
+          "id": "R65",
+          "feature": "8. Known behaviour (not bugs)",
+          "text": "Changing a line's UOM clears its PO Line Item on save and re-pairs it a few seconds later or leaves it Item Not Found in PO.",
+          "kind": "integrity"
+        },
+        {
+          "id": "R66",
+          "feature": "8. Known behaviour (not bugs)",
+          "text": "Changing Quantity keeps the line's pairing and shows a mismatch instead of re-pairing when the comparison fails.",
+          "kind": "integrity"
+        },
+        {
+          "id": "R67",
+          "feature": "8. Known behaviour (not bugs)",
+          "text": "Changing Price keeps the line's pairing and shows a mismatch instead of re-pairing when the comparison fails.",
+          "kind": "integrity"
+        },
+        {
+          "id": "R68",
+          "feature": "8. Known behaviour (not bugs)",
+          "text": "Comparison has no tolerance: 100 and 100.00 match, while 100 and 100.01 do not.",
+          "kind": "calculation"
+        },
+        {
+          "id": "R69",
+          "feature": "8. Known behaviour (not bugs)",
+          "text": "Editing an invoice matched before this change causes its old result to be recomputed.",
+          "kind": "rule"
+        },
+        {
+          "id": "R70",
+          "feature": "8. Known behaviour (not bugs)",
+          "text": "Re-match lines on an invoice matched before this change causes its old result to be recomputed.",
+          "kind": "rule"
+        },
+        {
+          "id": "R71",
+          "feature": "8. Known behaviour (not bugs)",
+          "text": "If the AI service is down, existing pairs are kept.",
+          "kind": "integrity"
+        },
+        {
+          "id": "R72",
+          "feature": "8. Known behaviour (not bugs)",
+          "text": "If the AI service is down, matching retries for a few minutes.",
+          "kind": "timing"
+        },
+        {
+          "id": "R73",
+          "feature": "8. Known behaviour (not bugs)",
+          "text": "If the AI service is down, new lines stay Item Not Found in PO and block Release / Submit until paired by the AI or by hand.",
+          "kind": "rule"
+        },
+        {
+          "id": "R74",
+          "feature": "8. Known behaviour (not bugs)",
+          "text": "Buyer GSTIN, PO number printed on the invoice, bill-to / ship-to GSTIN, HSN, GST rate and bank details are not checked yet.",
+          "kind": "rule"
+        }
+      ]
+    },
+    {
+      "title": "10. Setup and rollback (dev)",
+      "rules": [
+        {
+          "id": "R75",
+          "feature": "10. Setup and rollback (dev)",
+          "text": "KFIN invoice datasource 6100 uses fx_datasources.configuration['document_match'], status buckets and icon template 42880.",
+          "kind": "config"
+        },
+        {
+          "id": "R76",
+          "feature": "10. Setup and rollback (dev)",
+          "text": "matching_status is read-only in templates 6061 and 6062.",
+          "kind": "config"
+        },
+        {
+          "id": "R77",
+          "feature": "10. Setup and rollback (dev)",
+          "text": "Vendor invoice datasource 6105 in workspace 59551 uses the setting with AI pairing and icon template 43486.",
+          "kind": "config"
+        },
+        {
+          "id": "R78",
+          "feature": "10. Setup and rollback (dev)",
+          "text": "Both 6100 and 6105 use the quantity rule src <= tgt.",
+          "kind": "config"
+        },
+        {
+          "id": "R79",
+          "feature": "10. Setup and rollback (dev)",
+          "text": "Rollback is instant and config-only by removing document_match from the configuration of datasource 6100 or 6105.",
+          "kind": "config"
+        },
+        {
+          "id": "R80",
+          "feature": "10. Setup and rollback (dev)",
+          "text": "Results already written remain after rollback.",
+          "kind": "integrity"
+        }
+      ]
+    }
+  ],
+  "known": [
+    "Blocking covers only part of KFIN's 11 Dec answers because Buyer GSTIN, PO number, bill-to / ship-to GSTIN and GST rate need new invoice fields or PO data, while remaining quantity and bank details are later builds.",
+    "Quantity uses the PO line quantity rather than remaining quantity because \"PO quantity minus already consumed\" is a later build awaiting KFIN's decision on invoiced or GRN quantity.",
+    "Buyer GSTIN, PO number printed on the invoice, bill-to / ship-to GSTIN, HSN (flag), GST rate (must fix) and bank details are not checked yet because new invoice fields and HSN / tax code on PO lines are needed.",
+    "Missing invoice values are mismatches at the check's level, with quantity blocking and warning checks only flagging, as decided 11 Dec.",
+    "Seller details on a vendor upload always match the PO because \"Update vendor details on Invoice Creation\" sets Vendor Name to the uploading vendor instead of reading it from the PDF.",
+    "A KFIN upload with a GSTIN belonging to no KFIN vendor is refused because vendor lookup uses GSTIN among KFIN's vendors, and most KFIN vendor profiles on UAT have no GSTIN.",
+    "Vendor workspaces added after the last setup sync, including Tiyatel Communications added 11 Dec, lack vendor-side setup because it reaches them through KFIN's vendor setup sync.",
+    "Changing Item, HSN or UOM clears and re-pairs PO Line Item, while Quantity or Price keeps the pairing, because pairing follows the item and quantity and price are comparison values.",
+    "100 and 100.00 match but 100 and 100.01 do not because no tolerance was agreed.",
+    "Status updates a few seconds after save because matching runs in the background.",
+    "Invoices matched before this change retain old results until edited or re-matched because results are computed on change rather than all at once.",
+    "During AI service downtime, existing pairs remain and retries run for a few minutes while new lines stay Item Not Found in PO and block Release / Submit until paired, by design.",
+    "An invoice from another KFIN vendor showing no status is expected for now because only the Internal Procol Vendor portal has the new vendor setup."
+  ],
+  "openQuestions": [
+    "§3.3 specifies INV-NOPO, while §7 says no Linked PO means no status; should an Invoices-list upload without a printed PO number be refused or create an invoice without a Linked PO?",
+    "§§5, 7 and 8 reference §6.9, §6.10 and other §6 cases, but §6 is absent from the supplied guide; what are the missing numbered cases and their expected results?",
+    "§2 marks matching as not running for Edit Invoice on a KFIN Validated invoice, while §1.1 says changed invoices are checked automatically; does entering Draft itself trigger matching, or only a subsequent saved field change?",
+    "§9 gives the created-by-you records the incomplete Use for value \"to\"; what specific uses were intended in that table row?",
+    "Exact pre-feature Release / Validate / Submit behaviour after rollback cannot be asserted from §10: it specifies configuration removal and retained results, but gives no disabled-mode action outcomes. Obtain the old-behaviour contract before adding action-level rollback assertions."
+  ],
+  "readQuestions": [
+    "§8 says Currency is not checked but also names currency as a warning check whose missing value flags; should a missing Currency produce a mismatch or remain unchecked?",
+    "§3.3 specifies INV-NOGST, but §8 only defines refusal for a printed GSTIN belonging to no KFIN vendor; what should happen on a KFIN upload with no GSTIN printed?",
+    "§3.3 specifies INV-NOPO, while §7 says no Linked PO means no status; should an Invoices-list upload without a printed PO number be refused or create an invoice without a Linked PO?",
+    "§§5, 7 and 8 reference §6.9, §6.10 and other §6 cases, but §6 is absent from the supplied guide; what are the missing numbered cases and their expected results?",
+    "§2 marks matching as not running for Edit Invoice on a KFIN Validated invoice, while §1.1 says changed invoices are checked automatically; does entering Draft itself trigger matching, or only a subsequent saved field change?",
+    "§9 gives the created-by-you records the incomplete Use for value \"to\"; what specific uses were intended in that table row?"
+  ],
+  "testData": [
+    "KFIN UAT buyer workspace 34020 (KFin Technologies) — buyer-side testing.",
+    "Vendor portal 59551 (\"Internal Procol Vendor\", KFIN's test vendor) — vendor-side testing and the only portal with the new vendor setup.",
+    "PO-1 — Line A: 10 units × ₹100; Line B: 5 units × ₹200 — example PO for matching comparisons.",
+    "PO-1 example invoice line: Item A, 10 units × ₹100 — Matched; same item, quantity not above 10, same price.",
+    "PO-1 example invoice line: Item B, 3 units × ₹200 — Matched; partial quantity is allowed (3 ≤ 5).",
+    "PO-1 example invoice line: Item B, 6 units × ₹200 — Mismatched; 6 is more than the PO's 5.",
+    "PO-1 example invoice line: Item A, 10 units × ₹110 — Mismatched; price differs (110 vs 100).",
+    "PO-1 example invoice line: Item Z (not on the PO) — Item Not Found in PO; no PO line to pair with.",
+    "PO-1 example invoice line: Item A, quantity left blank — Mismatched; a missing value counts as a mismatch.",
+    "Your PO — Created by you (§3.3), both sides; vendor Internal Procol Vendor, currency INR, three lines with different items: Line A: 10 × ₹100, HSN Code 998311; Line B: 5 × ₹200 (no HSN); Line C: 2 × ₹1,000 (no HSN) — Submit PO, Release PO, then acknowledge on the vendor portal.",
+    "INV-OK — Created by you (§3.3), both sides; the same three items, quantities and prices as the PO, with your PO's number printed on it — matching invoice and PO lookup from the Invoices list.",
+    "INV-EXTRA — Created by you (§3.3), both sides; the three items plus one item that is not on the PO — unmatched-line testing.",
+    "INV-NOPO — Created by you (§3.3), both sides; any invoice with no PO number printed — no-PO-number testing.",
+    "INV-OTHER — Created by you (§3.3), both sides; an invoice from another KFIN vendor that has a GSTIN on UAT (e.g. HOOZINC, AS IT CONSULTING PRIVATE LIMITED), with its GSTIN and your PO's number printed — other-vendor testing.",
+    "INV-BADGST — Created by you (§3.3), both sides; an invoice printing a GSTIN that belongs to no KFIN vendor — KFIN upload refusal testing.",
+    "INV-NOGST — Created by you (§3.3), both sides; an invoice with no GSTIN printed — missing-GSTIN testing.",
+    "HOOZINC — example other KFIN vendor with a GSTIN on UAT for INV-OTHER.",
+    "AS IT CONSULTING PRIVATE LIMITED — example other KFIN vendor with a GSTIN on UAT for INV-OTHER.",
+    "Invoice NS/26-27/004 (vendor GOLDMARK CREATIONS, PO PO/2026/61) — KFIN, Received, Mismatched; 2 invoice lines against a 1-line PO — quick check §3.1: header Mismatched and red alert icon.",
+    "Tiyatel Communications — vendor workspace on UAT, added 11 Dec after the last vendor setup sync; vendor-side setup not present yet — setup-sync limitation.",
+    "Match with PO drawer example: Line 2 · Quantity Invoiced: 6 vs Purchase Order 5 — must-fix quantity problem.",
+    "Match with PO drawer example: Line 3 · Item Not Found in PO — must-fix unmatched-line problem.",
+    "Match with PO drawer example: Line 1 · Unit Price: 210 vs Purchase Order 200 — price warning after must-fix rows.",
+    "Exact-compare values: 100 and 100.00 match; 100 and 100.01 don't — no-tolerance comparison testing."
+  ],
+  "prdCases": [],
+  "note": "4 cases added for PRD cases or rules the first pass missed. Self-review changed 45 cases. 1 case still outside the compact format: TC-10.01 (preconditions longer than one line)."
+}

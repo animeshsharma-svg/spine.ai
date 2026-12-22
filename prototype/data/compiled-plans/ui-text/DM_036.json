@@ -1,0 +1,63 @@
+{
+ "meta": {
+  "caseId": "DM_036",
+  "title": "Matching HSN gives no flag.",
+  "group": "DM_036",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:02:16.806Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The tester must identify which existing KFIN Draft invoice from DM_058 to use; no invoice identifier is supplied."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: The tester must identify which existing KFIN Draft invoice from DM_058 to use; no invoice identifier is supplied."
+  ],
+  "source": "llm",
+  "steps": 4,
+  "stepNames": [
+   "click",
+   "ask_tester",
+   "do_on_screen",
+   "expect_table"
+  ],
+  "ms": 29778
+ },
+ "plan": {
+  "title": "DM_036 Matching HSN has no flag",
+  "steps": [
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoices"
+    },
+    "note": "Open Invoices from the left menu in the already signed-in buyer session."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Choose and open the KFIN Draft invoice on the Test PO from INV-OK created by DM_058, with Extracted PO Number filled."
+    },
+    "note": "Use the tester-selected existing invoice rather than guessing an invoice identifier."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Inspect the selected draft invoice and its Test PO to verify Line A HSN is 998311 on both, Extracted PO Number is filled, and Line A has no HSN issue; verify no alert icon is shown if nothing else differs, and stop with the invoice line grid visible."
+    },
+    "note": "Check the HSN comparison and conditional absence of an issue icon using the actual invoice controls."
+   },
+   {
+    "step": "expect_table",
+    "args": {
+     "row": "Line A",
+     "cells": {
+      "Matching Status": "Matched"
+     }
+    },
+    "note": "Assert the requested matching outcome on Line A."
+   }
+  ]
+ }
+}

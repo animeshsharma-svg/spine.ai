@@ -1,0 +1,69 @@
+{
+ "meta": {
+  "caseId": "DM_009",
+  "title": "A different unit price is a warning mismatch.",
+  "sig": "f6d9d839e9c1",
+  "group": "DM_009",
+  "sheet": "kfin-document-match-testcases-v3",
+  "compiledAt": "2026-12-14T19:25:37.873Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Access and confirm the required UAT backend + AI #157 and SEC preview frontend, with the DM_005 invoice in KFIN 34020 for Internal Procol Vendor 59551."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: Access and confirm the required UAT backend + AI #157 and SEC preview frontend, with the DM_005 invoice in KFIN 34020 for Internal Procol Vendor 59551."
+  ],
+  "source": "llm",
+  "steps": 5,
+  "stepNames": [
+   "ask_tester",
+   "do_on_screen",
+   "expect_text",
+   "expect_text",
+   "expect_text"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "DM_009 — Unit-price mismatch warning",
+  "steps": [
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Provide the required UAT and SEC preview buyer session with the DM_005 invoice in KFIN 34020 for Internal Procol Vendor 59551."
+    },
+    "note": "No catalog flow establishes this invoice fixture or confirms these deployment prerequisites."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On the DM_005 invoice, restore Line A quantity to 10, change Line B Unit Price to 210 while its PO unit price remains 200, verify Line B is marked Mismatched, and open its mismatch drawer; stop only when the drawer proves Unit Price 210 versus PO 200 is a warning."
+    },
+    "note": "Use the buyer's current screen to perform the invoice edits and observe both the row mismatch and its warning detail."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Unit Price"
+    },
+    "note": "Assert the opened drawer identifies the mismatched field."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "210"
+    },
+    "note": "Assert the invoice unit price is visible in the drawer."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "200"
+    },
+    "note": "Assert the PO comparison price is visible in the drawer."
+   }
+  ]
+ }
+}

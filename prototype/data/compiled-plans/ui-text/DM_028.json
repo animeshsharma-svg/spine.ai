@@ -1,0 +1,110 @@
+{
+ "meta": {
+  "caseId": "DM_028",
+  "title": "A different vendor name is a must-fix (KFIN).",
+  "sig": "dddec746c130",
+  "group": "DM_028",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:35:31.121Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Identify which KFIN Draft invoice on the Test PO created by DM_027 the tester wants to use."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: Identify which KFIN Draft invoice on the Test PO created by DM_027 the tester wants to use."
+  ],
+  "source": "llm",
+  "steps": 10,
+  "stepNames": [
+   "click",
+   "ask_tester",
+   "expect_text",
+   "expect_text",
+   "do_on_screen",
+   "wait",
+   "do_on_screen",
+   "expect_text",
+   "do_on_screen",
+   "expect_text"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "DM_028 Vendor mismatch must-fix",
+  "steps": [
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoices"
+    },
+    "note": "Open invoices in the already signed-in buyer session."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Identify and open the KFIN Draft invoice on the Test PO created by DM_027."
+    },
+    "note": "The case explicitly requires the tester to choose the prerequisite invoice."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Draft"
+    },
+    "note": "Confirm the chosen invoice is still a draft."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Matched"
+    },
+    "note": "Check the prerequisite matching state before changing the vendor."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "In the invoice header Vendor Name picker, select the vendor whose name starts with HOOZINC; stop when the header shows that selected vendor."
+    },
+    "note": "Choose the actual prefix-matching vendor without inventing its full name."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 10
+    },
+    "note": "Allow the matching update the specified ten seconds."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Refresh the invoice page, then click the alert icon next to the header Matching Status; stop with the Match with PO drawer open."
+    },
+    "note": "Use the actual header icon rather than guessing its accessible label."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Mismatched"
+    },
+    "note": "Assert the refreshed invoice reports the required mismatch."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "In the Match with PO drawer, verify the Vendor Name comparison row shows the HOOZINC-prefixed invoice vendor versus PO Internal Procol Vendor and marks that same row MUST FIX; leave the drawer open."
+    },
+    "note": "Verify both compared names and the severity belong to the same comparison row."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "MUST FIX",
+     "within": "Match with PO"
+    },
+    "note": "Assert the required must-fix classification remains visible in the matching drawer."
+   }
+  ]
+ }
+}

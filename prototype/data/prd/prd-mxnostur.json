@@ -1,0 +1,286 @@
+{
+  "id": "prd-mxnostur",
+  "key": "prd-mxnostur",
+  "name": "PRD - GEMSL - Vendor Sorting and Filter",
+  "fileName": "PRD - GEMSL - Vendor Sorting and Filter.pdf",
+  "companyId": null,
+  "createdAt": "2026-12-14T19:50:05.091Z",
+  "updatedAt": "2026-12-14T19:50:05.091Z",
+  "chars": 6204,
+  "text": "Product Requirements Document\nVendor Module – Sorting and Filters on All Vendor Tabs\nField Value\nClient GEMSL\nProduct Procol – B2B procurement platform (RFX / Procure-to-Pay)\nModule Vendor (Vendor Management)\nFeature Filter and column sorting on the four Vendor module tabs: Prospects, Onboarding\nIn Progress, Vendors, Rejected\nPrimary user role Buyer\nSource Reverse-engineered from test case file: RFX Test Cases – GEMSL – Sorting &\nFilter (VND-SF-01 – VND-SF-30)\nDocument date 15 December 2026\nStatus Draft for test-case generation\n1. Background and problem statement\nGEMSL buyers manage their supplier base in the Vendor module. Vendors move through four\nstages, each shown as a tab: Prospects (invited or discovered vendors not yet onboarding),\nOnboarding In Progress (OIP), Vendors (approved, active vendors) and Rejected.\nAs the vendor base grows, buyers cannot find specific vendors by scrolling long lists. GEMSL needs\na filter on every tab to narrow the list by criteria, and column sorting on every tab to order the list.\nFilter and sort must work together.\n2. Goals\n• Give every Vendor module tab a filter that narrows the list to matching records.\n• Enforce mandatory filter fields with clear marking and validation.\n• Give every tab column sorting in ascending and descending order.\n• Let filter and sort work together: sorting a filtered list keeps the filter and sorts only the filtered\nrecords.\n• Keep behaviour identical across all four tabs.\n3. Scope\n3.1 In scope\n• Vendor module landing and its four tabs.\n• Filter button, filter drawer, required filter fields, validation, Apply and Clear/Reset on every tab.\n• Sort icons on supported column headers, ascending/descending toggle on every tab.\n• Combined filter + sort behaviour on every tab.\n3.2 Out of scope\n• Vendor invite, onboarding form, approval or rejection workflows.\nPRD – GEMSL – Vendor Sorting and Filter Page 1\n• Exporting filtered or sorted lists.\n• Roles other than Buyer; vendor-side portal.\n• Saving filters as presets.\n4. Users, roles and access\nRole Access\nBuyer (GEMSL) Logged in with access to the Vendor module; can view all four tabs, filter and sort\nthem.\n5. User flow\n• 1. Buyer logs in and opens the Vendor module.\n• 2. The module opens with four tabs: Prospects, Onboarding In Progress, Vendors, Rejected.\n• 3. Buyer selects a tab and clicks Filter; a filter drawer opens.\n• 4. Buyer fills the filter fields (required ones are marked *) and clicks Apply.\n• 5. The tab list shows only matching records.\n• 6. Buyer clicks a column's sort icon: first click sorts ascending, second click sorts descending. The\nfilter stays applied.\n• 7. Buyer clicks Clear/Reset to remove the filter and see the full list.\n6. Functional requirements\n6.1 Vendor module and tabs\nID Requirement\nFR-01 Opening the Vendor module shall show four tabs, in this order: Prospects, Onboarding In Progress,\nVendors, Rejected.\nFR-02 Each tab shall show the vendor records belonging to that stage as a list/table with column headers.\n6.2 Filter (applies to every tab)\nID Requirement\nFR-03 Each of the four tabs shall show a visible Filter button/option.\nFR-04 Clicking Filter shall open a filter drawer cleanly, with all filter fields displayed and no UI break.\nFR-05 Mandatory filter fields shall be visible in the drawer and marked with an asterisk (*).\nFR-06 Clicking Apply with any mandatory filter field empty shall show a validation error and shall not apply\nthe filter.\nFR-07 Clicking Apply with valid values shall update the tab list to show only records matching all selected\ncriteria.\nFR-08 The drawer shall have a Clear/Reset action. Using it on an applied filter shall remove all filter values\nand restore the full list for that tab.\n6.3 Sorting (applies to every tab)\nPRD – GEMSL – Vendor Sorting and Filter Page 2\nID Requirement\nFR-09 Supported columns on each tab shall show a sort icon/option in the header that is visible and\nclickable.\nFR-10 The first click on a column's sort icon shall sort the list in ascending order by that column.\nFR-11 The second click on the same column's sort icon shall sort the list in descending order.\nFR-12 Sorting shall be correct for the column's data type (text alphabetically, numbers numerically, dates\nchronologically).\n6.4 Filter and sort together\nID Requirement\nFR-13 When a filter is applied and the user sorts a column, the filter shall remain applied and only the\nfiltered records shall be sorted.\nFR-14 Sorting shall never bring back records excluded by the active filter.\n6.5 Tab coverage matrix\nCapability Prospects Onboarding In\nProgress\nVendors Rejected\nFilter button visible Yes Yes Yes Yes\nFilter drawer opens Yes Yes Yes Yes\nRequired fields marked * Yes Yes Yes Yes\nRequired-field validation Yes Yes Yes Yes\nApply filter Yes Yes Yes Yes\nClear/Reset Yes Yes Yes Yes\nSort ascending / descending Yes Yes Yes Yes\nFilter + sort together Yes Yes Yes Yes\n7. Non-functional requirements\nID Category Requirement\nNFR-01 Consistency Filter and sort shall look and behave the same on all four tabs.\nNFR-02 Stability Opening the drawer, applying, clearing and sorting shall cause no UI breaks or\nerrors.\nNFR-03 Accuracy Filtered and sorted results shall match the underlying data exactly.\n8. Acceptance criteria\n• Vendor module opens with Prospects, Onboarding In Progress, Vendors and Rejected tabs.\n• Every tab has a working filter: drawer opens, required fields marked *, empty required fields block\nApply with an error, valid values filter correctly, Clear restores the full list.\n• Every tab has working sort on supported columns: first click ascending, second click descending.\n• On every tab, sorting a filtered list keeps the filter and sorts only the filtered records.\nPRD – GEMSL – Vendor Sorting and Filter Page 3\n9. Assumptions and open questions\n• Open: the exact filter fields per tab and which are mandatory are not listed in the source.\n• Open: which columns support sorting on each tab.\n• Open: whether a third click on a sort icon clears sorting or returns to ascending.\n• Open: whether filter and sort state persist when switching tabs or reloading the page.\n• Assumption: multiple filter criteria combine with AND logic.\nPRD – GEMSL – Vendor Sorting and Filter Page 4",
+  "module": "Vendor (Vendor Management)",
+  "summary": "The PRD adds filters and column sorting to the Prospects, Onboarding In Progress, Vendors and Rejected tabs for GEMSL buyers. Filters validate mandatory fields, combine selected criteria with AND logic, and remain applied when the buyer sorts the matching records.",
+  "features": [
+    {
+      "title": "1. Background and problem statement",
+      "rules": [
+        {
+          "id": "R1",
+          "feature": "1. Background and problem statement",
+          "text": "The Prospects tab represents invited or discovered vendors not yet onboarding.",
+          "kind": "rule"
+        },
+        {
+          "id": "R2",
+          "feature": "1. Background and problem statement",
+          "text": "The Vendors tab represents approved, active vendors.",
+          "kind": "rule"
+        }
+      ]
+    },
+    {
+      "title": "4. Users, roles and access",
+      "rules": [
+        {
+          "id": "R3",
+          "feature": "4. Users, roles and access",
+          "text": "A logged-in Buyer (GEMSL) with access to the Vendor module can view all four tabs.",
+          "kind": "role"
+        },
+        {
+          "id": "R4",
+          "feature": "4. Users, roles and access",
+          "text": "A logged-in Buyer (GEMSL) with access to the Vendor module can filter all four tabs.",
+          "kind": "role"
+        },
+        {
+          "id": "R5",
+          "feature": "4. Users, roles and access",
+          "text": "A logged-in Buyer (GEMSL) with access to the Vendor module can sort all four tabs.",
+          "kind": "role"
+        }
+      ]
+    },
+    {
+      "title": "6.1 Vendor module and tabs",
+      "rules": [
+        {
+          "id": "R6",
+          "feature": "6.1 Vendor module and tabs",
+          "text": "FR-01: Opening the Vendor module shall show four tabs in this order: Prospects, Onboarding In Progress, Vendors, Rejected.",
+          "kind": "surface"
+        },
+        {
+          "id": "R7",
+          "feature": "6.1 Vendor module and tabs",
+          "text": "FR-02: Each tab shall show the vendor records belonging to that stage as a list/table with column headers.",
+          "kind": "surface"
+        }
+      ]
+    },
+    {
+      "title": "6.2 Filter (applies to every tab)",
+      "rules": [
+        {
+          "id": "R8",
+          "feature": "6.2 Filter (applies to every tab)",
+          "text": "FR-03: Each of the four tabs shall show a visible Filter button/option.",
+          "kind": "surface"
+        },
+        {
+          "id": "R9",
+          "feature": "6.2 Filter (applies to every tab)",
+          "text": "FR-04: Clicking Filter on any tab shall open a filter drawer with all filter fields displayed.",
+          "kind": "rule"
+        },
+        {
+          "id": "R10",
+          "feature": "6.2 Filter (applies to every tab)",
+          "text": "FR-05: Mandatory filter fields shall be visible in the drawer on every tab.",
+          "kind": "field"
+        },
+        {
+          "id": "R11",
+          "feature": "6.2 Filter (applies to every tab)",
+          "text": "FR-05: Mandatory filter fields shall be marked with an asterisk (*) on every tab.",
+          "kind": "field"
+        },
+        {
+          "id": "R12",
+          "feature": "6.2 Filter (applies to every tab)",
+          "text": "FR-06: Clicking Apply with any mandatory filter field empty shall show a validation error on every tab.",
+          "kind": "rule"
+        },
+        {
+          "id": "R13",
+          "feature": "6.2 Filter (applies to every tab)",
+          "text": "FR-06: Clicking Apply with any mandatory filter field empty shall not apply the filter on any tab.",
+          "kind": "rule"
+        },
+        {
+          "id": "R14",
+          "feature": "6.2 Filter (applies to every tab)",
+          "text": "FR-07: Clicking Apply with valid values shall update the tab list to show only records matching all selected criteria.",
+          "kind": "rule"
+        },
+        {
+          "id": "R15",
+          "feature": "6.2 Filter (applies to every tab)",
+          "text": "FR-08: The filter drawer shall have a Clear/Reset action on every tab.",
+          "kind": "surface"
+        },
+        {
+          "id": "R16",
+          "feature": "6.2 Filter (applies to every tab)",
+          "text": "FR-08: Using Clear/Reset on an applied filter shall remove all filter values on every tab.",
+          "kind": "rule"
+        },
+        {
+          "id": "R17",
+          "feature": "6.2 Filter (applies to every tab)",
+          "text": "FR-08: Using Clear/Reset on an applied filter shall restore the full list for that tab.",
+          "kind": "rule"
+        }
+      ]
+    },
+    {
+      "title": "6.3 Sorting (applies to every tab)",
+      "rules": [
+        {
+          "id": "R18",
+          "feature": "6.3 Sorting (applies to every tab)",
+          "text": "FR-09: Supported columns on each tab shall show a visible sort icon/option in the header.",
+          "kind": "surface"
+        },
+        {
+          "id": "R19",
+          "feature": "6.3 Sorting (applies to every tab)",
+          "text": "FR-09: The sort icon/option in each supported column header shall be clickable on every tab.",
+          "kind": "rule"
+        },
+        {
+          "id": "R20",
+          "feature": "6.3 Sorting (applies to every tab)",
+          "text": "FR-10: The first click on a column's sort icon shall sort the list in ascending order by that column on every tab.",
+          "kind": "rule"
+        },
+        {
+          "id": "R21",
+          "feature": "6.3 Sorting (applies to every tab)",
+          "text": "FR-11: The second click on the same column's sort icon shall sort the list in descending order on every tab.",
+          "kind": "rule"
+        },
+        {
+          "id": "R22",
+          "feature": "6.3 Sorting (applies to every tab)",
+          "text": "FR-12: Sorting text columns shall order values alphabetically.",
+          "kind": "rule"
+        },
+        {
+          "id": "R23",
+          "feature": "6.3 Sorting (applies to every tab)",
+          "text": "FR-12: Sorting number columns shall order values numerically.",
+          "kind": "rule"
+        },
+        {
+          "id": "R24",
+          "feature": "6.3 Sorting (applies to every tab)",
+          "text": "FR-12: Sorting date columns shall order values chronologically.",
+          "kind": "rule"
+        }
+      ]
+    },
+    {
+      "title": "6.4 Filter and sort together",
+      "rules": [
+        {
+          "id": "R25",
+          "feature": "6.4 Filter and sort together",
+          "text": "FR-13: When a filter is applied and the user sorts a column, the filter shall remain applied on every tab.",
+          "kind": "rule"
+        },
+        {
+          "id": "R26",
+          "feature": "6.4 Filter and sort together",
+          "text": "FR-13: When a filter is applied and the user sorts a column, only the filtered records shall be sorted on every tab.",
+          "kind": "rule"
+        },
+        {
+          "id": "R27",
+          "feature": "6.4 Filter and sort together",
+          "text": "FR-14: Sorting shall never bring back records excluded by the active filter on any tab.",
+          "kind": "integrity"
+        }
+      ]
+    },
+    {
+      "title": "7. Non-functional requirements",
+      "rules": [
+        {
+          "id": "R28",
+          "feature": "7. Non-functional requirements",
+          "text": "NFR-01: Filter shall look and behave the same on all four tabs.",
+          "kind": "rule"
+        },
+        {
+          "id": "R29",
+          "feature": "7. Non-functional requirements",
+          "text": "NFR-01: Sort shall look and behave the same on all four tabs.",
+          "kind": "rule"
+        },
+        {
+          "id": "R30",
+          "feature": "7. Non-functional requirements",
+          "text": "NFR-02: Opening the filter drawer shall cause no UI breaks or errors.",
+          "kind": "rule"
+        },
+        {
+          "id": "R31",
+          "feature": "7. Non-functional requirements",
+          "text": "NFR-02: Applying a filter shall cause no UI breaks or errors.",
+          "kind": "rule"
+        },
+        {
+          "id": "R32",
+          "feature": "7. Non-functional requirements",
+          "text": "NFR-02: Clearing a filter shall cause no UI breaks or errors.",
+          "kind": "rule"
+        },
+        {
+          "id": "R33",
+          "feature": "7. Non-functional requirements",
+          "text": "NFR-02: Sorting shall cause no UI breaks or errors.",
+          "kind": "rule"
+        },
+        {
+          "id": "R34",
+          "feature": "7. Non-functional requirements",
+          "text": "NFR-03: Filtered results shall match the underlying data exactly.",
+          "kind": "integrity"
+        },
+        {
+          "id": "R35",
+          "feature": "7. Non-functional requirements",
+          "text": "NFR-03: Sorted results shall match the underlying data exactly.",
+          "kind": "integrity"
+        }
+      ]
+    },
+    {
+      "title": "9. Assumptions and open questions",
+      "rules": [
+        {
+          "id": "R36",
+          "feature": "9. Assumptions and open questions",
+          "text": "Multiple filter criteria combine with AND logic, as stated in the assumption.",
+          "kind": "rule"
+        }
+      ]
+    }
+  ],
+  "known": [],
+  "openQuestions": [
+    "9. Assumptions and open questions: What are the exact filter fields on each tab, and which are mandatory?",
+    "9. Assumptions and open questions: Does a third click on a sort icon clear sorting or return to ascending?",
+    "Non-GEMSL regression cannot be judged: §4 and R3–R5 define only GEMSL Buyer access; the PRD supplies no existing listing, filter or sort behavior for another account and does not prohibit those capabilities outside GEMSL. A documented non-GEMSL expected behavior is required; capturing a baseline or assuming GEMSL-specific controls are absent would not prove a PRD requirement.",
+    "Date-sort coverage on a tab without a confirmed supported date column cannot be executed: §9 leaves supported columns unspecified. Confirm the column mapping before running that tab's cases; do not treat a missing, unconfirmed date sort control as a failure.",
+    "Ordering blank date values cannot be judged: §6.3 specifies chronological ordering but gives no placement rule for blanks."
+  ],
+  "readQuestions": [
+    "9. Assumptions and open questions: What are the exact filter fields on each tab, and which are mandatory?",
+    "9. Assumptions and open questions: Does a third click on a sort icon clear sorting or return to ascending?"
+  ],
+  "testData": [],
+  "prdCases": [],
+  "note": "1 of 11 scenarios came back without test cases — “Write again” tries them again. Self-review changed 50 cases."
+}

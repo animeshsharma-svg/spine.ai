@@ -1,0 +1,169 @@
+{
+ "meta": {
+  "caseId": "DM_093",
+  "title": "Cancelling invoices steps the status back down.",
+  "group": "DM_093",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:08:15.398Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`"
+  ],
+  "source": "llm",
+  "steps": 18,
+  "stepNames": [
+   "click",
+   "do_on_screen",
+   "click",
+   "do_on_screen",
+   "wait",
+   "do_on_screen",
+   "expect_text",
+   "click",
+   "do_on_screen",
+   "click",
+   "do_on_screen",
+   "click",
+   "do_on_screen",
+   "click",
+   "do_on_screen",
+   "wait",
+   "do_on_screen",
+   "expect_text"
+  ],
+  "ms": 39554
+ },
+ "plan": {
+  "title": "DM_093 — Invoice cancellation rolls PO status back",
+  "steps": [
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoices"
+    },
+    "note": "Open the buyer's existing invoice list without changing company or login."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Find and open the KFIN 600-quantity invoice associated with PO-IS from the DM_092 state; verify its quantity and PO association before proceeding."
+    },
+    "note": "Identify the specified invoice from its displayed data, without inventing an invoice identifier."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Cancel Invoice"
+    },
+    "note": "Cancel the 600-quantity invoice."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Complete any confirmation required for cancelling this invoice and stop when the screen proves the invoice is cancelled."
+    },
+    "note": "Handle any cancellation confirmation using the actual screen."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 15
+    },
+    "note": "Allow the PO invoice status to update."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the Purchase Order list and reopen PO-IS; locate its Invoice Status and verify that it reads Partially Invoiced."
+    },
+    "note": "Observe the actual PO status after the first cancellation."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Partially Invoiced"
+    },
+    "note": "Assert the expected intermediate status on the reopened PO."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoices"
+    },
+    "note": "Return to the invoice list."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Find and open the KFIN 400-quantity invoice associated with PO-IS from the DM_092 state; verify its quantity and PO association before proceeding."
+    },
+    "note": "Select the next specified invoice."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Cancel Invoice"
+    },
+    "note": "Cancel the 400-quantity invoice."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Complete any confirmation required for cancelling this invoice and stop when the screen proves the invoice is cancelled."
+    },
+    "note": "Finish the second cancellation."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoices"
+    },
+    "note": "Return to the invoice list for the remaining copy."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Find and open the KFIN copy of the 500-quantity invoice associated with PO-IS from the DM_092 state; verify that it is the KFIN copy before proceeding."
+    },
+    "note": "Avoid cancelling a different company's original invoice."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Cancel Invoice"
+    },
+    "note": "Cancel the specified 500-quantity copy."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Complete any confirmation required for cancelling this invoice and stop when the screen proves the invoice is cancelled."
+    },
+    "note": "Finish the final cancellation."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 15
+    },
+    "note": "Allow the final PO status recalculation."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the Purchase Order list and reopen PO-IS; locate its Invoice Status and verify that it reads Not Invoiced."
+    },
+    "note": "Observe the PO status after all specified invoices have been cancelled."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Not Invoiced"
+    },
+    "note": "Assert the expected final status on PO-IS."
+   }
+  ]
+ }
+}

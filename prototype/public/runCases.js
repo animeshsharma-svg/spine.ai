@@ -304,7 +304,7 @@
   const TYPE_TONE = { Positive: "pos", Negative: "neg", Edge: "edge", Boundary: "bnd", Regression: "reg", Integration: "int", Security: "sec", Performance: "perf", "Bug-confirm": "bug", Observation: "obs" };
   /** The writer's **bold** as bold, everything else escaped. */
   const rich = (s) => h(s).replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
-  const isSuggested = (c) => /^suggested$/i.test(c.status || "");
+  const isSuggested = (c) => !c.rejected && /^suggested$/i.test(c.status || "");
   /** pass · fail · warn (not tested, stopped) · run · queue · todo (suggested) */
   function state(c) {
     if (c.run?.state === "running") return "run";
@@ -446,7 +446,7 @@
     return (
       `<article class="tc-card t-${TYPE_TONE[c.type] || "none"} s-${st}${opened ? " open" : ""}${c.keep ? "" : " off"}" data-i="${i}">` +
       `<div class="tc-row"><span class="tc-type">${h(c.type || "Case")}</span><span class="tc-id">${h(c.id)}</span>${c.priority ? `<span class="tc-pri">${h(c.priority)}</span>` : ""}` +
-      `<span class="tc-st s-${st}">${h(word)}</span></div>` +
+      `<span class="tc-st s-${st}">${h(c.rejected ? `Rejected${c.rejected.reason ? ` · ${c.rejected.reason}` : ""}` : word)}</span></div>` +
       `<p class="tc-name"${opened ? ` contenteditable="true" spellcheck="true" data-f="scenario" aria-label="Test case"` : ""}>${rich(c.scenario)}</p>` +
       `<p class="tc-exp"><span aria-hidden="true">→</span><span${opened ? ` contenteditable="true" spellcheck="true" data-f="expected" aria-label="Expected result"` : ""}>${rich(c.expected)}</span></p>` +
       (c.why && st !== "todo" ? `<p class="tc-why">${h(c.why)}</p>` : "") +
@@ -496,6 +496,8 @@
     });
     el.querySelectorAll("[contenteditable][data-f]").forEach((ed) =>
       ed.addEventListener("input", () => {
+        // the words before the tester's first change: "Write again" writes this case their way (learn/caseFeedback.ts)
+        if (!c.editedFrom && c.origin !== "tester") c.editedFrom = { scenario: c.scenario, expected: c.expected };
         c[ed.dataset.f] = ed.textContent.trim();
         save(set);
       }),

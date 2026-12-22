@@ -1,0 +1,98 @@
+{
+ "meta": {
+  "caseId": "DUTC-SET-001",
+  "title": "Prepare the Dutch auction template and company settings",
+  "sig": "50c97af61593",
+  "group": "DUTC-SET",
+  "sheet": "gen-s-mxramnxdzmzx",
+  "compiledAt": "2026-12-17T08:54:47.619Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The selected test event template and separate control template are not identified, so their distinct saved permissions cannot be reliably targeted and verified.",
+   "The confirmed material creation template ID and mandatory vendor invitation field names are not supplied, so their exact saved values and the field names needed by later tests cannot be asserted.",
+   "No catalog step explicitly reopens the Procol-staff company settings screen to verify all saved values together."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: The selected test event template and separate control template are not identified, so their distinct saved permissions cannot be reliably targeted and verified.; The confirmed material creation template ID and mandatory vendor invitation field names are not supplied, so their exact saved values and the field names needed by later tests cannot be asserted.; No catalog step explicitly reopens the Procol-staff company settings screen to verify all saved values together."
+  ],
+  "source": "llm",
+  "steps": 8,
+  "stepNames": [
+   "require_setting",
+   "require_setting",
+   "require_setting",
+   "require_setting",
+   "require_setting",
+   "require_setting",
+   "require_setting",
+   "expect_no_error"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "DUTC-SET-001 — Dutch auction setup",
+  "steps": [
+   {
+    "step": "require_setting",
+    "args": {
+     "phrase": "Allow dutch auction on the selected test event template (is_allowed_to_create_dutch_auction)",
+     "value": "On"
+    },
+    "note": "Request and confirm the template-scoped permission; this must not be treated as a global company switch or applied to an arbitrary template."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "phrase": "Allow dutch auction on the separate control event template (is_allowed_to_create_dutch_auction)",
+     "value": "Off"
+    },
+    "note": "Request and confirm the separate control-template permission without overwriting the test-template permission."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "phrase": "Event Activity Log CSV Download",
+     "value": "On"
+    },
+    "note": "Set the required download feature and verify the application's configuration answer."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "new_vendor_invite_flow",
+     "value": "On"
+    },
+    "note": "Use the runner's approved setting mechanism; staff-only restrictions must be reported as blocked rather than bypassed."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "vendor_recommendation_on_product",
+     "value": "On"
+    },
+    "note": "Enable product-based vendor recommendations and confirm the saved setting."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "material_creation_template_id"
+    },
+    "note": "The confirmed ID was not supplied, so no ID is invented; this requirement remains unverified unless the executor already holds the confirmed value."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "phrase": "mandatory vendor invitation fields"
+    },
+    "note": "No field names are invented; exact configuration requires the company's confirmed required-field values."
+   },
+   {
+    "step": "expect_no_error",
+    "args": {},
+    "note": "Check for application errors after the supported setup operations; this does not replace the missing exact-value or staff-screen verification."
+   }
+  ]
+ }
+}

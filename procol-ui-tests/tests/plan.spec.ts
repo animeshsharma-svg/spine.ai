@@ -3,7 +3,7 @@ import { test } from "@playwright/test";
 import { startLiveFrames } from "../src/support/liveCursor.js";
 import { startRunVideo } from "../src/support/runVideo.js";
 import { orchestrate } from "../src/support/orchestrator.js";
-import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync, mkdirSync, renameSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { validatePlan } from "../src/plan/steps.js";
 import { runPlan, partialPlanResult } from "../src/plan/runPlan.js";
@@ -13,7 +13,7 @@ import { judge } from "../src/oracle/oracle.js";
 import { recordFinding } from "../src/oracle/findings.js";
 import { Watchdog } from "../src/support/watchdog.js";
 import { BasePage } from "../src/pages/BasePage.js";
-import { COMPANY_ID } from "../src/config.js";
+import { COMPANY_ID, CONFIG } from "../src/config.js";
 import { loginAsCompany, loginOnScreen } from "../src/db/dbLogin.js";
 import { closeDb } from "../src/db/multiClient.js";
 
@@ -87,10 +87,64 @@ function readPlan() {
 // the 6-minute budget closed the browser mid-step (A16 rerun), after the case's real check had passed.
 // An exploration (probe_controls) clicks each control on a reloaded screen, ~15 s a click: give it that time.
 const budgetFor = (plan: { steps: Array<{ step: string; args?: Record<string, unknown> }> }) =>
-  plan.steps.some((st) => st.step === "close_event") ? 48 * 60_000 : 12 * 60_000 + plan.steps.filter((st) => st.step === "probe_controls" && !st.args?.listOnly).length * 15 * 60_000;
+  (plan.steps.some((st) => st.step === "close_event") ? 48 * 60_000 : 12 * 60_000 + plan.steps.filter((st) => st.step === "probe_controls" && !st.args?.listOnly).length * 15 * 60_000) +
+  // 16 Dec 2026 (KFIN test PO): one do_on_screen — a new PO, its header and three lines — took the whole 12 minutes and the
+  // browser was closed mid-step ("Target page … has been closed"). Each on-screen task gets 20 minutes of its own.
+  plan.steps.filter((st) => st.step === "do_on_screen").length * 20 * 60_000;
+
+/**
+ * ONE SIGN-IN, MANY CASES (Aanya, 16 Dec 2026: "dont logout and login again and again for each step"). The first run
+ * signs in on screen and keeps the browser's own signed-in state (cookies + the app's local storage, as Procol set them
+ * — not a token dropped in); the next runs of the same company open already signed in, for up to 8 hours. When Procol
+ * refuses it (the page lands on /login), the run signs in on screen as before and keeps the new state.
+ */
+const SIGNED_IN_MS = 8 * 60 * 60_000;
+const stateFile = (buyerUserId?: number) => join(process.cwd(), ".plans", `signed-in-${companyId}-${buyerUserId ?? "buyer"}-${new URL(CONFIG.appUrl).host}.json`);
+async function reuseSignIn(page: import("@playwright/test").Page, buyerUserId?: number): Promise<boolean> {
+  if (process.env.UI_FRESH_LOGIN === "1") return false;
+  const f = stateFile(buyerUserId);
+  try {
+    if (!existsSync(f)) return false;
+    const st = JSON.parse(readFileSync(f, "utf8")) as { at: number; cookies: any[]; origin: string; items: Array<{ name: string; value: string }> };
+    if (Date.now() - st.at > SIGNED_IN_MS) return false;
+    // Procol's own end of the sign-in (procol_login_validity, seconds): a kept state past it lands on /login
+    const until = Number(String(st.items.find((i) => i.name === "procol_login_validity")?.value ?? "").replace(/\D/g, "")) * 1000;
+    if (until && until < Date.now() + 5 * 60_000) return false;
+    await page.context().addCookies(st.cookies);
+    // the app's own local storage, put back once per tab before its scripts run (later changes by the app stand)
+    await page.context().addInitScript(({ origin, items }) => {
+      if (location.origin !== origin || sessionStorage.getItem("__spineSeeded")) return;
+      for (const it of items) localStorage.setItem(it.name, it.value);
+      sessionStorage.setItem("__spineSeeded", "1");
+    }, { origin: st.origin, items: st.items });
+    await page.goto(CONFIG.appUrl + "/", { waitUntil: "domcontentloaded" });
+    await page.waitForTimeout(6000);
+    if (/\/login/i.test(page.url())) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+async function keepSignIn(page: import("@playwright/test").Page, buyerUserId?: number): Promise<void> {
+  try {
+    const origin = new URL(CONFIG.appUrl).origin;
+    const st = await page.context().storageState();
+    const items = st.origins.find((o) => o.origin === origin)?.localStorage ?? [];
+    mkdirSync(join(process.cwd(), ".plans"), { recursive: true });
+    writeFileSync(stateFile(buyerUserId), JSON.stringify({ at: Date.now(), cookies: st.cookies, origin, items }));
+  } catch { /* the next run signs in on screen */ }
+}
 
 /** Sign in as the company the dashboard picked (see the comment where the plan signs in below). */
 async function signIn(page: import("@playwright/test").Page, buyerUserId?: number) {
+  if (companyId && (await reuseSignIn(page, buyerUserId))) {
+    console.log("[plan] signed in — still signed in from the last case (no new login)");
+    return;
+  }
+  await signInFresh(page, buyerUserId);
+  if (companyId && !/\/login/i.test(page.url())) await keepSignIn(page, buyerUserId);
+}
+async function signInFresh(page: import("@playwright/test").Page, buyerUserId?: number) {
   if (process.env.UI_SHOW_LOGIN === "1") {
     console.log("[plan] showing the login in this window before the plan runs");
     const who = await loginOnScreen(page, companyId);
@@ -299,7 +353,9 @@ test("planned test case", async ({ page }) => {
   // create screen and read as "done without publishing").
   if (result?.steps?.length) {
     const n = String(Math.min(99, result.steps.length + 1)).padStart(2, "0");
-    await page.screenshot({ path: join(dirname(traceAt), `${n}-end.png`) }).catch(() => {});
+    const vendorEnd = join(dirname(traceAt), "vendor-end.png");
+    if (existsSync(vendorEnd)) renameSync(vendorEnd, join(dirname(traceAt), `${n}-end.png`));
+    else await page.screenshot({ path: join(dirname(traceAt), `${n}-end.png`) }).catch(() => {});
   }
 
   watchdog.stop();

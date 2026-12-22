@@ -44,6 +44,8 @@
     [/done with its steps|tell me what to do next/i, () => ({ what: "Done — waiting for you", why: "Nothing is running. The browser stays open on this screen for your next instruction." })],
     [/stopping|writing up|writing the report/i, () => ({ what: "Wrapping up", why: "Saving what the run got to and writing the report — a few seconds." })],
     [/finishing/i, () => ({ what: "Finishing", why: "Last checks and the report — a few seconds." })],
+    // 22 Dec: the agent engine's own wait (sheets.js run panel), not the old compiler's "turning the case into steps"
+    [/agent is getting ready/i, () => ({ what: "Getting ready", why: "The agent looks up the records it needs and signs in, then shows its plan in the box below. The picture appears with the first page, usually in 1–2 minutes." })],
     [/^thinking/i, () => ({ what: "Thinking", why: "The AI reads your message and decides whether to answer or run it — a few seconds." })],
     [/against the api/i, () => ({ what: "Calling Procol's API", why: "Each call goes to Procol's UAT server and waits for its answer — about a second each, more for creates." })],
     [/running \d+ steps? in the browser/i, () => ({ what: "Running in the browser", why: "The browser signs in to Procol first (about a minute), then goes step by step." })],
@@ -150,8 +152,7 @@
       } else if (lastSheets.length) {
         // a regression / sheet run between cases: the next case is being turned into steps
         const s = lastSheets[0];
-        // 16 Dec: with the execution agent there is no separate browser run between cases — the agent is working the case
-        server = { what: `Test run — case ${Math.min(s.done + 1, s.total)} of ${s.total}`, why: "Each case is run step by step in a signed-in browser; what it does and sees shows on the run's page as it happens.", since: Date.now() - (s.minutes || 0) * 60_000, who: s.sheet };
+        server = { what: `Regression run — preparing case ${Math.min(s.done + 1, s.total)} of ${s.total}`, why: "The agent signs in, looks up what the case needs and shows its plan, then works through it — the plan ticks off on the Test sheets page.", since: Date.now() - (s.minutes || 0) * 60_000, who: s.sheet };
       } else server = null;
       if (server && lastSheets.length && run) server.who = `${lastSheets[0].sheet} · ${lastSheets[0].done}/${lastSheets[0].total} cases done`;
     } catch {
@@ -165,7 +166,8 @@
 
   // ── the pill ──────────────────────────────────────────────────────────────
   let pill = null;
-  let hiddenFor = ""; // the × hides it until what it says changes
+  // the × hides it until what it says changes — kept across pages and reloads (17 Dec: it came back on every page)
+  let hiddenFor = (() => { try { return sessionStorage.getItem("busy.hiddenFor") || ""; } catch { return ""; } })();
   /**
    * <div data-busy-live data-fallback="Turning the case into steps"></div> anywhere: filled with what the server's
    * run is doing now and why (or the fallback while no browser is held yet — the AI compiles before the browser opens).
@@ -186,13 +188,14 @@
     const show = mine || server;
     const key = show ? show.what : "";
     // a screen already shows its own card: don't say it twice
+    // …and a page that shows the run's question (Sessions' card, the regression ask, a session's ask) already says "waiting";
     // Home shows each step's progress in its own words: the toast would describe another step (15 Dec demo)
-    const own = /^#\/home|^#?$/.test(location.hash) || [...document.querySelectorAll(".busy, [data-busy-own]")].some((n) => !n.closest(".busy-pill") && n.offsetParent !== null);
+    const own = /^#\/home|^#?$/.test(location.hash) || [...document.querySelectorAll(".busy, [data-busy-own], .rg-ask, .sht-ask, .gd-ask")].some((n) => !n.closest(".busy-pill") && !n.hidden && n.offsetParent !== null);
     if (!show || own || key === hiddenFor) { if (pill) pill.hidden = true; return; }
     if (!pill) {
       pill = document.createElement("div");
       pill.className = "busy-pill";
-      pill.addEventListener("click", (e) => { if (e.target.closest(".busy-x")) { hiddenFor = pill.dataset.key || ""; pill.hidden = true; } });
+      pill.addEventListener("click", (e) => { if (e.target.closest(".busy-x")) { hiddenFor = pill.dataset.key || ""; try { sessionStorage.setItem("busy.hiddenFor", hiddenFor); } catch {} pill.hidden = true; } });
       document.body.appendChild(pill);
     }
     pill.dataset.key = key;

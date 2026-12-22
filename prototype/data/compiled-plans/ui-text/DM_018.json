@@ -1,0 +1,103 @@
+{
+ "meta": {
+  "caseId": "DM_018",
+  "title": "Hand-setting PO Line Item compares vs that PO line.",
+  "group": "DM_018",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:00:38.800Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Identify which existing DM_017 Draft vendor invoice on the Test PO, created from INV-EXTRA, the tester wants to use.",
+   "Unconfirmed row-region label: Line 4.",
+   "unconfirmed label \"Item Not Found\" in an absence check (expect_text) — a name the product does not use is always absent, so this proves nothing until the label is confirmed"
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "coverage partial: unconfirmed label \"Item Not Found\" in an absence check (expect_text) — a name the product does not use is always absent, so this proves nothing until the label is confirmed",
+   "can only test part of this — no step for: Identify which existing DM_017 Draft vendor invoice on the Test PO, created from INV-EXTRA, the tester wants to use.; Unconfirmed row-region label: Line 4."
+  ],
+  "source": "llm",
+  "steps": 8,
+  "stepNames": [
+   "switch_portal",
+   "click",
+   "ask_tester",
+   "select",
+   "wait",
+   "press",
+   "expect_table",
+   "expect_text"
+  ],
+  "ms": 40044
+ },
+ "plan": {
+  "title": "DM_018 — Persist manual invoice-to-PO line pairing",
+  "steps": [
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "vendor"
+    },
+    "note": "Use the vendor portal as explicitly required by the case."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "link",
+     "name": "Invoices"
+    },
+    "note": "Open the vendor's invoice list."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Choose and open the DM_017 Draft vendor invoice on the Test PO created from INV-EXTRA."
+    },
+    "note": "The case explicitly asks the tester to select the existing invoice."
+   },
+   {
+    "step": "select",
+    "args": {
+     "label": "PO Line Item",
+     "option": "PO Line C",
+     "within": "Line 4"
+    },
+    "note": "Manually pair the extra invoice line with the specified PO line."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 10
+    },
+    "note": "Allow the pairing to save before refreshing."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "ControlOrMeta+r"
+    },
+    "note": "Refresh the invoice page to test persistence."
+   },
+   {
+    "step": "expect_table",
+    "args": {
+     "row": "Line 4",
+     "cells": {
+      "PO Line Item": "PO Line C"
+     }
+    },
+    "note": "Verify the saved pairing remains on Line 4 after refresh."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Item Not Found",
+     "present": false,
+     "within": "Line 4"
+    },
+    "note": "Verify Line 4 no longer shows the previous unmatched-item status."
+   }
+  ]
+ }
+}

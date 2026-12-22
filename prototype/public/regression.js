@@ -98,7 +98,7 @@
     try { const r = await fetch("/api/regression/live", { cache: "no-store" }); if (!r.ok) return; j = await r.json(); } catch { return; }
     if (!j.active || j.done) return;
     following = true;
-    S.run = { lines: [], results: [], tally: {}, current: "", total: 0, doneCount: 0, done: false, error: null, bugs: [], plainBugs: [], block: "", blocks: [], asks: [], cases: [], rejoined: true, since: Date.now() };
+    S.run = { lines: [], results: [], tally: {}, current: "", total: 0, doneCount: 0, done: false, error: null, bugs: [], plainBugs: [], block: "", blocks: [], asks: [], cases: [], rejoined: true, keys: Array.isArray(j.keys) ? j.keys : [], since: Date.now() };
     S.runView = true;
     let seen = 0;
     const take = (k) => { for (const e of k.events || []) onRunEvent(e.type || "line", e); seen = k.total ?? seen; if (k.frame) onRunEvent("frame", { frame: k.frame }); if (k.side?.frame || k.side?.label) onRunEvent("frame", { pane: "side", ...k.side }); };
@@ -343,6 +343,39 @@
 
 
 
+  /** EXPORT THIS API RUN (Aanya, 15 Dec: "give export button here as well"): a saved run → Postman collection +
+   *  environment from its record (GET /api/postman-export, as the session's Requests tab); still running → the requests so far, as JSON */
+  function runExportBtn(R) {
+    const saved = (R.apiRunIds || []).length > 0;
+    const n = (R.reqs || []).length;
+    return `<button type="button" class="rg-xbtn rg-rv-export" data-act="export-run"${saved || n ? "" : " disabled"} title="${saved ? "This run's requests as a Postman collection and its environment" : "The requests made so far, as JSON (Postman export once the run is saved)"}">${icon("download")} ${saved ? "Export to Postman" : "Export requests"}</button>`;
+  }
+  async function exportRun() {
+    const R = S.run; if (!R) return;
+    const day = new Date().toISOString().slice(0, 10);
+    const save = (obj, name) => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(obj, null, 2)], { type: "application/json" })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); };
+    const ids = [...new Set(R.apiRunIds || [])];
+    if (!ids.length) {
+      const reqs = R.reqs || [];
+      if (!reqs.length) return;
+      save({ exportedAt: new Date().toISOString(), run: R.run || null, finished: !!R.done, requests: reqs }, `spine-api-run-${day}.json`);
+      R.exportNote = `Saved ${fmt(reqs.length)} request${reqs.length === 1 ? "" : "s"} as JSON${R.done ? "" : " (the run is still going — the Postman export comes once it is saved)"}.`;
+      render(); return;
+    }
+    R.exportNote = "Building the Postman collection…"; render();
+    const done = [];
+    for (const id of ids) {
+      const r = await fetch(`/api/postman-export?run=${encodeURIComponent(id)}`, { cache: "no-store" });
+      const d = await r.json().catch(() => ({ error: `HTTP ${r.status}` }));
+      if (!r.ok || !d.collection) { R.exportNote = `The export did not work: ${d.error || `HTTP ${r.status}`}`; render(); return; }
+      save(d.collection, `${d.slug}.postman_collection.json`);
+      await new Promise((ok) => setTimeout(ok, 400));
+      save(d.environment, `${d.slug}.postman_environment.json`);
+      done.push(d.name);
+    }
+    R.exportNote = `Saved ${done.length === 1 ? `"${done[0]}"` : `${done.length} runs`} as a Postman collection + environment, in your downloads. Fill the environment's keys, phone and codes, then Run collection.`;
+    render();
+  }
   /** EXPORT API COLLECTION: the picked API cases → a Postman collection + environment file (the developers' CI runs these with Newman) */
   async function exportPostman() {
     const api = pickedCases().filter((c) => c.layer === "api");
@@ -374,21 +407,51 @@
   }
   async function answerAsk(id, value) {
     const R = S.run; if (!R) return;
+    const a = R.asks.find((x) => x.id === id);
     R.asks = R.asks.filter((x) => x.id !== id);
     render();
+    // a browser step's own question (do_on_screen it cannot do): answered to the run's explorer — a button is an
+    // option, typed words are the tester's steps
+    if (a && a.tester) {
+      const isOption = a.options.some((o) => o.value === value);
+      await fetch("/api/explore/answer", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ runId: a.runId, n: a.n, ...(isOption ? { option: value } : { text: value }) }) }).catch(() => {});
+      return;
+    }
     await fetch("/api/regression/answer", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ask: id, value }) }).catch(() => {});
   }
   // WHAT THE RUN IS DOING AND WHY IT TAKES LONG (Aanya, 15 Dec: "show a loading spinner and a valid reason"):
   // the server's browser slot says "logging in", "step 3/9 — publish event"…; busy.js turns that into words + a reason.
   let srvNow = null;
+  /** One request row: method, path, status, time, and the step it belongs to. */
+  function reqRow(q) {
+    const ok = q.pass === true || (q.pass == null && q.status >= 200 && q.status < 300);
+    const bad = q.pass === false || (q.status != null && q.status >= 400);
+    return `<li class="rg-req${bad ? " bad" : ok ? " ok" : ""}"><span class="rg-req-dot" aria-hidden="true"></span><span class="rg-req-m">${h(q.method || "")}</span><span class="rg-req-p" title="${h(q.path || "")}">${h(q.path || "")}</span><span class="rg-req-s">${q.status == null ? "—" : h(String(q.status))}</span><span class="rg-req-ms">${q.ms == null ? "" : q.ms >= 1000 ? `${(q.ms / 1000).toFixed(1)}s` : `${q.ms}ms`}</span><span class="rg-req-t">${h(`${q.n}. ${q.title || ""}`)}</span></li>`;
+  }
+  /** The requests list of an API run, in the place of the browser. */
+  function reqPane(R) {
+    const reqs = R.reqs || [];
+    if (!reqs.length) return `<div class="rg-rv-empty">${R.done ? "This API run made no requests." : "An API run — no browser opens. Its requests show here as they are made."}</div>`;
+    return `<ol class="rg-reqs" id="rg-reqs">${reqs.map(reqRow).join("")}</ol>`;
+  }
+  /** Every case of the run is an API case (API only, 15 Dec: "I ran API automation, it still shows browser"). */
+  function apiRun(R) {
+    const keys = (R && R.keys) || [];
+    return keys.length > 0 && keys.every((k) => (S.byKey.get(k) || {}).layer === "api");
+  }
   function phaseCard(R) {
     if (!R || R.done) return "";
     if (R.asks && R.asks.length) return window.Busy ? Busy.html({ what: "Waiting for your answer", why: "The question is on the left. The other cases keep going meanwhile.", small: true }) : "";
     const cur = R.cases[R.cases.length - 1];
     const fresh = cur && !cur.status && !cur.steps.length;
+    // an own flow through the API (FLOW-…-API) writes no test: its steps are API calls from the first second (15 Dec)
+    const flowApi = cur && /^FLOW-.+-API$/i.test(cur.id || "");
     let o;
-    if (srvNow && srvNow.since && !/preparing case/.test(srvNow.what)) o = { what: srvNow.what, why: srvNow.why, since: srvNow.since };
-    else if (fresh || !R.cases.length) o = { what: "Turning the case into browser steps", why: "The AI reads the case and writes each click — 20–60 s the first time, instant when it was saved before. Then the browser signs in (about a minute).", since: R.caseSince || R.since };
+    if (flowApi && fresh) o = { what: "Signing in and setting up the event", why: "The flow runs as API calls straight away (no test to write): buyer sign-in, the PR's lines, the vendors you named.", since: R.caseSince || R.since };
+    else if (flowApi) o = { what: R.step || "Running the flow's API steps", why: /waiting for the bidding/i.test(R.step || "") ? "Procol only lets the buyer award once bidding has closed. The window is kept short (about a minute)." : "Each step is one Procol API call. No browser opens." };
+    else if (srvNow && srvNow.since && !/preparing case/.test(srvNow.what)) o = apiRun(R) && /browser|compil|turning .* into|click/i.test(`${srvNow.what} ${srvNow.why || ""}`) ? { what: "Writing the API test", why: "The AI turns the case into Procol API requests and checks. No browser opens.", since: srvNow.since } : { what: srvNow.what, why: srvNow.why, since: srvNow.since };
+    else if ((fresh || !R.cases.length) && apiRun(R)) o = { what: "Writing the API test", why: "The AI turns the case into Procol API requests and checks — 20–60 s the first time, instant when it was saved before. No browser opens.", since: R.caseSince || R.since };
+    else if (fresh || !R.cases.length) o = { what: "Getting the case ready", why: "The agent signs in and looks up what the case needs, then shows its plan — usually 1–2 minutes.", since: R.caseSince || R.since };
     else o = { what: R.step || "Running the steps", why: window.Busy ? Busy.explain(R.step || "").why : "" };
     return window.Busy ? Busy.html(o) : `<p class="rg-muted">${h(o.what)}</p>`;
   }
@@ -422,8 +485,9 @@
         (R.done && R.run ? `<div class="rg-acts"><a class="pl-link" href="${h(R.bugsLink)}">${icon("bug")} Bugs (${R.bugs.length})</a><a class="pl-link" href="${h(R.report)}" target="_blank" rel="noopener">${icon("file-text")} Report</a><a class="pl-link" href="${h(R.workbook)}">${icon("download")} Workbook</a></div>` : "") +
       `</div>`;
     const right =
-      `<div class="rg-rv-right pl-card"><div class="rg-rv-bar"><span class="rg-rv-live${R.done ? " off" : ""}">${R.done ? "LAST SCREEN" : "LIVE"}</span><span class="rg-muted">${h(R.current || "")}</span></div>` +
-        (R.frame ? `<img id="rg-frame" src="data:image/jpeg;base64,${R.frame}" alt="The browser the run is driving">` : `<div class="rg-rv-empty">${R.done ? "No picture from this run." : "The browser appears here as soon as the case opens it."}</div>`) +
+      `<div class="rg-rv-right pl-card"><div class="rg-rv-bar"><span class="rg-rv-live${R.done ? " off" : ""}">${apiRun(R) ? (R.done ? "API RUN · DONE" : "API RUN") : R.done ? "LAST SCREEN" : "LIVE"}</span><span class="rg-muted">${h(R.current || "")}</span>${apiRun(R) ? runExportBtn(R) : ""}</div>` +
+        (R.exportNote ? `<p class="rg-xnote">${h(R.exportNote)}</p>` : "") +
+        (R.frame ? `<img id="rg-frame" src="data:image/jpeg;base64,${R.frame}" alt="The browser the run is driving">` : (apiRun(R) ? reqPane(R) : `<div class="rg-rv-empty">${R.done ? "No picture from this run." : "The browser appears here as soon as the case opens it."}</div>`)) +
         (!R.done ? `<div class="rg-phase rg-phase-pane">${phaseCard(R)}</div>` : "") +
         (R.step ? `<p class="rg-step">${h(R.step)}</p>` : "") +
         (R.sideFrame ? `<div class="rg-rv-side"><div class="rg-rv-bar"><span class="rg-rv-live${R.sideState === "done" || R.done ? " off" : ""}">${R.sideState === "done" || R.done ? "DONE" : "LIVE"}</span><span class="rg-muted">${h(R.sideLabel || "Supplier portal")}</span></div><img id="rg-frame-side" src="data:image/jpeg;base64,${R.sideFrame}" alt="The supplier portal the run is driving"></div>` : "") +
@@ -435,9 +499,18 @@
     if (!S.run || S.run.done) return;
     S.run.stopping = true; render();
     try { await fetch("/api/sheets/stop", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }); } catch {}
+    // STUCK ON "Stopping…" (15 Dec): the run ended on the server but this page missed its "finished" message — ask
+    // the server until it says the run is over (up to a minute), then show it finished
+    const R = S.run;
+    for (let i = 0; i < 30 && R && !R.done; i++) {
+      await new Promise((ok) => setTimeout(ok, 2000));
+      const live = await fetch("/api/regression/live", { cache: "no-store" }).then((x) => x.json()).catch(() => null);
+      if (live && (live.done || !live.active)) { if (!R.done) { R.done = true; R.stopping = false; R.current = ""; render(); } break; }
+    }
   }
   function wireStop(el) { el.querySelectorAll("[data-act=stop]").forEach((b) => b.addEventListener("click", () => stopRun())); }
   function wireRunView(el) {
+    el.querySelectorAll("[data-act=export-run]").forEach((b) => b.addEventListener("click", () => exportRun()));
     wireStop(el);
     el.querySelector("[data-act=runview-back]")?.addEventListener("click", () => { S.runView = false; render(); });
     el.querySelectorAll("[data-ask]").forEach((b) => b.addEventListener("click", () => answerAsk(b.dataset.ask, b.dataset.v)));
@@ -501,7 +574,8 @@
   const invited = (f) => f.vendors.map((v, i) => ({ ...v, i })).filter((v) => v.on);
   const names = (list) => list.map((v) => v.name);
   const num = (s) => /^\d+(\.\d+)?$/.test(String(s).trim()) && Number(s) > 0;
-  const companyName = () => q("#client")?.selectedOptions?.[0]?.textContent?.trim() || `company ${clientId()}`;
+  // the dropdown's label carries tags after a "·" ("Amity (55379) · added") — the name is what comes before them
+  const companyName = () => (q("#client")?.selectedOptions?.[0]?.textContent || "").split(" · ")[0].trim() || `company ${clientId()}`;
 
   const flowPrs = { state: "idle", prs: [], why: "", c: 0 };
   const flowVendors = {}; // "<company>|pr:<id>" or "<company>|any" → { state, vendors, why }
@@ -547,9 +621,13 @@
     if (list.state !== "ok" || f.vendorsFor === key) return list.state === "ok";
     const was = new Map(f.vendors.map((v) => [v.name, v]));
     f.vendors = list.vendors.map((v) => { const o = was.get(v.name); return { ...v, on: !!o?.on, bid: !!(o?.bid && v.canSignIn), price: o?.price || "" }; });
-    if (!invited(f).length) {
-      const signers = f.vendors.filter((v) => v.canSignIn);
-      signers.slice(0, MAX_BIDDERS).forEach((v, k) => { v.on = true; v.bid = true; v.price = DEFAULT_PRICES[k]; });
+    // NO BIDDER SURVIVED THE NEW LIST (15 Dec, Amity PR-179: the company-wide list ticked two bidders + "ads"; the PR's
+    // own list then kept only "ads", invited but not bidding — "No bids. Generate the PO." and the suggestion was
+    // refused by its own check "An award needs at least one bid"). The first vendors who can sign in bid again.
+    const fresh = !invited(f).length;
+    if (fresh || (!bidders(f).length && f.award)) {
+      const signers = [...f.vendors.filter((v) => v.canSignIn && v.on), ...f.vendors.filter((v) => v.canSignIn && !v.on)];
+      signers.slice(0, MAX_BIDDERS).forEach((v, k) => { v.on = true; v.bid = true; v.price = v.price || DEFAULT_PRICES[k]; });
       for (const v of [...signers.slice(MAX_BIDDERS), ...f.vendors.filter((x) => !x.canSignIn)]) { if (invited(f).length >= INVITES) break; v.on = true; }
     }
     f.vendorsFor = key;
@@ -595,11 +673,14 @@
       steps.push(pr ? `Find PR "${pr.prNo}" on the "Open" tab and tick ${f.lines} of its open line${f.lines === 1 ? "" : "s"}` : `Tick ${f.lines} open material PR line${f.lines === 1 ? "" : "s"}`);
       steps.push("Purchase Items > Start New Project > Single Stage > RFQ > RFQ template");
     } else {
-      steps.push("Create a new single stage RFQ event with the RFQ template");
+      // the runner reads 'click the blue "Create Event"' as "the case creates its event"; other words made it start
+      // from an API-built event with a bid instead (15 Dec, FLOW-SA0141 opened Master QCS)
+      steps.push('Click the blue "Create Event" button > Single Stage > RFQ > RFQ template');
       steps.push(`Add ${lines}: products from the company's product list, quantity ${f.qty} each`);
     }
     steps.push(`Scroll to "Participants". Search and add by name: ${names(inv).join(", ")}. Do not press "Invite Vendor"`);
-    steps.push("Schedule: Duration 10 Mins, evaluation 10 Mins; Save Schedule");
+    // no evaluation time (Aanya, 15 Dec): no step sets it — the dropdown did not answer on screen — so Procol's default is kept
+    steps.push("Schedule: Duration 10 Mins; Save Schedule");
     steps.push("Publish the event");
     for (const v of b) steps.push(`Log in to the vendor portal as ${v.name}, open the event and quote ${v.price} per unit on every line; submit the bid`);
     if (f.award) {
@@ -680,6 +761,7 @@
         `<p class="rg-flow-q">Here is what the run will do</p><div class="rg-flow-sug"><span>In one line</span>${h(flowLine(f))}</div>` +
         `<ol class="rg-flow-steps">${c.steps.map((s) => `<li>${h(s)}</li>`).join("")}</ol>` +
         `<p class="rg-flow-exp"><b>It passes when:</b> ${h(c.expected)}</p>` +
+        `<p class="rg-jtwo">Runs two ways: in the browser, and through Procol’s API — its API copy is ticked with it (pick API only, Browser only or Both on the right).</p>` +
         `<div class="rg-flow-acts"><button type="button" class="pl-run" data-flow="save">Add to the suite and tick it</button><button type="button" class="pl-link" data-flow="edit">Change it</button></div>`;
     } else if (F.mode === "saving") {
       body = `<p class="pl-msg">Adding it to the suite and reading the suite again…</p>`;
@@ -714,7 +796,8 @@
     if (!r.ok) throw new Error(j.why || `the case was not saved (${r.status})`);
     await fetch("/api/regression/rebuild", { method: "POST" });
     await load(true);
-    const keys = S.cases.filter((x) => x.id === c.id || x.key === c.id || String(x.key).startsWith(`${c.id}·`) || String(x.key).startsWith(`${c.id}@`)).map((x) => x.key);
+    // the flow and its API version (FLOW-…-API, flowApi.ts): both ticked, so Both / API only / Browser only all have it
+    const keys = S.cases.filter((x) => x.id === c.id || x.key === c.id || x.id === `${c.id}-API` || String(x.key).startsWith(`${c.id}·`) || String(x.key).startsWith(`${c.id}@`) || String(x.key).startsWith(`${c.id}-API`)).map((x) => x.key);
     if (!keys.length) throw new Error(`Saved as ${c.id}, but the suite did not list it. Press "Read the stores again" at the top.`);
     return keys;
   }
@@ -732,7 +815,7 @@
     render();
   }
   function wireFlow(el) {
-    el.querySelector("[data-act=flow]")?.addEventListener("click", () => { S.flow = { mode: "start", f: flowDefaults() }; render(); });
+    el.querySelector("[data-act=flow]")?.addEventListener("click", () => { freshFlowLists(); S.flow = { mode: "start", f: flowDefaults() }; render(); });
     if (!S.flow) return;
     loadFlowPrs();
     loadFlowVendors(vendorKey(S.flow.f));
@@ -770,6 +853,12 @@
   // per stage and the run are the builder's own. Words that are not a journey search the suite instead.
   const JP = () => window.spineJourneyPrompt;
   const EXAMPLE = "Make an event from a PR with 2 line items, Vendor 1 bids 100 and Vendor 2 bids 90, award L1 and make the PO";
+  /** a run uses up a PR's open lines (15 Dec: PR 0260000043 was offered again after its run, and the save then said
+   *  its vendors were "not mapped"), so every new plan and every new flow reads the PRs and vendors afresh */
+  function freshFlowLists() {
+    if (flowPrs.state !== "loading") flowPrs.state = "idle";
+    for (const k of Object.keys(flowVendors)) if (flowVendors[k].state !== "loading") delete flowVendors[k];
+  }
   async function ensurePrs() {
     loadFlowPrs();
     for (let i = 0; i < 40 && flowPrs.state === "loading"; i++) await new Promise((r) => setTimeout(r, 250));
@@ -806,6 +895,7 @@
       return render();
     }
     S.chat = { text, phase: "reading" }; render();
+    freshFlowLists();
     await ensurePrs();
     const company = companyName();
     const f = flowDefaults(), notes = [...p.notes];
@@ -912,6 +1002,7 @@
         ? `<p class="rg-jq">Here is the journey I will test:</p>` +
           `<ol class="rg-jstages">${st.map(([k, v]) => `<li><span class="rg-jst">${h(k)}</span><span>${h(v)}</span></li>`).join("")}</ol>` +
           `<p class="rg-jexp"><b>It passes when:</b> ${h(ch.case.expected)}</p>` +
+          `<p class="rg-jtwo">Runs two ways: in the browser, and through Procol’s API — its API copy is ticked with it (pick API only, Browser only or Both on the right).</p>` +
           (ch.notes.length ? `<div class="rg-jnotes"><b>I assumed</b><ul>${ch.notes.map((n) => `<li>${h(n)}</li>`).join("")}</ul></div>` : "")
         : "";
       if (ch.phase === "plan") bot = card + `<div class="rg-jacts"><button type="button" class="pl-run" data-chat="tick">Tick its steps in the suite</button><button type="button" class="pl-link" data-chat="change">Change it</button></div>`;
@@ -926,7 +1017,7 @@
         bot = card + `<p class="rg-jdone">${icon("check")} ${done}${ch.cleared ? ` Your ${plural(ch.cleared, "earlier tick")} ${ch.cleared === 1 ? "was" : "were"} cleared so only this runs.` : ""}</p>` +
           (ch.phase === "running"
             ? `<p class="pl-msg">${S.run?.done ? "The run finished." : "Running — the run screen shows each step."} <button type="button" class="pl-link" data-chat="openrun">${S.run?.done ? "Open the run" : "Watch it"}</button>${S.run && !S.run.done ? ` <button type="button" class="pl-link rg-stop" data-act="stop"${S.run.stopping ? " disabled" : ""}>${S.run.stopping ? "Stopping…" : "Stop the run"}</button>` : ""}</p>`
-            : `<p class="rg-jq">Run the ${ch.search ? "cases" : "journey"} now? ${parts.some((c) => c.layer !== "api") ? "It runs in the browser" : "It runs through the API"} on ${h(company)}, about ${Math.max(1, Math.round(mins))} min${!ch.search && flowSpan(parts[0] || {}).includes(4) ? " (bidding and evaluation each stay open 10 min before the award)" : ""}.</p>` +
+            : `<p class="rg-jq">Run the ${ch.search ? "cases" : "journey"} now? ${parts.some((c) => c.layer !== "api") && parts.some((c) => c.layer === "api") ? "It runs in the browser and through the API" : parts.some((c) => c.layer !== "api") ? "It runs in the browser" : "It runs through the API"} on ${h(company)}, about ${Math.max(1, Math.round(mins))} min${!ch.search && flowSpan(parts[0] || {}).includes(4) ? " (bidding and evaluation each stay open 10 min before the award)" : ""}.</p>` +
               `<div class="rg-jacts"><button type="button" class="pl-run" data-chat="run"${S.run && !S.run.done ? " disabled" : ""}>${S.run && !S.run.done ? "A run is going" : `Run the ${ch.search ? "cases" : "journey"}`}</button><button type="button" class="pl-link" data-chat="later">Not now</button></div>`);
       }
     }
@@ -963,7 +1054,7 @@
     // API only needs no set-up events (those are built for the browser cases that open them)
     const keys = [...modePicked(pickedCases()).map((c) => c.key), ...((S.mode || "both") === "api" ? [] : runSetup().map((n) => n.id))];
     if (!keys.length) return;
-    S.run = { lines: [], results: [], tally: {}, current: "", total: 0, doneCount: 0, done: false, error: null, bugs: [], plainBugs: [], block: "", blocks: [], asks: [], cases: [], since: Date.now(), byId: {}, openSteps: new Set() };
+    S.run = { lines: [], results: [], tally: {}, current: "", total: 0, doneCount: 0, done: false, error: null, bugs: [], plainBugs: [], block: "", blocks: [], asks: [], cases: [], since: Date.now(), byId: {}, openSteps: new Set(), keys };
     S.runView = true;
     render();
     try {
@@ -990,6 +1081,13 @@
   }
   function onRunEvent(type, d) {
     const R = S.run;
+    // AN API CASE'S REQUESTS, LIVE (Aanya, 15 Dec: "instead of the browser it should show the requests log")
+    if (type === "request" && d) {
+      (R.reqs = R.reqs || []).push({ id: d.id, n: d.n, title: d.title, method: d.method, path: d.path, status: d.status, ms: d.ms, pass: d.pass });
+      const list = document.querySelector("#rg-reqs");
+      if (list) { list.insertAdjacentHTML("beforeend", reqRow(R.reqs[R.reqs.length - 1])); list.scrollTop = list.scrollHeight; return; }
+      render(); return;
+    }
     // THE BROWSER, LIVE (Aanya, 13 Dec: "why dont i see the browser running?"): the run already streamed its pictures;
     // this page dropped them. Swapped in place — a full render per picture would make the page jump.
     // THE SUPPLIER'S BROWSER, under the buyer's (14 Dec, as on Home): pane "side" pictures and its caption
@@ -1018,6 +1116,17 @@
       const cur = R.cases[R.cases.length - 1];
       const pl = cur && String(d.line || "").match(/^Plan: \d+ steps — (.+)$/);
       if (pl) cur.steps = pl[1].split(" → ").map((name, i) => ({ n: i + 1, name: name.trim(), state: "wait", read: "" }));
+      // an own flow through the API: "✓ 7. Open the pricing round — The app …" (flowApi.ts), and its wait
+      const fl = cur && String(d.line || "").match(/^(✓|✗|–) (\d+)\. (.+?) — (.*)$/);
+      if (fl) {
+        const n = Number(fl[2]);
+        let st = cur.steps.find((x) => x.n === n);
+        if (!st) { st = { n, name: fl[3], state: "wait", read: "" }; cur.steps.push(st); cur.steps.sort((a, b) => a.n - b.n); }
+        st.state = fl[1] === "✓" ? "ok" : fl[1] === "✗" ? "bad" : "skip"; st.read = fl[4].trim().slice(0, 200);
+        R.step = `Step ${n} done — ${fl[3]}`;
+      }
+      const wl = cur && String(d.line || "").match(/^waiting for the bidding window to close — (.+)$/);
+      if (wl) R.step = `Waiting for the bidding window to close — ${wl[1]}`;
       const sl = cur && String(d.line || "").match(/^(\d+)\/(\d+) (\S+) (✓|✗|⊘|—)\s*(.*)$/);
       if (sl) {
         const n = Number(sl[1]);
@@ -1027,10 +1136,20 @@
         const next = cur.steps.find((x) => x.n === n + 1); if (next && next.state === "wait") next.state = "run";
       }
     }
-    else if (type === "case-done") { const c = d.result || d; const rc = R.cases.find((x) => x.id === c.id); if (rc) { rc.status = c.status; rc.why = String(c.why || ""); for (const st of rc.steps) if (st.state === "run") st.state = "wait"; } R.results.push({ id: c.id, status: c.status, why: String(c.why || "").slice(0, 160) }); R.byId[c.id] = { status: c.status, why: String(c.why || ""), steps: (c.api && c.api.steps) || [] }; R.tally[c.status] = (R.tally[c.status] || 0) + 1; R.doneCount++; R.current = ""; }
+    else if (type === "case-done") { const c = d.result || d; const rc = R.cases.find((x) => x.id === c.id); if (rc) { rc.status = c.status; rc.why = String(c.why || ""); for (const st of rc.steps) if (st.state === "run") st.state = "wait"; } R.results.push({ id: c.id, status: c.status, why: String(c.why || "").slice(0, 160) }); R.byId[c.id] = { status: c.status, why: String(c.why || ""), steps: (c.api && c.api.steps) || [] }; if (c.apiRunId) (R.apiRunIds = R.apiRunIds || []).push(String(c.apiRunId)); R.tally[c.status] = (R.tally[c.status] || 0) + 1; R.doneCount++; R.current = ""; }
     else if (type === "block") { R.block = d.say || ""; }
     // a test case got stuck on something I can tell it: one question at a time, the run goes on meanwhile
     else if (type === "ask" && d.ask) { const i = R.asks.findIndex((x) => x.id === d.ask.id); if (i >= 0) R.asks[i] = d.ask; else R.asks.push(d.ask); }
+    // A BROWSER STEP'S OWN QUESTION (15 Dec dry run, FLOW-SA0141 step 8): the run waited on "How should I do it?" and
+    // this page showed nothing — those come as "tester", not "ask"
+    else if (type === "tester" && d.ask) {
+      const a = d.ask, id = `t:${a.runId || d.id}:${a.n}`;
+      if (a.answered) R.asks = R.asks.filter((x) => !(x.tester && x.n === a.n));
+      else if (a.question) {
+        const q = { id, tester: true, runId: a.runId, n: a.n, text: a.question, why: a.detail || "", free: "Type how to do it (logins are kept hidden)", options: (a.options || []).map((o) => ({ label: o.label, value: o.id })) };
+        const i = R.asks.findIndex((x) => x.id === id); if (i >= 0) R.asks[i] = q; else R.asks.push(q);
+      }
+    }
     else if (type === "answered") { R.asks = R.asks.filter((x) => x.id !== d.ask); if (d.did) R.lines.push(d.did); }
     else if (type === "waiting") { R.current = `Waiting for your answer on ${d.cases} test case${d.cases === 1 ? "" : "s"}`; }
     else if (type === "finished") { Object.assign(R, { run: d.run, tally: d.tally, bugs: d.bugs, bugsLink: d.bugsLink, report: d.report, workbook: d.workbook, blocks: d.blocks || [], block: "" }); R.done = true; loadPlainBugs(d.run); }

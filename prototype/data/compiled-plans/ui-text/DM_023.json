@@ -1,0 +1,132 @@
+{
+ "meta": {
+  "caseId": "DM_023",
+  "title": "A unit-price warning does not block vendor Release.",
+  "group": "DM_023",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:01:05.155Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Identify which existing Draft vendor invoice on the Test PO was created by DM_005 and updated by DM_022."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: Identify which existing Draft vendor invoice on the Test PO was created by DM_005 and updated by DM_022."
+  ],
+  "source": "llm",
+  "steps": 12,
+  "stepNames": [
+   "switch_portal",
+   "click",
+   "ask_tester",
+   "fill",
+   "click",
+   "fill",
+   "click",
+   "wait",
+   "press",
+   "click",
+   "expect_text",
+   "expect_value"
+  ],
+  "ms": 27972
+ },
+ "plan": {
+  "title": "DM_023 — Release invoice despite unit-price warning",
+  "steps": [
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "vendor"
+    },
+    "note": "Use the vendor portal without changing the already signed-in buyer's company or identity."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoices"
+    },
+    "note": "Open the vendor's invoices."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Identify and open the Draft vendor invoice on the Test PO created by DM_005 and updated by DM_022."
+    },
+    "note": "The case explicitly requests invoice selection by the tester and supplies no invoice identifier."
+   },
+   {
+    "step": "fill",
+    "args": {
+     "label": "Quantity Invoiced",
+     "value": "10",
+     "within": "Line A"
+    },
+    "note": "Restore Line A's invoiced quantity to the specified value."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Save"
+    },
+    "note": "Save the quantity change; this control's exact label needs confirmation."
+   },
+   {
+    "step": "fill",
+    "args": {
+     "label": "Unit Price",
+     "value": "210",
+     "within": "Line B"
+    },
+    "note": "Enter the unit price intended to produce the nonblocking warning."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Save"
+    },
+    "note": "Save the unit-price change; this control's exact label needs confirmation."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 10
+    },
+    "note": "Allow invoice matching to update as requested."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh the invoice before attempting Release."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Release Invoice"
+    },
+    "note": "Attempt Release despite the unit-price warning."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Need Acknowledgement"
+    },
+    "note": "Verify Release advanced the invoice to the expected status."
+   },
+   {
+    "step": "expect_value",
+    "args": {
+     "label": "Matching Status",
+     "value": "Mismatched"
+    },
+    "note": "Verify the invoice remains mismatched even though Release succeeded."
+   }
+  ]
+ }
+}

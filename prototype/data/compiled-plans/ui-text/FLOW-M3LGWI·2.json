@@ -1,0 +1,97 @@
+{
+ "meta": {
+  "caseId": "FLOW-M3LGWI·2",
+  "title": "Pr->event — 2 of 4: Publish",
+  "sig": "21a69b49cd06",
+  "group": "FLOW-M3LGWI·2",
+  "sheet": "regression",
+  "compiledAt": "2026-12-13T17:18:20.639Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Submit the second quote as QA_Platform Vendor 2 1790821112465 at 90 per unit: the prepared draft contains only one invited QA vendor, rather than the two-vendor audience required by this case."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: Submit the second quote as QA_Platform Vendor 2 1790821112465 at 90 per unit: the prepared draft contains only one invited QA vendor, rather than the two-vendor audience required by this case."
+  ],
+  "source": "llm",
+  "steps": 9,
+  "stepNames": [
+   "open_prepared",
+   "publish",
+   "expect_published",
+   "go_to",
+   "expect_text",
+   "switch_portal",
+   "vendor_open_event",
+   "vendor_bid",
+   "expect_bid_submitted"
+  ],
+  "state": "draft",
+  "screen": "draft",
+  "ms": 0
+ },
+ "plan": {
+  "title": "Publish PR event draft and submit vendor quotes",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "draft"
+    },
+    "note": "Reopen the existing saved draft without recreating the PR event."
+   },
+   {
+    "step": "publish",
+    "args": {},
+    "note": "Publish the draft using its existing template, items and audience."
+   },
+   {
+    "step": "expect_published",
+    "args": {},
+    "note": "Verify that publication opens a real project page."
+   },
+   {
+    "step": "go_to",
+    "args": {
+     "screen": "stage",
+     "stage": "rfq"
+    },
+    "note": "Reach the published pricing round to inspect its status."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Live"
+    },
+    "note": "Assert the expected Live status."
+   },
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "vendor",
+     "vendor": "QA_Platform Vendor 1 1790820862139"
+    },
+    "note": "Sign into the first named vendor's own supplier session."
+   },
+   {
+    "step": "vendor_open_event",
+    "args": {},
+    "note": "Open this event's pricing round; do not substitute another event if the vendor is not invited."
+   },
+   {
+    "step": "vendor_bid",
+    "args": {
+     "price": 100
+    },
+    "note": "Submit 100 per unit on every available line."
+   },
+   {
+    "step": "expect_bid_submitted",
+    "args": {},
+    "note": "Verify that the first vendor's quote was accepted."
+   }
+  ]
+ }
+}

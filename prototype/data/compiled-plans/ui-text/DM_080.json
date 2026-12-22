@@ -1,0 +1,223 @@
+{
+ "meta": {
+  "caseId": "DM_080",
+  "title": "IFSC compare ignores case; a different IFSC is a warning.",
+  "group": "DM_080",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:07:32.534Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The S9 test Bank Name and master IFSC are not supplied; the lowercase comparison cannot be configured without them.",
+   "The actual Test PO identifier and the new invoice's record-opening label are not supplied.",
+   "Unconfirmed vendor-screen labels: Test PO and Save.",
+   "unconfirmed label \"doesn't match the vendor master\" in an absence check (expect_text) — a name the product does not use is always absent, so this proves nothing until the label is confirmed"
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "dropped click with nothing to look for (empty name / label / text) — the model left the target blank",
+   "dropped click with nothing to look for (empty name / label / text) — the model left the target blank",
+   "dropped the question \"Open the new INV-OK invoice and fill Bank Name and lowercase Bank IFSC Code usin\" — the browser is already signed in as the company's QA buyer and test values are the run's to make up",
+   "dropped click with nothing to look for (empty name / label / text) — the model left the target blank",
+   "dropped click with nothing to look for (empty name / label / text) — the model left the target blank",
+   "dropped the question \"Open the new INV-OK invoice and fill Bank Name and lowercase Bank IFSC Code usin\" — the browser is already signed in as the company's QA buyer and test values are the run's to make up",
+   "coverage partial: unconfirmed label \"doesn't match the vendor master\" in an absence check (expect_text) — a name the product does not use is always absent, so this proves nothing until the label is confirmed",
+   "can only test part of this — no step for: The S9 test Bank Name and master IFSC are not supplied; the lowercase comparison cannot be configured without them.; The actual Test PO identifier and the new invoice's record-opening label are not supplied.; Unconfirmed vendor-screen labels: Test PO and Save."
+  ],
+  "source": "llm",
+  "steps": 22,
+  "stepNames": [
+   "go_to",
+   "do_on_screen",
+   "switch_portal",
+   "click",
+   "click",
+   "click",
+   "upload",
+   "click",
+   "wait",
+   "press",
+   "click",
+   "wait",
+   "press",
+   "expect_visible",
+   "expect_text",
+   "press",
+   "fill",
+   "click",
+   "wait",
+   "press",
+   "expect_visible",
+   "expect_message"
+  ],
+  "ms": 84827
+ },
+ "plan": {
+  "title": "DM_080 IFSC case-insensitive comparison",
+  "steps": [
+   {
+    "step": "go_to",
+    "args": {
+     "screen": "path",
+     "path": "/purchase-orders"
+    },
+    "note": "Use the existing buyer session without changing company or identity."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Locate the Test PO used with INV-OK and cancel any earlier non-cancelled invoices; stop on the Test PO showing no non-cancelled invoices."
+    },
+    "note": "Establish the required isolated invoice state in the buyer session."
+   },
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "vendor"
+    },
+    "note": "Perform the invoice upload and edits in the supplier portal."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Purchase Order"
+    },
+    "note": "Open the vendor's purchase orders."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Test PO"
+    },
+    "note": "Closest available navigation; this symbolic PO label is unconfirmed."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Upload Invoice"
+    },
+    "note": "Open the upload drawer described by the case."
+   },
+   {
+    "step": "upload",
+    "args": {
+     "file": "uploads/INV-OK.pdf"
+    },
+    "note": "Attach the specified invoice fixture."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Save",
+     "within": "dialog"
+    },
+    "note": "Save the upload; the vendor drawer's save label is unconfirmed."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 60
+    },
+    "note": "Allow invoice processing as requested."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh after processing."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "tab",
+     "name": "Invoice"
+    },
+    "note": "Reach the PO's uploaded invoices."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 10
+    },
+    "note": "Allow matching to update for the lowercase IFSC."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh before inspecting the lowercase result."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "text": "Match with PO"
+    },
+    "note": "Confirm the matching drawer actually opened before checking absence."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "doesn't match the vendor master",
+     "present": false,
+     "within": "Match with PO"
+    },
+    "note": "Check that the lowercase master IFSC produces no vendor-master bank mismatch."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Escape"
+    },
+    "note": "Close the matching drawer to edit the invoice."
+   },
+   {
+    "step": "fill",
+    "args": {
+     "label": "Bank IFSC Code",
+     "value": "ICIC0000001"
+    },
+    "note": "Enter the different IFSC specified by the case."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Save"
+    },
+    "note": "Save the changed IFSC; this vendor-screen label remains unconfirmed."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 10
+    },
+    "note": "Allow matching to recompute."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh before inspecting the changed-IFSC result."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "text": "Match with PO"
+    },
+    "note": "Verify the matching drawer is open."
+   },
+   {
+    "step": "expect_message",
+    "args": {
+     "kind": "warning",
+     "text": "Bank IFSC Code: ICIC0000001 doesn't match the vendor master"
+    },
+    "note": "Assert the exact expected warning, not merely that the IFSC was saved."
+   }
+  ]
+ }
+}

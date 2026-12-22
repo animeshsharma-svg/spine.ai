@@ -1,0 +1,110 @@
+{
+ "meta": {
+  "caseId": "DM_008",
+  "title": "Qty above the PO line's remaining is a must-fix.",
+  "group": "DM_008",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T06:59:37.792Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Identify which existing Draft vendor invoice on the Test PO, created by DM_005, to use."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: Identify which existing Draft vendor invoice on the Test PO, created by DM_005, to use."
+  ],
+  "source": "llm",
+  "steps": 10,
+  "stepNames": [
+   "switch_portal",
+   "do_on_screen",
+   "ask_tester",
+   "do_on_screen",
+   "wait",
+   "press",
+   "do_on_screen",
+   "expect_visible",
+   "expect_text",
+   "expect_text"
+  ],
+  "ms": 44091
+ },
+ "plan": {
+  "title": "DM_008 — Invoice quantity exceeds PO remaining",
+  "steps": [
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "vendor"
+    },
+    "note": "Enter the vendor portal without changing the buyer's company or requesting a buyer login."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Click Invoices in the left menu; stop on the vendor's invoice list."
+    },
+    "note": "Reach the invoice list in the supplier session."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Identify which Draft vendor invoice on the Test PO, created by DM_005, to use."
+    },
+    "note": "The case explicitly requires the tester to choose the existing invoice."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the tester-selected draft invoice, set Line A Quantity Invoiced to 11, and save; stop when the invoice screen proves the saved quantity is 11."
+    },
+    "note": "Modify the existing invoice rather than creating a replacement."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 10
+    },
+    "note": "Allow matching to update as the case requires."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh the vendor invoice page."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Verify the refreshed invoice shows Line A Matching Status as Mismatched and the header Matching Status as Mismatched with an alert icon; click that icon and stop on the Match with PO drawer."
+    },
+    "note": "Check both matching statuses and open the discrepancy drawer through the required alert icon."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "text": "Match with PO"
+    },
+    "note": "Assert that the matching drawer opened."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Line 1 Quantity Invoiced 11 vs PO 10 remaining (10, 0 used)",
+     "within": "Match with PO"
+    },
+    "note": "Assert the discrepancy reports the invoiced quantity and PO remaining quantity correctly."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "MUST FIX",
+     "within": "Line 1 Quantity Invoiced 11 vs PO 10 remaining (10, 0 used)"
+    },
+    "note": "Assert that this quantity discrepancy is classified as must-fix."
+   }
+  ]
+ }
+}

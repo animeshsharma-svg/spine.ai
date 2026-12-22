@@ -165,6 +165,7 @@
     else if (e.type === "note") L.notes.push(e.text);
     else if (e.type === "flow-start") { L.current = e.id; L.flows[e.id] = { state: "running", since: e.at || Date.now() }; L.doing = ""; L.frame = null; sideClear(); }
     else if (e.type === "flow-done") { L.flows[e.id] = { state: e.result, why: e.why }; L.current = null; G.questions = G.questions.filter((q) => q.source !== "runner"); }
+    else if (e.type === "frame" && e.pane === "side") { vendorFrame(e); }
     else if (e.type === "frame") { L.frame = e.frame; sideFrame(e.frame); window.spineWatch?.frame(e.frame); const img = $("#gd-frame"); if (img) { img.src = `data:image/jpeg;base64,${e.frame}`; img.hidden = false; img.alt = "The browser, live"; repaint = false; } }
     // Watch live: the case's browser steps, how each ended, and the control each action lands on
     else if (e.type === "plan") { if (L.watch && L.watch.id === e.id) { L.watch.steps = e.steps || []; L.watch.outcome = {}; L.watch.run = e.run; L.watch.read = ""; L.watch.spot = null; window.spineWatch?.update(L.watch); } }
@@ -173,7 +174,7 @@
     else if (e.type === "section-start") L.sections.push({ kind: e.kind, label: e.label, how: e.how, planned: e.planned, count: 0, live: true });
     else if (e.type === "case") { L.cases.push({ ...e.case, module: e.module }); const sec = L.sections.at(-1); if (sec) sec.count++; }
     else if (e.type === "section-done") { const sec = L.sections.findLast((x) => x.kind === e.kind && x.live); if (sec) { sec.live = false; sec.count = e.count; } }
-    else if (e.type === "case-start") { L.cur = { ...e, since: e.at || Date.now() }; L.total = e.total || L.total; L.doing = ""; L.frame = null; L.watch = { id: e.id, title: e.title, steps: [], outcome: {}, spot: null, read: "" }; if (!sideOn() && window.spineWatch?.liveCase()) window.spineWatch.open(L.watch); }
+    else if (e.type === "case-start") { vendorClear(); L.cur = { ...e, since: e.at || Date.now() }; L.total = e.total || L.total; L.doing = ""; L.frame = null; L.watch = { id: e.id, title: e.title, steps: [], outcome: {}, spot: null, read: "" }; if (!sideOn() && window.spineWatch?.liveCase()) window.spineWatch.open(L.watch); }
     else if (e.type === "case-done") { L.results.push(e); L.cur = null; if (L.watch && L.watch.id === e.id) { L.watch.done = e.status; window.spineWatch?.update(L.watch); } G.questions = G.questions.filter((q) => q.source !== "runner"); }
     else if (e.type === "ask" && e.question) { if (e.question.source !== "flows" && e.question.source !== "cases" && !G.questions.some((q) => q.qid === e.question.qid)) G.questions.push(e.question); }
     else if (e.type === "answered" && e.question) G.questions = G.questions.filter((q) => q.qid !== e.question.qid);
@@ -248,6 +249,8 @@
   function cur() {
     const L = G.live;
     if (L) return L.action === "where" ? "where" : L.action === "read" ? "what" : L.action === "auto" ? (L.phase === "write" ? "cases" : "check") : "run";
+    // a run started elsewhere (another tab, the API) that is going or waiting on a question: show the run (16 Dec)
+    if (G.view?.busy?.action === "go" || G.questions.some((q) => q.step === "run")) return "run";
     return G.view?.at || "where";
   }
   const shown = () => G.show || cur();
@@ -269,7 +272,11 @@
       s.innerHTML =
         `<div class="gd-side-grip" role="separator" aria-orientation="vertical" aria-label="Drag to resize the browser" tabindex="0" title="Drag to resize · double-click for half and half"></div>` +
         `<div class="gd-side-h"><b>Browser</b><span class="gd-side-tag">Live</span><span id="gd-side-cap" class="gd-side-cap"></span></div>` +
-        `<div id="gd-watch-panel" class="gd-side-panel"><img id="gd-watch-frame" class="gd-side-frame" alt="" hidden><p class="gd-side-wait">The browser shows here as soon as a flow opens it — press Start testing.</p></div>`;
+        `<div class="gd-half-h gd-buyer-h" hidden><b>Buyer</b><span>${h(G.view?.where?.company || "the client")}</span></div>` +
+        `<div id="gd-watch-panel" class="gd-side-panel"><img id="gd-watch-frame" class="gd-side-frame" alt="" hidden><p class="gd-side-wait">The browser shows here as soon as a flow opens it — press Start testing.</p></div>` +
+        // the vendor portal, when a case signs in as a vendor: the lower half (Aanya, 16 Dec: "upper buyer side, lower vendor side")
+        `<div class="gd-half-h gd-vendor-h" hidden><b>Vendor</b><span id="gd-vendor-cap"></span></div>` +
+        `<div id="gd-vendor-panel" class="gd-side-panel gd-vendor-panel" hidden><img id="gd-vendor-frame" class="gd-side-frame" alt="The vendor portal, live"></div>`;
       document.body.appendChild(s);
       sideGrip(s.querySelector(".gd-side-grip"));
     }
@@ -330,6 +337,21 @@
     img.src = `data:image/jpeg;base64,${b64}`; img.hidden = false; img.alt = "The browser, live";
     const w = document.querySelector("#gd-side .gd-side-wait"); if (w) w.hidden = true;
     sideTag();
+  }
+  /** The vendor portal's picture: the side splits in two, buyer on top, vendor below. */
+  function vendorFrame(e) {
+    const s = document.getElementById("gd-side"); if (!s) return;
+    s.classList.add("split");
+    for (const n of s.querySelectorAll(".gd-half-h, #gd-vendor-panel")) n.hidden = false;
+    if (e.label) { const c = document.getElementById("gd-vendor-cap"); if (c) c.textContent = String(e.label).replace(/^Vendor portal\s*·\s*/i, ""); }
+    if (e.frame) { const img = document.getElementById("gd-vendor-frame"); if (img) img.src = `data:image/jpeg;base64,${e.frame}`; }
+  }
+  /** Back to one picture (a new case starts with the buyer only). */
+  function vendorClear() {
+    const s = document.getElementById("gd-side"); if (!s) return;
+    s.classList.remove("split");
+    for (const n of s.querySelectorAll(".gd-half-h, #gd-vendor-panel")) n.hidden = true;
+    const img = document.getElementById("gd-vendor-frame"); if (img) img.removeAttribute("src");
   }
   /** A new flow: the last flow's picture goes, the panel says the browser is coming. */
   function sideClear() {

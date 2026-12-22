@@ -1,0 +1,170 @@
+{
+ "meta": {
+  "caseId": "DM_069",
+  "title": "A 301 invoice (300 left) is blocked.",
+  "group": "DM_069",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:05:39.556Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Identify or provide the unspecified invoice PDF for this case, or confirm the manual invoice creation path."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: Identify or provide the unspecified invoice PDF for this case, or confirm the manual invoice creation path."
+  ],
+  "source": "llm",
+  "steps": 17,
+  "stepNames": [
+   "switch_portal",
+   "click",
+   "do_on_screen",
+   "ask_tester",
+   "do_on_screen",
+   "wait",
+   "press",
+   "click",
+   "do_on_screen",
+   "wait",
+   "press",
+   "expect_text",
+   "do_on_screen",
+   "expect_text",
+   "press",
+   "attempt",
+   "expect_text"
+  ],
+  "ms": 49853
+ },
+ "plan": {
+  "title": "DM_069 — Block invoice exceeding remaining quantity",
+  "steps": [
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "vendor"
+    },
+    "note": "Use the vendor portal required by the case without changing the already signed-in buyer company."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Purchase Order"
+    },
+    "note": "Open the supplier's purchase orders."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open PO-RQ and verify the DM_068 invoice for 700 is released and Line A has 300 remaining from its original 1000; stop on PO-RQ."
+    },
+    "note": "Check the prerequisite on the existing PO rather than creating replacement data."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Provide the invoice PDF for PO-RQ, or identify the manual invoice creation path."
+    },
+    "note": "The case supplies only a quantity, so no invoice file can honestly be selected from the catalog fixtures."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On PO-RQ, create the invoice using the provided PDF through Upload Invoice and save the upload drawer, or use the confirmed manual creation path; stop on PO-RQ after saving."
+    },
+    "note": "Carry out invoice creation only with the tester-confirmed input or path."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 60
+    },
+    "note": "Allow the invoice processing interval specified by the case."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh after processing."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoice"
+    },
+    "note": "Open the PO's invoice tab."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the invoice just created for PO-RQ, set Line A Quantity Invoiced to 301 and save; stop on that invoice showing the saved quantity."
+    },
+    "note": "Edit the invoice line through its actual controls rather than an event pricing sheet."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 10
+    },
+    "note": "Allow matching to update after saving."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Reload the invoice before inspecting its matching result."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Mismatched",
+     "within": "Line A"
+    },
+    "note": "Assert that the affected line is mismatched."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Click the alert icon beside Matching Status to open Match with PO and verify its Line A row shows Quantity Invoiced 301 against PO remaining quantity 300, original quantity 1000 and 700 already used; leave the drawer open."
+    },
+    "note": "Observe the exact quantity comparison and accounting underlying the mismatch."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "MUST FIX",
+     "within": "Match with PO"
+    },
+    "note": "Assert that the mismatch requires correction."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Escape"
+    },
+    "note": "Close the matching drawer before attempting release."
+   },
+   {
+    "step": "attempt",
+    "args": {
+     "step": "click",
+     "args": {
+      "text": "Release Invoice"
+     },
+     "expect": "refused"
+    },
+    "note": "Require positive evidence that releasing the over-quantity invoice is blocked."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Draft"
+    },
+    "note": "Assert that the refused release leaves the invoice in Draft status."
+   }
+  ]
+ }
+}

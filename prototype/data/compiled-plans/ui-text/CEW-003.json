@@ -1,0 +1,120 @@
+{
+ "meta": {
+  "caseId": "CEW-003",
+  "title": "Prepare the products and vendor mappings for the Dutch auction",
+  "sig": "db858a1017cd",
+  "group": "CEW",
+  "sheet": "create-an-event-with-dutch-auction-v1",
+  "compiledAt": "2026-12-17T08:43:11.268Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Confirm the actual Dutch auction creation screen's required configuration fields and valid values: the prepared state is already published, and creation or conversion steps are unavailable."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "the case adds QA_Platform Vendor 1, QA_Platform Vendor 2, QA_Platform Vendor 3, QA_Platform Vendor 4 by name — invite_vendor with those names",
+   "the case adds QA_Platform Vendor 1, QA_Platform Vendor 2, QA_Platform Vendor 3, QA_Platform Vendor 4 by name — invite_vendor with those names",
+   "can only test part of this — no step for: Confirm the actual Dutch auction creation screen's required configuration fields and valid values: the prepared state is already published, and creation or conversion steps are unavailable."
+  ],
+  "source": "llm",
+  "steps": 10,
+  "stepNames": [
+   "open_prepared",
+   "go_to",
+   "do_on_screen",
+   "do_on_screen",
+   "expect_text",
+   "go_to",
+   "do_on_screen",
+   "expect_text",
+   "expect_text",
+   "invite_vendor"
+  ],
+  "state": "dutch",
+  "screen": "summary",
+  "ms": 0
+ },
+ "plan": {
+  "title": "CEW-003 Dutch auction product and mapping readiness",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "summary"
+    },
+    "note": "Open the mandatory prepared starting screen in the existing buyer session."
+   },
+   {
+    "step": "go_to",
+    "args": {
+     "screen": "path",
+     "path": "/products"
+    },
+    "note": "Reach product administration rather than changing the prepared auction's line items."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the previously identified approved test product A and B records, make the identified test Delivery location available for both, and save their vendor mappings: A to QA_Platform Vendor 1 and QA_Platform Vendor 2 only, B to QA_Platform Vendor 2 and QA_Platform Vendor 3 only. Verify each saved mapping against its own product record and verify QA_Platform Vendor 4 is excluded; do not invent unidentified product or location names, and stop on the saved product mappings."
+    },
+    "note": "Product-record location and mapping administration have no dedicated catalog flow; verify the saved associations, not merely vendor existence."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the previously identified approved reusable pricing template and confirm its calculation using product A with Quantity Requested 10 pieces, Quantity Available 10 and Price INR 100, and product B with Quantity Requested 5 pieces, Quantity Available 5 and Price INR 110. Verify line amounts INR 1,000 and INR 550, no additional charges and Gross Total INR 1,550; prepare its confirmed default Terms & Conditions and save the reusable clause 'Deliver the test products to the selected test location.'; stop on the saved reusable terms showing that clause."
+    },
+    "note": "Verify the reusable template's actual calculation and saved terms without substituting the prepared auction's single line item."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Deliver the test products to the selected test location."
+    },
+    "note": "Assert the requested clause is visible in the saved reusable terms."
+   },
+   {
+    "step": "go_to",
+    "args": {
+     "screen": "path",
+     "path": "/products"
+    },
+    "note": "Return to product administration for the case's final saved-mapping inspection."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Reopen the saved mappings for the identified approved test products A and B and verify A has exactly QA_Platform Vendor 1 and QA_Platform Vendor 2, B has exactly QA_Platform Vendor 2 and QA_Platform Vendor 3, and neither includes QA_Platform Vendor 4; stop on product B's saved mapping view."
+    },
+    "note": "Confirm persistence and product-specific membership after leaving the mapping screens."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "QA_Platform Vendor 2"
+    },
+    "note": "Assert product B's saved mapping view shows Vendor 2."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "QA_Platform Vendor 3"
+    },
+    "note": "Assert product B's saved mapping view shows Vendor 3."
+   },
+   {
+    "step": "invite_vendor",
+    "args": {
+     "vendors": [
+      "QA_Platform Vendor 1",
+      "QA_Platform Vendor 2",
+      "QA_Platform Vendor 3",
+      "QA_Platform Vendor 4"
+     ],
+     "count": 4
+    }
+   }
+  ]
+ }
+}

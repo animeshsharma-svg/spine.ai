@@ -1,0 +1,93 @@
+{
+ "meta": {
+  "caseId": "DM_043",
+  "title": "A GSTIN no KFIN vendor has refuses the upload.",
+  "group": "DM_043",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:02:58.545Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`"
+  ],
+  "source": "llm",
+  "steps": 8,
+  "stepNames": [
+   "switch_company",
+   "click",
+   "remember",
+   "click",
+   "upload",
+   "do_on_screen",
+   "expect_message",
+   "expect_remembered"
+  ],
+  "ms": 25864
+ },
+ "plan": {
+  "title": "DM_043 — Reject unknown vendor GSTIN",
+  "steps": [
+   {
+    "step": "switch_company",
+    "args": {
+     "companyId": 34020
+    },
+    "note": "Use the explicitly named KFIN UAT company rather than the currently signed-in PROCOL DEMO company."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoices"
+    },
+    "note": "Open Invoices from the buyer portal's left menu."
+   },
+   {
+    "step": "remember",
+    "args": {
+     "key": "invoices-before",
+     "within": "table"
+    },
+    "note": "Record the invoice list before attempting the upload."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Upload OCR"
+    },
+    "note": "Open the OCR upload drawer."
+   },
+   {
+    "step": "upload",
+    "args": {
+     "file": "uploads/INV-BADGST.pdf"
+    },
+    "note": "Attach the specified invoice containing an unmatched GSTIN."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Save the attached INV-BADGST.pdf in the OCR upload drawer and return to the Invoices list without creating another invoice."
+    },
+    "note": "Use the drawer's actual save control without guessing its label."
+   },
+   {
+    "step": "expect_message",
+    "args": {
+     "kind": "any",
+     "text": "No active vendor found with the Given GST"
+    },
+    "note": "Assert the exact GSTIN vendor-matching refusal, including a message that has already faded."
+   },
+   {
+    "step": "expect_remembered",
+    "args": {
+     "key": "invoices-before",
+     "same": true,
+     "within": "table"
+    },
+    "note": "Assert the invoice list is unchanged and no new invoice was added."
+   }
+  ]
+ }
+}

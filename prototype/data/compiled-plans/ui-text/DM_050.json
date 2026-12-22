@@ -1,0 +1,116 @@
+{
+ "meta": {
+  "caseId": "DM_050",
+  "title": "INV-OK with KFIN's GSTIN as bill-to/ship-to has no GSTIN issue.",
+  "group": "DM_050",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:03:35.172Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`"
+  ],
+  "source": "llm",
+  "steps": 11,
+  "stepNames": [
+   "click",
+   "do_on_screen",
+   "click",
+   "upload",
+   "do_on_screen",
+   "wait",
+   "do_on_screen",
+   "expect_value",
+   "expect_value",
+   "do_on_screen",
+   "expect_text"
+  ],
+  "ms": 36626
+ },
+ "plan": {
+  "title": "DM_050 — INV-OK GSTIN match",
+  "steps": [
+   {
+    "step": "click",
+    "args": {
+     "text": "Purchase Order"
+    },
+    "note": "Open Purchase Orders from the left menu in the current buyer session."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the KFIN Test PO and cancel any existing non-cancelled invoices on it; stop on the Test PO ready to upload an invoice."
+    },
+    "note": "Establish the required clean invoice state on the specified PO."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Upload Invoice"
+    },
+    "note": "Open the invoice upload drawer."
+   },
+   {
+    "step": "upload",
+    "args": {
+     "file": "uploads/INV-OK.pdf"
+    },
+    "note": "Attach the specified invoice PDF."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Save the invoice upload drawer and verify that the upload is saved; stop on the Test PO."
+    },
+    "note": "Complete the upload using the drawer’s actual save control."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 60
+    },
+    "note": "Allow the required invoice-processing interval."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Refresh the Test PO page, open its Invoice tab, and open the newly uploaded INV-OK invoice; stop on the invoice details."
+    },
+    "note": "Inspect the processed invoice rather than the upload preview."
+   },
+   {
+    "step": "expect_value",
+    "args": {
+     "label": "Bill To GSTIN",
+     "value": "24AAOCS0785M1ZR"
+    },
+    "note": "Assert the bill-to GSTIN extracted from the PDF."
+   },
+   {
+    "step": "expect_value",
+    "args": {
+     "label": "Ship To GSTIN",
+     "value": "24AAOCS0785M1ZR"
+    },
+    "note": "Assert the ship-to GSTIN extracted from the PDF."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Verify that the invoice header reads Matched and that no GSTIN issue alert icon is present; remain on the invoice details."
+    },
+    "note": "Check the matching outcome and absence of the GSTIN warning using the actual header controls."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Matched"
+    },
+    "note": "Assert the invoice’s final matched status."
+   }
+  ]
+ }
+}

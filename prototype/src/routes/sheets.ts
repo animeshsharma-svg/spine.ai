@@ -17,14 +17,16 @@
  *                                            case / ticket: understanding, grounding, cases, questions, done
  *   GET  /api/sheets/questions[?format=xlsx] the product questions the derivations could not settle
  */
+import { flowApiTwin, isFlowUiCase } from "../checks/flowApi.js";
 import type { RouteHandler } from "./index.js";
 import { checkFlowVendors, FLOW_SHEET } from "./flowVendors.js";
-import { addSheetCases, importSheetBuffer, listSheets, sheetCaseById, sheetCases, sheetPrep, sheetProfile, TYPED_SHEET } from "../checks/sheetCases.js";
+import { addSheetCases, importSheetBuffer, listSheets, sheetCaseById, sheetCases, sheetPrep, sheetProfile, TYPED_SHEET, type SheetCase } from "../checks/sheetCases.js";
 import { caseFromText, suggestEdgeCases, understandCase } from "../checks/singleCase.js";
+import { blocksFor, parseCommonSteps, saveCommonSteps, splitPaste } from "../checks/commonSteps.js";
 import { deriveCases, allQuestions } from "../agents/deriveCases.js";
 import { askQuestion, cancelQuestions } from "../agents/questions.js";
 import * as XLSX from "xlsx";
-import { activeSheetRun, listSheetRuns, loadSheetRun, runSheetCases, stopSheetRun } from "../checks/sheetRunner.js";
+import { activeSheetRun, continueSheetRun, leftOf, sheetLive, listSheetRuns, loadSheetRun, runSheetCases, stopSheetRun } from "../checks/sheetRunner.js";
 import { exportSheetRun, renderSheetReport } from "../report/sheetReport.js";
 import { activeCampaign, campaignFrame, campaignResults, listCampaigns, loadCampaign, planModules, renderCampaignReport, resumeCampaigns, startCampaign, stopCampaign } from "../checks/sheetCampaign.js";
 import { backlog } from "../checks/selfRepair.js";
@@ -114,6 +116,13 @@ export const handle: RouteHandler = async (ctx) => {
     return true;
   }
 
+  // CARRY ON a stopped run from where it stopped, in the same record and report (19 Dec 2026). GET says how many are left.
+  if (ctx.path === "/api/sheets/continue") {
+    if (ctx.req.method === "GET") { const r = loadSheetRun(sp.get("run") ?? ""); return ctx.json({ left: r && r.status !== "running" ? leftOf(r).length : 0 }), true; }
+    if (ctx.req.method !== "POST") return ctx.json({ error: "GET or POST" }, 405), true;
+    const b = await ctx.body();
+    return ctx.json(continueSheetRun(String(b?.id ?? ""))), true;
+  }
   if (ctx.path === "/api/sheets/stop" && ctx.req.method === "POST") {
     const b = await ctx.body();
     return ctx.json({ ok: stopSheetRun(String(b?.id ?? activeSheetRun() ?? "")) }), true;
@@ -153,6 +162,11 @@ export const handle: RouteHandler = async (ctx) => {
   }
   if (ctx.path === "/api/sheets/backlog") return ctx.json({ backlog: backlog() }), true;
 
+  // the running case's last buyer + vendor pictures, for a page that did not start it (17 Dec)
+  if (ctx.path === "/api/sheets/live") {
+    const id = activeSheetRun();
+    return ctx.json(id ? { runId: id, ...sheetLive } : { runId: null }), true;
+  }
   if (ctx.path === "/api/sheets/runs") return ctx.json({ runs: listSheetRuns(), active: activeSheetRun() }), true;
 
   // ── single-case mode: typed words → house-format case → understanding → run → suggestions ──
@@ -169,8 +183,29 @@ export const handle: RouteHandler = async (ctx) => {
       closed = true;
     });
     const line = (l: string) => !closed && out.send("line", { id: "typed", line: l });
+    const company = Number(sp.get("c")) || 198678;
     try {
-      const made = await caseFromText(text, { log: line });
+      // a client's common steps (S-PO: …) and/or cases written against them (CT-2: … Expected: … Pass: …), 22 Dec
+      const paste = splitPaste(text);
+      let saved: ReturnType<typeof saveCommonSteps> | null = null;
+      if (paste.common) {
+        saved = saveCommonSteps(company, paste.common);
+        line(`Saved ${parseCommonSteps(paste.common).length} common steps for company ${company}: ${parseCommonSteps(paste.common).map((b) => `${b.code} (${b.title})`).join(", ")}. Every case that names them gets them spelled out.`);
+      }
+      if (!paste.cases.length && saved) {
+        if (!closed) out.send("done", { saved: { company, blocks: saved.blocks.map((b) => ({ code: b.code, title: b.title, steps: b.body })) } });
+        if (!closed) out.end();
+        return true;
+      }
+      let pastedCases: SheetCase[] = [];
+      if (paste.cases.length) {
+        pastedCases = addSheetCases(paste.cases.map((r) => ({ ...r, module: "Typed", configs: "None", priority: "High", testType: /blocked|refused|not allowed|negative/i.test(`${r.title} ${r.expected}`) ? "Negative" : "Positive", status: "Not Run",
+          reference: `typed ${new Date().toISOString().slice(0, 10)} for company ${company}` })), TYPED_SHEET);
+        const { missing } = blocksFor(company, pastedCases.map((c) => c.steps.join(" ")).join(" "));
+        if (missing.length) line(`Not in this client's common steps yet: ${missing.join(", ")} — paste those blocks too, or the agent does its best guess and asks in the report.`);
+        if (pastedCases.length > 1) line(`${pastedCases.length} cases read as written: ${pastedCases.map((c) => c.id).join(", ")}. They run one after another in one browser; the first is shown here, all are in the report.`);
+      }
+      const made = pastedCases.length ? { case: pastedCases[0], source: "sheet" as const, note: "Kept exactly as you wrote it; the codes (S-PO …) are spelled out for the agent from this client's common steps." } : await caseFromText(text, { log: line });
       let c = made.case;
       // Home's "API" choice: the case is checked through the API, whatever words it used
       if (sp.get("layer") === "api" && c.layer !== "api" && made.source !== "sheet") {
@@ -178,7 +213,7 @@ export const handle: RouteHandler = async (ctx) => {
         line("Run through the API, as chosen on Home.");
       }
       if (!closed) out.send("case", { case: c, source: made.source, note: made.note });
-      const u = await understandCase(c, { compile: true, log: line });
+      const u = await understandCase(c, { compile: true, log: line, companyId: company });
       if (!closed) out.send("understanding", u);
       if (sp.get("dry") === "1") {
         if (!closed) out.send("done", { dry: true, caseId: c.id, sheet: c.sheet });
@@ -195,7 +230,7 @@ export const handle: RouteHandler = async (ctx) => {
         if (!closed) out.end();
         return true;
       }
-      const run = await runSheetCases([c], {
+      const run = await runSheetCases(pastedCases.length > 1 ? pastedCases : [c], {
         companyId: Number(sp.get("c")) || sheetProfile(c.sheet)?.companyId || 198678, sheet: c.sheet, headed: sp.get("headed") === "1",
         emit: (e) => {
           if (closed) return;
@@ -204,7 +239,7 @@ export const handle: RouteHandler = async (ctx) => {
         },
       });
       const result = run.cases[0];
-      const suggestions = await suggestEdgeCases(c, line);
+      const suggestions = pastedCases.length ? [] : await suggestEdgeCases(c, line);
       if (!closed) out.send("suggestions", { cases: suggestions });
       if (!closed) out.send("done", { runId: run.id, caseId: c.id, sheet: c.sheet, status: result?.status, why: result?.why, report: `/api/sheets/report?run=${run.id}`, export: `/api/sheets/export?run=${run.id}&format=xlsx` });
     } catch (err) {
@@ -295,7 +330,9 @@ export const handle: RouteHandler = async (ctx) => {
       c.realVendors = checked.ok;
     }
     const added = addSheetCases(clean, sheetId);
-    return ctx.json({ added: added.map((c) => ({ id: c.id, sheet: c.sheet, title: c.title })), sheet: added[0]?.sheet ?? TYPED_SHEET }), true;
+    // each own flow gets its API version too, the same flow through Procol's API (flowApi.ts; Aanya, 15 Dec: "why no api?")
+    const twins = sheetId === FLOW_SHEET ? addSheetCases(added.filter((c) => isFlowUiCase(c)).map((c) => { const { sheet: _s, ...t } = flowApiTwin(c); return t; }), FLOW_SHEET) : [];
+    return ctx.json({ added: [...added, ...twins].map((c) => ({ id: c.id, sheet: c.sheet, title: c.title })), sheet: added[0]?.sheet ?? TYPED_SHEET }), true;
   }
   if (ctx.path === "/api/sheets/case") {
     const c = sheetCaseById(sp.get("id") ?? "", sp.get("sheet") || undefined);

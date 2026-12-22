@@ -1,0 +1,141 @@
+{
+ "meta": {
+  "caseId": "DM_059",
+  "title": "A typed PO number != Linked PO blocks Submit.",
+  "group": "DM_059",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:04:28.213Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Identify the DM_058 KFIN Draft invoice, its linked Test PO number, and the other PO number to type; these test inputs are not provided."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "dropped the question \"Identify the DM_058 KFIN Draft invoice to use and provide its linked Test PO num\" — the browser is already signed in as the company's QA buyer and test values are the run's to make up",
+   "dropped the question \"Identify the DM_058 KFIN Draft invoice to use and provide its linked Test PO num\" — the browser is already signed in as the company's QA buyer and test values are the run's to make up",
+   "can only test part of this — no step for: Identify the DM_058 KFIN Draft invoice, its linked Test PO number, and the other PO number to type; these test inputs are not provided."
+  ],
+  "source": "llm",
+  "steps": 13,
+  "stepNames": [
+   "click",
+   "do_on_screen",
+   "wait",
+   "press",
+   "do_on_screen",
+   "expect_text",
+   "press",
+   "attempt",
+   "expect_text",
+   "do_on_screen",
+   "wait",
+   "press",
+   "expect_text"
+  ],
+  "ms": 29385
+ },
+ "plan": {
+  "title": "DM_059 — PO number mismatch blocks invoice submission",
+  "steps": [
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoices"
+    },
+    "note": "Open Invoices in the already signed-in buyer session."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the tester-identified KFIN Draft invoice, set Extracted PO Number to the supplied different PO number, and save; stop on the saved invoice."
+    },
+    "note": "Use the supplied invoice and mismatch value without inventing identifiers or save controls."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 10
+    },
+    "note": "Allow matching validation to update."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh the invoice page as requested."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Click the alert icon beside Matching Status to open Match with PO and verify that the Extracted PO Number row compares the supplied different PO number against the linked Test PO number and is marked MUST FIX; leave the drawer open."
+    },
+    "note": "Check the actual mismatch row and both supplied values, not merely that a drawer opens."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "MUST FIX",
+     "within": "Match with PO"
+    },
+    "note": "Assert the mismatch is classified as mandatory to fix."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Escape"
+    },
+    "note": "Close the matching drawer before attempting submission."
+   },
+   {
+    "step": "attempt",
+    "args": {
+     "step": "click",
+     "args": {
+      "role": "button",
+      "name": "Submit Invoice"
+     },
+     "expect": "refused"
+    },
+    "note": "Require positive evidence that invoice submission is blocked."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Draft"
+    },
+    "note": "Assert the refused submission leaves the invoice in Draft."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Restore Extracted PO Number to the supplied linked Test PO number and save; stop on the saved invoice."
+    },
+    "note": "Remove the mismatch using the invoice's actual linked PO number."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 10
+    },
+    "note": "Allow matching validation to update after restoration."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh to read the persisted matching result."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Matched",
+     "within": "Matching Status"
+    },
+    "note": "Assert the matching header returns to Matched after the correct PO number is restored."
+   }
+  ]
+ }
+}

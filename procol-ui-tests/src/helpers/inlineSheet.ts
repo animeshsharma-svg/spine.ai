@@ -285,7 +285,12 @@ export class InlineSheet {
       "[role='option'], .ant-select-dropdown-menu-item[role='option'], .ant-select-item-option",
     );
 
-    for (let attempt = 0; attempt < 3; attempt++) {
+    // NOTHING NAMED → TYPE A LETTER (Aanya, 15 Dec: "for location type any character, then it shows the dropdown
+    // list"). Procol's delivery-location search lists nothing while its box is empty, so an empty search never opened
+    // a list and the cell stayed blank. With no value named, each attempt types one letter and takes the first option.
+    const letters = ["a", "e", "i", "o", "s"];
+    const anyValue = !term.trim();
+    for (let attempt = 0; attempt < (anyValue ? letters.length : 3); attempt++) {
       await cell.dblclick().catch(() => {});
       await this.page.waitForTimeout(300);
       if (!(await search.isVisible().catch(() => false))) {
@@ -298,7 +303,8 @@ export class InlineSheet {
         .catch(() => false);
       if (!ready) continue;
 
-      await search.fill(term).catch(() => {});
+      if (anyValue) await search.pressSequentially(letters[attempt], { delay: 60 }).catch(() => search.fill(letters[attempt]).catch(() => {}));
+      else await search.fill(term).catch(() => {});
       // Wait for the list itself before waiting for a particular row, so a slow
       // product search is distinguishable from a search that never ran.
       const listed = await options
@@ -310,6 +316,7 @@ export class InlineSheet {
 
       // The option whose name IS the value comes first: a search for "CYLINDER WITH KEY & KNOB" also lists
       // "70MM CYLINDER WITH KEY & …", and "contains" took that one (30 Oct).
+      if (anyValue) { await options.first().click(); return; }
       const esc = matchText.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       const exact = options.filter({ hasText: new RegExp(`^\\s*${esc}\\s*(\\(|$|\\n)`, "i") }).first();
       const option = (await exact.waitFor({ state: "visible", timeout: 3_000 }).then(() => true).catch(() => false)) ? exact : options.filter({ hasText: matchText }).first();

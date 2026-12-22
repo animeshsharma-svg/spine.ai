@@ -12,10 +12,16 @@ import { learnFromRun } from "./learn.js";
 import { answerRunAsk, type SheetRunCase } from "../checks/sheetRunner.js";
 import { applyAnswer, type RunAsk } from "../checks/runAsks.js";
 import { loadSheetRun, runSheetCases, type SheetEvent, type SheetRun } from "../checks/sheetRunner.js";
-import { updateSession, type Session } from "./store.js";
-import { askAndWait, askLater, onAnswer, plural, questionsOf, type SessionQuestion } from "./questions.js";
+import { loadSession, updateSession, type Session } from "./store.js";
+import { askAndWait, askLater, cancelQuestions, onAnswer, plural, questionsOf, type SessionQuestion } from "./questions.js";
 import { enqueue, waitingFor } from "./nightQueue.js";
+import { briefCase, learnPlaceFromRun, originalId } from "./caseBrief.js";
+import { waitMin } from "../checks/unattended.js";
 
+
+/** Stop pressed while a briefed run is between cases (asking, or about to start the next): it ends there. */
+const briefStops = new Set<string>();
+export function stopBriefs(sessionId: string): void { briefStops.add(sessionId); cancelQuestions(sessionId); }
 
 export type Scope = "all" | "p0p1" | "sections";
 /** the first words of the pre-conditions of a case only a person can check (prompts/qa-method.md, "write") */
@@ -48,7 +54,30 @@ export async function runExecution(s: Session, scope: Scope, sections: string[] 
   const kept = await askAboutUnrunnable(s, now, emit);
   if (!kept) return s;
   now = kept.cases;
-  const run: SheetRun = await withAsks(s, () => runSheetCases(now, { companyId: s.env!.companyId, companyName: s.env!.companyName, sheet, headed: false, repair: true, switchSettings: kept.switchSettings, onAsk: (a) => putAsk(s, a), askWaitMin: ASK_WAIT_MIN, emit }));
+  // the tester steers each case before it runs: steps, record, check (session/caseBrief.ts, 16 Dec 2026)
+  if ((loadSession(s.id)?.guide as any)?.briefEachCase) {
+    const say = (l: string) => emit({ type: "line", id: "run", line: l });
+    briefStops.delete(s.id);
+    // in the sheet's own order (DM_001, DM_002 …), whatever order the store keeps them in
+    now = [...now].sort((a, b) => originalId(a).localeCompare(originalId(b), undefined, { numeric: true }));
+    const from = String((loadSession(s.id)?.guide as any)?.briefFrom ?? "");
+    const start = from ? Math.max(0, now.findIndex((c) => originalId(c).toUpperCase() === from.toUpperCase() || c.id.toUpperCase() === from.toUpperCase())) : 0;
+    if (start) { say(`Carrying on from ${from.replace(/_/g, "-")}.`); now = now.slice(start); }
+    for (let i = 0; i < now.length; i++) {
+      if (briefStops.delete(s.id)) { say("Stopped, as you said."); break; }
+      const b = await briefCase(s, now[i], { index: i + 1, total: now.length }, say);
+      if (b.stop) { say(`Stopped before ${originalId(now[i])}, as you said.`); break; }
+      if (!b.go) continue;
+      const one: SheetRun = await withAsks(s, () => runSheetCases([b.case], { companyId: s.env!.companyId, companyName: s.env!.companyName, sheet, headed: false, repair: true, switchSettings: kept.switchSettings, onAsk: (a) => putAsk(s, a), askWaitMin: waitMin(ASK_WAIT_MIN), emit }));
+      updateSession(s, (f) => { const prev = (f.execution as any) ?? { runIds: [] }; f.execution = { ...prev, runIds: [...(prev.runIds ?? []), one.id], lastRunAt: new Date().toISOString() }; });
+      // the page the record opened on is kept: next time that record is named, the run starts there (no list search)
+      if (b.record) { const at = learnPlaceFromRun(s.env!.companyId, b.record, one.cases?.[0]?.planRunId); if (at) say(`Learned where ${b.record} opens; the next case that uses it starts there.`); }
+      await learnFromRun(one, say);
+      if (briefStops.delete(s.id)) { say("Stopped, as you said."); break; }
+    }
+    return s;
+  }
+  const run: SheetRun = await withAsks(s, () => runSheetCases(now, { companyId: s.env!.companyId, companyName: s.env!.companyName, sheet, headed: false, repair: true, switchSettings: kept.switchSettings, onAsk: (a) => putAsk(s, a), askWaitMin: waitMin(ASK_WAIT_MIN), emit }));
   updateSession(s, (f) => { const prev = (f.execution as any) ?? { runIds: [] }; f.execution = { ...prev, runIds: [...(prev.runIds ?? []), run.id], lastRunAt: new Date().toISOString() }; });
   // a bug that showed up somewhere other than where the case clicked is kept as "this action also changes that"
   await learnFromRun(run, (l) => emit({ type: "line", id: "run", line: l }));
@@ -107,7 +136,7 @@ export async function resumeWaiting(s: Session, emit: (e: ExecEvent) => void): P
   updateSession(s, (f) => { for (const q of (f.questions ?? []) as SessionQuestion[]) if (used.includes(q.qid)) q.ref = { ...(q.ref ?? {}), used: "1" }; });
   if (!todo.length) { emit({ type: "error", why: "Nothing is waiting for an answer." }); return s; }
   emit({ type: "line", id: "run", line: `Running the ${todo.length} test case(s) that waited for your answer.` });
-  const run: SheetRun = await withAsks(s, () => runSheetCases(todo, { companyId: s.env!.companyId, companyName: s.env!.companyName, sheet, headed: false, repair: true, switchSettings: grant, onAsk: (a) => putAsk(s, a), askWaitMin: ASK_WAIT_MIN, emit }));
+  const run: SheetRun = await withAsks(s, () => runSheetCases(todo, { companyId: s.env!.companyId, companyName: s.env!.companyName, sheet, headed: false, repair: true, switchSettings: grant, onAsk: (a) => putAsk(s, a), askWaitMin: waitMin(ASK_WAIT_MIN), emit }));
   updateSession(s, (f) => { const prev = (f.execution as any) ?? { runIds: [] }; f.execution = { ...prev, runIds: [...(prev.runIds ?? []), run.id], lastRunAt: new Date().toISOString() }; });
   await learnFromRun(run, (l) => emit({ type: "line", id: "run", line: l }));
   return s;

@@ -32,10 +32,10 @@ import { pathToFileURL } from "node:url";
 import { PROCOL_TEST, openClientContext } from "../executor.js";
 import { classify, redactSecrets, type CheckOutcome } from "./engine.js";
 import { appOf, appRefusal } from "./appAccess.js";
-import { EVENT_TYPES, type JourneyPlan, type JourneyRecord, type StepKind } from "./journeyModel.js";
-import { runEventJourney, journeyToSetupSteps, journeyToSetupSummary } from "./eventJourney.js";
+import { EVENT_TYPES, type JourneyPlan, type JourneyRecord, type JourneyStepRecord, type StepKind } from "./journeyModel.js";
+import { runEventJourney, journeyToSetupSteps, journeyToSetupSummary, redactBody } from "./eventJourney.js";
 import { listQaVendors, qaVendorsFor, vendorClient, type QaVendor } from "./matrixVendors.js";
-import { FORMATS } from "./apiAssertions.js";
+import { FORMATS, keepResponse } from "./apiAssertions.js";
 import { backoffMs, withWatchdog } from "./resilience.js";
 import { newRunId, saveRun } from "../runStore.js";
 import { providerLabel } from "../ai/llm.js";
@@ -80,6 +80,8 @@ export interface PlanStepResult {
   code?: string;
   message?: string;
   ms: number;
+  /** what the app answered, credentials redacted and arrays trimmed — the session's Requests tab opens it */
+  reply?: unknown;
   /** the engine's own verdict sentence */
   engine?: string;
   assertions?: Array<{ say: string; pass: boolean | null; actual: string }>;
@@ -128,6 +130,12 @@ export interface PlanRunOptions {
   client?: any;
   onLine?: (line: string) => void;
   onStep?: (step: PlanStepResult) => void;
+  /**
+   * Each request the SETUP made (sign in, create the event, invite, bid…), as it finishes. The session's
+   * Requests tab showed only the plan's own calls, and only once the whole run had ended (Aanya, 15 Dec:
+   * "why dont we see the logged requests in the request tab??").
+   */
+  onSetupStep?: (step: JourneyStepRecord) => void;
   /** re-run a failure on a second fresh record (default true) */
   confirm?: boolean;
   /** save the run to history (default true) */
@@ -248,6 +256,7 @@ interface RunCtx {
   vendors: QaVendor[];
   apis: Map<ActorId, any>;
   onLine: (l: string) => void;
+  onSetupStep?: (step: JourneyStepRecord) => void;
   reopened: number;
 }
 
@@ -382,22 +391,34 @@ type PrPick = { prUuid: string; prNo?: string; lines: Array<{ uuid: string; prod
  * (its first variant), the PR's unit and open quantity, the delivery place. Material lines only: a
  * service line becomes several items on the event, so a count asked for would not hold.
  */
-async function pickPrLines(buyer: any, items: number): Promise<PrPick | { why: string }> {
+export async function pickPrLines(buyer: any, items: number, prNo?: string): Promise<PrPick | { why: string }> {
   const q = encodeURIComponent(JSON.stringify({ status: ["active"] }));
   let prs: any[] = [];
+  // A named PR (a Build-your-own-flow case, 15 Dec) is looked for over the first few pages, and its own lines are
+  // taken whatever their type — the tester picked that PR on purpose.
+  const pages = prNo ? 8 : 1;
   try {
-    const r: any = await buyer.get(`/purchase_requests?page=1&page_size=50&filters=${q}&tab=active`);
-    prs = r?.purchase_requests ?? r?.data ?? [];
+    for (let page = 1; page <= pages; page++) {
+      const r: any = await buyer.get(`/purchase_requests?page=${page}&page_size=50&filters=${q}&tab=active`);
+      const got: any[] = r?.purchase_requests ?? r?.data ?? [];
+      prs.push(...got);
+      if (!prNo || got.length < 50 || got.some((p) => String(p?.data?.prNo ?? "") === prNo)) break;
+    }
   } catch (e) {
     return { why: `the open purchase requests could not be read: ${(e as Error).message.slice(0, 160)}` };
   }
-  const usable = (l: any) => l?.uuid && l?.product_uuid && l.status === "active" && l.line_item_type === "material" && Number(l.quantity_open) > 0 && !l.dormant_locked && l?.data?.uom;
+  const usable = (l: any) => l?.uuid && l?.product_uuid && l.status === "active" && (prNo ? true : l.line_item_type === "material") && Number(l.quantity_open) > 0 && !l.dormant_locked && l?.data?.uom;
   // 13 Dec: only the QA team's own purchase requests ("QA_Platform …") — never another person's PR (the UI builder once took an SAP PR on PROCOL DEMO).
   const ours = (p: any) => /^QA_Platform\b/i.test(String(p?.data?.prNo ?? p?.rfq_no ?? p?.pr_number ?? ""));
-  const fits = prs.filter(ours).map((p) => ({ p, ls: (p?.line_items ?? []).filter(usable) })).filter((x) => x.p?.uuid && x.ls.length >= items);
+  if (prNo) {
+    const p = prs.find((x) => String(x?.data?.prNo ?? "") === prNo);
+    if (!p) return { why: `PR ${prNo} is not among the open purchase requests (${prs.length} read) — it may be closed or fully on events by now` };
+    prs = [p];
+  }
+  const fits = (prNo ? prs : prs.filter(ours)).map((p) => ({ p, ls: (p?.line_items ?? []).filter(usable) })).filter((x) => x.p?.uuid && x.ls.length >= items);
   // Exactly that many lines first: "a PR with 2 line items" is one, not a PR of 5 with 2 taken.
   const pick = fits.find((x) => x.ls.length === items) ?? fits[0];
-  if (!pick) return { why: `no open purchase request of the QA team's own (PR number starting "QA_Platform") has ${items} material line${items === 1 ? "" : "s"} with quantity left to put on an event — other people's PRs are never used` };
+  if (!pick) return { why: prNo ? `PR ${prNo} has fewer than ${items} open line${items === 1 ? "" : "s"} with quantity left to put on an event` : `no open purchase request of the QA team's own (PR number starting "QA_Platform") has ${items} material line${items === 1 ? "" : "s"} with quantity left to put on an event — other people's PRs are never used` };
   const lines: PrPick["lines"] = [];
   for (const l of pick.ls.slice(0, items)) {
     let prod: any = null;
@@ -493,7 +514,10 @@ async function buildSetup(rc: RunCtx, recipe: Recipe, lineItems?: number, fromPr
               },
             }
           : {}),
-        onStep: (st) => rc.onLine(`  setup · ${st.title}: ${st.verdict} — ${st.actual}`),
+        onStep: (st) => {
+          rc.onLine(`  setup · ${st.title}: ${st.verdict} — ${st.actual}`);
+          rc.onSetupStep?.(st);
+        },
         onLine: (l) => rc.onLine(`  setup · ${l}`),
       }),
       SETUP_BUDGET_MS + 60_000,
@@ -1069,6 +1093,7 @@ async function attemptPhases(plan: ApiPlan, rc: RunCtx, opts: PlanRunOptions, al
     emit({
       n, phase: "act", title, actor: actorWord, expected: OUTCOME_SAY[expect], actual: actual.charAt(0).toUpperCase() + actual.slice(1) + (actual.endsWith(".") ? "" : "."),
       verdict: sv, call, alsoCalled: also, status: reply.status, code: reply.code, message: reply.message, ms: reply.ms, engine: c.verdict, decisive: a.decisive,
+      reply: reply.data === undefined ? undefined : keepResponse(reply.data, redactBody),
     });
 
     if (crashed) {
@@ -1184,6 +1209,7 @@ async function attemptPhases(plan: ApiPlan, rc: RunCtx, opts: PlanRunOptions, al
         n, phase: "verify", title, actor: actorWord, expected: v.assert.map((as) => describeAssert(as, fill(as.value, tc, []))).join("; "),
         actual: crash ? `The read broke with a server error (HTTP ${reply.status}).` : results.map((r) => `${r.say}: ${r.pass === true ? "yes" : r.pass === false ? "NO" : "could not check"} (${r.actual})`).join("; "),
         verdict: sv, call: { method: "GET", path }, status: reply.status, code: reply.code, message: reply.message, ms: Date.now() - t, assertions: results,
+        reply: reply.data === undefined ? undefined : keepResponse(reply.data, redactBody),
       });
       if (crash) {
         crashed = true;
@@ -1262,7 +1288,7 @@ export async function runApiPlan(plan: ApiPlan, opts: PlanRunOptions): Promise<P
     }
   }
   const vendors = await qaVendorsFor(opts.companyId, client?.ctx?.buyerApi, 4).catch(() => [] as QaVendor[]);
-  const rc: RunCtx = { companyId: opts.companyId, baseURL: opts.baseURL, client, vendors, apis: new Map(), onLine, reopened: 0 };
+  const rc: RunCtx = { companyId: opts.companyId, baseURL: opts.baseURL, client, vendors, apis: new Map(), onLine, onSetupStep: opts.onSetupStep, reopened: 0 };
   let result: PlanRunResult;
   try {
     onLine(`Plan “${plan.title}” on ${client.companyName ?? opts.companyId}`);

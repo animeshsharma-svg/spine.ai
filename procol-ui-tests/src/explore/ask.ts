@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "@playwright/test";
 
@@ -90,6 +90,10 @@ export async function askTester(q: Question, timeoutMs = Number(process.env.UI_E
   const file = join(dir, `${runId}-answer-${n}.json`);
   rmSync(file, { force: true });
   console.log(`[ask] ${JSON.stringify({ runId, n, ...q })}`);
+  // the open question also as a file (16 Dec 2026): a campaign run shows no question card, so whoever watches the
+  // run (and answers it with the answer file) can see that it is waiting and what for
+  const asking = join(dir, `${runId}-asking-${n}.json`);
+  try { writeFileSync(asking, JSON.stringify({ runId, n, at: Date.now(), until: Date.now() + timeoutMs, ...q })); } catch { /* only a signal */ }
   const until = Date.now() + timeoutMs;
   // The whole wait is added before it starts (the limit must not fire mid-question); what the person did not use
   // is given back once they answer, so the run gets exactly the time it waited.
@@ -116,6 +120,7 @@ export async function askTester(q: Question, timeoutMs = Number(process.env.UI_E
     return null;
   } finally {
     shiftLimit(-Math.max(0, until - Date.now()));
+    rmSync(asking, { force: true });
   }
 }
 

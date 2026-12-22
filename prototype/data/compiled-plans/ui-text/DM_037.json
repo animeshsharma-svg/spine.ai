@@ -1,0 +1,143 @@
+{
+ "meta": {
+  "caseId": "DM_037",
+  "title": "A different HSN flags but never blocks.",
+  "group": "DM_037",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:02:32.680Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Identify which existing KFIN Draft invoice created by DM_058 to use; the case provides no unique invoice identifier and explicitly requires tester selection."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: Identify which existing KFIN Draft invoice created by DM_058 to use; the case provides no unique invoice identifier and explicitly requires tester selection."
+  ],
+  "source": "llm",
+  "steps": 14,
+  "stepNames": [
+   "click",
+   "ask_tester",
+   "expect_text",
+   "do_on_screen",
+   "wait",
+   "press",
+   "expect_text",
+   "expect_text",
+   "do_on_screen",
+   "expect_visible",
+   "expect_text",
+   "press",
+   "click",
+   "expect_text"
+  ],
+  "ms": 36999
+ },
+ "plan": {
+  "title": "DM_037 — HSN mismatch warns without blocking submission",
+  "steps": [
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoices"
+    },
+    "note": "Open invoices in the already signed-in buyer session."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Choose and open the KFIN Draft invoice on the Test PO created by DM_058 with Extracted PO Number filled."
+    },
+    "note": "Obtain the prerequisite invoice selection without requesting a login or changing company."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Draft"
+    },
+    "note": "Verify the selected invoice starts in Draft status."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On the open invoice, confirm Extracted PO Number is filled, set Line A's HSN to 998312 and save; stop when the screen proves the saved HSN is 998312."
+    },
+    "note": "Edit the invoice line using its actual on-screen controls."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 10
+    },
+    "note": "Allow matching to update as required by the case."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "F5"
+    },
+    "note": "Refresh the invoice after the matching delay."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "998312",
+     "within": "Line A"
+    },
+    "note": "Verify the changed HSN persisted after refresh."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Mismatched",
+     "within": "Line A"
+    },
+    "note": "Assert the mismatch belongs to Line A."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Click the alert icon next to the invoice header Matching Status, open the Match with PO drawer and verify that the HSN 998312 vs PO 998311 row is marked as a warning; leave the drawer open."
+    },
+    "note": "Inspect the actual alert control and warning marking without guessing an icon selector."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "text": "Match with PO"
+    },
+    "note": "Assert the matching drawer opened."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "HSN 998312 vs PO 998311"
+    },
+    "note": "Assert the drawer reports the specific invoice-versus-PO HSN difference."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Escape"
+    },
+    "note": "Close the matching drawer before submission."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Submit Invoice"
+    },
+    "note": "Attempt normal submission despite the HSN warning."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Submitted"
+    },
+    "note": "Assert submission succeeded rather than being blocked by the mismatch."
+   }
+  ]
+ }
+}

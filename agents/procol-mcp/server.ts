@@ -24,13 +24,16 @@ import { createRequire } from "node:module";
 import { spawn } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { unlinkSync } from "node:fs";
 
 console.log = (...a: unknown[]) => console.error(...a);
 console.info = (...a: unknown[]) => console.error(...a);
 
-const PROTO = "/Users/animesh/Desktop/procol-rca-wt/prototype";
-const UI_MAIN = "/Users/animesh/Desktop/procol/procol-ui-tests";
+// paths from where this file lives (19 Dec 2026: they named Animesh's laptop, so the agent engine could not start on any other Mac)
+const AGENTS = join(dirname(fileURLToPath(import.meta.url)), "..");
+const PROTO = process.env.SPINE_PROTO ?? join(AGENTS, "../prototype");
+const UI_MAIN = process.env.SPINE_UI_TESTS ?? join(AGENTS, "../procol-ui-tests");
 const EVID = join(PROTO, "data/evidence");
 process.chdir(PROTO);
 const req = createRequire(join(PROTO, "package.json"));
@@ -47,7 +50,7 @@ function approvedCompanies(): Set<number> {
   const s = new Set<number>([198678, 32461]);
   try { for (const a of JSON.parse(readFileSync(join(PROTO, "config/qa-workspaces.json"), "utf8")).approved ?? []) if (!a.readOnly) s.add(Number(a.companyId)); } catch { /* none */ }
   // the agents' own list: companies Animesh approved for test runs in chat (agents/approved-for-runs.json)
-  try { for (const a of JSON.parse(readFileSync("/Users/animesh/Desktop/procol-rca-wt/agents/approved-for-runs.json", "utf8")).approved ?? []) s.add(Number(a.companyId)); } catch { /* none */ }
+  try { for (const a of JSON.parse(readFileSync(join(AGENTS, "approved-for-runs.json"), "utf8")).approved ?? []) s.add(Number(a.companyId)); } catch { /* none */ }
   return s;
 }
 
@@ -128,6 +131,12 @@ const NEVER = [
 ] as const;
 
 const server = new McpServer({ name: "procol", version: "0.1.0" });
+// every tool's handler, so fast_replay can call approve_own & co. the way the agent did (22 Dec 2026)
+const HANDLERS = new Map<string, (a: any) => Promise<any>>();
+{
+  const reg = server.registerTool.bind(server) as any;
+  (server as any).registerTool = (name: string, cfg: any, cb: any) => { HANDLERS.set(name, cb); return reg(name, cfg, cb); };
+}
 
 server.registerTool("run_start", {
   description: "Start (or resume) a run: records the baseline ids — max event group, order, round, proposal and PO page record id — BEFORE the first write. Only records above it can be changed by the other tools. Call once per run; calling again keeps the first baseline.",
@@ -271,8 +280,16 @@ function spawnScript(cwd: string, file: string, args: string[], timeoutMs = 1200
   let out = ""; child.stdout.on("data", (d) => (out += d)); child.stderr.on("data", (d) => (out += d));
   return new Promise((res) => { const t = setTimeout(() => { child.kill("SIGTERM"); res({ code: -1, out }); }, timeoutMs); child.on("close", (c) => { clearTimeout(t); res({ code: c ?? 0, out }); }); });
 }
+/** the company's own buyer site, when it is tested somewhere other than cpanel (procol-ui-tests/.plans/company-sites.json) */
+function companySite(company: number): string | null {
+  try { const u = JSON.parse(readFileSync(join(UI_MAIN, ".plans/company-sites.json"), "utf8"))?.[String(company)]?.appUrl; return u ? new URL(String(u)).origin : null; } catch { return null; }
+}
+/** the backend the company's vendor portal must use (company-sites.json "vendorApi"), when it is not the default */
+function companyVendorApi(company: number): string | null {
+  try { const u = JSON.parse(readFileSync(join(UI_MAIN, ".plans/company-sites.json"), "utf8"))?.[String(company)]?.vendorApi; return u ? String(u) : null; } catch { return null; }
+}
 server.registerTool("browser_signin", {
-  description: "Sign the browser in WITHOUT typing anything: reuses a live session (buyer = the named user's console session from the DB, as browser-session.ts; vendor = a QA vendor's own sign-in, as _vsession.ts; staff = the newest live Procol-employee console session, which Animesh signs into https://console.ag-ri.in with himself) and writes it into the shared storage-state file for that app's origin (https://cpanel.ag-ri.in, https://quotes.ag-ri.in or https://console.ag-ri.in; one file holds all). Then load it into the running browser with browser_set_storage_state(filename = the returned file) — the browser servers run with --caps storage. Approved companies and named buyer users only; QA vendors (qa_…@example.com) only; nothing secret is printed. Vendor sign-ins also keep a small session file for run_script poa-do --vendor; staff keeps one for config_switch (the hidden-config route).",
+  description: "Sign the browser in WITHOUT typing anything: reuses a live session (buyer = the named user's console session from the DB, as browser-session.ts; vendor = a QA vendor's own sign-in, as _vsession.ts; staff = the newest live Procol-employee console session, which Animesh signs into https://console.ag-ri.in with himself) and writes it into the shared storage-state file for that app's origin (https://cpanel.ag-ri.in, https://quotes.ag-ri.in or https://console.ag-ri.in; one file holds all). Then load it into the running browser with browser_set_storage_state(filename = the returned file) — the browser servers run with --caps storage. Approved companies and named buyer users only; QA vendors (qa_…@example.com), or a real vendor listed for the company in agents/approved-vendors.json (pass vendor_company); nothing secret is printed. Vendor sign-ins also keep a small session file for run_script poa-do --vendor; staff keeps one for config_switch (the hidden-config route).",
   inputSchema: { app: z.enum(["buyer", "vendor", "staff"]), company: z.number(), user: z.number().optional(), vendor_company: z.number().optional(), qa_vendor_email: z.string().optional() },
 }, async ({ app, company, user, vendor_company, qa_vendor_email }) => {
   if (!approvedCompanies().has(company)) return fail(`company ${company} is not approved for runs (agents/approved-for-runs.json / qa-workspaces.json)`);
@@ -297,14 +314,22 @@ server.registerTool("browser_signin", {
     if (r.code !== 0 || !existsSync(tmp)) return fail(`no usable session: ${r.out.trim().split("\n").pop() ?? ""} — the user must sign in to the console once on any device (never typed by an agent)`);
     const st = JSON.parse(readFileSync(tmp, "utf8")); unlinkSync(tmp);
     for (const o of st.origins ?? []) mergeOrigin(o.origin, o.localStorage);
+    // a company tested on its own site for a while (KFIN on a preview frontend, procol-ui-tests/.plans/company-sites.json):
+    // the same sign-in goes onto that origin too, so the agent opens the company's real site already signed in
+    const site = companySite(company);
+    if (site) { const cp = (st.origins ?? []).find((o: any) => /cpanel\.ag-ri\.in/.test(o.origin)) ?? (st.origins ?? [])[0]; if (cp) mergeOrigin(site, cp.localStorage); }
     const who = r.out.match(/browser session written for ([^→]+)/)?.[1]?.trim() ?? "buyer";
-    return text(`buyer session added for ${who} (origin https://cpanel.ag-ri.in)\nfile: ${AUTH_FILE}\nnext: browser_set_storage_state({ filename: "${AUTH_FILE}" }) in the browser server, then navigate.`);
+    return text(`buyer session added for ${who} (origin https://cpanel.ag-ri.in${site ? ` and ${site} — this company's app is THERE, open that site, not cpanel` : ""})\nfile: ${AUTH_FILE}\nnext: browser_set_storage_state({ filename: "${AUTH_FILE}" }) in the browser server, then navigate.`);
   }
   let email = qa_vendor_email ?? "";
   if (!email && vendor_company) email = (await q(`select u.email from users u join user_company_mappings m on m.user_id=u.id where m.company_id=$1 and u.email ~* '^qa_.*@example\\.com$' order by u.id limit 1`, [vendor_company]))[0]?.email ?? "";
-  if (!/^qa_[a-z0-9_.-]+@example\.com$/i.test(email)) return fail(`vendor sign-in needs a QA vendor (qa_…@example.com): give qa_vendor_email or vendor_company (got "${email || "none"}")`);
+  // a real vendor: only one agents/approved-vendors.json lists for this buyer (19 Dec 2026, Aanya: real vendors every run)
+  const real = (() => { try { return (JSON.parse(readFileSync(join(AGENTS, "approved-vendors.json"), "utf8")).approved ?? []).filter((a: any) => Number(a.buyer) === company); } catch { return []; } })();
+  if (!email && vendor_company) email = real.find((a: any) => Number(a.vendorCompany) === vendor_company)?.email ?? "";
+  const isReal = real.some((a: any) => String(a.email).toLowerCase() === email.toLowerCase());
+  if (!/^qa_[a-z0-9_.-]+@example\.com$/i.test(email) && !isReal) return fail(`vendor sign-in needs a QA vendor (qa_…@example.com) or a real vendor listed for company ${company} in agents/approved-vendors.json${real.length ? ` (listed: ${real.map((a: any) => `${a.vendorName} ${a.vendorCompany}`).join(", ")})` : ""} (got "${email || "none"}")`);
   const vfile = join(UI_MAIN, `.auth/vendor-${email.replace(/[^a-z0-9]+/gi, "_")}.json`);
-  const r = await spawnScript(PROTO, "scripts/poa/_vsession.ts", [email, vfile]);
+  const r = await spawnScript(PROTO, "scripts/poa/_vsession.ts", [email, vfile, String(company)]);
   if (r.code !== 0 || !existsSync(vfile)) return fail(`vendor sign-in failed: ${r.out.trim().split("\n").pop() ?? ""}`);
   const vs = JSON.parse(readFileSync(vfile, "utf8"));
   // the portal's own app reads its token from procol_web_token as a JSON string (a missing one falls back to a bootstrap
@@ -314,6 +339,9 @@ server.registerTool("browser_signin", {
     { name: "procol_access_token", value: String(vs.session) },
     { name: "procol_web_user_profile", value: JSON.stringify(vs.user ?? {}) },
     { name: "procol_login_validity", value: JSON.stringify(Math.floor(Date.now() / 1000)) },
+    // the backend this company's vendor side talks to (KFIN Document Match: SEC), as VendorPortalPage.goto sets it —
+    // without it the portal's client screens call api.procol.in and the browser blocks them (19 Dec 2026, DM_003)
+    ...(companyVendorApi(company) ? [{ name: "procol_current_selected_api", value: companyVendorApi(company)! }] : []),
   ]);
   const who = vs.user ? `${vs.user.first_name ?? vs.user.name ?? "?"} of ${vs.user.company?.name ?? "?"}` : email;
   return text(`vendor session added for ${who} (origin https://quotes.ag-ri.in)\nfile: ${AUTH_FILE}\nnext: browser_set_storage_state({ filename: "${AUTH_FILE}" }) then navigate to https://quotes.ag-ri.in — or run_script poa-do with args [..., "--vendor", "${vfile}"].`);
@@ -324,7 +352,7 @@ server.registerTool("browser_signin", {
 // super-admin is refused 1103. The staff session (browser_signin app:"staff") is used to POST update_or_create with the
 // client company's uuid, so Current.workspace = that company. Every switch is recorded and restored. DB stays read-only
 // (the write goes through the app's own endpoint). Nothing secret printed.
-const SETTINGS_APPROVALS = "/Users/animesh/Desktop/procol-rca-wt/agents/approved-for-settings.json";
+const SETTINGS_APPROVALS = join(AGENTS, "approved-for-settings.json");
 function settingsApproval(company: number, key: string): { ok: boolean; why: string; restoreTo?: unknown; switchTo?: unknown } {
   let j: any = {};
   try { j = JSON.parse(readFileSync(SETTINGS_APPROVALS, "utf8")); } catch { return { ok: false, why: "no agents/approved-for-settings.json" }; }
@@ -432,6 +460,18 @@ server.registerTool("frontend_health", {
   return text({ html_ms: tHtml, bundle: js, bundle_kb: Math.round(bytes / 1024), bundle_ms: ms, kb_per_s: kbps, verdict: ms < 20000 && kbps > 50 ? "usable" : "too slow — use requests" });
 });
 
+// THE PLAN, SHOWN TO THE TESTER (21 Dec 2026): spine shows these steps beside the case on the run screen, where the
+// tester can correct them; the browser tools are locked until this is called (a hook in claudeCase.ts checks the file
+// SPINE_PLAN_FLAG names). A plan written only as text could end up in the model's hidden thinking — a tool call cannot.
+server.registerTool("show_plan", {
+  description: "Show the tester your plan for this case. Call it ONCE before your first browser step (the browser tools stay locked until you do), and again if the plan changes. One string per thing you will do on screen, in order, naming the portal, the screen and the record — e.g. 'Buyer portal: open Purchase Order 6600000681', 'Vendor portal: open Purchase Orders and acknowledge 6600000681'.",
+  inputSchema: { steps: z.array(z.string()).min(1).max(30) },
+}, async ({ steps }) => {
+  const f = process.env.SPINE_PLAN_FLAG;
+  if (f) { try { writeFileSync(f, JSON.stringify(steps)); } catch { /* the hook keeps the browser locked; say so */ return text("Could not record the plan — try once more."); } }
+  return text(`Plan shown to the tester (${steps.length} steps). The browser is unlocked — go ahead.`);
+});
+
 server.registerTool("ids", {
   description: "Encode numeric ids to the app's uuids, or decode uuids to ids.",
   inputSchema: { encode: z.array(z.number()).optional(), decode: z.array(z.string()).optional() },
@@ -461,11 +501,42 @@ server.registerTool("ledger_read", {
   return text({ cases: latest.size, by_status: count("status"), by_cause: count("cause"), entries: rows.slice(-(last ?? 200)) });
 });
 
+// ── recorded common steps (prototype/src/claude/recordings.ts, 22 Dec 2026) ──
+server.registerTool("block_mark", {
+  description: "Mark where one of the client's common-step blocks (S-PO, S-IR …) starts and ends, so spine records it and the next run replays it in seconds without you. Call phase 'start' right before the block's first action and phase 'end' right after its last one, with ok: true only when the whole block worked.",
+  inputSchema: { block: z.string(), phase: z.enum(["start", "end"]), ok: z.boolean().optional() },
+}, async ({ block, phase, ok }) => {
+  if (phase === "end") return text(`${block.toUpperCase()} ended (${ok ? "ok — it is recorded for next time" : "not ok — not recorded"}).`);
+  const m = Number((await q(`select max(id) m from fx_responses`))[0]?.m ?? 0);
+  return text(`${block.toUpperCase()} started — mark ${m}.`);
+});
+
+server.registerTool("fast_replay", {
+  description: "Do one of the client's common-step blocks (S-PO, S-IR …) by replaying its recording on this run's browser — no AI between the steps, seconds instead of minutes. Call it inside block_mark start / end. It answers JSON: ok true = the block is done (check its end state once); ok false = it stopped at a step — carry on by hand from there. `company`: the run's company.",
+  inputSchema: { block: z.string(), company: z.number() },
+}, async ({ block, company }) => {
+  const endpoint = process.env.SPINE_CDP;
+  if (!endpoint) return text({ ok: false, error: "no browser endpoint for this run", next: `Do ${block} by hand.` });
+  const { replayBlock } = await import(join(PROTO, "src/claude/recordings.ts"));
+  const r = await replayBlock(company, block, {
+    q, enc: (n: number) => encodeProcolId(n), dec, endpoint,
+    holdFile: process.env.SPINE_PLAN_FLAG ? `${process.env.SPINE_PLAN_FLAG}.hold` : undefined,
+    callTool: async (name: string, input: Record<string, unknown>) => {
+      const h = HANDLERS.get(name);
+      if (!h) return { text: `no tool ${name}`, isError: true };
+      // the replayed call belongs to THIS run (its baseline decides what is ours), not the recording's
+      const out = await h(process.env.SPINE_RUN && "run" in input ? { ...input, run: process.env.SPINE_RUN } : input);
+      return { text: (out?.content ?? []).map((c: any) => c.text ?? "").join("\n"), isError: !!out?.isError };
+    },
+  });
+  return text(r);
+});
+
 // ---- permission module (role-based action keys): perm_start / perm_signin / perm_whois / perm_roles / perm_change /
 // perm_restore / perm_call / perm_probe / perm_screen — see permissions.ts and agents/permissions/{probes,keymap}.json ----
 {
   const { pathToFileURL } = await import("node:url");
-  const { CONST } = await import(pathToFileURL("/Users/animesh/Desktop/procol/procol test/src/config.ts").href);
+  const { CONST } = await import(pathToFileURL(process.env.SPINE_PROCOL_TEST_CONFIG ?? join(AGENTS, "../procol test/src/config.ts")).href); // this checkout's, not one laptop's
   const { registerPermissionTools } = await import("./permissions.ts");
   registerPermissionTools(server, {
     text, fail, runDir, log, encode: (n: number) => encodeProcolId(n), decode: dec, namedRecords, never: NEVER as any, mergeOrigin,

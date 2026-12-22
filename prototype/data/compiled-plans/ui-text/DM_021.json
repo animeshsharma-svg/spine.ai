@@ -1,0 +1,108 @@
+{
+ "meta": {
+  "caseId": "DM_021",
+  "title": "Re-match re-pairs by AI, keeping hand pairs where AI gives none.",
+  "group": "DM_021",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:01:05.714Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Select and open the prerequisite Draft vendor invoice from DM_017 and DM_020; the case explicitly requires the tester to identify it.",
+   "Assert that every invoice row has a nonempty PO Line Item value.",
+   "Identify the hand-added row specifically and verify its PO Line B pairing, rather than merely verifying that a PO Line B pairing remains.",
+   "Verify that every line's Matching Status value has reloaded, rather than merely that Matching Status is visible."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "dropped click with nothing to look for (empty name / label / text) — the model left the target blank",
+   "dropped click with nothing to look for (empty name / label / text) — the model left the target blank",
+   "can only test part of this — no step for: Select and open the prerequisite Draft vendor invoice from DM_017 and DM_020; the case explicitly requires the tester to identify it.; Assert that every invoice row has a nonempty PO Line Item value.; Identify the hand-added row specifically and verify its PO Line B pairing, rather than merely verifying that a PO Line B pairing remains.; Verify that every line's Matching Status value has reloaded, rather than merely that Matching Status is visible."
+  ],
+  "source": "llm",
+  "steps": 9,
+  "stepNames": [
+   "switch_portal",
+   "click",
+   "ask_tester",
+   "expect_text",
+   "click",
+   "wait",
+   "press",
+   "expect_table",
+   "expect_text"
+  ],
+  "ms": 44765
+ },
+ "plan": {
+  "title": "DM_021 Re-match preserves the manual PO pair",
+  "steps": [
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "vendor"
+    },
+    "note": "Use the vendor portal without changing the already configured buyer company."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoices"
+    },
+    "note": "Open the vendor's invoice list."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Identify and open the Draft vendor invoice on the Test PO from DM_017 with the hand-added INV-EXTRA line from DM_020."
+    },
+    "note": "Obtain the prerequisite invoice the case explicitly asks the tester to select."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Match with PO"
+    },
+    "note": "Assert that the matching drawer opened."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Re-match with PO"
+    },
+    "note": "Trigger AI re-pairing."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 10
+    },
+    "note": "Allow the requested processing interval."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh the invoice page to read persisted results."
+   },
+   {
+    "step": "expect_table",
+    "args": {
+     "row": "PO Line B",
+     "cells": {
+      "PO Line Item": "PO Line B"
+     }
+    },
+    "note": "Check that a PO Line B pairing remains after re-match; this does not uniquely identify the hand-added row."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Matching Status"
+    },
+    "note": "Check that matching status information renders after refresh; per-line reloaded values remain outside this plan's assertions."
+   }
+  ]
+ }
+}

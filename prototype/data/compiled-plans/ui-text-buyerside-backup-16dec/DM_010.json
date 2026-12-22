@@ -1,0 +1,62 @@
+{
+ "meta": {
+  "caseId": "DM_010",
+  "title": "Missing/blank invoiced quantity is a mismatch.",
+  "sig": "b5300ea5aed2",
+  "group": "DM_010",
+  "sheet": "kfin-document-match-testcases-v3",
+  "compiledAt": "2026-12-14T19:38:32.832Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Provision or confirm the UAT backend + AI #157 deployment, SEC preview frontend, and DM_005 invoice fixture for KFIN 34020 with Internal Procol Vendor 59551."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: Provision or confirm the UAT backend + AI #157 deployment, SEC preview frontend, and DM_005 invoice fixture for KFIN 34020 with Internal Procol Vendor 59551."
+  ],
+  "source": "llm",
+  "steps": 4,
+  "stepNames": [
+   "switch_company",
+   "ask_tester",
+   "do_on_screen",
+   "expect_text"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "DM_010 Blank invoiced quantity mismatch",
+  "steps": [
+   {
+    "step": "switch_company",
+    "args": {
+     "companyId": 34020
+    },
+    "note": "Use the company explicitly specified by the case; execution must stop if it is not an approved QA tenant."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Confirm the UAT backend + AI #157 and SEC preview prerequisites and provide the DM_005 invoice for Internal Procol Vendor 59551."
+    },
+    "note": "The catalog cannot provision this deployment or identify the referenced invoice fixture."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On the buyer portal, open the provided DM_005 invoice in V · Upload from PO, restore Line B to quantity 200, clear Line C Quantity Invoiced, and save; open the matching drawer and verify that Line C is Mismatched and its invoice quantity is blank, not zero or a substituted value; leave the drawer open."
+    },
+    "note": "Use screen-driven interaction for the invoice flow, preserving the case's stated Line B baseline and checking the blank value directly."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Mismatched",
+     "within": "Line C"
+    },
+    "note": "Assert the expected mismatch outcome for Line C in the open drawer."
+   }
+  ]
+ }
+}

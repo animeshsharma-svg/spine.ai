@@ -1,0 +1,104 @@
+{
+ "meta": {
+  "caseId": "DM_085",
+  "title": "An accepted onboarding fills the master -> matching invoice has no issue.",
+  "group": "DM_085",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:07:32.454Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The case does not identify the accepted onboarded vendor, its Released PO or the matching-bank invoice PDF; these must be supplied before the test can run."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "dropped upload with nothing to look for (empty name / label / text) — the model left the target blank",
+   "dropped upload with nothing to look for (empty name / label / text) — the model left the target blank",
+   "can only test part of this — no step for: The case does not identify the accepted onboarded vendor, its Released PO or the matching-bank invoice PDF; these must be supplied before the test can run."
+  ],
+  "source": "llm",
+  "steps": 9,
+  "stepNames": [
+   "ask_tester",
+   "go_to",
+   "do_on_screen",
+   "do_on_screen",
+   "wait",
+   "press",
+   "click",
+   "do_on_screen",
+   "expect_text"
+  ],
+  "ms": 45113
+ },
+ "plan": {
+  "title": "DM_085 — Onboarded vendor invoice bank matching",
+  "steps": [
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Identify the accepted onboarded vendor and its Released PO, and provide the invoice PDF with matching bank details."
+    },
+    "note": "Resolve only the missing test data; retain the current buyer session."
+   },
+   {
+    "step": "go_to",
+    "args": {
+     "screen": "path",
+     "path": "/purchase-orders"
+    },
+    "note": "Open the Purchase Order list."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the Released PO identified by the tester for the accepted onboarded vendor, and open its Upload Invoice control; stop on the invoice upload form."
+    },
+    "note": "Locate the supplied PO and reach its invoice upload form without inventing a PO identifier."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Save the uploaded invoice and return to the PO page showing its Invoice tab."
+    },
+    "note": "Use the upload form's actual save control."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 60
+    },
+    "note": "Allow the invoice matching process the specified time."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh the PO page after the wait."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "tab",
+     "name": "Invoice"
+    },
+    "note": "Open the PO's invoices."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the newly uploaded invoice and verify that its drawer shows no bank-details issue; stop with the invoice drawer open."
+    },
+    "note": "Observe the bank-matching outcome rather than merely proving that an invoice was saved."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Matched"
+    },
+    "note": "Assert the expected matching header for an invoice with no other differences."
+   }
+  ]
+ }
+}

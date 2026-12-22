@@ -1,25 +1,84 @@
 {
   "type": "object",
-  "required": ["case_id", "status", "actual", "steps"],
+  "required": [
+    "case_id",
+    "status",
+    "actual",
+    "steps"
+  ],
   "properties": {
-    "case_id": { "type": "string" },
-    "status": { "type": "string", "enum": ["Pass", "Fail", "Observation", "Couldn't Tell", "Blocked", "Not Run"] },
-    "actual": { "type": "string", "description": "What really happened, in plain words, one or two sentences." },
-    "cause": { "type": "string", "description": "When not Pass: A start state, B missing step/tool, C second person, D screen read, E setting/workflow, F environment, G tool bug, H judging doubt." },
-    "lane": { "type": "string", "enum": ["ui", "api", "both"] },
-    "rfx_po": { "type": "string", "description": "RFX / PR / PO numbers this case made or used." },
+    "case_id": {
+      "type": "string"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "Pass",
+        "Fail",
+        "Observation",
+        "Couldn't Tell",
+        "Blocked",
+        "Not Run"
+      ]
+    },
+    "actual": {
+      "type": "string",
+      "description": "What really happened, in plain words, one or two sentences."
+    },
+    "cause": {
+      "type": "string",
+      "description": "When not Pass: A start state, B missing step/tool, C second person, D screen read, E setting/workflow, F environment, G tool bug, H judging doubt."
+    },
+    "lane": {
+      "type": "string",
+      "enum": [
+        "ui",
+        "api",
+        "both"
+      ]
+    },
+    "rfx_po": {
+      "type": "string",
+      "description": "RFX / PR / PO numbers this case made or used."
+    },
     "steps": {
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["n", "step", "did", "ok"],
+        "required": [
+          "n",
+          "step",
+          "did",
+          "ok"
+        ],
         "properties": {
-          "n": { "type": "integer" },
-          "step": { "type": "string", "description": "The step as written in the case." },
-          "did": { "type": "string", "description": "The action really taken." },
-          "how": { "type": "string", "enum": ["spine", "screen", "request", "skipped"] },
-          "saw": { "type": "string", "description": "What the screen or the answer showed." },
-          "ok": { "type": "boolean" }
+          "n": {
+            "type": "integer"
+          },
+          "step": {
+            "type": "string",
+            "description": "The step as written in the case."
+          },
+          "did": {
+            "type": "string",
+            "description": "The action really taken."
+          },
+          "how": {
+            "type": "string",
+            "enum": [
+              "spine",
+              "screen",
+              "request",
+              "skipped"
+            ]
+          },
+          "saw": {
+            "type": "string",
+            "description": "What the screen or the answer showed."
+          },
+          "ok": {
+            "type": "boolean"
+          }
         }
       }
     },
@@ -27,13 +86,29 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["title", "expected", "actual"],
+        "required": [
+          "title",
+          "expected",
+          "actual"
+        ],
         "properties": {
-          "title": { "type": "string", "description": "One-line bug, tester style." },
-          "steps": { "type": "string" },
-          "expected": { "type": "string" },
-          "actual": { "type": "string" },
-          "control": { "type": "string", "description": "The control run and its result (same thing on a plain event / without the feature)." }
+          "title": {
+            "type": "string",
+            "description": "One-line bug, tester style."
+          },
+          "steps": {
+            "type": "string"
+          },
+          "expected": {
+            "type": "string"
+          },
+          "actual": {
+            "type": "string"
+          },
+          "control": {
+            "type": "string",
+            "description": "The control run and its result (same thing on a plain event / without the feature)."
+          }
         }
       }
     },
@@ -41,11 +116,55 @@
       "type": "array",
       "items": {
         "type": "object",
-        "properties": { "key": { "type": "string" }, "from": {}, "to": {}, "restored": { "type": "boolean" } }
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "from": {},
+          "to": {},
+          "restored": {
+            "type": "boolean"
+          }
+        }
       }
     },
-    "evidence": { "type": "array", "items": { "type": "string" } },
-    "questions": { "type": "array", "items": { "type": "string" }, "description": "Anything only a person can answer." },
-    "notes": { "type": "string" }
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "questions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Anything only a person can answer."
+    },
+    "notes": {
+      "type": "string"
+    },
+    "learned": {
+      "type": "array",
+      "description": "For each of the client's common-step blocks you did (S-PO, S-IR \u2026), the fastest exact way that worked, so the next run does it with no look-ups: screen and menu path, every field and the value you used (codes, not names, where the dropdown searches by code), what to dismiss first, what to click to save/submit. One short line per action.",
+      "items": {
+        "type": "object",
+        "required": [
+          "block",
+          "how"
+        ],
+        "properties": {
+          "block": {
+            "type": "string"
+          },
+          "how": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    }
   }
 }

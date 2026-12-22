@@ -1,0 +1,216 @@
+{
+ "meta": {
+  "caseId": "DM_068",
+  "title": "A released 700 invoice leaves 300 remaining on both sides.",
+  "group": "DM_068",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:05:39.216Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Identify and upload a suitable invoice PDF, or establish a manual supplier-invoice creation method, because the case supplies no invoice file.",
+   "Unconfirmed supplier labels: Upload Invoice, Quantity Invoiced, Save, Release Invoice, and Need Acknowledgement.",
+   "PO-RQ is a case reference rather than a supplied searchable PO number; the actual generated PO must be identified during setup."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "dropped click with nothing to look for (empty name / label / text) — the model left the target blank",
+   "dropped click with nothing to look for (empty name / label / text) — the model left the target blank",
+   "dropped the question \"Open the KFIN copy of the newly prepared PO-RQ, complete receipt of the released\" — the browser is already signed in as the company's QA buyer and test values are the run's to make up",
+   "dropped the question \"Open the newly prepared PO-RQ and identify and upload a suitable invoice PDF, or\" — the browser is already signed in as the company's QA buyer and test values are the run's to make up",
+   "dropped click with nothing to look for (empty name / label / text) — the model left the target blank",
+   "dropped click with nothing to look for (empty name / label / text) — the model left the target blank",
+   "dropped the question \"Open the KFIN copy of the newly prepared PO-RQ, complete receipt of the released\" — the browser is already signed in as the company's QA buyer and test values are the run's to make up",
+   "dropped the question \"Open the newly prepared PO-RQ and identify and upload a suitable invoice PDF, or\" — the browser is already signed in as the company's QA buyer and test values are the run's to make up",
+   "can only test part of this — no step for: Identify and upload a suitable invoice PDF, or establish a manual supplier-invoice creation method, because the case supplies no invoice file.; Unconfirmed supplier labels: Upload Invoice, Quantity Invoiced, Save, Release Invoice, and Need Acknowledgement.; PO-RQ is a case reference rather than a supplied searchable PO number; the actual generated PO must be identified during setup."
+  ],
+  "source": "llm",
+  "steps": 20,
+  "stepNames": [
+   "go_to",
+   "do_on_screen",
+   "expect_table",
+   "switch_portal",
+   "click",
+   "wait",
+   "press",
+   "click",
+   "fill",
+   "click",
+   "wait",
+   "press",
+   "expect_value",
+   "click",
+   "expect_text",
+   "click",
+   "expect_table",
+   "switch_portal",
+   "expect_text",
+   "expect_table"
+  ],
+  "ms": 49921
+ },
+ "plan": {
+  "title": "DM_068 — Released invoice leaves 300 remaining",
+  "steps": [
+   {
+    "step": "go_to",
+    "args": {
+     "screen": "path",
+     "path": "/purchase-orders"
+    },
+    "note": "Use the already signed-in QA buyer without changing company or identity."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Prepare the case's new KFIN purchase order to Internal Procol Vendor with one Line A of quantity 1000 and unit price 100, Released and acknowledged; identify its generated PO number and stop on its line-item screen."
+    },
+    "note": "Establish the required PO starting state using the buyer's current session."
+   },
+   {
+    "step": "expect_table",
+    "args": {
+     "row": "Line A",
+     "cells": {
+      "Quantity": "1000",
+      "Unit Price": "100"
+     }
+    },
+    "note": "Verify the starting line before invoicing."
+   },
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "vendor",
+     "vendor": "Internal Procol Vendor"
+    },
+    "note": "Perform invoice actions in the supplier's own session."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Purchase Order"
+    },
+    "note": "Open the vendor purchase-order list."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 60
+    },
+    "note": "Allow invoice processing as specified."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh the supplier PO page."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "tab",
+     "name": "Invoice"
+    },
+    "note": "Show the newly uploaded invoice."
+   },
+   {
+    "step": "fill",
+    "args": {
+     "label": "Quantity Invoiced",
+     "value": "700",
+     "within": "Line A"
+    },
+    "note": "Set the invoiced quantity; this supplier field label needs confirmation."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Save"
+    },
+    "note": "Save the invoice quantity using the unconfirmed supplier save control."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 10
+    },
+    "note": "Allow the saved invoice to propagate."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Reload before releasing."
+   },
+   {
+    "step": "expect_value",
+    "args": {
+     "label": "Quantity Invoiced",
+     "value": "700"
+    },
+    "note": "Check that the saved invoice retained 700."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Release Invoice"
+    },
+    "note": "Release the invoice; this supplier control needs label confirmation."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Need Acknowledgement"
+    },
+    "note": "Assert the expected post-release status."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Purchase Order"
+    },
+    "note": "Return to the supplier PO list."
+   },
+   {
+    "step": "expect_table",
+    "args": {
+     "row": "Line A",
+     "cells": {
+      "Remaining Quantity": "300"
+     }
+    },
+    "note": "Assert the supplier-side subject directly."
+   },
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "buyer"
+    },
+    "note": "Return to the original QA buyer."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Received"
+    },
+    "note": "Verify the prerequisite for the buyer's remaining-quantity check."
+   },
+   {
+    "step": "expect_table",
+    "args": {
+     "row": "Line A",
+     "cells": {
+      "Remaining Quantity": "300"
+     }
+    },
+    "note": "Assert that the buyer's received copy also has 300 remaining."
+   }
+  ]
+ }
+}

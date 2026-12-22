@@ -1,0 +1,136 @@
+{
+ "meta": {
+  "caseId": "DM_039",
+  "title": "A cancelled invoice can't be changed or re-matched.",
+  "group": "DM_039",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:02:40.807Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Identify which Draft vendor invoice on the Test PO, with header Mismatched, the tester wants to use."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "dropped expect_message with nothing to look for (empty name / label / text) — the model left the target blank",
+   "dropped expect_message with nothing to look for (empty name / label / text) — the model left the target blank",
+   "can only test part of this — no step for: Identify which Draft vendor invoice on the Test PO, with header Mismatched, the tester wants to use."
+  ],
+  "source": "llm",
+  "steps": 13,
+  "stepNames": [
+   "switch_portal",
+   "click",
+   "ask_tester",
+   "expect_text",
+   "remember",
+   "click",
+   "expect_text",
+   "do_on_screen",
+   "expect_text",
+   "click",
+   "do_on_screen",
+   "expect_remembered",
+   "expect_text"
+  ],
+  "ms": 33108
+ },
+ "plan": {
+  "title": "DM_039 — Cancelled invoice cannot be re-matched",
+  "steps": [
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "vendor"
+    },
+    "note": "Perform the invoice actions in the vendor's own portal."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoices"
+    },
+    "note": "Open the vendor invoice list."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Identify and open the Draft vendor invoice on the Test PO whose header Matching Status is Mismatched."
+    },
+    "note": "The case explicitly requires the tester to choose the invoice."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Mismatched"
+    },
+    "note": "Verify the invoice starts with the required matching state."
+   },
+   {
+    "step": "remember",
+    "args": {
+     "key": "originalMatchingStatus",
+     "within": "Matching Status"
+    },
+    "note": "Keep the Matching Status region's values before cancellation."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Cancel Invoice"
+    },
+    "note": "Cancel the selected invoice."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Cancelled"
+    },
+    "note": "Assert cancellation took effect."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Click the alert icon beside the invoice header's Matching Status; stop with the Match with PO drawer open."
+    },
+    "note": "Reach the drawer through the specified icon without guessing its selector."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Match with PO"
+    },
+    "note": "Assert the matching drawer opened."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Re-match with PO"
+    },
+    "note": "Attempt to re-match the cancelled invoice."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Verify the re-match error explicitly says the cancelled invoice cannot be changed, then close the matching drawer if necessary to expose the invoice header."
+    },
+    "note": "Check the refusal's meaning without inventing its exact wording."
+   },
+   {
+    "step": "expect_remembered",
+    "args": {
+     "key": "originalMatchingStatus",
+     "same": true
+    },
+    "note": "Assert the header Matching Status values remain unchanged."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Cancelled"
+    },
+    "note": "Assert the invoice remains cancelled after the refused re-match."
+   }
+  ]
+ }
+}

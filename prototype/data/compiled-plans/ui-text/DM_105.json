@@ -1,0 +1,78 @@
+{
+ "meta": {
+  "caseId": "DM_105",
+  "title": "Submit to HOD moves the invoice on; GRN Status unchanged.",
+  "group": "DM_105",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:09:20.090Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Identify and open the intended Validated KFIN invoice on PO-GRN; the case supplies no invoice identifier and explicitly requires tester selection."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: Identify and open the intended Validated KFIN invoice on PO-GRN; the case supplies no invoice identifier and explicitly requires tester selection."
+  ],
+  "source": "llm",
+  "steps": 6,
+  "stepNames": [
+   "click",
+   "ask_tester",
+   "expect_text",
+   "click",
+   "expect_text",
+   "expect_text"
+  ],
+  "ms": 34118
+ },
+ "plan": {
+  "title": "DM_105 — Submit invoice to HOD preserves GRN status",
+  "steps": [
+   {
+    "step": "click",
+    "args": {
+     "text": "Invoices"
+    },
+    "note": "Open Invoices from the left menu in the existing buyer session."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Identify and open the Validated KFIN invoice on PO-GRN to use."
+    },
+    "note": "Obtain the invoice selection explicitly requested by the case."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Over Received",
+     "within": "GRN Status"
+    },
+    "note": "Verify the prerequisite GRN status before submission."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Submit to HOD"
+    },
+    "note": "Submit the selected invoice to HOD."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Submitted to HOD"
+    },
+    "note": "Assert that the invoice advanced to the expected status."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Over Received",
+     "within": "GRN Status"
+    },
+    "note": "Assert that submission did not change GRN Status."
+   }
+  ]
+ }
+}

@@ -1,0 +1,117 @@
+{
+ "meta": {
+  "caseId": "DM_041",
+  "title": "INV-OK with IPV's GSTIN sets that vendor, no issue.",
+  "group": "DM_041",
+  "sheet": "kfin-document-match-testcases-v5",
+  "compiledAt": "2026-12-17T07:02:52.096Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`"
+  ],
+  "source": "llm",
+  "steps": 11,
+  "stepNames": [
+   "click",
+   "do_on_screen",
+   "click",
+   "upload",
+   "do_on_screen",
+   "wait",
+   "press",
+   "go_to",
+   "do_on_screen",
+   "expect_value",
+   "expect_text"
+  ],
+  "ms": 36279
+ },
+ "plan": {
+  "title": "DM_041 — GSTIN matches Internal Procol Vendor",
+  "steps": [
+   {
+    "step": "click",
+    "args": {
+     "role": "link",
+     "name": "Purchase Order"
+    },
+    "note": "Open Purchase Order from the buyer's left menu."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the KFIN Test PO and cancel any existing non-cancelled invoices on it; verify none remain active and stop on the PO showing Upload Invoice."
+    },
+    "note": "Establish the case's isolated invoice precondition without changing company or login."
+   },
+   {
+    "step": "click",
+    "args": {
+     "name": "Upload Invoice",
+     "role": "button"
+    },
+    "note": "Open the invoice upload drawer."
+   },
+   {
+    "step": "upload",
+    "args": {
+     "file": "uploads/INV-OK.pdf"
+    },
+    "note": "Attach the specified invoice containing Internal Procol Vendor's GSTIN."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Save the invoice upload drawer and stop on the Test PO with the upload accepted."
+    },
+    "note": "Use the drawer's actual save control rather than guessing its label."
+   },
+   {
+    "step": "wait",
+    "args": {
+     "seconds": 60
+    },
+    "note": "Allow the requested invoice-processing interval."
+   },
+   {
+    "step": "press",
+    "args": {
+     "key": "Control+r"
+    },
+    "note": "Refresh the PO after processing."
+   },
+   {
+    "step": "go_to",
+    "args": {
+     "screen": "tab",
+     "name": "Invoice"
+    },
+    "note": "Reach the PO's invoices."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the newly uploaded INV-OK invoice from the Test PO's Invoice tab, inspect its vendor issue indicators and verify no vendor issue is reported; stop on its invoice details showing Vendor Name and the matching header."
+    },
+    "note": "Identify this upload and check the absence of a vendor issue using the actual invoice controls."
+   },
+   {
+    "step": "expect_value",
+    "args": {
+     "label": "Vendor Name",
+     "value": "Internal Procol Vendor"
+    },
+    "note": "Assert that the GSTIN selected the expected vendor."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Matched"
+    },
+    "note": "Assert the invoice displays the expected matching status."
+   }
+  ]
+ }
+}

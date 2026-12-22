@@ -1,0 +1,100 @@
+{
+ "meta": {
+  "caseId": "FLOW-M3WWET·4",
+  "title": "Own flow: PR → RFQ (2 lines) → 2 bids → award L1 → PO — 4 of 4: Purchase order",
+  "sig": "a254891fb89f",
+  "group": "FLOW-M3WWET·4",
+  "sheet": "regression",
+  "compiledAt": "2026-12-13T18:37:04.674Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The prepared event has one invited vendor and one line, so it cannot verify exactly the two named participants, their competing bids of 100 and 90 on two lines, or Vendor 2 winning both lines at 90.",
+   "The prepared event cannot produce the requested two-line PO for QA_Platform Vendor 2 from that missing award.",
+   "The prepared awarded state does not establish the source PR relationship or allow observation of its progression from Open through In Progress to Ordered."
+  ],
+  "warnings": [
+   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
+   "can only test part of this — no step for: The prepared event has one invited vendor and one line, so it cannot verify exactly the two named participants, their competing bids of 100 and 90 on two lines, or Vendor 2 winning both lines at 90.; The prepared event cannot produce the requested two-line PO for QA_Platform Vendor 2 from that missing award.; The prepared awarded state does not establish the source PR relationship or allow observation of its progression from Open through In Progress to Ordered."
+  ],
+  "source": "llm",
+  "steps": 8,
+  "stepNames": [
+   "open_prepared",
+   "expect_qcs_vendors",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "do_on_screen",
+   "expect_api_value",
+   "expect_api_value",
+   "expect_api_value"
+  ],
+  "state": "awarded",
+  "screen": "master_qcs",
+  "ms": 0
+ },
+ "plan": {
+  "title": "Generate PO from awarded event",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Open the already-awarded event without rebuilding the preceding flow."
+   },
+   {
+    "step": "expect_qcs_vendors",
+    "args": {
+     "count": 1,
+     "realNames": true
+    },
+    "note": "Check the vendor actually available in this prepared event, not the unavailable two-vendor audience."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Qty Awarded",
+     "key": "quantity"
+    },
+    "note": "Verify the available line was awarded in its whole requested quantity."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "RFQ Rate",
+     "key": "bidPrice"
+    },
+    "note": "Check the available vendor's rate against the prepared bid rather than assuming 90."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the PO form for this event's awarded vendor, fill its required fields, generate one purchase order, and open that generated purchase order in Purchase Orders; verify it carries the awarded vendor, line, whole awarded quantity and bid rate."
+    },
+    "note": "Use the buyer's on-screen form flow because create_po does not support a custom PO form."
+   },
+   {
+    "step": "expect_api_value",
+    "args": {
+     "key": "vendorName"
+    },
+    "note": "Assert the opened PO displays the prepared event's actual awarded vendor."
+   },
+   {
+    "step": "expect_api_value",
+    "args": {
+     "key": "quantity"
+    },
+    "note": "Assert the PO carries the available line's whole quantity."
+   },
+   {
+    "step": "expect_api_value",
+    "args": {
+     "key": "bidPrice"
+    },
+    "note": "Assert the opened PO's unit rate matches the actual prepared bid."
+   }
+  ]
+ }
+}

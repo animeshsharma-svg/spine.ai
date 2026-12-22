@@ -12,8 +12,10 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSy
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sheetCases, type SheetCase } from "./sheetCases.js";
-import { activeSheetRun, loadSheetRun, runSheetCases, stopSheetRun, type SheetRunCase } from "./sheetRunner.js";
+import { activeSheetRun, loadSheetRun, questionsOf, runSheetCases, stopSheetRun, type SheetRunCase } from "./sheetRunner.js";
 import { backlog } from "./selfRepair.js";
+import { notify, summaryWords, tally } from "./watchdog.js";
+import { closeAgentBrowser } from "../claude/claudeCase.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const DIR = join(here, "..", "..", "data", "sheet-campaigns");
@@ -38,6 +40,7 @@ const order = (k: string) => {
 
 let live: { id: string; stopped: boolean } | null = null;
 let lastFrame: string | null = null;
+let sideLive = false; // the vendor portal's pane is live: its frames are the picture
 export function campaignFrame(): string | null {
   return lastFrame;
 }
@@ -122,6 +125,9 @@ async function drive(id: string): Promise<void> {
         c.endedAt = new Date().toISOString();
         c.current = undefined;
         save(c);
+        // ONE summary for the whole sheet (19 Dec 2026): what passed, failed, the bugs, what needs the tester
+        { const res = campaignResults(c); const total = c.modules.reduce((n, m) => n + m.ids.length, 0);
+          notify(`spine · whole sheet ${c.sheet}`, summaryWords(tally(res, total, false)), { kind: "campaign", id: c.id, link: `http://localhost:${process.env.PORT ?? "4320"}/api/sheets/campaign/report?id=${c.id}` }); }
         break;
       }
       // wait for any other sheet run (a person's single case) to finish
@@ -139,8 +145,19 @@ async function drive(id: string): Promise<void> {
         companyId: c.companyId,
         sheet: c.sheet,
         repair: true,
+        quiet: true, // the campaign tells the tester once, at its end
+        browserKey: c.id, // one signed-in browser for every module (21 Dec 2026: it signed in again for each case)
         emit: (e) => {
-          if (e.type === "frame") lastFrame = e.frame;
+          // the picture follows the vendor's browser while its pane is live, then the buyer's again (17 Dec 2026:
+          // both browsers' frames went into one picture and it flickered between them)
+          if (e.type === "frame") {
+            const f = e as { frame?: string; pane?: string; state?: string };
+            if (f.pane === "side") {
+              if (f.state) sideLive = f.state === "live";
+              else if (f.frame) sideLive = true;
+              if (f.frame) lastFrame = f.frame;
+            } else if (!sideLive && f.frame) lastFrame = f.frame;
+          }
           const cur = loadCampaign(id);
           if (!cur) return;
           const m = cur.modules.find((x) => x.key === mod.key)!;
@@ -164,6 +181,7 @@ async function drive(id: string): Promise<void> {
     }
   } finally {
     live = null;
+    closeAgentBrowser(id);
   }
 }
 
@@ -179,26 +197,59 @@ export function campaignResults(c: Campaign): Array<SheetRunCase & { moduleKey: 
 }
 
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]!);
+/** One plain sentence for why a case ended the way it did (17 Dec 2026, the tester on the old report: "i dont understand anything"). */
+function plainWhy(status: string, why: string): string {
+  const w = String(why ?? "").replace(/\s+/g, " ").trim();
+  let m = w.match(/could not do step (\d+) \(.*?\)\s*:\s*(.+?)(?:\.\s*The app did not refuse anything.*)?$/i);
+  if (m) return `Got stuck at step ${m[1]}: ${m[2].replace(/\.$/, "")}. This is the automation's problem, not a bug in Procol.`;
+  m = w.match(/^Blocked at step (\d+) .*?it was not done — (?:no step for:\s*)?(.+?)(?:\.?\s*The \d+ steps? after it.*|\.?\s*The case's check was never made.*)?$/i);
+  if (m) return `Stopped at step ${m[1]}: the automation does not know how to do this yet — “${((t) => (t.length > 160 ? `${t.slice(0, 160)}…` : t))(m[2].replace(/[.…]+$/, ""))}”. Nothing was checked.`;
+  if (/run was stopped/i.test(w)) return "You stopped the run before this case finished.";
+  return w.length > 320 ? `${w.slice(0, 320)}…` : w;
+}
+const LABEL: Record<string, [string, string]> = {
+  Pass: ["Passed", "ok"], Fail: ["Failed", "bad"], "Partly checked": ["Partly checked", "warn"],
+  "Couldn't tell": ["Couldn't judge", "grey"], "Not run": ["Didn't run", "grey"],
+};
 export function renderCampaignReport(c: Campaign): string {
   const res = campaignResults(c);
   const n = (v: string) => res.filter((r) => r.status === v).length;
   const bugs = res.filter((r) => r.bug);
-  const repaired = res.filter((r) => r.repaired);
   const bl = backlog().filter((b) => c.modules.some((m) => m.ids.includes(b.caseId)));
   const total = c.modules.reduce((k, m) => k + m.ids.length, 0);
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sheet campaign — ${esc(c.sheet)}</title>
-<style>:root{--bg:#f4f6f9;--paper:#fff;--ink:#17212c;--muted:#5a6676;--line:#dce2e9;--ok:#1b7a4a;--bad:#b42318;--warn:#94600a;--accent:#0d5a8f}@media (prefers-color-scheme:dark){:root{--bg:#10151b;--paper:#171e27;--ink:#e3e8ee;--muted:#9aa6b3;--line:#2b3542;--ok:#7fd1a5;--bad:#ff8f84;--warn:#f2c46b;--accent:#7cb8e6}}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif;padding:24px max(16px,3vw) 60px}main{max-width:1180px;margin:0 auto;display:grid;gap:18px}h1{margin:0;font-size:1.6rem}h2{margin:6px 0;font-size:1.1rem}.muted{color:var(--muted)}
-table{border-collapse:collapse;width:100%;background:var(--paper);font-size:.9rem}th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}a{color:var(--accent)}td.n{font-variant-numeric:tabular-nums;text-align:right}</style></head><body><main>
-<header><div class="muted">Sheet campaign · ${esc(c.sheet)} · started ${esc(new Date(c.startedAt).toLocaleString())} · ${esc(c.status)}${c.current ? ` · now: ${esc(c.current.caseId)} (${c.current.index}/${c.current.total} of ${esc(c.current.module)})` : ""}</div>
-<h1>${res.length} of ${total} cases run — ${n("Pass")} passed, ${n("Fail")} failed, ${bugs.length} bugs</h1>
-<p class="muted">${n("Partly checked")} partly checked · ${n("Couldn't tell")} couldn't tell · ${n("Not run")} not run · ${repaired.length} repaired by the agent · ${bl.length} on the automation backlog.</p></header>
-<section><h2>Modules, in the order they run</h2><table><thead><tr><th>Module</th><th>Cases</th><th>Done</th><th>Pass</th><th>Fail</th><th>Partly</th><th>Couldn't tell</th><th>Not run</th><th>Reports</th></tr></thead><tbody>
-${c.modules.map((m) => { const r = res.filter((x) => x.moduleKey === m.key); const k = (v: string) => r.filter((x) => x.status === v).length; return `<tr><td>${esc(m.name)}</td><td class="n">${m.ids.length}</td><td class="n">${m.done.length}</td><td class="n ok">${k("Pass")}</td><td class="n bad">${k("Fail")}</td><td class="n warn">${k("Partly checked")}</td><td class="n">${k("Couldn't tell")}</td><td class="n">${k("Not run")}</td><td>${m.runIds.map((rid, i) => `<a href="/api/sheets/report?run=${rid}" target="_blank" rel="noopener">report${m.runIds.length > 1 ? ` ${i + 1}` : ""}</a> · <a href="/api/sheets/export?run=${rid}&format=xlsx">sheet</a>`).join("<br>")}</td></tr>`; }).join("")}
-</tbody></table></section>
-<section><h2>Bugs found (${bugs.length})</h2>${bugs.length ? `<table><thead><tr><th>Case</th><th>Severity</th><th>What happened</th></tr></thead><tbody>${bugs.map((b) => `<tr><td><a href="/api/sheets/report?run=${b.runId}#c-${esc(b.id)}" target="_blank" rel="noopener">${esc(b.id)}</a><br>${esc(b.title)}</td><td>${esc(b.bug!.severity)}</td><td>${esc(b.bug!.whatHappened)}</td></tr>`).join("")}</tbody></table>` : `<p class="muted">None so far.</p>`}</section>
-<section><h2>Repaired by the agent (${repaired.length})</h2>${repaired.length ? `<table><tbody>${repaired.map((r) => `<tr><td>${esc(r.id)}</td><td>${esc(r.repaired!.how)}</td><td>now: ${esc(r.status)}</td></tr>`).join("")}</tbody></table>` : `<p class="muted">None so far.</p>`}</section>
-<section><h2>Automation backlog — what the agent could not build yet (${bl.length})</h2>${bl.length ? `<table><thead><tr><th>Case</th><th>Missing</th><th>What</th><th>Tried</th></tr></thead><tbody>${bl.map((b) => `<tr><td>${esc(b.caseId)}<br><span class="muted">${esc(b.title)}</span></td><td>${esc(b.kind)}</td><td>${esc(b.what)}</td><td>${esc(b.tried.join("; "))}</td></tr>`).join("")}</tbody></table>` : `<p class="muted">Empty.</p>`}</section>
+  const judged = n("Pass") + n("Fail") + n("Partly checked");
+  const notJudged = res.length - judged;
+  const notStarted = c.modules.filter((m) => !res.some((r) => r.moduleKey === m.key));
+  const when = new Date(c.startedAt).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+  const head = c.status === "running" ? `Running — ${res.length} of ${total} cases done so far` : c.status === "stopped" ? `Stopped after ${res.length} of ${total} cases` : `Finished — ${res.length} of ${total} cases run`;
+  const lead = !res.length
+    ? "No case has finished yet."
+    : !judged
+    ? `No result yet: ${res.length === 1 ? "the case that ran" : `none of the ${res.length} cases that ran`} got far enough to be judged.`
+    : `${n("Pass")} passed, ${n("Fail")} failed${n("Partly checked") ? `, ${n("Partly checked")} partly checked` : ""}${notJudged ? `; ${notJudged} could not be judged` : ""}.`;
+  const tile = (num: number, label: string, cls = "") => `<div class="tile ${cls}"><b>${num}</b><span>${label}</span></div>`;
+  const card = (r: (typeof res)[number]) => {
+    const [label, cls] = LABEL[r.status] ?? [r.status, "grey"];
+    return `<article class="case"><div class="top"><span class="chip ${cls}">${esc(label)}</span><b>${esc(r.id)}</b> ${esc(r.title)}</div>
+<p>${esc(plainWhy(r.status, r.why))}</p>${r.repaired ? `<p class="muted">The automation rebuilt its steps once and tried again — this is the second try.</p>` : ""}
+${r.bug ? `<p class="bad"><b>Bug:</b> ${esc(r.bug.whatHappened)}</p>` : ""}<a href="/api/sheets/report?run=${esc(r.runId)}#c-${esc(r.id)}" target="_blank" rel="noopener">Steps and screenshots →</a></article>`;
+  };
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sheet run — ${esc(c.sheet)}</title>
+<style>:root{color-scheme:light;--bg:#f5f6f8;--paper:#fff;--ink:#17212c;--muted:#5d6876;--line:#e1e5ea;--ok:#1b7a4a;--okb:#e5f4ec;--bad:#b42318;--badb:#fdecea;--warn:#8a5a00;--warnb:#fdf3dc;--greyb:#eef0f3;--accent:#0d5a8f}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif;padding:28px max(16px,3vw) 60px}main{max-width:900px;margin:0 auto;display:grid;gap:22px}
+h1{margin:4px 0 6px;font-size:1.6rem}h2{margin:0 0 10px;font-size:1.05rem}.muted{color:var(--muted)}p{margin:4px 0}a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+.tiles{display:flex;gap:10px;flex-wrap:wrap}.tile{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:10px 16px;min-width:110px}.tile b{display:block;font-size:1.4rem}.tile span{color:var(--muted);font-size:.85rem}
+.tile.ok b{color:var(--ok)}.tile.bad b{color:var(--bad)}
+.mod{margin-top:14px}.mod h3{margin:0 0 6px;font-size:.95rem;color:var(--muted);font-weight:600}
+.case{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin-bottom:8px}.case .top{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}.case p{color:var(--ink)}
+.chip{font-size:.78rem;font-weight:600;border-radius:999px;padding:1px 10px}.chip.ok{background:var(--okb);color:var(--ok)}.chip.bad{background:var(--badb);color:var(--bad)}.chip.warn{background:var(--warnb);color:var(--warn)}.chip.grey{background:var(--greyb);color:var(--muted)}
+.bad{color:var(--bad)}details{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:10px 16px}summary{cursor:pointer;font-weight:600}details ul{margin:8px 0 0;padding-left:18px}details li{margin:4px 0}</style></head><body><main>
+<header><div class="muted">${esc(c.sheet)} · started ${esc(when)}</div><h1>${esc(head)}</h1><p>${esc(lead)}</p></header>
+<div class="tiles">${tile(n("Pass"), "passed", "ok")}${tile(n("Fail"), "failed", "bad")}${tile(bugs.length, "bugs found", bugs.length ? "bad" : "")}${tile(notJudged, "couldn't be judged")}${tile(total - res.length, "not started")}</div>
+${res.length ? `<section><h2>The cases that ran</h2>${c.modules.filter((m) => res.some((r) => r.moduleKey === m.key)).map((m) => `<div class="mod"><h3>${esc(m.name)}</h3>${res.filter((r) => r.moduleKey === m.key).map(card).join("")}</div>`).join("")}</section>` : ""}
+${((qs) => qs.length ? `<details open><summary>Questions for you — ${qs.length} case${qs.length === 1 ? "" : "s"}</summary><p class="muted">Nobody was asked while the run went on. Answer these and run those cases again.</p><ul>${qs.map((r) => `<li><b>${esc(r.id)}</b> ${esc(r.title)}<ul>${questionsOf(r).map((q) => `<li>${esc(q)}</li>`).join("")}</ul></li>`).join("")}</ul></details>` : "")(res.filter((r) => questionsOf(r).length))}
+${notStarted.length ? `<details><summary>Not started yet — ${total - res.length} cases in ${notStarted.length} modules</summary><ul>${notStarted.map((m) => `<li>${esc(m.name)} <span class="muted">· ${m.ids.length} case${m.ids.length === 1 ? "" : "s"}</span></li>`).join("")}</ul></details>` : ""}
+${bl.length ? `<details><summary>Steps the automation can't do yet — ${bl.length} cases</summary><p class="muted">Cases from this sheet (from any run) that stopped because a step was missing or a button couldn't be found.</p><ul>${bl.map((b) => `<li><b>${esc(b.caseId)}</b> ${esc(b.title)} <span class="muted">— ${esc(plainWhy("", b.what))}</span></li>`).join("")}</ul></details>` : ""}
 </main></body></html>`;
 }
 

@@ -112,9 +112,14 @@ password prompt nothing shows; that's normal. Never paste the token anywhere els
 cd ~/Desktop/procol/prototype        && npm install
 cd ~/Desktop/procol/"procol test"    && npm install
 cd ~/Desktop/procol/procol-ui-tests  && npm install && npx playwright install chromium
+cd ~/Desktop/procol/agents           && npm install    # the agent's tool servers (procol, spine, browser)
 ```
 
 Keep the quotes around `"procol test"`.
+
+`.mcp.json` works on any machine as it is — it finds the checkout itself (git), so nothing in it needs editing.
+Interactive Claude sessions reach spine at port 4320 unless `SPINE_URL` is set; spine's own case agent always uses
+the port spine is running on.
 
 ---
 
