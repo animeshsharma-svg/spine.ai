@@ -1,0 +1,113 @@
+{
+ "meta": {
+  "caseId": "DRV-LI-018",
+  "title": "Corrected requisition descriptions remain separate in the RFX",
+  "group": "DRV-LI",
+  "sheet": "derived-rfx-line-items-must-preserve-their-own-c",
+  "compiledAt": "2026-11-24T13:41:39.304Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Modify line item description in purchase requisition before creating RFX",
+   "Log in as vendor to inspect line items before RFX is floated"
+  ],
+  "warnings": [
+   "starts from the PR one step at a time (Purchase Requisitions → Open → tick a PR → Purchase Items → Start New Project → rfq); dropped 5 step(s) that would open a blank event or replace the PR's items",
+   "added place_bid — the test is about bidding and no bid step was planned",
+   "starts from the PR one step at a time (Purchase Requisitions → Open → tick a PR → Purchase Items → Start New Project → rfq); dropped 5 step(s) that would open a blank event or replace the PR's items",
+   "added place_bid — the test is about bidding and no bid step was planned",
+   "can only test part of this — no step for: Modify line item description in purchase requisition before creating RFX; Log in as vendor to inspect line items before RFX is floated"
+  ],
+  "source": "llm",
+  "steps": 14,
+  "stepNames": [
+   "open_purchase_requisitions",
+   "pr_tab",
+   "select_pr",
+   "purchase_items",
+   "choose_stages",
+   "expect_pr_items",
+   "select_template",
+   "fill_sheet",
+   "set_title",
+   "set_schedule",
+   "invite_vendor",
+   "publish",
+   "expect_published",
+   "place_bid"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "Corrected requisition descriptions remain separate in the RFX",
+  "steps": [
+   {
+    "step": "open_purchase_requisitions"
+   },
+   {
+    "step": "pr_tab",
+    "args": {
+     "tab": "Open"
+    }
+   },
+   {
+    "step": "select_pr",
+    "args": {
+     "items": 2
+    }
+   },
+   {
+    "step": "purchase_items"
+   },
+   {
+    "step": "choose_stages",
+    "args": {
+     "stages": [
+      "rfq"
+     ]
+    }
+   },
+   {
+    "step": "expect_pr_items"
+   },
+   {
+    "step": "select_template"
+   },
+   {
+    "step": "fill_sheet"
+   },
+   {
+    "step": "set_title",
+    "args": {},
+    "note": "Set a title for the RFX"
+   },
+   {
+    "step": "set_schedule",
+    "args": {
+     "minutes": 30
+    },
+    "note": "Set schedule for the RFX"
+   },
+   {
+    "step": "invite_vendor",
+    "args": {
+     "count": 1
+    },
+    "note": "Invite Vendor A to the RFX"
+   },
+   {
+    "step": "publish",
+    "args": {},
+    "note": "Float / publish the RFX"
+   },
+   {
+    "step": "expect_published",
+    "args": {},
+    "note": "Assert RFX is successfully published"
+   },
+   {
+    "step": "place_bid"
+   }
+  ]
+ }
+}

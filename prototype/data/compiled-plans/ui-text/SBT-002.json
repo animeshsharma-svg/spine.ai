@@ -1,0 +1,109 @@
+{
+ "meta": {
+  "caseId": "SBT-002",
+  "title": "Stage-based ranks apply to awarding, bulk selection and each lot",
+  "sig": "f76e83fd382c",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T05:40:11.749Z",
+  "tier": "fast",
+  "coverage": "none",
+  "gaps": [
+   "Select DLF Hospitality: no QA company ID is provided for switching to that company.",
+   "Test tied L1 vendors across multiple items or lots: the fixed prepared event has only one vendor and one item.",
+   "Verify Select Rank One Products Only includes tied L1 products, splits their quantities without full-quantity duplication, and shows no incorrect non-L1 warning.",
+   "Verify rejection or withdrawal excludes a tied ranked bid from the draft proposal while retaining the other eligible allocations, then verify that proposal through submission and approval or activation."
+  ],
+  "warnings": [
+   "moved open_prepared to the front — every later step acts on that screen",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "cannot test this case yet — no step can observe: Select DLF Hospitality: no QA company ID is provided for switching to that company.; Test tied L1 vendors across multiple items or lots: the fixed prepared event has only one vendor and one item.; Verify Select Rank One Products Only includes tied L1 products, splits their quantities without full-quantity duplication, and shows no incorrect non-L1 warning.; Verify rejection or withdrawal excludes a tied ranked bid from the draft proposal while retaining the other eligible allocations, then verify that proposal through submission and approval or activation."
+  ],
+  "source": "llm",
+  "steps": 9,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "require_setting",
+   "open_master_qcs",
+   "expect_qcs_vendors",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "start_awarding",
+   "expect_navigated"
+  ],
+  "state": "proposal",
+  "screen": "summary",
+  "ms": 0
+ },
+ "plan": {
+  "title": "SBT-002 — Stage-based tie ranks in awarding",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "summary"
+    },
+    "note": "Open the fixed prepared proposal event without creating or replacing its data."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "use_stage_based_tie_ranking",
+     "value": "On"
+    },
+    "note": "Enable the requested stage-based ranking configuration."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "is_partial_awarding_enabled",
+     "value": "On"
+    },
+    "note": "Enable partial allocation as required by the case."
+   },
+   {
+    "step": "open_master_qcs",
+    "args": {},
+    "note": "Open and assert the available comparison grid rendered."
+   },
+   {
+    "step": "expect_qcs_vendors",
+    "args": {
+     "count": 1,
+     "realNames": true
+    },
+    "note": "Confirm the available fixture has only one vendor; this does not establish tied-rank coverage."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank",
+     "vendor": 1,
+     "number": 1
+    },
+    "note": "Check the sole bidder's baseline rank, not the unavailable tie scenario."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Overall Ranking",
+     "vendor": 1
+    },
+    "note": "Check that the available bidder's overall ranking is populated; independent lot ranking remains untested."
+   },
+   {
+    "step": "start_awarding",
+    "args": {},
+    "note": "Enter the existing draft's awarding flow."
+   },
+   {
+    "step": "expect_navigated",
+    "args": {
+     "path": "/awarding/"
+    },
+    "note": "Assert the awarding screen opens, without treating navigation as proof of tied-vendor allocation behavior."
+   }
+  ]
+ }
+}

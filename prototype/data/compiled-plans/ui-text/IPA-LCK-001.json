@@ -1,0 +1,92 @@
+{
+ "meta": {
+  "caseId": "IPA-LCK-001",
+  "title": "Re-open RFQ 1 is blocked",
+  "group": "IPA-LCK",
+  "sheet": "in-principle-approval",
+  "compiledAt": "2026-11-18T14:26:04.460Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The prepared approval fixture does not include asdf as an additional invited, non-quoting vendor."
+  ],
+  "warnings": [
+   "moved open_prepared to the front — every later step acts on that screen",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "can only test part of this — no step for: The prepared approval fixture does not include asdf as an additional invited, non-quoting vendor."
+  ],
+  "source": "llm",
+  "steps": 7,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "expect_api_value",
+   "go_to",
+   "remember",
+   "do_on_screen",
+   "expect_remembered"
+  ],
+  "state": "ipa_approved",
+  "screen": "summary",
+  "ms": 0
+ },
+ "plan": {
+  "title": "IPA-LCK-001 RFQ 1 reopening blocked",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "summary"
+    },
+    "note": "Open the already-approved project as its signed-in owner without raising approval again."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "in_principle_approval_price_recovery",
+     "value": "On"
+    },
+    "note": "Ensure the required company feature is enabled."
+   },
+   {
+    "step": "expect_api_value",
+    "args": {
+     "key": "rfq2Ref"
+    },
+    "note": "Confirm this project shows the RFQ 2 created by approval."
+   },
+   {
+    "step": "go_to",
+    "args": {
+     "screen": "stage",
+     "stage": "rfq"
+    },
+    "note": "Open the original RFQ round."
+   },
+   {
+    "step": "remember",
+    "args": {
+     "key": "originalRfqTab",
+     "role": "tab",
+     "name": "RFQ"
+    },
+    "note": "Record the original round's displayed tab state."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On RFQ 1, verify its tab has a lock icon and record its current status and line-item states; inspect the available reopening actions, including Reopen Line Items, and attempt each enabled reopening path. Verify reopening is blocked by hidden or disabled actions or by the message 'This RFQ is locked because of in-principle approval', and verify the round status and line-item states remain unchanged; stop back on RFQ 1."
+    },
+    "note": "Check the actual lock and accept only the case's permitted forms of refusal, rather than assuming which control presentation this build uses."
+   },
+   {
+    "step": "expect_remembered",
+    "args": {
+     "key": "originalRfqTab",
+     "same": true
+    },
+    "note": "Assert the original RFQ tab remains unchanged after the reopening checks."
+   }
+  ]
+ }
+}

@@ -1,0 +1,238 @@
+{
+ "meta": {
+  "caseId": "IPA-SUP-001",
+  "title": "Vendor never sees In-Principle Approval anywhere",
+  "group": "IPA-SUP",
+  "sheet": "in-principle-approval",
+  "compiledAt": "2026-11-18T12:18:45.357Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Inspect RFQ 1, supplier notifications and emails without confirmed navigation or inbox access, and verify absence of the actual approval remarks and approval-specific status across all requested supplier views.",
+   "unconfirmed label \"Rohan Mehta\" in an absence check (expect_text) — a name the product does not use is always absent, so this proves nothing until the label is confirmed",
+   "unconfirmed label \"Anita Rao\" in an absence check (expect_text) — a name the product does not use is always absent, so this proves nothing until the label is confirmed",
+   "unconfirmed label \"Approved value\" in an absence check (expect_text) — a name the product does not use is always absent, so this proves nothing until the label is confirmed"
+  ],
+  "warnings": [
+   "dropped expect_published — the API built this case's event; open_prepared opens its screen",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "dropped expect_published — the API built this case's event; open_prepared opens its screen",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "coverage partial: unconfirmed label \"Rohan Mehta\" in an absence check (expect_text) — a name the product does not use is always absent, so this proves nothing until the label is confirmed",
+   "coverage partial: unconfirmed label \"Anita Rao\" in an absence check (expect_text) — a name the product does not use is always absent, so this proves nothing until the label is confirmed",
+   "coverage partial: unconfirmed label \"Approved value\" in an absence check (expect_text) — a name the product does not use is always absent, so this proves nothing until the label is confirmed",
+   "can only test part of this — no step for: Inspect RFQ 1, supplier notifications and emails without confirmed navigation or inbox access, and verify absence of the actual approval remarks and approval-specific status across all requested supplier views."
+  ],
+  "source": "llm",
+  "steps": 23,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "set_schedule",
+   "publish",
+   "switch_portal",
+   "expect_text",
+   "expect_text",
+   "expect_text",
+   "expect_text",
+   "expect_text",
+   "vendor_open_event",
+   "expect_text",
+   "expect_text",
+   "expect_text",
+   "expect_text",
+   "expect_text",
+   "ask_tester",
+   "vendor_open_event",
+   "expect_text",
+   "expect_text",
+   "expect_text",
+   "expect_text",
+   "expect_text"
+  ],
+  "state": "ipa_approved",
+  "screen": "rfq2_draft",
+  "ms": 0
+ },
+ "plan": {
+  "title": "IPA-SUP-001: No approval information on supplier views",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "rfq2_draft"
+    },
+    "note": "Open the RFQ 2 draft created by the already-approved request."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "in_principle_approval_price_recovery",
+     "value": "On"
+    },
+    "note": "Enable the feature whose information must remain buyer-only."
+   },
+   {
+    "step": "set_schedule",
+    "args": {
+     "minutes": 20
+    },
+    "note": "Commit the required RFQ 2 bidding window."
+   },
+   {
+    "step": "publish",
+    "args": {},
+    "note": "Establish the case's published RFQ 2 prerequisite."
+   },
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "vendor",
+     "vendor": 1
+    },
+    "note": "Use the prepared QA vendor playing asd in a separate supplier session."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "In-Principle Approval",
+     "present": false
+    },
+    "note": "Check the supplier event list for the approval feature name."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Rohan Mehta",
+     "present": false
+    },
+    "note": "Check that the first approver is not disclosed."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Anita Rao",
+     "present": false
+    },
+    "note": "Check that the second approver is not disclosed."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Price Recovery",
+     "present": false
+    },
+    "note": "Check for the buyer-only price-recovery label."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Approved value",
+     "present": false
+    },
+    "note": "Check for disclosure of an approval-value label."
+   },
+   {
+    "step": "vendor_open_event",
+    "args": {
+     "overview": true
+    },
+    "note": "Open the prepared event's supplier details."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "In-Principle Approval",
+     "present": false
+    },
+    "note": "Check event details for the approval feature."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Rohan Mehta",
+     "present": false
+    },
+    "note": "Ensure event details do not name the first approver."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Anita Rao",
+     "present": false
+    },
+    "note": "Ensure event details do not name the second approver."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Price Recovery",
+     "present": false
+    },
+    "note": "Ensure event details do not expose price recovery."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Approved value",
+     "present": false
+    },
+    "note": "Ensure event details do not expose an approved-value label."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Inspect asd's RFQ 1, notifications and emails for approval leaks, and check all requested supplier views for the actual approval remarks and approval-specific status."
+    },
+    "note": "These inspections remain untested if assistance is skipped; absence of known labels alone does not prove them."
+   },
+   {
+    "step": "vendor_open_event",
+    "args": {
+     "stage": "pricing"
+    },
+    "note": "Open this prepared event's published RFQ 2 pricing round."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "In-Principle Approval",
+     "present": false
+    },
+    "note": "Ensure RFQ 2 does not expose the approval feature."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Rohan Mehta",
+     "present": false
+    },
+    "note": "Ensure RFQ 2 does not disclose the first approver."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Anita Rao",
+     "present": false
+    },
+    "note": "Ensure RFQ 2 does not disclose the second approver."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Price Recovery",
+     "present": false
+    },
+    "note": "Ensure RFQ 2 does not expose price recovery."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Approved value",
+     "present": false
+    },
+    "note": "Ensure RFQ 2 does not expose an approved-value label."
+   }
+  ]
+ }
+}

@@ -1,0 +1,55 @@
+{
+ "meta": {
+  "caseId": "SBT-052",
+  "title": "\"Reject Vendor\" from the Master QCS header",
+  "sig": "4d4681ef6703",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T07:34:14.954Z",
+  "tier": "fast",
+  "coverage": "none",
+  "gaps": [
+   "The fixed prepared event cannot supply the specified five submitted quotes from Demo1, Demo2, Demo3, Demo4 and Demo6 at ₹1,000, ₹1,000, ₹1,100, ₹1,100 and ₹1,300 respectively.",
+   "The prepared closed state does not establish that evaluation was also ended using End Evaluation Time.",
+   "Reject Demo2 using Reject Vendor in the Master QCS header and verify Demo2 is shown as rejected; Demo2 is not available in this fixture.",
+   "Verify both Rank and Overall Ranking recalculate without gaps to Demo1 L1, Demo3 and Demo4 L2, and Demo6 L3 after rejection."
+  ],
+  "warnings": [
+   "cannot test this case yet — no step can observe: The fixed prepared event cannot supply the specified five submitted quotes from Demo1, Demo2, Demo3, Demo4 and Demo6 at ₹1,000, ₹1,000, ₹1,100, ₹1,100 and ₹1,300 respectively.; The prepared closed state does not establish that evaluation was also ended using End Evaluation Time.; Reject Demo2 using Reject Vendor in the Master QCS header and verify Demo2 is shown as rejected; Demo2 is not available in this fixture.; Verify both Rank and Overall Ranking recalculate without gaps to Demo1 L1, Demo3 and Demo4 L2, and Demo6 L3 after rejection."
+  ],
+  "source": "llm",
+  "steps": 3,
+  "stepNames": [
+   "open_prepared",
+   "start_awarding",
+   "expect_navigated"
+  ],
+  "state": "closed",
+  "screen": "master_qcs",
+  "ms": 0
+ },
+ "plan": {
+  "title": "SBT-052 — Reject Vendor and recalculate tied ranks",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Open the required prepared closed RFQ without creating or substituting another event."
+   },
+   {
+    "step": "start_awarding",
+    "args": {},
+    "note": "Perform the case's first action on the available fixture; this does not test vendor rejection."
+   },
+   {
+    "step": "expect_navigated",
+    "args": {
+     "path": "/awarding/"
+    },
+    "note": "Verify entry into awarding only; the five-vendor rejection and ranking expectations remain untested."
+   }
+  ]
+ }
+}

@@ -1,0 +1,62 @@
+{
+ "meta": {
+  "caseId": "SBT-039",
+  "title": "Counter offer still pending when awarding starts",
+  "sig": "bf4dfae8cdc9",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T06:57:41.228Z",
+  "tier": "fast",
+  "coverage": "none",
+  "gaps": [
+   "Establish the required DLF Hospitality fixture: Item A, 10 Nos, Demo1–Demo4 and Demo6 with the five specified bids; the fixed prepared event has only one vendor and cannot receive those bids.",
+   "Establish the specified running 10-minute evaluation period and send Demo3 a ₹1,000 counter offer that remains pending through evaluation closure and the start of awarding.",
+   "Verify the five-vendor Rank and Overall Ranking rows show L1, L1, L2, L2, L3 using the original bids.",
+   "Attempt acceptance as Demo3 after evaluation ends, verify refusal, and compare both ranking rows before and after; Demo3 and its pending counter offer are absent from the prepared fixture."
+  ],
+  "warnings": [
+   "cannot test this case yet — no step can observe: Establish the required DLF Hospitality fixture: Item A, 10 Nos, Demo1–Demo4 and Demo6 with the five specified bids; the fixed prepared event has only one vendor and cannot receive those bids.; Establish the specified running 10-minute evaluation period and send Demo3 a ₹1,000 counter offer that remains pending through evaluation closure and the start of awarding.; Verify the five-vendor Rank and Overall Ranking rows show L1, L1, L2, L2, L3 using the original bids.; Attempt acceptance as Demo3 after evaluation ends, verify refusal, and compare both ranking rows before and after; Demo3 and its pending counter offer are absent from the prepared fixture."
+  ],
+  "source": "llm",
+  "steps": 4,
+  "stepNames": [
+   "open_prepared",
+   "open_master_qcs",
+   "expect_qcs_vendors",
+   "expect_qcs_ranks"
+  ],
+  "state": "closed",
+  "screen": "responses",
+  "ms": 0
+ },
+ "plan": {
+  "title": "SBT-039 Pending counter offer at awarding",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "responses"
+    },
+    "note": "Open the required fixed closed RFQ; do not replace it with a newly created event."
+   },
+   {
+    "step": "open_master_qcs",
+    "args": {},
+    "note": "Reach the comparison screen named in the case and assert that its grid renders."
+   },
+   {
+    "step": "expect_qcs_vendors",
+    "args": {
+     "count": 1,
+     "realNames": true
+    },
+    "note": "Check the available fixture's single vendor column, not the missing five-vendor scenario."
+   },
+   {
+    "step": "expect_qcs_ranks",
+    "args": {},
+    "note": "Check only the existing single-bid ranking baseline; this does not prove pending-counter-offer behavior, tied ranks, or late-acceptance refusal."
+   }
+  ]
+ }
+}

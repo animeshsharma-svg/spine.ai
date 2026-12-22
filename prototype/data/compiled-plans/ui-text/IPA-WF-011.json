@@ -1,0 +1,133 @@
+{
+ "meta": {
+  "caseId": "IPA-WF-011",
+  "title": "Bid Proposal workflows are not used for In-Principle Approval",
+  "group": "IPA-WF",
+  "sheet": "in-principle-approval",
+  "compiledAt": "2026-11-18T12:18:11.328Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The fixed prepared RFQ does not reproduce Project A's completed technical stage, fourth invited non-quoting vendor asdf, and exact DAB Hi-Media product and discount details.",
+   "unconfirmed label \"QA_Platform IPA 2-step\" (click) — not among the labels known from the app nor in the case",
+   "unconfirmed label \"Karthik Iyer\" in an absence check (expect_text) — a name the product does not use is always absent, so this proves nothing until the label is confirmed"
+  ],
+  "warnings": [
+   "moved open_prepared to the front — every later step acts on that screen",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "coverage partial: unconfirmed label \"QA_Platform IPA 2-step\" (click) — not among the labels known from the app nor in the case",
+   "coverage partial: unconfirmed label \"Karthik Iyer\" in an absence check (expect_text) — a name the product does not use is always absent, so this proves nothing until the label is confirmed",
+   "can only test part of this — no step for: The fixed prepared RFQ does not reproduce Project A's completed technical stage, fourth invited non-quoting vendor asdf, and exact DAB Hi-Media product and discount details."
+  ],
+  "source": "llm",
+  "steps": 11,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "do_on_screen",
+   "expect_navigated",
+   "click",
+   "expect_text",
+   "click",
+   "click",
+   "expect_text",
+   "expect_text",
+   "expect_text"
+  ],
+  "state": "closed_two_bids",
+  "screen": "master_qcs",
+  "ms": 0
+ },
+ "plan": {
+  "title": "IPA-WF-011: Separate approval workflow types",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Open the prepared closed RFQ as the already signed-in event owner."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "in_principle_approval_price_recovery",
+     "value": "On"
+    },
+    "note": "Enable the required feature before browser actions."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "In the buyer portal's approval workflow setup, ensure a Bid Proposal workflow with approver Karthik Iyer coexists with the In-Principle workflow QA_Platform IPA 2-step, with Rohan Mehta first and Anita Rao second, one day per step; preserve their separate workflow types and return to this event's Master QCS."
+    },
+    "note": "Establish the competing workflow types without substituting one for the other."
+   },
+   {
+    "step": "expect_navigated",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Confirm workflow setup returned to the event's comparison screen."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "In-Principle Approval"
+    },
+    "note": "Open the workflow-selection pop-up."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Select Approval Workflow",
+     "within": "dialog"
+    },
+    "note": "Verify the first page opened."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "QA_Platform IPA 2-step",
+     "within": "dialog"
+    },
+    "note": "Select the intended In-Principle workflow rather than accepting the default."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Next",
+     "within": "dialog"
+    },
+    "note": "Reach the second page where approvers are displayed."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Rohan Mehta",
+     "within": "dialog"
+    },
+    "note": "Check the first In-Principle approver is shown."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Anita Rao",
+     "within": "dialog"
+    },
+    "note": "Check the second In-Principle approver is shown."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Karthik Iyer",
+     "present": false,
+     "within": "dialog"
+    },
+    "note": "Verify the Bid Proposal approver does not leak into In-Principle Approval."
+   }
+  ]
+ }
+}

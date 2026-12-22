@@ -1,0 +1,75 @@
+{
+ "meta": {
+  "caseId": "SBT-017",
+  "title": "During evaluation time ties still show L2, L2",
+  "sig": "aa4b4e69c50c",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T06:11:18.920Z",
+  "tier": "fast",
+  "coverage": "none",
+  "gaps": [
+   "The prepared event cannot reproduce the five bids from Demo1, Demo2, Demo3, Demo4, and Demo6 at ₹1,000, ₹1,000, ₹1,100, ₹1,100, and ₹1,300 for Item A.",
+   "The fixed closed state cannot exercise End Submission Time and confirmation or establish that the checks occur within the 10-minute evaluation window.",
+   "The prepared event does not establish the required DLF Hospitality tenant context.",
+   "With only one bidder, the expected L2, L2, L3, L3, L4 ranks cannot be verified on RFQ responses, Master QCS Rank, or Overall Ranking."
+  ],
+  "warnings": [
+   "cannot test this case yet — no step can observe: The prepared event cannot reproduce the five bids from Demo1, Demo2, Demo3, Demo4, and Demo6 at ₹1,000, ₹1,000, ₹1,100, ₹1,100, and ₹1,300 for Item A.; The fixed closed state cannot exercise End Submission Time and confirmation or establish that the checks occur within the 10-minute evaluation window.; The prepared event does not establish the required DLF Hospitality tenant context.; With only one bidder, the expected L2, L2, L3, L3, L4 ranks cannot be verified on RFQ responses, Master QCS Rank, or Overall Ranking."
+  ],
+  "source": "llm",
+  "steps": 5,
+  "stepNames": [
+   "open_prepared",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "go_to",
+   "expect_responses"
+  ],
+  "state": "closed",
+  "screen": "master_qcs",
+  "ms": 0
+ },
+ "plan": {
+  "title": "SBT-017 — Tied ranks during evaluation",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Open the required prepared event without creating or changing its fixed state."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank"
+    },
+    "note": "Check that the available bidder's Rank cell is populated; this does not verify tied ranks."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Overall Ranking"
+    },
+    "note": "Inspect the available overall-ranking cell, reporting the matched row; this cannot establish the five-vendor result."
+   },
+   {
+    "step": "go_to",
+    "args": {
+     "screen": "stage",
+     "stage": "rfq"
+    },
+    "note": "Reach the RFQ whose responses the case asks the buyer to inspect."
+   },
+   {
+    "step": "expect_responses",
+    "args": {
+     "count": 1,
+     "stage": "rfq"
+    },
+    "note": "Verify the prepared event's sole response is rendered, not the unavailable tied-rank expectation."
+   }
+  ]
+ }
+}

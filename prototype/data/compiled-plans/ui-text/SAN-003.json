@@ -1,0 +1,65 @@
+{
+ "meta": {
+  "caseId": "SAN-003",
+  "title": "Change Unit Name after selecting a Legal Entity",
+  "sig": "cb9fbe045e70",
+  "group": "SAN",
+  "sheet": "session-s-mxoeuam075f1",
+  "compiledAt": "2026-12-15T09:21:59.658Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [],
+  "source": "llm",
+  "steps": 5,
+  "stepNames": [
+   "select",
+   "do_on_screen",
+   "expect_disabled",
+   "do_on_screen",
+   "expect_enabled"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "SAN-003 — Reset Legal Entity when Unit changes",
+  "steps": [
+   {
+    "step": "select",
+    "args": {
+     "label": "Unit Name",
+     "option": "The Lodhi"
+    },
+    "note": "Choose the example unit with a mapped Legal Entity."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On the current PO form, select a Legal Entity mapped to The Lodhi, then change Unit Name to a different unit that does not map to that entity; verify that Legal Entity is empty and helper text explains its disabled state, and stop on that form."
+    },
+    "note": "Exercise the dependency using actual available mappings and verify the invalid value is cleared with explanatory helper text."
+   },
+   {
+    "step": "expect_disabled",
+    "args": {
+     "control": "Legal Entity"
+    },
+    "note": "Assert the dependent field is disabled after its previous selection becomes invalid."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On the current PO form, follow the dependent dropdown's helper guidance to select a valid Legal Entity for the new Unit Name; verify that only entities mapped to the new unit are selectable, the previous invalid entity is not selectable, and the new selection is retained."
+    },
+    "note": "Check option eligibility and complete the replacement selection without assuming unnamed legal entities."
+   },
+   {
+    "step": "expect_enabled",
+    "args": {
+     "control": "Legal Entity"
+    },
+    "note": "Assert the Legal Entity control is enabled for the valid replacement selection."
+   }
+  ]
+ }
+}

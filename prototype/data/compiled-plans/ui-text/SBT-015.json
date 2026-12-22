@@ -1,0 +1,55 @@
+{
+ "meta": {
+  "caseId": "SBT-015",
+  "title": "A vendor revises to break the tie while live",
+  "sig": "6efe6d47c316",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T06:10:35.570Z",
+  "tier": "fast",
+  "coverage": "none",
+  "gaps": [
+   "Revise Demo2's quote to ₹990 while bidding is live: the prepared RFQ is already closed and its state is fixed.",
+   "Establish the five specified vendor quotes and verify Demo2 L1, Demo1 L2, Demo3 L3, Demo4 L3 and Demo6 L4: the prepared event contains only one vendor and one bid.",
+   "Establish the requested DLF Hospitality context, Item A in Nos and 10-minute evaluation period: these are not guaranteed by the fixed prepared state, and no QA company ID is supplied."
+  ],
+  "warnings": [
+   "cannot test this case yet — no step can observe: Revise Demo2's quote to ₹990 while bidding is live: the prepared RFQ is already closed and its state is fixed.; Establish the five specified vendor quotes and verify Demo2 L1, Demo1 L2, Demo3 L3, Demo4 L3 and Demo6 L4: the prepared event contains only one vendor and one bid.; Establish the requested DLF Hospitality context, Item A in Nos and 10-minute evaluation period: these are not guaranteed by the fixed prepared state, and no QA company ID is supplied."
+  ],
+  "source": "llm",
+  "steps": 3,
+  "stepNames": [
+   "open_prepared",
+   "open_master_qcs",
+   "expect_qcs_cell"
+  ],
+  "state": "closed",
+  "screen": "responses",
+  "ms": 0
+ },
+ "plan": {
+  "title": "SBT-015 — Live revision breaks the best-price tie",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "responses"
+    },
+    "note": "Open the required prepared RFQ; it is not the requested live five-vendor scenario."
+   },
+   {
+    "step": "open_master_qcs",
+    "args": {},
+    "note": "Inspect the available buyer comparison grid and assert it rendered."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank",
+     "vendor": 1
+    },
+    "note": "Check only that the existing vendor's rank is populated; this does not verify a revision or the requested tie-breaking ranks."
+   }
+  ]
+ }
+}

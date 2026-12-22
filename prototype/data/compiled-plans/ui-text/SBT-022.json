@@ -1,0 +1,66 @@
+{
+ "meta": {
+  "caseId": "SBT-022",
+  "title": "Start Awarding turns the tie into L1, L1",
+  "sig": "81962c8dd99f",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T06:20:58.917Z",
+  "tier": "fast",
+  "coverage": "none",
+  "gaps": [
+   "The fixed prepared event cannot supply Demo1, Demo2, Demo3, Demo4 and Demo6 with respective quotes of ₹1,000, ₹1,000, ₹1,100, ₹1,100 and ₹1,300 for Item A, 10 Nos.",
+   "Without those five quotes, neither the Rank nor Overall Ranking row can be checked for L1, L1, L2, L2, L3, the absence of L4, or dense ranking with no skipped number.",
+   "The prepared closed state does not establish that evaluation was also ended using End Evaluation Time before awarding started."
+  ],
+  "warnings": [
+   "cannot test this case yet — no step can observe: The fixed prepared event cannot supply Demo1, Demo2, Demo3, Demo4 and Demo6 with respective quotes of ₹1,000, ₹1,000, ₹1,100, ₹1,100 and ₹1,300 for Item A, 10 Nos.; Without those five quotes, neither the Rank nor Overall Ranking row can be checked for L1, L1, L2, L2, L3, the absence of L4, or dense ranking with no skipped number.; The prepared closed state does not establish that evaluation was also ended using End Evaluation Time before awarding started."
+  ],
+  "source": "llm",
+  "steps": 5,
+  "stepNames": [
+   "open_prepared",
+   "start_awarding",
+   "expect_navigated",
+   "open_master_qcs",
+   "expect_qcs_ranks"
+  ],
+  "state": "closed",
+  "screen": "master_qcs",
+  "ms": 0
+ },
+ "plan": {
+  "title": "SBT-022 — Dense tie ranks after Start Awarding",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Open the fixed closed RFQ; it contains only one bidding vendor."
+   },
+   {
+    "step": "start_awarding",
+    "args": {},
+    "note": "Perform the case's Start Awarding action."
+   },
+   {
+    "step": "expect_navigated",
+    "args": {
+     "path": "/awarding/"
+    },
+    "note": "Assert that Start Awarding opened the awarding screen."
+   },
+   {
+    "step": "open_master_qcs",
+    "args": {},
+    "note": "Return to Master QCS and assert that its comparison grid renders."
+   },
+   {
+    "step": "expect_qcs_ranks",
+    "args": {},
+    "note": "Check only the available vendor's Rank 1; this does not verify tie handling or Overall Ranking."
+   }
+  ]
+ }
+}

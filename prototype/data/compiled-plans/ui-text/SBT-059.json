@@ -1,0 +1,257 @@
+{
+ "meta": {
+  "caseId": "SBT-059",
+  "title": "Tie created by loading factor",
+  "sig": "e9ff80fb7441",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T08:30:53.734Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [
+   "moved open_create to the front — the steps before it had no create screen to act on",
+   "invite_vendor now names Demo1, Demo3 — a later step expects that vendor on the event",
+   "set_schedule now uses a 3-minute window — close_event waits for the window to lapse when the tenant offers no force-end",
+   "moved open_create to the front — the steps before it had no create screen to act on",
+   "invite_vendor now names Demo1, Demo3 — a later step expects that vendor on the event",
+   "set_schedule now uses a 3-minute window — close_event waits for the window to lapse when the tenant offers no force-end"
+  ],
+  "source": "llm",
+  "steps": 27,
+  "stepNames": [
+   "open_create",
+   "require_setting",
+   "compose_stages",
+   "set_title",
+   "select_template",
+   "add_line_items",
+   "fill_sheet",
+   "set_schedule",
+   "do_on_screen",
+   "invite_vendor",
+   "publish",
+   "expect_published",
+   "open_participants",
+   "do_on_screen",
+   "place_bid",
+   "expect_bid_submitted",
+   "place_bid",
+   "expect_bid_submitted",
+   "close_event",
+   "do_on_screen",
+   "open_master_qcs",
+   "start_awarding",
+   "open_master_qcs",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "expect_qcs_cell"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "SBT-059 Loading-factor tie ranks both vendors L1",
+  "steps": [
+   {
+    "step": "open_create",
+    "args": {
+     "path": "erfx"
+    },
+    "note": "Open a new project in the DLF QA buyer session."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "phrase": "loading factor",
+     "value": "On"
+    },
+    "note": "Ensure the required loading-factor capability is enabled."
+   },
+   {
+    "step": "compose_stages",
+    "args": {
+     "stages": [
+      "rfq"
+     ]
+    },
+    "note": "Use an RFQ for the quoted prices and subsequent awarding."
+   },
+   {
+    "step": "set_title",
+    "args": {},
+    "note": "Give the test project a unique title."
+   },
+   {
+    "step": "select_template",
+    "args": {},
+    "note": "Apply a pricing template before adding the product."
+   },
+   {
+    "step": "add_line_items",
+    "args": {
+     "count": 1,
+     "quantity": "1"
+    },
+    "note": "Use one unit so the quoted prices are also the line totals."
+   },
+   {
+    "step": "fill_sheet",
+    "args": {},
+    "note": "Complete the required buyer pricing fields."
+   },
+   {
+    "step": "set_schedule",
+    "args": {
+     "minutes": 3
+    },
+    "note": "Commit the bidding schedule."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On the RFQ create screen, ensure the schedule includes an evaluation window after submission and save it; stop on the create screen with the saved schedule."
+    },
+    "note": "An evaluation window is needed to exercise ending evaluation explicitly."
+   },
+   {
+    "step": "invite_vendor",
+    "args": {
+     "vendors": [
+      "Demo1",
+      "Demo2",
+      "Demo3",
+      "Demo4",
+      "Demo6"
+     ],
+     "names": [
+      "Demo1",
+      "Demo3"
+     ]
+    },
+    "note": "Use the case's DLF test audience; only Demo1 and Demo3 will quote."
+   },
+   {
+    "step": "publish",
+    "args": {},
+    "note": "Publish the completed event."
+   },
+   {
+    "step": "expect_published",
+    "args": {},
+    "note": "Confirm the project was actually published."
+   },
+   {
+    "step": "open_participants",
+    "args": {},
+    "note": "Reach the published event's vendor configuration."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Set and save a positive 10% loading factor for Demo1 only, leaving Demo3 without loading; reopen the saved vendor loading configuration and verify those values."
+    },
+    "note": "Configure the adjustment that must turn the unequal quotes into a tie."
+   },
+   {
+    "step": "place_bid",
+    "args": {
+     "vendor": "Demo1",
+     "price": 1000
+    },
+    "note": "Submit V1's unadjusted ₹1,000 quote."
+   },
+   {
+    "step": "expect_bid_submitted",
+    "args": {},
+    "note": "Confirm Demo1's quote was accepted."
+   },
+   {
+    "step": "place_bid",
+    "args": {
+     "vendor": "Demo3",
+     "price": 1100
+    },
+    "note": "Submit V3's ₹1,100 quote without loading."
+   },
+   {
+    "step": "expect_bid_submitted",
+    "args": {},
+    "note": "Confirm Demo3's quote was accepted."
+   },
+   {
+    "step": "close_event",
+    "args": {},
+    "note": "End submission through the product's force-end flow."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the RFQ Settings, choose End Evaluation Time and confirm; stop on the event page after evaluation has ended."
+    },
+    "note": "Follow the case's explicit evaluation-end action before awarding."
+   },
+   {
+    "step": "open_master_qcs",
+    "args": {
+     "vendors": [
+      "Demo1",
+      "Demo3"
+     ]
+    },
+    "note": "Confirm both submitted vendors appear in the comparison."
+   },
+   {
+    "step": "start_awarding",
+    "args": {},
+    "note": "Enter awarding without allocating or submitting an award."
+   },
+   {
+    "step": "open_master_qcs",
+    "args": {
+     "vendors": [
+      "Demo1",
+      "Demo3"
+     ]
+    },
+    "note": "Read Master QCS after entering the awarding flow."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank",
+     "vendor": "Demo1",
+     "number": 1
+    },
+    "note": "Demo1's loaded ₹1,100 total must share the best rank."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank",
+     "vendor": "Demo3",
+     "number": 1
+    },
+    "note": "Demo3 must share that best rank rather than lose the tie."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Overall Ranking",
+     "vendor": "Demo1",
+     "equals": "L1"
+    },
+    "note": "Assert the explicitly required awarding classification for V1."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Overall Ranking",
+     "vendor": "Demo3",
+     "equals": "L1"
+    },
+    "note": "Assert both tied best vendors are L1, not non-L1."
+   }
+  ]
+ }
+}

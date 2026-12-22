@@ -1,0 +1,106 @@
+{
+ "meta": {
+  "caseId": "IPA-APR-022",
+  "title": "Shows as its own type in the Approvals list",
+  "group": "IPA-APR",
+  "sheet": "in-principle-approval",
+  "compiledAt": "2026-11-18T13:26:22.527Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The fixed prepared fixture does not establish the completed technical stage or the fourth non-quoting vendor asdf required by the stated test data."
+  ],
+  "warnings": [
+   "moved open_prepared to the front — every later step acts on that screen",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "can only test part of this — no step for: The fixed prepared fixture does not establish the completed technical stage or the fourth non-quoting vendor asdf required by the stated test data."
+  ],
+  "source": "llm",
+  "steps": 9,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "act_as",
+   "do_on_screen",
+   "expect_options",
+   "do_on_screen",
+   "expect_api_value",
+   "do_on_screen",
+   "expect_navigated"
+  ],
+  "state": "ipa_pending",
+  "screen": "summary",
+  "ms": 0
+ },
+ "plan": {
+  "title": "IPA-APR-022 — Approval list type and navigation",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "summary"
+    },
+    "note": "Open the already-pending request's event without raising another approval."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "in_principle_approval_price_recovery",
+     "value": "On"
+    },
+    "note": "Enable the required company feature before running the case."
+   },
+   {
+    "step": "act_as",
+    "args": {
+     "who": "Rohan Mehta"
+    },
+    "note": "Inspect the approval inbox as the pending first-step approver."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the Approvals page and open its approval-type filter; stop with the type options visible."
+    },
+    "note": "Reach the actual list filter without guessing its control label or route."
+   },
+   {
+    "step": "expect_options",
+    "args": {
+     "options": [
+      "In-Principle Approval"
+     ]
+    },
+    "note": "Assert that In-Principle Approval is offered as its own filter type."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Filter the Approvals list to In-Principle Approval and locate this prepared event's pending request; verify its row or card labels its type In-Principle Approval rather than Bid Proposal, and stop with that item visible."
+    },
+    "note": "Check the specific pending item's classification, not merely the filter's text."
+   },
+   {
+    "step": "expect_api_value",
+    "args": {
+     "key": "title"
+    },
+    "note": "Assert that the filtered list contains this prepared event rather than an unrelated approval."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Click this prepared event's pending In-Principle Approval row or card in the Approvals list; stop on the approval page it opens."
+    },
+    "note": "Exercise list-to-request navigation instead of navigating directly to the expected URL."
+   },
+   {
+    "step": "expect_navigated",
+    "args": {
+     "path": "{ipaApprovalPath}"
+    },
+    "note": "Assert that the item opens this request's In-Principle approval page."
+   }
+  ]
+ }
+}

@@ -1,0 +1,61 @@
+{
+ "meta": {
+  "caseId": "SBT-070",
+  "title": "Approved quotation report: before and during awarding",
+  "sig": "2cfca66244b7",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T09:19:06.580Z",
+  "tier": "fast",
+  "coverage": "none",
+  "gaps": [
+   "The prepared event has one vendor, not Demo1, Demo2, Demo3, Demo4 and Demo6 with the specified five quotes; it cannot test the expected L2/L2/L3/L3/L4 to L1/L1/L2/L2/L3 transition.",
+   "The prepared state guarantees closed bidding but does not establish that evaluation was ended using End Evaluation Time.",
+   "No catalog assertion checks the Approved quotation workbooks' L1 marks and cell highlights."
+  ],
+  "warnings": [
+   "resolved: “The catalog's QCS report comparison does not establish that the downloaded file is the Approved quotation report, or com” — expect_report_matches_qcs downloads the Master QCS report and compares every grid row, vendor by vendor, with the file",
+   "cannot test this case yet — no step can observe: The prepared event has one vendor, not Demo1, Demo2, Demo3, Demo4 and Demo6 with the specified five quotes; it cannot test the expected L2/L2/L3/L3/L4 to L1/L1/L2/L2/L3 transition.; The prepared state guarantees closed bidding but does not establish that evaluation was ended using End Evaluation Time.; No catalog assertion checks the Approved quotation workbooks' L1 marks and cell highlights."
+  ],
+  "source": "llm",
+  "steps": 4,
+  "stepNames": [
+   "open_prepared",
+   "expect_report_matches_qcs",
+   "start_awarding",
+   "expect_navigated"
+  ],
+  "state": "closed",
+  "screen": "master_qcs",
+  "ms": 0
+ },
+ "plan": {
+  "title": "Approved quotation report before and during awarding",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Open the required prepared closed RFQ before starting awarding."
+   },
+   {
+    "step": "expect_report_matches_qcs",
+    "args": {},
+    "note": "Check the supported QCS workbook against the current grid; this is adjacent coverage, not proof of the specified Approved quotation report or five-vendor ranking."
+   },
+   {
+    "step": "start_awarding",
+    "args": {},
+    "note": "Perform the case's supported transition into awarding."
+   },
+   {
+    "step": "expect_navigated",
+    "args": {
+     "path": "/awarding/"
+    },
+    "note": "Assert that awarding opened without claiming the unobservable report contents were verified."
+   }
+  ]
+ }
+}

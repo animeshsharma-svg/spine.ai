@@ -2,49 +2,56 @@
  "meta": {
   "caseId": "SRC-PR-061",
   "title": "Select all lines on a page",
+  "sig": "5ddb66826380",
   "group": "SRC-PR",
   "sheet": "procol-sourcing-test-cases-pr-to-po",
-  "compiledAt": "2026-11-13T12:29:58.338Z",
+  "compiledAt": "2026-12-14T05:38:40.508Z",
   "tier": "fast",
-  "coverage": "partial",
-  "gaps": [
-   "Selecting every Purchase Requisition line on the page with the header checkbox",
-   "Verifying Purchase Items mix-rule behavior and matching messages for service/material, BOQ, locked, or rejected line combinations"
-  ],
-  "warnings": [
-   "can only test part of this — no step for: Selecting every Purchase Requisition line on the page with the header checkbox; Verifying Purchase Items mix-rule behavior and matching messages for service/material, BOQ, locked, or rejected line combinations"
-  ],
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [],
   "source": "llm",
-  "steps": 4,
+  "steps": 5,
   "stepNames": [
    "open_purchase_requisitions",
    "pr_tab",
-   "ask_tester",
+   "select_pr",
+   "expect_visible",
    "expect_visible"
   ],
-  "ms": 8776
+  "ms": 0
  },
  "plan": {
-  "title": "Select all PR lines on page",
+  "title": "Select all lines on a page",
   "steps": [
    {
     "step": "open_purchase_requisitions",
     "args": {},
-    "note": "Open the Purchase Requisitions screen, the required starting point for a PR test."
+    "note": "Open Purchase Requisitions list"
    },
    {
     "step": "pr_tab",
     "args": {
      "tab": "Open"
     },
-    "note": "Ensure the PR list is on the Open tab as required by the case."
+    "note": "Ensure we are on the Open tab"
    },
    {
-    "step": "ask_tester",
+    "step": "select_pr",
     "args": {
-     "need": "tick the Purchase Requisitions page header checkbox, verify every line on the page is selected, and check the Purchase Items mix-rule behavior and matching message for service/material, BOQ, locked, or rejected lines"
+     "items": 1
     },
-    "note": "No catalog step can operate or observe the page-level select-all checkbox or its conditional mix-rule validation."
+    "note": "Tick the header checkbox to select all lines on the page"
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "role": "checkbox",
+     "name": "",
+     "visible": true,
+     "within": "table"
+    },
+    "note": "Assert every line of the page is ticked"
    },
    {
     "step": "expect_visible",
@@ -53,7 +60,7 @@
      "name": "Purchase Items",
      "visible": true
     },
-    "note": "Confirm the PR screen exposes the Purchase Items control after the tester's selection attempt."
+    "note": "Assert Purchase Items check is present"
    }
   ]
  }

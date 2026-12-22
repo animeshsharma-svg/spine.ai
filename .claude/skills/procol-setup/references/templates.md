@@ -36,7 +36,16 @@ How to do it            copy = `POST /templates/:id/duplicate` — **support con
 Needs a yes?            a console session (→ `console.md`); none for our own copy afterwards
 Put back                delete the copy after the case
 Traps                   duplicate from a client-app session → 401 AND that session is signed out; an inactive template cannot be re-activated (update finds only active ones); names are unique per company (422 code 8)
-Code                    none yet
+Code                    the template_* tools are specced in docs/Handover_to_terminal_2026-12-16_template-crud.md (not built yet); until then `agents/recipes/template-crud.md` (record-then-copy with a request helper)
+
+### A multi-select column (Allow multiple selections)
+When a case needs it    multi-select dropdown cases (#18807): buyer / vendor picks, type lock, dependent dropdowns
+Where it lives          a Dropdown column's "Allow multiple selections" switch → `input_type: "multi_select"`
+How to do it            screen: Add Column > Dropdown > pick a list > switch On > Publish; request: copy a screen-made body and set `input_type` (recipe `agents/recipes/template-crud.md`)
+Needs a yes?            new company lists ("Create new options list") — they cannot be deleted from the builder; ask first. Switching a list option OFF is one-way by request — ask first, our own list only
+Put back                delete our QA templates (not used by events); lists stay, and so do options switched off
+Traps                   type lock once ANY event (drafts too) uses the template; float_value/autofill refused on a new multi-select; the list picker never makes a dependent link; the builder clears Float Value + Autofill itself when the switch goes On (the server refusal only shows through Update with them kept); option labels can end in a space — match with contains; an event-level (Global Sheet) vendor multi-select crashed Responses on the 16 Dec preview (MSD-B02, fixed on the 17 Dec retest — keep it as a regression check); the buyer fills Global Sheet Creator fields only with `allow_creator_input_in_global_components` On
+Code                    none yet (see the handover above); recipes `agents/recipes/template-crud.md` and, for the event / quote / counter-offer screens, `agents/recipes/event-screens-bid-counter-offer.md`
 
 ### PO forms on the award
 When a case needs it    "Generate PO from the PO form", "PO form fields", award → proposal → PO form cases

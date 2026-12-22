@@ -1,0 +1,180 @@
+{
+ "meta": {
+  "caseId": "IPA-SUB-003",
+  "title": "Two users raising it at the same time — only one succeeds",
+  "group": "IPA-SUB",
+  "sheet": "in-principle-approval",
+  "compiledAt": "2026-11-18T13:12:31.620Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Submit the two users' prepared dialogs concurrently; catalog actions execute sequentially.",
+   "The fixed prepared RFQ does not establish the completed technical stage, the exact DAB Hi-Media product and discount breakdown, or both requested non-quoting invitees.",
+   "unconfirmed label \"QA_Platform IPA 2-step\" (click) — not among the labels known from the app nor in the case"
+  ],
+  "warnings": [
+   "moved open_prepared to the front — every later step acts on that screen",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "coverage partial: unconfirmed label \"QA_Platform IPA 2-step\" (click) — not among the labels known from the app nor in the case",
+   "can only test part of this — no step for: Submit the two users' prepared dialogs concurrently; catalog actions execute sequentially.; The fixed prepared RFQ does not establish the completed technical stage, the exact DAB Hi-Media product and discount breakdown, or both requested non-quoting invitees."
+  ],
+  "source": "llm",
+  "steps": 17,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "click",
+   "click",
+   "click",
+   "do_on_screen",
+   "expect_enabled",
+   "act_as",
+   "click",
+   "click",
+   "click",
+   "do_on_screen",
+   "expect_enabled",
+   "ask_tester",
+   "expect_message",
+   "do_on_screen",
+   "expect_table"
+  ],
+  "state": "closed_two_bids",
+  "screen": "master_qcs",
+  "ms": 0
+ },
+ "plan": {
+  "title": "IPA concurrent submission guard",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Open the owner's Master QCS on the closed, unawarded RFQ."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "in_principle_approval_price_recovery",
+     "value": "On"
+    },
+    "note": "Enable the required feature before accessing the prepared event."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "In-Principle Approval"
+    },
+    "note": "Open the owner's submission pop-up."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "QA_Platform IPA 2-step",
+     "within": "dialog"
+    },
+    "note": "Choose the workflow assigned to Rohan Mehta and Anita Rao."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Next",
+     "within": "dialog"
+    },
+    "note": "Reach the submission page before preparing the second session."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Complete any required Closing Remarks without submitting; leave the owner's Submit for In-Principle Approval dialog ready to submit."
+    },
+    "note": "Avoid an unrelated required-field refusal during the race."
+   },
+   {
+    "step": "expect_enabled",
+    "args": {
+     "control": "Submit"
+    },
+    "note": "Confirm the owner's submission is ready."
+   },
+   {
+    "step": "act_as",
+    "args": {
+     "who": "Karthik Iyer"
+    },
+    "note": "Open the collaborator's separate session on the same project."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "In-Principle Approval"
+    },
+    "note": "Open the collaborator's pop-up while the owner's remains pending."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "QA_Platform IPA 2-step",
+     "within": "dialog"
+    },
+    "note": "Select the same approval workflow."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Next",
+     "within": "dialog"
+    },
+    "note": "Reach the collaborator's submission page."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Complete any required Closing Remarks without submitting; leave Karthik Iyer's Submit for In-Principle Approval dialog ready to submit."
+    },
+    "note": "Prepare the second valid submission without triggering it prematurely."
+   },
+   {
+    "step": "expect_enabled",
+    "args": {
+     "control": "Submit"
+    },
+    "note": "Confirm both users have a submit-ready dialog."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Submit the owner's and Karthik Iyer's prepared dialogs concurrently and leave the refused user's session active."
+    },
+    "note": "Sequential catalog clicks cannot establish the requested race."
+   },
+   {
+    "step": "expect_message",
+    "args": {
+     "kind": "any",
+     "text": "In-principle approval is not allowed:"
+    },
+    "note": "Assert the losing submission received the specified refusal."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Inspect the refused user's full message and verify a nonempty reason follows 'In-principle approval is not allowed:'; record a wording bug if the reason exposes an internal code word such as 'pending', then open Approvals and filter to this project's In-Principle Approval records, ending on the records table."
+    },
+    "note": "Check the reason without treating the known wording defect as acceptable, then isolate the records needed for the duplicate check."
+   },
+   {
+    "step": "expect_table",
+    "args": {
+     "rows": 1
+    },
+    "note": "Assert that exactly one In-Principle Approval was created for this project."
+   }
+  ]
+ }
+}

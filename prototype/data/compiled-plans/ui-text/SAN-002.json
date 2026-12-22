@@ -1,0 +1,92 @@
+{
+ "meta": {
+  "caseId": "SAN-002",
+  "title": "Create PO with custom routing fields and see matched workflow",
+  "sig": "5975aee53bc6",
+  "group": "SAN",
+  "sheet": "session-s-mxoeuam075f1",
+  "compiledAt": "2026-12-15T09:11:49.819Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [
+   "\"On the PO form, verify Form Type is populated and Unit Name matches th…\" is the fill_required step (the mandatory boxes, valid values), not a part worked out on screen",
+   "\"On the PO form, verify Form Type is populated and Unit Name matches th…\" is the fill_required step (the mandatory boxes, valid values), not a part worked out on screen"
+  ],
+  "source": "llm",
+  "steps": 9,
+  "stepNames": [
+   "open_purchase_requisitions",
+   "pr_tab",
+   "open_pr",
+   "select_pr",
+   "click",
+   "click",
+   "expect_disabled",
+   "fill_required",
+   "expect_disabled"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "SAN-002 PO custom-field routing",
+  "steps": [
+   {
+    "step": "open_purchase_requisitions",
+    "args": {},
+    "note": "Use the already signed-in QA buyer."
+   },
+   {
+    "step": "pr_tab",
+    "args": {
+     "tab": "Open"
+    },
+    "note": "Find a PR with open line items."
+   },
+   {
+    "step": "open_pr",
+    "args": {},
+    "note": "Open an accessible PR's own page."
+   },
+   {
+    "step": "select_pr",
+    "args": {},
+    "note": "Select an open line item for direct PO creation."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Purchase Items"
+    },
+    "note": "Open the PR detail page's purchasing menu."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "menuitem",
+     "name": "Create PO"
+    },
+    "note": "Enter the PO creation form, not an event creation flow."
+   },
+   {
+    "step": "expect_disabled",
+    "args": {
+     "control": "Form Type"
+    },
+    "note": "Assert that Form Type cannot be edited."
+   },
+   {
+    "step": "fill_required",
+    "args": {}
+   },
+   {
+    "step": "expect_disabled",
+    "args": {
+     "control": "Form Type"
+    },
+    "note": "Confirm Form Type remains non-editable on the completed, routing-matched PO form."
+   }
+  ]
+ }
+}

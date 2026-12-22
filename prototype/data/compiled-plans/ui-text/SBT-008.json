@@ -1,0 +1,151 @@
+{
+ "meta": {
+  "caseId": "SBT-008",
+  "title": "Buyer login on DLF Hospitality",
+  "sig": "067ff37b6d49",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T05:43:35.759Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Authenticate on DLF Hospitality using the approved DLF QA buyer login from procol-ui-tests/.auth/dlf.json or supplied by Animesh; no catalog step loads that login file or selects DLF without a company ID."
+  ],
+  "warnings": [
+   "moved open_create to the front — the steps before it had no create screen to act on",
+   "set_schedule now uses a 3-minute window — close_event waits for the window to lapse when the tenant offers no force-end",
+   "moved open_create to the front — the steps before it had no create screen to act on",
+   "set_schedule now uses a 3-minute window — close_event waits for the window to lapse when the tenant offers no force-end",
+   "can only test part of this — no step for: Authenticate on DLF Hospitality using the approved DLF QA buyer login from procol-ui-tests/.auth/dlf.json or supplied by Animesh; no catalog step loads that login file or selects DLF without a company ID."
+  ],
+  "source": "llm",
+  "steps": 17,
+  "stepNames": [
+   "open_create",
+   "ask_tester",
+   "compose_stages",
+   "set_title",
+   "select_template",
+   "add_line_items",
+   "fill_sheet",
+   "set_schedule",
+   "invite_vendor",
+   "publish",
+   "expect_published",
+   "place_bid",
+   "expect_bid_submitted",
+   "close_event",
+   "open_master_qcs",
+   "start_awarding",
+   "expect_visible"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "SBT-008 — DLF QA buyer sourcing access",
+  "steps": [
+   {
+    "step": "open_create",
+    "args": {
+     "path": "erfx"
+    },
+    "note": "Open RFQ creation in the authenticated buyer session."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Establish the DLF Hospitality QA buyer session using procol-ui-tests/.auth/dlf.json or the QA login from Animesh, never a real DLF staff login."
+    },
+    "note": "Require the correct approved QA identity before creating any test data."
+   },
+   {
+    "step": "compose_stages",
+    "args": {
+     "stages": [
+      "rfq"
+     ]
+    },
+    "note": "Replace the default auction with an RFQ."
+   },
+   {
+    "step": "set_title",
+    "args": {},
+    "note": "Give the test RFQ a unique title."
+   },
+   {
+    "step": "select_template",
+    "args": {},
+    "note": "Apply an available RFQ pricing template."
+   },
+   {
+    "step": "add_line_items",
+    "args": {
+     "count": 1
+    },
+    "note": "Supply a line item for bidding and awarding."
+   },
+   {
+    "step": "fill_sheet",
+    "args": {},
+    "note": "Complete the required pricing-sheet fields."
+   },
+   {
+    "step": "set_schedule",
+    "args": {
+     "minutes": 3
+    },
+    "note": "Commit a valid bidding window."
+   },
+   {
+    "step": "invite_vendor",
+    "args": {
+     "count": 1
+    },
+    "note": "Invite a test vendor for the downstream access checks."
+   },
+   {
+    "step": "publish",
+    "args": {},
+    "note": "Exercise the buyer's permission to create a published RFQ."
+   },
+   {
+    "step": "expect_published",
+    "args": {},
+    "note": "Verify RFQ creation succeeded."
+   },
+   {
+    "step": "place_bid",
+    "args": {},
+    "note": "Provide a vendor response so Master QCS and awarding have usable data."
+   },
+   {
+    "step": "expect_bid_submitted",
+    "args": {},
+    "note": "Confirm the prerequisite bid was accepted."
+   },
+   {
+    "step": "close_event",
+    "args": {},
+    "note": "End this test event's bidding window so Start Awarding is eligible."
+   },
+   {
+    "step": "open_master_qcs",
+    "args": {},
+    "note": "Assert the buyer can open Master QCS and see the comparison grid."
+   },
+   {
+    "step": "start_awarding",
+    "args": {},
+    "note": "Exercise Start Awarding without submitting an award."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "role": "button",
+     "name": "Create Proposal"
+    },
+    "note": "Verify the awarding screen opened successfully."
+   }
+  ]
+ }
+}

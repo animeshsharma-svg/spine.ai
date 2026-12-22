@@ -1,0 +1,84 @@
+{
+ "meta": {
+  "caseId": "SBT-004",
+  "title": "Vendor ranking stays unchanged during every event stage",
+  "sig": "46a82978f4c6",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T05:41:44.616Z",
+  "tier": "fast",
+  "coverage": "none",
+  "gaps": [
+   "The prepared event has only one bidder, not tied best bids from Vendor A and Vendor B; it cannot demonstrate L2 for tied vendors or exclusion of buyer-only L1, L1 ranking.",
+   "The fixed closed state cannot exercise and compare supplier rankings during live bidding, evaluation, after End Evaluation Time and after Start Awarding.",
+   "The prepared event is not established as a DLF Hospitality event, and no company ID is supplied to select that tenant.",
+   "The prepared state supplies no counter-offer or surrogate-bid result whose vendor-visible tie ranking can be checked."
+  ],
+  "warnings": [
+   "cannot test this case yet — no step can observe: The prepared event has only one bidder, not tied best bids from Vendor A and Vendor B; it cannot demonstrate L2 for tied vendors or exclusion of buyer-only L1, L1 ranking.; The fixed closed state cannot exercise and compare supplier rankings during live bidding, evaluation, after End Evaluation Time and after Start Awarding.; The prepared event is not established as a DLF Hospitality event, and no company ID is supplied to select that tenant.; The prepared state supplies no counter-offer or surrogate-bid result whose vendor-visible tie ranking can be checked."
+  ],
+  "source": "llm",
+  "steps": 6,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "switch_portal",
+   "vendor_open_event",
+   "capture_screen",
+   "expect_visible"
+  ],
+  "state": "closed",
+  "screen": "master_qcs",
+  "ms": 0
+ },
+ "plan": {
+  "title": "SBT-004 — Vendor tie ranking across stages",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Open the mandatory prepared starting screen without creating or replacing the fixed event."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "use_stage_based_tie_ranking",
+     "value": "On"
+    },
+    "note": "Declare the required runner-managed configuration; this does not supply the missing tied bids or stage history."
+   },
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "vendor",
+     "vendor": "QA Demo"
+    },
+    "note": "Attempt access using the vendor identity specified by the case, rather than substituting the buyer's view."
+   },
+   {
+    "step": "vendor_open_event",
+    "args": {
+     "overview": true
+    },
+    "note": "Open the prepared event in the supplier portal; missing invitation must be reported rather than bypassed."
+   },
+   {
+    "step": "capture_screen",
+    "args": {
+     "label": "sbt-004-prepared-vendor-view"
+    },
+    "note": "Record the available vendor screen as evidence, not as proof of tied ranking."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "role": "tab",
+     "name": "Details"
+    },
+    "note": "Check only that the vendor event view rendered; this assertion does not cover the requested ranking behavior."
+   }
+  ]
+ }
+}

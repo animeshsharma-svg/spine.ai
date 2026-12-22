@@ -1,0 +1,93 @@
+{
+ "meta": {
+  "caseId": "IPA-ELG-011",
+  "title": "Bidding extended after it ended — button goes grey again",
+  "group": "IPA-ELG",
+  "sheet": "in-principle-approval",
+  "compiledAt": "2026-11-18T13:58:23.641Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The fixed prepared fixture does not include Project A's completed technical stage, exact DAB Hi-Media Make line item, or fourth invited non-bidding vendor asdf.",
+   "The prepared state does not establish the specified Rohan Mehta → Anita Rao approval workflow with one day per step."
+  ],
+  "warnings": [
+   "moved open_prepared to the front — every later step acts on that screen",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "can only test part of this — no step for: The fixed prepared fixture does not include Project A's completed technical stage, exact DAB Hi-Media Make line item, or fourth invited non-bidding vendor asdf.; The prepared state does not establish the specified Rohan Mehta → Anita Rao approval workflow with one day per step."
+  ],
+  "source": "llm",
+  "steps": 7,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "go_to",
+   "extend_time",
+   "open_master_qcs",
+   "expect_disabled",
+   "expect_message"
+  ],
+  "state": "closed_two_bids",
+  "screen": "master_qcs",
+  "ms": 0
+ },
+ "plan": {
+  "title": "IPA-ELG-011 — Disable approval after reopening RFQ",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Open the prepared ended RFQ with two quotes as the event owner."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "in_principle_approval_price_recovery",
+     "value": "On"
+    },
+    "note": "Enable the required In-Principle Approval feature."
+   },
+   {
+    "step": "go_to",
+    "args": {
+     "screen": "stage",
+     "stage": "rfq"
+    },
+    "note": "Reach the RFQ's submission-time action."
+   },
+   {
+    "step": "extend_time",
+    "args": {
+     "which": "submission",
+     "option": "preset",
+     "preset": "30 minutes",
+     "expect": "saved"
+    },
+    "note": "Reopen bidding and verify the saved end moves into the future."
+   },
+   {
+    "step": "open_master_qcs",
+    "args": {},
+    "note": "Return to Master QCS and assert its comparison grid renders."
+   },
+   {
+    "step": "expect_disabled",
+    "args": {
+     "control": "In-Principle Approval"
+    },
+    "note": "Assert approval is unavailable while reopened bidding is active."
+   },
+   {
+    "step": "expect_message",
+    "args": {
+     "kind": "tooltip",
+     "on": "In-Principle Approval",
+     "text": "Available after RFQ bidding ends"
+    },
+    "note": "Hover over the disabled button and verify the exact eligibility explanation."
+   }
+  ]
+ }
+}

@@ -1,0 +1,76 @@
+{
+ "meta": {
+  "caseId": "SBT-073",
+  "title": "A file downloaded before awarding is not rewritten",
+  "sig": "8fbf2097d2dd",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T09:35:12.058Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The prepared event has one vendor, not Demo1, Demo2, Demo3, Demo4 and Demo6 with the specified five quotes and tied ranks.",
+   "Reopen the original pre-award workbook after Start Awarding and assert that its saved rank cells remain unchanged, specifically L2, L2."
+  ],
+  "warnings": [
+   "can only test part of this — no step for: The prepared event has one vendor, not Demo1, Demo2, Demo3, Demo4 and Demo6 with the specified five quotes and tied ranks.; Reopen the original pre-award workbook after Start Awarding and assert that its saved rank cells remain unchanged, specifically L2, L2."
+  ],
+  "source": "llm",
+  "steps": 6,
+  "stepNames": [
+   "open_prepared",
+   "expect_report_matches_qcs",
+   "start_awarding",
+   "expect_navigated",
+   "ask_tester",
+   "expect_visible"
+  ],
+  "state": "closed",
+  "screen": "master_qcs",
+  "ms": 0
+ },
+ "plan": {
+  "title": "Pre-award Master QCS file remains unchanged",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Open the prepared closed RFQ before awarding starts."
+   },
+   {
+    "step": "expect_report_matches_qcs",
+    "args": {},
+    "note": "Download the pre-award workbook and verify its initial contents against Master QCS; this does not test later file immutability."
+   },
+   {
+    "step": "start_awarding",
+    "args": {},
+    "note": "Enter awarding without creating or submitting a proposal."
+   },
+   {
+    "step": "expect_navigated",
+    "args": {
+     "path": "/awarding/"
+    },
+    "note": "Confirm Start Awarding reached the awarding screen."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Reopen the original pre-award workbook and verify that its saved rank cells have not changed."
+    },
+    "note": "Requires checking the retained file rather than downloading a replacement; the specified L2, L2 scenario remains unavailable in this prepared state."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "role": "button",
+     "name": "Create Proposal"
+    },
+    "note": "Confirm the buyer remains on the awarding screen; this is not evidence that the original file stayed unchanged."
+   }
+  ]
+ }
+}

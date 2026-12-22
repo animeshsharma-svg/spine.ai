@@ -1,0 +1,373 @@
+{
+ "meta": {
+  "caseId": "SBT-057",
+  "title": "Forward (sell) RFQ",
+  "sig": "129f26c7ab32",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T08:11:55.541Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [
+   "invite_vendor now names Demo1, Demo2, Demo3, Demo4, Demo6 — a later step expects that vendor on the event",
+   "set_schedule now uses a 3-minute window — close_event waits for the window to lapse when the tenant offers no force-end",
+   "invite_vendor now names Demo1, Demo2, Demo3, Demo4, Demo6 — a later step expects that vendor on the event",
+   "set_schedule now uses a 3-minute window — close_event waits for the window to lapse when the tenant offers no force-end"
+  ],
+  "source": "llm",
+  "steps": 36,
+  "stepNames": [
+   "open_create",
+   "compose_stages",
+   "set_title",
+   "do_on_screen",
+   "select_template",
+   "add_line_items",
+   "fill_sheet",
+   "set_schedule",
+   "invite_vendor",
+   "publish",
+   "expect_published",
+   "place_surrogate_bid",
+   "expect_responses",
+   "place_surrogate_bid",
+   "expect_responses",
+   "place_surrogate_bid",
+   "expect_responses",
+   "place_surrogate_bid",
+   "expect_responses",
+   "place_surrogate_bid",
+   "expect_responses",
+   "do_on_screen",
+   "expect_text",
+   "close_event",
+   "open_event_settings",
+   "click",
+   "do_on_screen",
+   "open_master_qcs",
+   "expect_qcs_ranks",
+   "do_on_screen",
+   "expect_table",
+   "start_awarding",
+   "open_master_qcs",
+   "expect_qcs_ranks",
+   "do_on_screen",
+   "expect_table"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "SBT-057 Forward RFQ highest-price ranking",
+  "steps": [
+   {
+    "step": "open_create",
+    "args": {
+     "path": "erfx"
+    },
+    "note": "Start the new project in the logged-in DLF QA buyer session."
+   },
+   {
+    "step": "compose_stages",
+    "args": {
+     "stages": [
+      "rfq"
+     ]
+    },
+    "note": "Create an RFQ rather than the default auction."
+   },
+   {
+    "step": "set_title",
+    "args": {},
+    "note": "Give the test event a unique title."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Configure this RFQ as a forward sell event using the buyer's creation controls; stop on the create screen with the sell direction visibly selected."
+    },
+    "note": "The standard stage configuration step does not select buy versus sell."
+   },
+   {
+    "step": "select_template",
+    "args": {},
+    "note": "Apply a template offered for the forward RFQ."
+   },
+   {
+    "step": "add_line_items",
+    "args": {
+     "count": 1,
+     "quantity": "1"
+    },
+    "note": "Use one unit so differing quantities cannot obscure price ranking."
+   },
+   {
+    "step": "fill_sheet",
+    "args": {},
+    "note": "Complete the buyer's required pricing fields."
+   },
+   {
+    "step": "set_schedule",
+    "args": {
+     "minutes": 3
+    },
+    "note": "Commit a live bidding window."
+   },
+   {
+    "step": "invite_vendor",
+    "args": {
+     "vendors": [
+      "Demo1",
+      "Demo2",
+      "Demo3",
+      "Demo4",
+      "Demo6"
+     ],
+     "count": 5,
+     "names": [
+      "Demo1",
+      "Demo2",
+      "Demo3",
+      "Demo4",
+      "Demo6"
+     ]
+    },
+    "note": "Invite exactly the five vendors specified in the case."
+   },
+   {
+    "step": "publish",
+    "args": {},
+    "note": "Make the forward RFQ available for quotes."
+   },
+   {
+    "step": "expect_published",
+    "args": {},
+    "note": "Verify publication succeeded."
+   },
+   {
+    "step": "place_surrogate_bid",
+    "args": {
+     "vendor": "Demo1",
+     "price": 1300
+    },
+    "note": "Enter V1's quote from the buyer portal."
+   },
+   {
+    "step": "expect_responses",
+    "args": {
+     "stage": "rfq",
+     "count": 1,
+     "vendors": [
+      "Demo1"
+     ]
+    },
+    "note": "Verify V1's quote reached the buyer's response grid."
+   },
+   {
+    "step": "place_surrogate_bid",
+    "args": {
+     "vendor": "Demo2",
+     "price": 1300
+    },
+    "note": "Enter V2's matching highest quote."
+   },
+   {
+    "step": "expect_responses",
+    "args": {
+     "stage": "rfq",
+     "count": 2,
+     "vendors": [
+      "Demo1",
+      "Demo2"
+     ]
+    },
+    "note": "Verify both highest-price responses landed."
+   },
+   {
+    "step": "place_surrogate_bid",
+    "args": {
+     "vendor": "Demo3",
+     "price": 1100
+    },
+    "note": "Enter V3's quote."
+   },
+   {
+    "step": "expect_responses",
+    "args": {
+     "stage": "rfq",
+     "count": 3,
+     "vendors": [
+      "Demo3"
+     ]
+    },
+    "note": "Verify V3's response landed."
+   },
+   {
+    "step": "place_surrogate_bid",
+    "args": {
+     "vendor": "Demo4",
+     "price": 1100
+    },
+    "note": "Enter V4's matching middle-price quote."
+   },
+   {
+    "step": "expect_responses",
+    "args": {
+     "stage": "rfq",
+     "count": 4,
+     "vendors": [
+      "Demo4"
+     ]
+    },
+    "note": "Verify V4's response landed."
+   },
+   {
+    "step": "place_surrogate_bid",
+    "args": {
+     "vendor": "Demo6",
+     "price": 1000
+    },
+    "note": "Enter V5's lowest quote."
+   },
+   {
+    "step": "expect_responses",
+    "args": {
+     "stage": "rfq",
+     "count": 5,
+     "surrogate": 5,
+     "vendors": [
+      "Demo1",
+      "Demo2",
+      "Demo3",
+      "Demo4",
+      "Demo6"
+     ],
+     "participation": "5/5"
+    },
+    "note": "Verify the complete five-vendor comparison is available."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On the live RFQ quotes or bids list, read each vendor's quote and Rank and verify Demo1 and Demo2 at 1300 share Rank 1, Demo3 and Demo4 at 1100 share a worse rank, and Demo6 at 1000 ranks worse than both groups; stop with the live ranks visible."
+    },
+    "note": "Check the actual live ranking, including both ties, without guessing whether subsequent ranks use dense or competition numbering."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Rank"
+    },
+    "note": "Confirm the live rank display remains visible."
+   },
+   {
+    "step": "close_event",
+    "args": {},
+    "note": "End the RFQ submission window using the product's end-time action and confirmation."
+   },
+   {
+    "step": "open_event_settings",
+    "args": {},
+    "note": "Open Settings again for the evaluation-ending action."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "menuitem",
+     "name": "End Evaluation Time"
+    },
+    "note": "Choose the evaluation-ending action specified by the case."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Confirm the open End Evaluation Time action, completing any required remark, and verify that evaluation has ended; stop on the RFQ event page."
+    },
+    "note": "Complete the confirmation without guessing its button label."
+   },
+   {
+    "step": "open_master_qcs",
+    "args": {
+     "vendors": [
+      "Demo1",
+      "Demo2",
+      "Demo3",
+      "Demo4",
+      "Demo6"
+     ]
+    },
+    "note": "Assert that Master QCS renders all five bidding vendors after both windows end."
+   },
+   {
+    "step": "expect_qcs_ranks",
+    "args": {
+     "order": "highest",
+     "atLeast": 5
+    },
+    "note": "Verify line-item ranks follow forward-event ordering."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Read Master QCS's Rank and Overall Ranking rows for all five vendors and verify in each row that Demo1 and Demo2 share Rank 1, Demo3 and Demo4 share a worse rank, and Demo6 ranks worse than both groups; stop with the ranking rows visible."
+    },
+    "note": "Check both ranking levels and the equal-price ties before awarding."
+   },
+   {
+    "step": "expect_table",
+    "args": {
+     "row": "Overall Ranking",
+     "cells": {
+      "Demo1": "1",
+      "Demo2": "1"
+     }
+    },
+    "note": "Explicitly assert that both highest-price vendors lead the overall ranking."
+   },
+   {
+    "step": "start_awarding",
+    "args": {},
+    "note": "Enter awarding only; do not allocate or submit a proposal."
+   },
+   {
+    "step": "open_master_qcs",
+    "args": {
+     "vendors": [
+      "Demo1",
+      "Demo2",
+      "Demo3",
+      "Demo4",
+      "Demo6"
+     ]
+    },
+    "note": "Return to Master QCS as requested after starting awarding."
+   },
+   {
+    "step": "expect_qcs_ranks",
+    "args": {
+     "order": "highest",
+     "atLeast": 5
+    },
+    "note": "Verify starting awarding did not invert the line-item rankings."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Re-read Master QCS's Rank and Overall Ranking rows after starting awarding and verify in each row that Demo1 and Demo2 still share Rank 1, Demo3 and Demo4 share a worse rank, and Demo6 ranks worse than both groups; stop with the ranking rows visible."
+    },
+    "note": "Recheck the complete tie pattern at both ranking levels."
+   },
+   {
+    "step": "expect_table",
+    "args": {
+     "row": "Overall Ranking",
+     "cells": {
+      "Demo1": "1",
+      "Demo2": "1"
+     }
+    },
+    "note": "Finish by asserting both highest-price vendors remain overall leaders."
+   }
+  ]
+ }
+}

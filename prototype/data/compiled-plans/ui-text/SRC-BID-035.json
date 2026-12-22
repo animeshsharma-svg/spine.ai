@@ -2,69 +2,128 @@
  "meta": {
   "caseId": "SRC-BID-035",
   "title": "Vendor fills a required text column \"Brand\": leave it empty",
+  "sig": "0bb1f21055e3",
   "group": "SRC-BID",
   "sheet": "procol-sourcing-test-cases-pr-to-po",
-  "compiledAt": "2026-11-13T11:47:28.778Z",
+  "compiledAt": "2026-12-14T07:59:10.528Z",
   "tier": "fast",
-  "coverage": "partial",
-  "gaps": [
-   "The catalog cannot guarantee that the automatically selected live RFQ uses the specific required Brand-column template before opening it."
-  ],
-  "warnings": [
-   "can only test part of this — no step for: The catalog cannot guarantee that the automatically selected live RFQ uses the specific required Brand-column template before opening it."
-  ],
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [],
   "source": "llm",
-  "steps": 5,
+  "steps": 14,
   "stepNames": [
-   "open_event",
+   "open_create",
+   "set_title",
+   "compose_stages",
+   "switch_stage",
+   "select_template",
+   "add_line_items",
+   "fill_sheet",
+   "set_schedule",
+   "invite_vendor",
+   "publish",
+   "expect_published",
    "switch_portal",
    "vendor_open_event",
-   "expect_visible",
    "attempt"
   ],
-  "ms": 10237
+  "ms": 0
  },
  "plan": {
-  "title": "Vendor bid refuses empty required Brand field",
+  "title": "Vendor leaves required text column Brand empty on bid sheet",
   "steps": [
    {
-    "step": "open_event",
-    "args": {},
-    "note": "Open a suitable existing live event that is still accepting quotes."
+    "step": "open_create",
+    "args": {
+     "path": "erfx"
+    },
+    "note": "Create an eRFX event"
+   },
+   {
+    "step": "set_title",
+    "note": "Set a unique event title"
+   },
+   {
+    "step": "compose_stages",
+    "args": {
+     "stages": [
+      "rfq"
+     ]
+    },
+    "note": "Set an RFQ stage"
+   },
+   {
+    "step": "switch_stage",
+    "args": {
+     "stage": "rfq"
+    },
+    "note": "Switch to RFQ tab"
+   },
+   {
+    "step": "select_template",
+    "note": "Select template"
+   },
+   {
+    "step": "add_line_items",
+    "args": {
+     "count": 1
+    },
+    "note": "Add line item"
+   },
+   {
+    "step": "fill_sheet",
+    "note": "Fill pricing sheet"
+   },
+   {
+    "step": "set_schedule",
+    "args": {
+     "minutes": 30
+    },
+    "note": "Set schedule duration"
+   },
+   {
+    "step": "invite_vendor",
+    "args": {
+     "count": 1
+    },
+    "note": "Invite a vendor"
+   },
+   {
+    "step": "publish",
+    "note": "Publish event"
+   },
+   {
+    "step": "expect_published",
+    "note": "Assert event published successfully"
    },
    {
     "step": "switch_portal",
     "args": {
-     "to": "vendor"
+     "to": "vendor",
+     "vendor": 1
     },
-    "note": "Move to the invited vendor's separate supplier-portal session."
+    "note": "Switch to Vendor portal as Vendor A"
    },
    {
     "step": "vendor_open_event",
     "args": {
      "stage": "pricing"
     },
-    "note": "Open the event's RFQ bid sheet in the vendor portal."
-   },
-   {
-    "step": "expect_visible",
-    "args": {
-     "text": "Brand",
-     "visible": true
-    },
-    "note": "Confirm the required buyer-added Brand column is present on the vendor's bid form."
+    "note": "Open the event bidding sheet"
    },
    {
     "step": "attempt",
     "args": {
      "step": "vendor_bid",
      "args": {
-      "price": 100
+      "price": 100,
+      "submit": true
      },
-     "expect": "refused",
-     "because": "This is required field"
+     "because": "This is required field",
+     "expect": "refused"
     },
-    "note": "Submit a bid priced at 100 while leaving the Brand text field empty; the required-field refusal is the expected outcome."
+    "note": "Attempt to submit quote leaving Brand column empty and verify refusal message"
    }
   ]
  }

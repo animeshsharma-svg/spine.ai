@@ -1,0 +1,99 @@
+{
+ "meta": {
+  "caseId": "IPA-ELG-007",
+  "title": "Button is not clickable while an approval is already pending",
+  "group": "IPA-ELG",
+  "sheet": "in-principle-approval",
+  "compiledAt": "2026-11-18T12:00:25.781Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The fixed prepared event does not include the completed technical stage or the fourth invited, non-quoting vendor asdf."
+  ],
+  "warnings": [
+   "moved open_prepared to the front — every later step acts on that screen",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "can only test part of this — no step for: The fixed prepared event does not include the completed technical stage or the fourth invited, non-quoting vendor asdf."
+  ],
+  "source": "llm",
+  "steps": 8,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "expect_visible",
+   "expect_text",
+   "do_on_screen",
+   "click",
+   "expect_navigated",
+   "expect_visible"
+  ],
+  "state": "ipa_pending",
+  "screen": "master_qcs",
+  "ms": 0
+ },
+ "plan": {
+  "title": "IPA-ELG-007 — Pending approval opens existing request",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Open the prepared pending-approval event as its already signed-in owner."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "in_principle_approval_price_recovery",
+     "value": "On"
+    },
+    "note": "Ensure the required IPA feature is enabled."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "role": "button",
+     "name": "In-Principle Approval"
+    },
+    "note": "Check the control's expected label."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Pending · 0/2"
+    },
+    "note": "Check that neither approval step has been approved."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Verify that the Pending · 0/2 tag beside In-Principle Approval on Master QCS is yellow; remain on Master QCS."
+    },
+    "note": "Verify the visual color that text assertions cannot distinguish."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "In-Principle Approval"
+    },
+    "note": "Exercise the pending control as required by the explicit expected result."
+   },
+   {
+    "step": "expect_navigated",
+    "args": {
+     "path": "{ipaApprovalPath}"
+    },
+    "note": "Assert navigation to this existing approval request."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "text": "Submit for In-Principle Approval",
+     "visible": false
+    },
+    "note": "Assert that clicking the pending control did not open a new submission pop-up."
+   }
+  ]
+ }
+}

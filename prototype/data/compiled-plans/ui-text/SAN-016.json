@@ -1,0 +1,80 @@
+{
+ "meta": {
+  "caseId": "SAN-016",
+  "title": "Create PO with eligibility check enabled",
+  "sig": "a2cca26e88e8",
+  "group": "SAN",
+  "sheet": "session-s-mx5qj3vk1xlj",
+  "compiledAt": "2026-12-03T07:31:52.876Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Configure 'Allowed for Direct PO' field on products",
+   "Direct PO eligibility check validation rules on PR selection"
+  ],
+  "warnings": [
+   "starts from the PR one step at a time (Purchase Requisitions → Open → tick a PR → Purchase Items → Start New Project → the stages the tester picks); dropped 3 step(s) that would open a blank event or replace the PR's items",
+   "starts from the PR one step at a time (Purchase Requisitions → Open → tick a PR → Purchase Items → Start New Project → the stages the tester picks); dropped 3 step(s) that would open a blank event or replace the PR's items",
+   "can only test part of this — no step for: Configure 'Allowed for Direct PO' field on products; Direct PO eligibility check validation rules on PR selection"
+  ],
+  "source": "llm",
+  "steps": 8,
+  "stepNames": [
+   "open_purchase_requisitions",
+   "pr_tab",
+   "select_pr",
+   "purchase_items",
+   "choose_stages",
+   "expect_pr_items",
+   "click",
+   "expect_text"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "SAN-016 Create PO with eligibility check enabled",
+  "steps": [
+   {
+    "step": "open_purchase_requisitions"
+   },
+   {
+    "step": "pr_tab",
+    "args": {
+     "tab": "Open"
+    }
+   },
+   {
+    "step": "select_pr",
+    "args": {
+     "items": 1
+    }
+   },
+   {
+    "step": "purchase_items"
+   },
+   {
+    "step": "choose_stages",
+    "args": {}
+   },
+   {
+    "step": "expect_pr_items"
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Actions"
+    },
+    "note": "Open Actions menu on the PR page"
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Create PO",
+     "present": true
+    },
+    "note": "Assert that Create PO option is offered in Actions"
+   }
+  ]
+ }
+}

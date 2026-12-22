@@ -1,0 +1,288 @@
+{
+ "meta": {
+  "caseId": "SBT-003",
+  "title": "Reports and approval use the correct rank before and after awarding",
+  "sig": "c8d9c2a8ab5d",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T05:41:13.531Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Select DLF Hospitality: the case supplies no QA company ID for switch_company.",
+   "Assert each tied vendor's rank in the downloaded awarding proposal/NFA reports and compare the final report with buyer screens: the report format and vendor-to-rank text layout are unspecified, so download and text-presence checks alone cannot prove those associations."
+  ],
+  "warnings": [
+   "open_event → open_prepared(master_qcs) — the case starts from an award proposal, which the run's pick never finds among live events; the API builds it",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "open_event → open_prepared(master_qcs) — the case starts from an award proposal, which the run's pick never finds among live events; the API builds it",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "can only test part of this — no step for: Select DLF Hospitality: the case supplies no QA company ID for switch_company.; Assert each tied vendor's rank in the downloaded awarding proposal/NFA reports and compare the final report with buyer screens: the report format and vendor-to-rank text layout are unspecified, so download and text-presence checks alone cannot prove those associations."
+  ],
+  "source": "llm",
+  "steps": 31,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "require_setting",
+   "ask_tester",
+   "do_on_screen",
+   "open_master_qcs",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "do_on_screen",
+   "expect_download",
+   "do_on_screen",
+   "start_awarding",
+   "expect_visible",
+   "do_on_screen",
+   "expect_download",
+   "allocate_award",
+   "do_on_screen",
+   "expect_visible",
+   "click",
+   "expect_awarded",
+   "act_as",
+   "do_on_screen",
+   "expect_enabled",
+   "approve_award",
+   "expect_message",
+   "act_as",
+   "open_master_qcs",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "do_on_screen",
+   "expect_download"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "SBT-003: Tie ranks through reporting and approval",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "the API builds the proposal event this case starts from"
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "use_stage_based_tie_ranking",
+     "value": "On"
+    },
+    "note": "Enable stage-based tie ranking."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "approval_workflow_enabled",
+     "value": "On"
+    },
+    "note": "Enable the approval workflow."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Provide the approved QA company ID for DLF Hospitality and select that company."
+    },
+    "note": "Do not guess a tenant or operate in a different company."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Verify that this event has Vendor A and Vendor B tied at the best price and that its approval and notification routing includes only QA users; stop on the event page without sending anything, and do not continue if either prerequisite cannot be verified."
+    },
+    "note": "Establish the tie and protect real users before any submission."
+   },
+   {
+    "step": "open_master_qcs",
+    "args": {
+     "vendors": [
+      "Vendor A",
+      "Vendor B"
+     ]
+    },
+    "note": "Read the buyer's comparison before awarding."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank",
+     "vendor": "Vendor A",
+     "number": 2
+    },
+    "note": "Assert the first tied vendor's pre-awarding rank."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank",
+     "vendor": "Vendor B",
+     "number": 2
+    },
+    "note": "Assert the second tied vendor's pre-awarding rank."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open this event's reports area and download its awarding proposal or NFA report before starting awarding; return to the event page."
+    },
+    "note": "Capture the requested pre-awarding report, not the Master QCS export."
+   },
+   {
+    "step": "expect_download",
+    "args": {},
+    "note": "Assert that the report downloaded; this does not verify its vendor-rank contents."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "End Submission Time and then End Evaluation Time on this existing event, confirming the event is ready for awarding; stop on Master QCS."
+    },
+    "note": "Perform the case's explicit phase-ending actions without substituting a newly created event."
+   },
+   {
+    "step": "start_awarding",
+    "args": {},
+    "note": "Enter awarding before taking the second report."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "role": "button",
+     "name": "Create Proposal"
+    },
+    "note": "Confirm that the awarding screen opened."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Download the same awarding proposal or NFA report again after starting awarding, then return to the awarding screen."
+    },
+    "note": "Capture the post-awarding-start report at the requested point."
+   },
+   {
+    "step": "expect_download",
+    "args": {},
+    "note": "Assert that the second download completed, without claiming its ranks were validated."
+   },
+   {
+    "step": "allocate_award",
+    "args": {
+     "vendor": "Vendor A"
+    },
+    "note": "Select one of the tied best vendors for the approval proposal."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Create and open the approval proposal for this allocation, complete any mandatory proposal fields, and verify that Vendor A and Vendor B are both represented as rank 1 in its comparison information; leave Submit Proposal unpressed."
+    },
+    "note": "Check both stage-based ranks immediately before submission."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "role": "button",
+     "name": "Submit Proposal"
+    },
+    "note": "Confirm the proposal is ready for the explicit submission step."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Submit Proposal"
+    },
+    "note": "Submit the proposal through the QA-only approval path."
+   },
+   {
+    "step": "expect_awarded",
+    "args": {},
+    "note": "Assert that the award proposal was created and submitted."
+   },
+   {
+    "step": "act_as",
+    "args": {
+     "who": "QA approver"
+    },
+    "note": "Review the submitted request in the approver's own buyer-portal session."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open this event's pending approval request and inspect its submitted comparison information, verifying that Vendor A and Vendor B both have rank 1 and that the allocated tied vendor is treated as rank 1; stop on the request with Approve available."
+    },
+    "note": "Check the submitted ranks from the approver's view rather than only the initiator's screen."
+   },
+   {
+    "step": "expect_enabled",
+    "args": {
+     "control": "Approve"
+    },
+    "note": "Assert that this QA user can act on the pending request."
+   },
+   {
+    "step": "approve_award",
+    "args": {},
+    "note": "Approve as the pending QA approver, including the required remark."
+   },
+   {
+    "step": "expect_message",
+    "args": {
+     "kind": "success"
+    },
+    "note": "Require visible confirmation of the approval result."
+   },
+   {
+    "step": "act_as",
+    "args": {
+     "who": "buyer"
+    },
+    "note": "Return to the initiating buyer for final rank checks."
+   },
+   {
+    "step": "open_master_qcs",
+    "args": {
+     "vendors": [
+      "Vendor A",
+      "Vendor B"
+     ]
+    },
+    "note": "Read the final buyer-side comparison."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank",
+     "vendor": "Vendor A",
+     "number": 1
+    },
+    "note": "Assert that the awarded tied vendor remains rank 1."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank",
+     "vendor": "Vendor B",
+     "number": 1
+    },
+    "note": "Assert that the other tied best vendor is also rank 1."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open this event's reports area and download the final approved awarding proposal or NFA report; stop on the reports screen."
+    },
+    "note": "Capture the final report for the outstanding report-content comparison."
+   },
+   {
+    "step": "expect_download",
+    "args": {},
+    "note": "Assert the final report downloaded; exact report-to-screen rank agreement remains explicitly uncovered."
+   }
+  ]
+ }
+}

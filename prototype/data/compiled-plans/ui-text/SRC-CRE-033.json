@@ -2,9 +2,10 @@
  "meta": {
   "caseId": "SRC-CRE-033",
   "title": "Reverse auction: delivery location must come from the list",
+  "sig": "a20aea9512dc",
   "group": "SRC-CRE",
   "sheet": "procol-sourcing-test-cases-pr-to-po",
-  "compiledAt": "2026-11-13T11:51:49.991Z",
+  "compiledAt": "2026-12-14T06:18:43.195Z",
   "tier": "fast",
   "coverage": "full",
   "gaps": [],
@@ -27,67 +28,56 @@
    "set_sheet_cell",
    "expect_sheet_cell"
   ],
-  "ms": 12077
+  "ms": 0
  },
  "plan": {
-  "title": "Reverse auction rejects invalid delivery location",
+  "title": "Delivery location on a reverse auction must be selected from list",
   "steps": [
    {
     "step": "open_create",
     "args": {
      "path": "single-stage"
     },
-    "note": "Open the single-stage event creation screen."
+    "note": "Open single stage create screen"
    },
    {
     "step": "configure_single_stage",
     "args": {
-     "eventType": "auction",
-     "auctionSubtype": "rank",
-     "awarding": "lot"
+     "eventType": "auction"
     },
-    "note": "Configure the event as a buy/reverse auction."
+    "note": "Set event type to auction"
    },
    {
     "step": "set_title",
-    "args": {
-     "title": "SRC-CRE-033 Reverse Auction Delivery Location"
-    },
-    "note": "Provide the mandatory event title."
+    "note": "Set a unique event title"
    },
    {
     "step": "select_template",
-    "args": {
-     "name": "Buy"
-    },
-    "note": "Select the reverse/buy auction template before adding line items."
+    "note": "Select a pricing template"
    },
    {
     "step": "add_line_items",
     "args": {
      "count": 1,
-     "search": "CYLINDER WITH KEY & KNOB",
-     "quantity": "10"
+     "search": "CYLINDER WITH KEY & KNOB"
     },
-    "note": "Add the specified product with quantity 10."
+    "note": "Add line item"
    },
    {
     "step": "set_sheet_cell",
     "args": {
-     "row": 1,
      "column": "Delivery location",
      "value": "Mars"
     },
-    "note": "Attempt to enter a non-plant value in the delivery-location dropdown; the step records that no matching option is available."
+    "note": "Try to type free text into delivery location"
    },
    {
     "step": "expect_sheet_cell",
     "args": {
-     "row": 1,
      "column": "Delivery location",
      "refused": true
     },
-    "note": "Assert that the invalid free-text delivery location was not retained."
+    "note": "Assert free text is refused or not kept"
    }
   ]
  }

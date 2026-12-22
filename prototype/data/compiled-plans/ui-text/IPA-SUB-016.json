@@ -1,0 +1,141 @@
+{
+ "meta": {
+  "caseId": "IPA-SUB-016",
+  "title": "Choose between two matching workflows",
+  "group": "IPA-SUB",
+  "sheet": "in-principle-approval",
+  "compiledAt": "2026-11-18T12:42:31.955Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The fixed prepared RFQ does not reproduce the completed technical stage, all four named invited vendors, or the exact DAB Hi-Media item, discounts and tax-inclusive quote data.",
+   "unconfirmed label \"QA_Platform IPA 2-step\" (click) — not among the labels known from the app nor in the case"
+  ],
+  "warnings": [
+   "moved open_prepared to the front — every later step acts on that screen",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "coverage partial: unconfirmed label \"QA_Platform IPA 2-step\" (click) — not among the labels known from the app nor in the case",
+   "can only test part of this — no step for: The fixed prepared RFQ does not reproduce the completed technical stage, all four named invited vendors, or the exact DAB Hi-Media item, discounts and tax-inclusive quote data."
+  ],
+  "source": "llm",
+  "steps": 12,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "do_on_screen",
+   "expect_visible",
+   "click",
+   "expect_text",
+   "do_on_screen",
+   "click",
+   "click",
+   "expect_order",
+   "do_on_screen",
+   "expect_visible"
+  ],
+  "state": "closed_two_bids",
+  "screen": "master_qcs",
+  "ms": 0
+ },
+ "plan": {
+  "title": "IPA-SUB-016 — Choose matching workflows",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Open the closed, unawarded RFQ as its already signed-in owner."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "in_principle_approval_price_recovery",
+     "value": "On"
+    },
+    "note": "Enable the required feature before browser actions."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "In the buyer console, create or configure two In-Principle Approval workflows matching this event's team with distinguishable approval steps; configure QA_Platform IPA 2-step with Rohan Mehta followed by Anita Rao and one day per step, and use available QA approvers for the other workflow; retain existing workflows and return to this event's Master QCS."
+    },
+    "note": "Prepare the multiple-match prerequisite through the buyer UI rather than assuming the existing workflows match."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "role": "button",
+     "name": "In-Principle Approval"
+    },
+    "note": "Verify the approval entry point is available."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "In-Principle Approval"
+    },
+    "note": "Open the workflow-selection pop-up."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Select Approval Workflow",
+     "within": "dialog"
+    },
+    "note": "Assert that multiple-workflow selection is presented."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "In Select Approval Workflow, verify both workflows prepared for this team are offered and selectable, and check that the existing UAT developer workflows also appear; record their actual names without submitting an approval."
+    },
+    "note": "Check the actual matching choices without guessing the unnamed workflow labels."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "QA_Platform IPA 2-step",
+     "within": "dialog"
+    },
+    "note": "Explicitly select the intended workflow rather than accepting the preselected developer workflow."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Next",
+     "within": "dialog"
+    },
+    "note": "Reach the approval-step preview on page two."
+   },
+   {
+    "step": "expect_order",
+    "args": {
+     "items": [
+      "Rohan Mehta",
+      "Anita Rao"
+     ]
+    },
+    "note": "Assert the selected workflow shows the expected approvers in sequence."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Return to workflow selection, reopening In-Principle Approval if necessary, select the other workflow prepared for the same team and advance to its preview; verify the displayed approvers and step sequence match that workflow and differ from the Rohan Mehta then Anita Rao sequence, leaving the preview open without submitting."
+    },
+    "note": "Observe the subject directly: changing the workflow must change its displayed approval steps."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "role": "button",
+     "name": "Submit",
+     "within": "dialog"
+    },
+    "note": "Confirm the alternate selection reaches the final approval preview, without raising an approval."
+   }
+  ]
+ }
+}

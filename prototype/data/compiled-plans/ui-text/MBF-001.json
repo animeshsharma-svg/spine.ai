@@ -1,0 +1,96 @@
+{
+ "meta": {
+  "caseId": "MBF-001",
+  "title": "Buyer sees Vendor 1's saved payment record",
+  "sig": "a8b10246bc25",
+  "group": "MBF",
+  "sheet": "mandatory-bid-fee-v1",
+  "compiledAt": "2026-12-01T13:08:50.954Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The fixed prepared bid event does not establish the named Mandatory Bid Fee Test RFQ with Vendor 1 unpaid and eligible for buyer-recorded payment.",
+   "The specified payment-proof.pdf is not an available catalog fixture; a tester must supply and attach it."
+  ],
+  "warnings": [
+   "can only test part of this — no step for: The fixed prepared bid event does not establish the named Mandatory Bid Fee Test RFQ with Vendor 1 unpaid and eligible for buyer-recorded payment.; The specified payment-proof.pdf is not an available catalog fixture; a tester must supply and attach it."
+  ],
+  "source": "llm",
+  "steps": 8,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "do_on_screen",
+   "ask_tester",
+   "expect_text",
+   "do_on_screen",
+   "expect_text",
+   "expect_text"
+  ],
+  "state": "bid",
+  "screen": "summary",
+  "ms": 0
+ },
+ "plan": {
+  "title": "MBF-001 — Buyer reviews recorded vendor payment",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "summary"
+    },
+    "note": "Use the required prepared event rather than create or search for a different event."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "mandatory_bid_fee",
+     "value": "On"
+    },
+    "note": "Enable the required company setting before payment actions; this does not establish the prepared vendor's unpaid status."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open payment details for QA_Platform Vendor 1 1790820862139 on this event and verify the vendor is unpaid and the buyer can record payment; enter INR 100.00 and Test payment for Vendor 1, stopping on the unsaved payment form."
+    },
+    "note": "Reach the actual vendor payment form and enter the case data without guessing its control labels."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Supply and attach the dummy payment-proof.pdf to the open payment form."
+    },
+    "note": "The requested proof file is not among the available fixtures."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "payment-proof.pdf"
+    },
+    "note": "Check that the requested proof is shown before saving."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Save the payment details, then reopen payment details for QA_Platform Vendor 1 1790820862139 and verify the persisted record shows payment recorded or confirmed, INR 100.00, Test payment for Vendor 1 and payment-proof.pdf; leave that vendor's saved payment details open."
+    },
+    "note": "Verify persistence and association with the relevant vendor, not merely a successful form submission."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Test payment for Vendor 1"
+    },
+    "note": "Assert the saved payment details are visible after reopening."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "payment-proof.pdf"
+    },
+    "note": "Assert the saved proof remains visible in the reviewed payment record."
+   }
+  ]
+ }
+}

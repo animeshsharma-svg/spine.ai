@@ -1,0 +1,464 @@
+{
+ "meta": {
+  "caseId": "SBT-021",
+  "title": "Event with no evaluation time",
+  "sig": "17e549e9819a",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T06:13:22.162Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [
+   "invite_vendor now names Demo1, Demo2, Demo3, Demo4, Demo6 — a later step expects that vendor on the event",
+   "set_schedule now uses a 3-minute window — close_event waits for the window to lapse when the tenant offers no force-end",
+   "invite_vendor now names Demo1, Demo2, Demo3, Demo4, Demo6 — a later step expects that vendor on the event",
+   "set_schedule now uses a 3-minute window — close_event waits for the window to lapse when the tenant offers no force-end"
+  ],
+  "source": "llm",
+  "steps": 47,
+  "stepNames": [
+   "open_create",
+   "set_title",
+   "compose_stages",
+   "select_template",
+   "add_line_items",
+   "expect_line_items",
+   "fill_sheet",
+   "expect_sheet_cell",
+   "expect_text",
+   "set_schedule",
+   "click",
+   "select",
+   "expect_value",
+   "click",
+   "invite_vendor",
+   "publish",
+   "expect_published",
+   "place_surrogate_bid",
+   "place_surrogate_bid",
+   "place_surrogate_bid",
+   "place_surrogate_bid",
+   "place_surrogate_bid",
+   "expect_responses",
+   "close_event",
+   "open_master_qcs",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "start_awarding",
+   "open_master_qcs",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "expect_qcs_cell"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "SBT-021: Tie ranks without evaluation time",
+  "steps": [
+   {
+    "step": "open_create",
+    "args": {
+     "path": "erfx"
+    },
+    "note": "Start the RFQ in the logged-in DLF QA buyer session."
+   },
+   {
+    "step": "set_title",
+    "args": {},
+    "note": "Give this test project a unique title."
+   },
+   {
+    "step": "compose_stages",
+    "args": {
+     "stages": [
+      "rfq"
+     ]
+    },
+    "note": "Create only an RFQ stage."
+   },
+   {
+    "step": "select_template",
+    "args": {},
+    "note": "Apply the pricing template before adding the item."
+   },
+   {
+    "step": "add_line_items",
+    "args": {
+     "count": 1,
+     "search": "Item A",
+     "quantity": "10"
+    },
+    "note": "Add the specified item and requested quantity."
+   },
+   {
+    "step": "expect_line_items",
+    "args": {
+     "count": 1
+    },
+    "note": "Confirm this is a single-line comparison."
+   },
+   {
+    "step": "fill_sheet",
+    "args": {},
+    "note": "Complete the required buyer-side pricing fields."
+   },
+   {
+    "step": "expect_sheet_cell",
+    "args": {
+     "column": "Quantity Requested",
+     "equals": "10"
+    },
+    "note": "Verify the requested quantity."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Nos"
+    },
+    "note": "Verify the specified unit is displayed for the single item."
+   },
+   {
+    "step": "set_schedule",
+    "args": {
+     "minutes": 3
+    },
+    "note": "Commit the bidding schedule."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Schedule"
+    },
+    "note": "Reopen the schedule to explicitly remove evaluation time."
+   },
+   {
+    "step": "select",
+    "args": {
+     "label": "Evaluation time",
+     "option": "Not applicable"
+    },
+    "note": "Configure the case's no-evaluation-time condition."
+   },
+   {
+    "step": "expect_value",
+    "args": {
+     "label": "Evaluation time",
+     "value": "Not applicable"
+    },
+    "note": "Check that evaluation time is not applicable."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Save Schedule"
+    },
+    "note": "Save the no-evaluation-time schedule."
+   },
+   {
+    "step": "invite_vendor",
+    "args": {
+     "vendors": [
+      "Demo1",
+      "Demo2",
+      "Demo3",
+      "Demo4",
+      "Demo6"
+     ],
+     "count": 5,
+     "names": [
+      "Demo1",
+      "Demo2",
+      "Demo3",
+      "Demo4",
+      "Demo6"
+     ]
+    },
+    "note": "Invite exactly the five named test vendors."
+   },
+   {
+    "step": "publish",
+    "args": {},
+    "note": "Publish the configured RFQ."
+   },
+   {
+    "step": "expect_published",
+    "args": {},
+    "note": "Verify the event is published before entering quotes."
+   },
+   {
+    "step": "place_surrogate_bid",
+    "args": {
+     "vendor": "Demo1",
+     "price": 1000
+    },
+    "note": "Enter V1's quote from the buyer portal."
+   },
+   {
+    "step": "place_surrogate_bid",
+    "args": {
+     "vendor": "Demo2",
+     "price": 1000
+    },
+    "note": "Enter V2's matching lowest quote."
+   },
+   {
+    "step": "place_surrogate_bid",
+    "args": {
+     "vendor": "Demo3",
+     "price": 1100
+    },
+    "note": "Enter V3's quote."
+   },
+   {
+    "step": "place_surrogate_bid",
+    "args": {
+     "vendor": "Demo4",
+     "price": 1100
+    },
+    "note": "Enter V4's matching second-price quote."
+   },
+   {
+    "step": "place_surrogate_bid",
+    "args": {
+     "vendor": "Demo6",
+     "price": 1300
+    },
+    "note": "Enter V5's highest quote."
+   },
+   {
+    "step": "expect_responses",
+    "args": {
+     "stage": "rfq",
+     "count": 5,
+     "surrogate": 5,
+     "participation": "5/5",
+     "vendors": [
+      "Demo1",
+      "Demo2",
+      "Demo3",
+      "Demo4",
+      "Demo6"
+     ]
+    },
+    "note": "Verify all five quotes landed before ending submission."
+   },
+   {
+    "step": "close_event",
+    "args": {},
+    "note": "End submission through the event's Settings end action and confirm."
+   },
+   {
+    "step": "open_master_qcs",
+    "args": {},
+    "note": "Read the immediate post-ending rankings before Start Awarding."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank",
+     "vendor": "Demo1",
+     "number": 2
+    },
+    "note": "V1 must initially be L2."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank",
+     "vendor": "Demo2",
+     "number": 2
+    },
+    "note": "V2 must initially be L2."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank",
+     "vendor": "Demo3",
+     "number": 3
+    },
+    "note": "V3 must initially be L3."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank",
+     "vendor": "Demo4",
+     "number": 3
+    },
+    "note": "V4 must initially be L3."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank",
+     "vendor": "Demo6",
+     "number": 4
+    },
+    "note": "V5 must initially be L4."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Overall Ranking",
+     "vendor": "Demo1",
+     "number": 2
+    },
+    "note": "Check V1's initial overall ranking."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Overall Ranking",
+     "vendor": "Demo2",
+     "number": 2
+    },
+    "note": "Check V2's initial overall ranking."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Overall Ranking",
+     "vendor": "Demo3",
+     "number": 3
+    },
+    "note": "Check V3's initial overall ranking."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Overall Ranking",
+     "vendor": "Demo4",
+     "number": 3
+    },
+    "note": "Check V4's initial overall ranking."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Overall Ranking",
+     "vendor": "Demo6",
+     "number": 4
+    },
+    "note": "Check V5's initial overall ranking."
+   },
+   {
+    "step": "start_awarding",
+    "args": {},
+    "note": "Trigger the ranking switch without allocating or submitting a proposal."
+   },
+   {
+    "step": "open_master_qcs",
+    "args": {},
+    "note": "Return to Master QCS to inspect rankings after Start Awarding."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank",
+     "vendor": "Demo1",
+     "number": 1
+    },
+    "note": "V1 must now be L1."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank",
+     "vendor": "Demo2",
+     "number": 1
+    },
+    "note": "V2 must share L1."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank",
+     "vendor": "Demo3",
+     "number": 2
+    },
+    "note": "V3 must now be L2."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank",
+     "vendor": "Demo4",
+     "number": 2
+    },
+    "note": "V4 must share L2."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank",
+     "vendor": "Demo6",
+     "number": 3
+    },
+    "note": "V5 must now be L3."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Overall Ranking",
+     "vendor": "Demo1",
+     "number": 1
+    },
+    "note": "Verify V1's final overall ranking is L1."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Overall Ranking",
+     "vendor": "Demo2",
+     "number": 1
+    },
+    "note": "Verify V2's final overall ranking is L1."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Overall Ranking",
+     "vendor": "Demo3",
+     "number": 2
+    },
+    "note": "Verify V3's final overall ranking is L2."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Overall Ranking",
+     "vendor": "Demo4",
+     "number": 2
+    },
+    "note": "Verify V4's final overall ranking is L2."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Overall Ranking",
+     "vendor": "Demo6",
+     "number": 3
+    },
+    "note": "Verify V5's final overall ranking is L3."
+   }
+  ]
+ }
+}

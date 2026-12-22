@@ -1,0 +1,76 @@
+{
+ "meta": {
+  "caseId": "IPA-REJ-011",
+  "title": "RFQ 1 is no longer frozen after a rejection",
+  "group": "IPA-REJ",
+  "sheet": "in-principle-approval",
+  "compiledAt": "2026-11-18T14:14:28.754Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The fixed prepared fixture does not include the fourth invited, non-quoting vendor asdf."
+  ],
+  "warnings": [
+   "moved open_prepared to the front — every later step acts on that screen",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "can only test part of this — no step for: The fixed prepared fixture does not include the fourth invited, non-quoting vendor asdf."
+  ],
+  "source": "llm",
+  "steps": 5,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "expect_text",
+   "do_on_screen",
+   "extend_time"
+  ],
+  "state": "ipa_rejected",
+  "screen": "responses",
+  "ms": 0
+ },
+ "plan": {
+  "title": "IPA rejection unfreezes RFQ",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "responses"
+    },
+    "note": "Open the ended RFQ whose approval was already rejected, as the event owner."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "in_principle_approval_price_recovery",
+     "value": "On"
+    },
+    "note": "Enable the required company feature before checking the prepared event."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Locked",
+     "present": false
+    },
+    "note": "Assert that RFQ 1 no longer displays the Locked tag."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Inspect the RFQ screen and verify that no In-Principle Approval lock message remains; stay on the RFQ screen."
+    },
+    "note": "Check the lock-message absence without inventing its wording."
+   },
+   {
+    "step": "extend_time",
+    "args": {
+     "which": "submission",
+     "option": "preset",
+     "preset": "15 minutes",
+     "expect": "saved"
+    },
+    "note": "Prove the rejected approval no longer freezes RFQ actions by saving an extension and checking the updated end time."
+   }
+  ]
+ }
+}

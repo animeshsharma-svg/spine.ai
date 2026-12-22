@@ -1,0 +1,126 @@
+{
+ "meta": {
+  "caseId": "SSR-010",
+  "title": "Publishing is tried again after the RFQ becomes Live",
+  "group": "SSR",
+  "sheet": "single-stage-rfq-create-invite-one-vendo-v4",
+  "compiledAt": "2026-11-20T05:51:03.984Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [],
+  "source": "llm",
+  "steps": 13,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "require_setting",
+   "go_to",
+   "expect_text",
+   "do_on_screen",
+   "do_on_screen",
+   "capture_screen",
+   "expect_screen_clean",
+   "open_participants",
+   "do_on_screen",
+   "capture_screen",
+   "expect_screen_clean"
+  ],
+  "state": "live",
+  "screen": "summary",
+  "ms": 0
+ },
+ "plan": {
+  "title": "Observe repeat publishing of a Live RFQ",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "summary"
+    },
+    "note": "Open the already-published RFQ without recreating or publishing it."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "lock_vendors_addition_in_event_creation",
+     "value": "Off"
+    },
+    "note": "Have the runner apply and restore the case's required company configuration."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "default_event_type",
+     "value": "rfq"
+    },
+    "note": "Have the runner apply and restore the required default event type."
+   },
+   {
+    "step": "go_to",
+    "args": {
+     "screen": "stage",
+     "stage": "rfq"
+    },
+    "note": "Reach the published RFQ's controls and status."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Live"
+    },
+    "note": "Verify the prerequisite that bidding is currently live."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Inspect whether this Live RFQ offers schedule editing; record unavailable or disabled controls, or, if editing is available, try setting its end to 60 minutes from the current time and record the saved result or refusal and any message; finish back on the RFQ stage page."
+    },
+    "note": "Observe the conditional schedule behavior without presuming that editing is permitted."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Inspect this published RFQ for Publish or Publish Event and record whether it is absent, disabled or enabled; if enabled, try publishing again through any confirmation, recording the outcome and every resulting message without assuming refusal is required; finish on the event page and read and record its resulting status."
+    },
+    "note": "Exercise and document repeat publishing only if offered; absence, refusal and success are all observations rather than predetermined failures."
+   },
+   {
+    "step": "capture_screen",
+    "args": {
+     "label": "rfq-after-repeat-publish-inspection"
+    },
+    "note": "Preserve the resulting event screen and status as evidence."
+   },
+   {
+    "step": "expect_screen_clean",
+    "args": {},
+    "note": "Check that observing or attempting repeat publication did not leave a broken event screen."
+   },
+   {
+    "step": "open_participants",
+    "args": {},
+    "note": "Open the resulting RFQ participant list."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Read and record every selected participant on this RFQ, checking all pages if necessary; finish on Participants showing the selected vendor list."
+    },
+    "note": "Document the actual audience afterward without assuming repeat publishing preserved or changed it."
+   },
+   {
+    "step": "capture_screen",
+    "args": {
+     "label": "participants-after-repeat-publish-inspection"
+    },
+    "note": "Preserve the participant list evidence."
+   },
+   {
+    "step": "expect_screen_clean",
+    "args": {},
+    "note": "Verify the resulting participant screen renders without corrupt values or a page failure."
+   }
+  ]
+ }
+}

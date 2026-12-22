@@ -1,0 +1,67 @@
+{
+ "meta": {
+  "caseId": "IPA-PND-012",
+  "title": "Awarding sheet upload is blocked while pending",
+  "group": "IPA-PND",
+  "sheet": "in-principle-approval",
+  "compiledAt": "2026-11-18T12:09:20.198Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [
+   "moved open_prepared to the front — every later step acts on that screen",
+   "moved open_prepared to the front — every later step acts on that screen"
+  ],
+  "source": "llm",
+  "steps": 4,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "attempt",
+   "expect_message"
+  ],
+  "state": "ipa_pending",
+  "screen": "master_qcs",
+  "ms": 0
+ },
+ "plan": {
+  "title": "IPA-PND-012 Awarding sheet blocked while pending",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Open the prepared project's Master QCS as the already signed-in event owner."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "in_principle_approval_price_recovery",
+     "value": "On"
+    },
+    "note": "Ensure the required feature is enabled before testing."
+   },
+   {
+    "step": "attempt",
+    "args": {
+     "step": "do_on_screen",
+     "args": {
+      "goal": "On Master QCS, try to upload an awarding sheet through Awarding with Excel; stop at the pending-approval refusal without changing the approval."
+     },
+     "expect": "refused",
+     "because": "Awarding is blocked while in-principle approval is pending"
+    },
+    "note": "Exercise the sheet-awarding route and require positive evidence of the specified block."
+   },
+   {
+    "step": "expect_message",
+    "args": {
+     "kind": "any",
+     "text": "Awarding is blocked while in-principle approval is pending"
+    },
+    "note": "Verify the exact expected refusal is presented."
+   }
+  ]
+ }
+}

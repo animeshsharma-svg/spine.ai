@@ -1,0 +1,57 @@
+{
+ "meta": {
+  "caseId": "SBT-012",
+  "title": "Vendors quote, two of them on the same best price",
+  "sig": "a1cfac17c556",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T06:08:17.751Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The fixed prepared state does not contain Demo1, Demo2, Demo3, Demo4 and Demo6 together; it cannot cover all five saved quotes at ₹1,000, ₹1,000, ₹1,100, ₹1,100 and ₹1,300 or the resulting five-vendor quotes list.",
+   "The prepared state does not establish the DLF QA buyer identity or the specified Item A with unit Nos."
+  ],
+  "warnings": [
+   "can only test part of this — no step for: The fixed prepared state does not contain Demo1, Demo2, Demo3, Demo4 and Demo6 together; it cannot cover all five saved quotes at ₹1,000, ₹1,000, ₹1,100, ₹1,100 and ₹1,300 or the resulting five-vendor quotes list.; The prepared state does not establish the DLF QA buyer identity or the specified Item A with unit Nos."
+  ],
+  "source": "llm",
+  "steps": 3,
+  "stepNames": [
+   "open_prepared",
+   "place_surrogate_bid",
+   "expect_responses"
+  ],
+  "state": "live",
+  "screen": "participants",
+  "ms": 0
+ },
+ "plan": {
+  "title": "SBT-012 — Save quotes with tied best prices",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "participants"
+    },
+    "note": "Open the prepared live RFQ's Participants tab."
+   },
+   {
+    "step": "place_surrogate_bid",
+    "args": {
+     "price": 1000
+    },
+    "note": "Submit one quote at the case's best price for the prepared vendor; this does not establish a tie."
+   },
+   {
+    "step": "expect_responses",
+    "args": {
+     "count": 1,
+     "surrogate": 1,
+     "participation": "1/1"
+    },
+    "note": "Verify the saved quote appears in the buyer's Responses list for the supported single-vendor subset."
+   }
+  ]
+ }
+}

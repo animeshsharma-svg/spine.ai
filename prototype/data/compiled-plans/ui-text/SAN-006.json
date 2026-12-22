@@ -1,0 +1,141 @@
+{
+ "meta": {
+  "caseId": "SAN-006",
+  "title": "Bulk upload eligibility",
+  "sig": "a12abd3cd100",
+  "group": "SAN",
+  "sheet": "session-s-mx5qj3vk1xlj",
+  "compiledAt": "2026-12-03T06:52:09.859Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Prepare a valid product-upload workbook containing Yes, No and blank eligibility values, and verify the downloaded workbook and any spreadsheet error sheet at cell level."
+  ],
+  "warnings": [
+   "starts from the PR one step at a time (Purchase Requisitions → Open → tick a PR → Purchase Items → Start New Project → the stages the tester picks); dropped 9 step(s) that would open a blank event or replace the PR's items",
+   "starts from the PR one step at a time (Purchase Requisitions → Open → tick a PR → Purchase Items → Start New Project → the stages the tester picks); dropped 9 step(s) that would open a blank event or replace the PR's items",
+   "can only test part of this — no step for: Prepare a valid product-upload workbook containing Yes, No and blank eligibility values, and verify the downloaded workbook and any spreadsheet error sheet at cell level."
+  ],
+  "source": "llm",
+  "steps": 16,
+  "stepNames": [
+   "open_purchase_requisitions",
+   "pr_tab",
+   "select_pr",
+   "purchase_items",
+   "choose_stages",
+   "expect_pr_items",
+   "require_setting",
+   "act_as",
+   "expect_options",
+   "act_as",
+   "act_as",
+   "act_as",
+   "act_as",
+   "expect_visible",
+   "expect_download",
+   "expect_visible"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "SAN-006 — Product Direct PO eligibility and bulk upload",
+  "steps": [
+   {
+    "step": "open_purchase_requisitions"
+   },
+   {
+    "step": "pr_tab",
+    "args": {
+     "tab": "Open"
+    }
+   },
+   {
+    "step": "select_pr"
+   },
+   {
+    "step": "purchase_items"
+   },
+   {
+    "step": "choose_stages",
+    "args": {}
+   },
+   {
+    "step": "expect_pr_items"
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "phrase": "Allowed for Direct PO",
+     "value": "On"
+    },
+    "note": "Establish the company configuration required by the case."
+   },
+   {
+    "step": "act_as",
+    "args": {
+     "who": "Product admin (GMMCO user who can add / edit products)"
+    },
+    "note": "Perform product changes as the specified authorized buyer-side user."
+   },
+   {
+    "step": "expect_options",
+    "args": {
+     "label": "Allowed for Direct PO",
+     "options": [
+      "Yes",
+      "No"
+     ]
+    },
+    "note": "Assert the eligibility dropdown offers both specified values."
+   },
+   {
+    "step": "act_as",
+    "args": {
+     "who": "Product approver (GMMCO)"
+    },
+    "note": "Review and approve using the designated approval role."
+   },
+   {
+    "step": "act_as",
+    "args": {
+     "who": "Product admin (GMMCO user who can add / edit products)"
+    },
+    "note": "Return to the product administrator for editing."
+   },
+   {
+    "step": "act_as",
+    "args": {
+     "who": "Product approver (GMMCO)"
+    },
+    "note": "Review the pending update as the product approver."
+   },
+   {
+    "step": "act_as",
+    "args": {
+     "who": "Product admin (GMMCO user who can add / edit products)"
+    },
+    "note": "Return to the administrator to test clearing and withdrawal."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "text": "Allowed for Direct PO"
+    },
+    "note": "Assert that the retained eligibility field is visible on product details."
+   },
+   {
+    "step": "expect_download",
+    "args": {},
+    "note": "Assert that the template download occurred; this does not verify workbook cells."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "text": "Allowed for Direct PO"
+    },
+    "note": "End with an assertion on the imported product's eligibility field."
+   }
+  ]
+ }
+}

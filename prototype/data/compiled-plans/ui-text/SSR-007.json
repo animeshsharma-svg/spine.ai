@@ -1,0 +1,167 @@
+{
+ "meta": {
+  "caseId": "SSR-007",
+  "title": "Publishing is checked with an end time less than 30 minutes ahead",
+  "sig": "9fd212d32b5f",
+  "group": "SSR",
+  "sheet": "single-stage-rfq-create-invite-one-vendo-v9",
+  "compiledAt": "2026-11-23T23:46:42.070Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Determine whether the minimum-end-time validation uses the buyer's clock, the server clock, or another time reference."
+  ],
+  "warnings": [
+   "added compose_stages(rfq) — the screen defaults to an Auction stage, so this test would have run against the wrong stage",
+   "moved open_create to the front — the steps before it had no create screen to act on",
+   "dropped the stage steps — the single-stage screen has no stage tabs, its event type is set in a drawer",
+   "inserted configure_single_stage{eventType:rfq} — the single-stage screen opens as RFP, whose templates have no price sheet",
+   "added compose_stages(rfq) — the screen defaults to an Auction stage, so this test would have run against the wrong stage",
+   "moved open_create to the front — the steps before it had no create screen to act on",
+   "dropped the stage steps — the single-stage screen has no stage tabs, its event type is set in a drawer",
+   "inserted configure_single_stage{eventType:rfq} — the single-stage screen opens as RFP, whose templates have no price sheet",
+   "can only test part of this — no step for: Determine whether the minimum-end-time validation uses the buyer's clock, the server clock, or another time reference."
+  ],
+  "source": "llm",
+  "steps": 17,
+  "stepNames": [
+   "open_create",
+   "require_setting",
+   "require_setting",
+   "expect_visible",
+   "set_title",
+   "configure_single_stage",
+   "select_template",
+   "add_line_items",
+   "fill_sheet",
+   "invite_vendor",
+   "do_on_screen",
+   "expect_visible",
+   "fill_required",
+   "set_schedule",
+   "expect_publish_blocked",
+   "ask_tester",
+   "expect_message"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "SSR-007: RFQ publish with 29-minute end time",
+  "steps": [
+   {
+    "step": "open_create",
+    "args": {
+     "path": "single-stage"
+    },
+    "note": "Enter the specified creation path."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "lock_vendors_addition_in_event_creation",
+     "value": "Off"
+    },
+    "note": "Allow vendor invitation and publishing."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "default_event_type",
+     "value": "rfq"
+    },
+    "note": "Make RFQ the initial single-stage event type."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "role": "button",
+     "name": "RFQ"
+    },
+    "note": "Check the default type without changing it."
+   },
+   {
+    "step": "set_title",
+    "args": {},
+    "note": "Give the unpublished RFQ a unique title."
+   },
+   {
+    "step": "configure_single_stage",
+    "args": {
+     "eventType": "rfq"
+    },
+    "note": "a priced single-stage event needs its type set before a template (the screen opens as RFP)"
+   },
+   {
+    "step": "select_template",
+    "args": {},
+    "note": "Apply an available pricing template."
+   },
+   {
+    "step": "add_line_items",
+    "args": {
+     "count": 1,
+     "quantity": "1"
+    },
+    "note": "Add one test product with quantity one; no specific product name was supplied."
+   },
+   {
+    "step": "fill_sheet",
+    "args": {},
+    "note": "Complete the pricing sheet so unrelated omissions do not block publishing."
+   },
+   {
+    "step": "invite_vendor",
+    "args": {
+     "count": 1
+    },
+    "note": "Select and invite an available test vendor; the case supplies no vendor name."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Return to Events in the buyer portal and reopen this unpublished single-stage RFQ without publishing it; stop on its create screen with its title, template, line item and invited vendor retained."
+    },
+    "note": "Exercise the requested return-and-reopen flow without incorrectly using Save as draft on single-stage."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "role": "button",
+     "name": "Publish Event"
+    },
+    "note": "Confirm the unpublished create screen is open again."
+   },
+   {
+    "step": "fill_required",
+    "args": {},
+    "note": "Complete other mandatory fields before setting the boundary time."
+   },
+   {
+    "step": "set_schedule",
+    "args": {
+     "minutes": 29
+    },
+    "note": "Use the fixed-time scheduling path for an end 29 minutes ahead."
+   },
+   {
+    "step": "expect_publish_blocked",
+    "args": {},
+    "note": "Attempt publishing and require positive evidence of refusal without guessing its wording."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Identify the clock used by the minimum-end-time validation and provide evidence for that time reference."
+    },
+    "note": "A refusal alone cannot establish whether validation uses client or server time."
+   },
+   {
+    "step": "expect_message",
+    "args": {
+     "kind": "any"
+    },
+    "note": "Check and record the actual refusal message rather than inventing an expected string."
+   }
+  ]
+ }
+}

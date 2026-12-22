@@ -1,0 +1,56 @@
+{
+ "meta": {
+  "caseId": "IPA-ELG-010",
+  "title": "Button becomes active the moment bidding ends",
+  "group": "IPA-ELG",
+  "sheet": "in-principle-approval",
+  "compiledAt": "2026-11-18T12:41:06.439Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Observe bidding end and refresh to verify that the In-Principle Approval button immediately becomes clickable: the prepared event is fixed in a live state and cannot be advanced to bidding-ended."
+  ],
+  "warnings": [
+   "moved open_prepared to the front — every later step acts on that screen",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "can only test part of this — no step for: Observe bidding end and refresh to verify that the In-Principle Approval button immediately becomes clickable: the prepared event is fixed in a live state and cannot be advanced to bidding-ended."
+  ],
+  "source": "llm",
+  "steps": 3,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "expect_disabled"
+  ],
+  "state": "two_bids",
+  "screen": "master_qcs",
+  "ms": 0
+ },
+ "plan": {
+  "title": "IPA-ELG-010 — Eligibility at bidding end",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Open the prepared live RFQ's Master QCS as the already signed-in event owner."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "in_principle_approval_price_recovery",
+     "value": "On"
+    },
+    "note": "Enable the required company feature."
+   },
+   {
+    "step": "expect_disabled",
+    "args": {
+     "control": "In-Principle Approval"
+    },
+    "note": "Verify that the button is greyed out while bidding remains open; this does not establish its behavior after bidding ends."
+   }
+  ]
+ }
+}

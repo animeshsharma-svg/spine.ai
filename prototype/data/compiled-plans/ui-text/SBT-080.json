@@ -1,0 +1,56 @@
+{
+ "meta": {
+  "caseId": "SBT-080",
+  "title": "Control: live ranks",
+  "sig": "59239b90b071",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T09:56:24.549Z",
+  "tier": "fast",
+  "coverage": "none",
+  "gaps": [
+   "Observe live ranking: the prepared RFQ is already closed and its state cannot be changed.",
+   "Establish and check Demo1 and Demo2 at ₹1,000 as L2, Demo3 and Demo4 at ₹1,100 as L3, and Demo6 at ₹1,300 as L4; the fixed event has only one vendor and one bid.",
+   "Run on PROCOL DEMO: the case supplies no QA company ID for switching tenants.",
+   "Establish Item A, 10 Nos, with a 10-minute evaluation period on the fixed prepared event."
+  ],
+  "warnings": [
+   "cannot test this case yet — no step can observe: Observe live ranking: the prepared RFQ is already closed and its state cannot be changed.; Establish and check Demo1 and Demo2 at ₹1,000 as L2, Demo3 and Demo4 at ₹1,100 as L3, and Demo6 at ₹1,300 as L4; the fixed event has only one vendor and one bid.; Run on PROCOL DEMO: the case supplies no QA company ID for switching tenants.; Establish Item A, 10 Nos, with a 10-minute evaluation period on the fixed prepared event."
+  ],
+  "source": "llm",
+  "steps": 3,
+  "stepNames": [
+   "open_prepared",
+   "open_master_qcs",
+   "expect_qcs_cell"
+  ],
+  "state": "closed",
+  "screen": "summary",
+  "ms": 0
+ },
+ "plan": {
+  "title": "SBT-080 — Live tied-vendor ranks",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "summary"
+    },
+    "note": "Open the fixed prepared event as required; it does not satisfy the live five-vendor precondition."
+   },
+   {
+    "step": "open_master_qcs",
+    "args": {},
+    "note": "Reach the available buyer comparison grid as the closest supported rank inspection."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank",
+     "vendor": 1
+    },
+    "note": "Check only that the available vendor's rank is populated; this does not verify any of the five expected tied ranks."
+   }
+  ]
+ }
+}

@@ -1,0 +1,80 @@
+{
+ "meta": {
+  "caseId": "COB-003",
+  "title": "Zero Counter Quantity is refused",
+  "sig": "e86ea4822fe6",
+  "group": "COB",
+  "sheet": "counter-offer-buyer-and-vendor-v1",
+  "compiledAt": "2026-12-01T10:39:45.559Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [],
+  "source": "llm",
+  "steps": 6,
+  "stepNames": [
+   "open_prepared",
+   "click",
+   "do_on_screen",
+   "attempt",
+   "do_on_screen",
+   "expect_field_error"
+  ],
+  "state": "bid",
+  "screen": "responses",
+  "ms": 0
+ },
+ "plan": {
+  "title": "Zero counter quantity is refused",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "responses"
+    },
+    "note": "Open the prepared live RFQ with its single vendor's submitted bid."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Counter Offer"
+    },
+    "note": "Open the only responding vendor's counter-offer drawer."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "In the counter-offer drawer, select Line 1, enter Counter Price 90 and Counter Quantity 0, and enter remark Test counter offer; stop with these values entered without pressing Send."
+    },
+    "note": "Set the zero-quantity test explicitly; place_counter_offer cannot set a counter quantity."
+   },
+   {
+    "step": "attempt",
+    "args": {
+     "step": "click",
+     "args": {
+      "role": "button",
+      "name": "Send"
+     },
+     "expect": "refused"
+    },
+    "note": "Require positive evidence that the application refuses submission."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Verify that the counter-offer validation message explains that Counter Quantity must be greater than zero; leave the refusal visible."
+    },
+    "note": "Check the meaning of the validation without guessing its exact wording."
+   },
+   {
+    "step": "expect_field_error",
+    "args": {
+     "field": "Counter Quantity"
+    },
+    "note": "Assert that the refusal identifies the invalid counter quantity."
+   }
+  ]
+ }
+}

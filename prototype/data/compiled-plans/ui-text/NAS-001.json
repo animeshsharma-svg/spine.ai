@@ -1,0 +1,63 @@
+{
+ "meta": {
+  "caseId": "NAS-001",
+  "title": "Each vendor PO shows its own ERP outcome",
+  "sig": "8c76165d1495",
+  "group": "NAS",
+  "sheet": "po-number-and-status-after-erp-push-v1",
+  "compiledAt": "2026-12-01T11:45:55.446Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Supply the approved two-vendor, two-line PO scenario: QA_Platform Vendor 1 receiving 6 each at 90 for 540 and QA_Platform Vendor 2 receiving 4 each at 145 for 580; the fixed prepared event has only one line and one vendor.",
+   "Inject a controlled ERP success reply with number TEST-ERP-0042 for one PO and the recognizable test ERP error for the other, retaining each PO's pre-push number for comparison."
+  ],
+  "warnings": [
+   "can only test part of this — no step for: Supply the approved two-vendor, two-line PO scenario: QA_Platform Vendor 1 receiving 6 each at 90 for 540 and QA_Platform Vendor 2 receiving 4 each at 145 for 580; the fixed prepared event has only one line and one vendor.; Inject a controlled ERP success reply with number TEST-ERP-0042 for one PO and the recognizable test ERP error for the other, retaining each PO's pre-push number for comparison."
+  ],
+  "source": "llm",
+  "steps": 4,
+  "stepNames": [
+   "open_prepared",
+   "ask_tester",
+   "do_on_screen",
+   "expect_text"
+  ],
+  "state": "awarded",
+  "screen": "summary",
+  "ms": 0
+ },
+ "plan": {
+  "title": "NAS-001 — Vendor-specific ERP PO outcomes",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "summary"
+    },
+    "note": "Open the required prepared event without creating or searching for a replacement."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Supply the approved two-vendor PO fixture with controlled success and error ERP replies, identifying each reply's PO and its pre-push number."
+    },
+    "note": "The prepared state cannot supply the mixed ERP outcomes; if this setup is unavailable, report the case as not tested."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On the buyer portal, open Purchase Orders and inspect the supplied QA_Platform Vendor 1 and QA_Platform Vendor 2 POs. Verify their respective small-line allocation of 6 each at 90 totaling 540 and large-line allocation of 4 each at 145 totaling 580; record each visible PO number and status. Compare each number with its supplied pre-push number, explicitly recording whether it changed or became blank. Verify the success-reply PO shows TEST-ERP-0042 and a visible success status, while the error-reply PO shows the supplied recognizable ERP error and an error status rather than success; stop on the success-reply PO detail screen."
+    },
+    "note": "Perform the requested buyer-side checks only against the supplied fixture, without inventing status labels or assigning success to an unspecified vendor."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "TEST-ERP-0042"
+    },
+    "note": "Confirm the supplied success-reply PO visibly carries the expected ERP number; this does not remove the unsupported setup dependency."
+   }
+  ]
+ }
+}

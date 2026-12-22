@@ -1,0 +1,110 @@
+{
+ "meta": {
+  "caseId": "IPA-PND-016",
+  "title": "Vendor cannot change their RFQ 1 quote while pending",
+  "group": "IPA-PND",
+  "sheet": "in-principle-approval",
+  "compiledAt": "2026-11-18T12:53:22.445Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Unconfirmed vendor-portal labels: Closed, Edit, Revise; these text checks cannot establish the absence of differently named or icon-only revision controls.",
+   "The prepared fixture does not establish the completed technical stage or the fourth non-quoting vendor asdf requested in the setup."
+  ],
+  "warnings": [
+   "moved open_prepared to the front — every later step acts on that screen",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "can only test part of this — no step for: Unconfirmed vendor-portal labels: Closed, Edit, Revise; these text checks cannot establish the absence of differently named or icon-only revision controls.; The prepared fixture does not establish the completed technical stage or the fourth non-quoting vendor asdf requested in the setup."
+  ],
+  "source": "llm",
+  "steps": 9,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "switch_portal",
+   "vendor_open_event",
+   "expect_text",
+   "expect_visible",
+   "expect_visible",
+   "expect_text",
+   "expect_text"
+  ],
+  "state": "ipa_pending",
+  "screen": "responses",
+  "ms": 0
+ },
+ "plan": {
+  "title": "Pending IPA: vendor RFQ quote stays closed",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "responses"
+    },
+    "note": "Open the prepared closed RFQ with an already-pending approval; do not raise another request."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "in_principle_approval_price_recovery",
+     "value": "On"
+    },
+    "note": "Enable the required company feature before browser actions."
+   },
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "vendor",
+     "vendor": 1
+    },
+    "note": "Use QA Vendor 1, explicitly mapped to asd in the prepared fixture."
+   },
+   {
+    "step": "vendor_open_event",
+    "args": {
+     "stage": "pricing"
+    },
+    "note": "Open this event's RFQ round in the vendor's own session."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Closed"
+    },
+    "note": "Check the expected ended-round status, subject to the unconfirmed vendor status wording."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "text": "Edit",
+     "visible": false
+    },
+    "note": "Check that no visible Edit option is offered."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "text": "Revise",
+     "visible": false
+    },
+    "note": "Check that no visible Revise option is offered."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "approval",
+     "present": false
+    },
+    "note": "Check that the vendor view does not mention approval."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "lock",
+     "present": false
+    },
+    "note": "Check that the vendor view does not mention a lock."
+   }
+  ]
+ }
+}

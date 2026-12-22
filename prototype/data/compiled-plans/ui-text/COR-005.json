@@ -1,0 +1,96 @@
+{
+ "meta": {
+  "caseId": "COR-005",
+  "title": "The company can prepare allowed and disallowed counter offer runs",
+  "sig": "128d54428102",
+  "group": "COR",
+  "sheet": "counter-offers-on-an-rfq-v2",
+  "compiledAt": "2026-12-01T10:13:55.074Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [
+   "moved open_event to the front — the steps after it act on that event's page",
+   "moved open_event to the front — the steps after it act on that event's page",
+   "resolved: “Automatically execute both isolated runs with opposite values of hide_counter_offer_rfq in one plan; require_setting app” — require_setting switches that company setting before the case and back after"
+  ],
+  "source": "llm",
+  "steps": 8,
+  "stepNames": [
+   "open_event",
+   "require_setting",
+   "require_setting",
+   "require_setting",
+   "act_as",
+   "ask_tester",
+   "expect_responses",
+   "expect_count"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "COR-005 RFQ counter-offer setting",
+  "steps": [
+   {
+    "step": "open_event",
+    "args": {},
+    "note": "Open an existing RFQ suitable for inspecting vendor responses; no exact event title or ID was supplied."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "lock_vendors_addition_in_event_creation",
+     "value": "Off"
+    },
+    "note": "Apply the required vendor-invitation configuration."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "default_event_type",
+     "value": "rfq"
+    },
+    "note": "Apply the required default event type."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "hide_counter_offer_rfq",
+     "value": "On"
+    },
+    "note": "Configure this run to disallow RFQ counter offers; the runner restores the setting afterward."
+   },
+   {
+    "step": "act_as",
+    "args": {
+     "who": "company administrator"
+    },
+    "note": "Inspect the buyer portal as the specified administrator."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Execute the separate allowed-counter-offer run on its QA RFQ and record whether Counter Offer is shown on the vendor's bid, without changing this run's settings."
+    },
+    "note": "The allowed run needs an isolated opposing setting; record its behavior without assuming the button must appear."
+   },
+   {
+    "step": "expect_responses",
+    "args": {
+     "atLeast": 1,
+     "stage": "rfq"
+    },
+    "note": "Open RFQ Responses and require a vendor bid so button absence cannot pass merely because there are no responses."
+   },
+   {
+    "step": "expect_count",
+    "args": {
+     "role": "button",
+     "name": "Counter Offer",
+     "count": 0
+    },
+    "note": "Assert the PRD requirement: Counter Offer is not shown when RFQ counter offers are disallowed."
+   }
+  ]
+ }
+}

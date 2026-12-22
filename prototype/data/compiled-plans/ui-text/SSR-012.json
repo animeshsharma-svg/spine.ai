@@ -1,0 +1,254 @@
+{
+ "meta": {
+  "caseId": "SSR-012",
+  "title": "Create the main RFQ flow when the default event type setting is on (vendors invited by name)",
+  "group": "SSR",
+  "sheet": "single-stage-rfq-create-invite-one-vendo-v4",
+  "compiledAt": "2026-11-20T05:57:27.225Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Set the create-screen end time to exactly 30 minutes after the test start rather than 30 minutes after scheduling."
+  ],
+  "warnings": [
+   "added compose_stages(rfq) — the screen defaults to an Auction stage, so this test would have run against the wrong stage",
+   "moved open_create to the front — the steps before it had no create screen to act on",
+   "dropped the stage steps — the single-stage screen has no stage tabs; its type is set in the drawer",
+   "invite_vendor now names Vendor A — a later step expects that vendor on the event",
+   "added compose_stages(rfq) — the screen defaults to an Auction stage, so this test would have run against the wrong stage",
+   "moved open_create to the front — the steps before it had no create screen to act on",
+   "dropped the stage steps — the single-stage screen has no stage tabs; its type is set in the drawer",
+   "invite_vendor now names Vendor A — a later step expects that vendor on the event",
+   "can only test part of this — no step for: Set the create-screen end time to exactly 30 minutes after the test start rather than 30 minutes after scheduling."
+  ],
+  "source": "llm",
+  "steps": 26,
+  "stepNames": [
+   "open_create",
+   "require_setting",
+   "require_setting",
+   "do_on_screen",
+   "expect_value",
+   "configure_single_stage",
+   "set_title",
+   "select_template",
+   "add_line_items",
+   "expect_line_items",
+   "fill_sheet",
+   "invite_vendor",
+   "set_schedule",
+   "ask_tester",
+   "publish",
+   "expect_published",
+   "open_participants",
+   "expect_participant",
+   "expect_participant_count",
+   "place_surrogate_bid",
+   "expect_responses",
+   "expect_table",
+   "open_master_qcs",
+   "expect_qcs_cell",
+   "open_events_list",
+   "expect_event_status"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "SSR-012: Default rfi to live RFQ with named vendor",
+  "steps": [
+   {
+    "step": "open_create",
+    "args": {
+     "path": "single-stage"
+    },
+    "note": "Enter the single-stage creation flow using the configured default."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "default_event_type",
+     "value": "rfi"
+    },
+    "note": "Apply the company's required default before opening creation."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "lock_vendors_addition_in_event_creation",
+     "value": "Off"
+    },
+    "note": "Allow participant selection and publishing."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open Configuration for Event without changing the default event type; stop with the Event Type selection visible."
+    },
+    "note": "Expose the initial selection before any configuration step overwrites it."
+   },
+   {
+    "step": "expect_value",
+    "args": {
+     "label": "Event Type",
+     "value": "RFP"
+    },
+    "note": "Check the technical/RFP selection that represents the company's rfi default."
+   },
+   {
+    "step": "configure_single_stage",
+    "args": {
+     "eventType": "rfq"
+    },
+    "note": "Explicitly choose RFQ despite the technical default."
+   },
+   {
+    "step": "set_title",
+    "args": {},
+    "note": "Give the RFQ a unique title for publication and status lookup."
+   },
+   {
+    "step": "select_template",
+    "args": {},
+    "note": "Choose the first pricing template offered for RFQ."
+   },
+   {
+    "step": "add_line_items",
+    "args": {
+     "count": 1,
+     "quantity": "1"
+    },
+    "note": "Add one available test product with quantity one."
+   },
+   {
+    "step": "expect_line_items",
+    "args": {
+     "count": 1
+    },
+    "note": "Verify that exactly one line item was added."
+   },
+   {
+    "step": "fill_sheet",
+    "args": {},
+    "note": "Complete required buyer pricing-sheet fields."
+   },
+   {
+    "step": "invite_vendor",
+    "args": {
+     "vendors": [
+      "Vendor A"
+     ],
+     "count": 1,
+     "names": [
+      "Vendor A"
+     ]
+    },
+    "note": "Use named participant search and selection for Vendor A rather than the automatic Invite Vendor action."
+   },
+   {
+    "step": "set_schedule",
+    "args": {
+     "minutes": 30
+    },
+    "note": "Commit a valid schedule as the closest supported scheduling operation."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Set and verify the RFQ end time as exactly 30 minutes after this test started."
+    },
+    "note": "The catalog cannot anchor the create-screen end time to the test's start timestamp."
+   },
+   {
+    "step": "publish",
+    "args": {},
+    "note": "Publish the configured RFQ."
+   },
+   {
+    "step": "expect_published",
+    "args": {},
+    "note": "Verify navigation to a real project page."
+   },
+   {
+    "step": "open_participants",
+    "args": {},
+    "note": "Open the published RFQ's participant list."
+   },
+   {
+    "step": "expect_participant",
+    "args": {
+     "vendor": "Vendor A",
+     "selected": true,
+     "addBid": true
+    },
+    "note": "Verify Vendor A is on the round and eligible for a surrogate bid."
+   },
+   {
+    "step": "expect_participant_count",
+    "args": {
+     "count": 1
+    },
+    "note": "Verify Vendor A is the only invited participant."
+   },
+   {
+    "step": "place_surrogate_bid",
+    "args": {
+     "vendor": "Vendor A",
+     "price": 100
+    },
+    "note": "Submit the buyer-entered bid of 100 per unit for Vendor A."
+   },
+   {
+    "step": "expect_responses",
+    "args": {
+     "count": 1,
+     "surrogate": 1,
+     "vendors": [
+      "Vendor A"
+     ],
+     "participation": "1/1"
+    },
+    "note": "Verify Responses contains Vendor A's accepted surrogate bid."
+   },
+   {
+    "step": "expect_table",
+    "args": {
+     "row": "Price",
+     "cells": {
+      "Vendor A": "100"
+     }
+    },
+    "note": "Check the bid price in Vendor A's Responses column."
+   },
+   {
+    "step": "open_master_qcs",
+    "args": {
+     "vendors": [
+      "Vendor A"
+     ]
+    },
+    "note": "Open Master QCS and verify Vendor A appears."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank",
+     "vendor": "Vendor A",
+     "number": 1
+    },
+    "note": "Verify Vendor A is ranked first."
+   },
+   {
+    "step": "open_events_list",
+    "args": {},
+    "note": "Return to the list to check the published event's status."
+   },
+   {
+    "step": "expect_event_status",
+    "args": {
+     "status": "Live"
+    },
+    "note": "Verify this plan's RFQ explicitly reads Live."
+   }
+  ]
+ }
+}

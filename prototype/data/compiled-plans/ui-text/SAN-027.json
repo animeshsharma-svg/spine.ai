@@ -1,0 +1,72 @@
+{
+ "meta": {
+  "caseId": "SAN-027",
+  "title": "Use the purchase cart without changing purchasing behavior",
+  "sig": "dac53ebbe163",
+  "group": "SAN",
+  "sheet": "session-s-mx5qj3vk1xlj",
+  "compiledAt": "2026-12-03T08:01:17.593Z",
+  "tier": "fast",
+  "coverage": "none",
+  "gaps": [
+   "Verify PRD-defined eligibility display and unchanged purchasing behavior: the PRD, purchase cart continuation action, and expected completion outcome are not supplied."
+  ],
+  "warnings": [
+   "starts from the PR one step at a time (Purchase Requisitions → Open → tick a PR → Purchase Items → Start New Project → the stages the tester picks); dropped 4 step(s) that would open a blank event or replace the PR's items",
+   "starts from the PR one step at a time (Purchase Requisitions → Open → tick a PR → Purchase Items → Start New Project → the stages the tester picks); dropped 4 step(s) that would open a blank event or replace the PR's items",
+   "cannot test this case yet — no step can observe: Verify PRD-defined eligibility display and unchanged purchasing behavior: the PRD, purchase cart continuation action, and expected completion outcome are not supplied."
+  ],
+  "source": "llm",
+  "steps": 8,
+  "stepNames": [
+   "open_purchase_requisitions",
+   "pr_tab",
+   "select_pr",
+   "purchase_items",
+   "choose_stages",
+   "expect_pr_items",
+   "capture_screen",
+   "expect_no_error"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "SAN-027 — Purchase cart eligibility and unchanged purchasing",
+  "steps": [
+   {
+    "step": "open_purchase_requisitions"
+   },
+   {
+    "step": "pr_tab",
+    "args": {
+     "tab": "Open"
+    }
+   },
+   {
+    "step": "select_pr"
+   },
+   {
+    "step": "purchase_items"
+   },
+   {
+    "step": "choose_stages",
+    "args": {}
+   },
+   {
+    "step": "expect_pr_items"
+   },
+   {
+    "step": "capture_screen",
+    "args": {
+     "label": "SAN-027-purchase-cart-eligibility"
+    },
+    "note": "Record the cart and its eligibility information; this evidence alone does not establish correctness."
+   },
+   {
+    "step": "expect_no_error",
+    "args": {},
+    "note": "Check for application errors after continuation; this is not a substitute for the missing PRD acceptance criteria."
+   }
+  ]
+ }
+}

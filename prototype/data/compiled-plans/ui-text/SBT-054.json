@@ -1,0 +1,291 @@
+{
+ "meta": {
+  "caseId": "SBT-054",
+  "title": "Tie on the total but not on any item",
+  "sig": "a45d1907c77e",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T07:38:33.091Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [
+   "invite_vendor now names Demo2, Demo1, Demo3, Demo4, Demo6 — a later step expects that vendor on the event",
+   "set_schedule now uses a 3-minute window — close_event waits for the window to lapse when the tenant offers no force-end",
+   "invite_vendor now names Demo2, Demo1, Demo3, Demo4, Demo6 — a later step expects that vendor on the event",
+   "set_schedule now uses a 3-minute window — close_event waits for the window to lapse when the tenant offers no force-end"
+  ],
+  "source": "llm",
+  "steps": 28,
+  "stepNames": [
+   "open_create",
+   "set_title",
+   "compose_stages",
+   "select_template",
+   "add_line_items",
+   "fill_sheet",
+   "set_schedule",
+   "invite_vendor",
+   "publish",
+   "expect_published",
+   "place_surrogate_bid",
+   "expect_responses",
+   "open_participants",
+   "do_on_screen",
+   "expect_responses",
+   "do_on_screen",
+   "expect_responses",
+   "close_event",
+   "do_on_screen",
+   "open_master_qcs",
+   "do_on_screen",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "start_awarding",
+   "open_master_qcs",
+   "do_on_screen",
+   "expect_qcs_cell",
+   "expect_qcs_cell"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "SBT-054: Overall tie ranks change during awarding",
+  "steps": [
+   {
+    "step": "open_create",
+    "args": {
+     "path": "erfx"
+    },
+    "note": "Begin the new project in the already-authenticated DLF QA buyer session."
+   },
+   {
+    "step": "set_title",
+    "args": {},
+    "note": "Give this test project a unique title."
+   },
+   {
+    "step": "compose_stages",
+    "args": {
+     "stages": [
+      "rfq"
+     ]
+    },
+    "note": "The case explicitly inspects an RFQ."
+   },
+   {
+    "step": "select_template",
+    "args": {},
+    "note": "Apply the RFQ pricing template before adding items."
+   },
+   {
+    "step": "add_line_items",
+    "args": {
+     "count": 2,
+     "quantity": "1"
+    },
+    "note": "Use unit quantities so the two quoted prices produce the stated totals."
+   },
+   {
+    "step": "fill_sheet",
+    "args": {},
+    "note": "Complete the buyer-side pricing sheet."
+   },
+   {
+    "step": "set_schedule",
+    "args": {
+     "minutes": 3
+    },
+    "note": "Commit the RFQ schedule."
+   },
+   {
+    "step": "invite_vendor",
+    "args": {
+     "vendors": [
+      "Demo1",
+      "Demo2",
+      "Demo3",
+      "Demo4",
+      "Demo6"
+     ],
+     "count": 5,
+     "names": [
+      "Demo2",
+      "Demo1",
+      "Demo3",
+      "Demo4",
+      "Demo6"
+     ]
+    },
+    "note": "Invite exactly the five DLF test vendors."
+   },
+   {
+    "step": "publish",
+    "args": {},
+    "note": "Publish the RFQ for bidding."
+   },
+   {
+    "step": "expect_published",
+    "args": {},
+    "note": "Verify creation succeeded before entering quotes."
+   },
+   {
+    "step": "place_surrogate_bid",
+    "args": {
+     "vendor": "Demo2",
+     "price": 500
+    },
+    "note": "Enter Demo2's quote of 500 on both items from the buyer console."
+   },
+   {
+    "step": "expect_responses",
+    "args": {
+     "stage": "rfq",
+     "count": 1,
+     "surrogate": 1,
+     "vendors": [
+      "Demo2"
+     ]
+    },
+    "note": "Verify Demo2's quote was accepted."
+   },
+   {
+    "step": "open_participants",
+    "args": {},
+    "note": "Reach the buyer-side controls for entering the remaining vendors' quotes."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Enter and submit buyer-side surrogate bids for the remaining invited vendors, using the first and second line items respectively: Demo1 600 and 400; Demo3 650 and 450; Demo4 700 and 450; Demo6 800 and 500. Keep offered quantities at 1 and ensure no additional charges alter the specified totals; stop on the RFQ Responses screen."
+    },
+    "note": "These bids require different prices per item, which the uniform-price surrogate step cannot enter."
+   },
+   {
+    "step": "expect_responses",
+    "args": {
+     "stage": "rfq",
+     "count": 5,
+     "surrogate": 5,
+     "vendors": [
+      "Demo1",
+      "Demo2",
+      "Demo3",
+      "Demo4",
+      "Demo6"
+     ],
+     "participation": "5/5"
+    },
+    "note": "Verify all five quotes are present on the live RFQ."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On the live RFQ quotes comparison, verify each vendor's two item prices match the test data and totals are Demo1 1000, Demo2 1000, Demo3 1100, Demo4 1150 and Demo6 1300. Record the displayed Rank for every vendor on each of the two identified line items as the baseline for later comparisons, and verify Demo1 and Demo2 have overall rank L2; stop on RFQ Responses."
+    },
+    "note": "Establish the actual live item-rank baseline without imposing an unsupported tie-breaking rule on Item 2."
+   },
+   {
+    "step": "expect_responses",
+    "args": {
+     "stage": "rfq",
+     "count": 5
+    },
+    "note": "Confirm the live comparison remains populated after inspecting ranks."
+   },
+   {
+    "step": "close_event",
+    "args": {},
+    "note": "End the submission window using the product's supported force-end flow."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "In the RFQ Settings menu, choose End Evaluation Time and confirm it as specified by the case; verify evaluation has ended and stop on the RFQ stage page."
+    },
+    "note": "Explicitly complete the evaluation phase before the pre-awarding comparison."
+   },
+   {
+    "step": "open_master_qcs",
+    "args": {
+     "vendors": [
+      "Demo1",
+      "Demo2",
+      "Demo3",
+      "Demo4",
+      "Demo6"
+     ]
+    },
+    "note": "Verify the closed RFQ's comparison grid contains all five vendors."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On Master QCS before starting awarding, compare the Rank of every vendor on both line items with the recorded live RFQ baseline and require all ten ranks to be unchanged; stop on Master QCS with the Rank and Overall Ranking rows available."
+    },
+    "note": "Check item-rank stability across submission and evaluation closure."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Overall Ranking",
+     "vendor": "Demo1",
+     "number": 2
+    },
+    "note": "Before awarding, Demo1 must remain L2 despite tying for the lowest total."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Overall Ranking",
+     "vendor": "Demo2",
+     "number": 2
+    },
+    "note": "Before awarding, Demo2 must also be L2."
+   },
+   {
+    "step": "start_awarding",
+    "args": {},
+    "note": "Enter awarding without allocating items or submitting an award proposal."
+   },
+   {
+    "step": "open_master_qcs",
+    "args": {
+     "vendors": [
+      "Demo1",
+      "Demo2",
+      "Demo3",
+      "Demo4",
+      "Demo6"
+     ]
+    },
+    "note": "Return to Master QCS after awarding has started, as the case requires."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On Master QCS after starting awarding, require every vendor's Rank on each of the two line items to equal the recorded live baseline and verify all five quoted totals remain unchanged; stop on Master QCS showing Overall Ranking."
+    },
+    "note": "Verify that the transition did not change item ranks or the underlying quote amounts."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Overall Ranking",
+     "vendor": "Demo1",
+     "number": 1
+    },
+    "note": "During awarding, Demo1's overall rank must change to L1."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Overall Ranking",
+     "vendor": "Demo2",
+     "number": 1
+    },
+    "note": "During awarding, Demo2's overall rank must also change to L1."
+   }
+  ]
+ }
+}

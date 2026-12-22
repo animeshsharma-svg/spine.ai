@@ -1,0 +1,60 @@
+{
+ "meta": {
+  "caseId": "CAO-002",
+  "title": "Superseded contract is absent from the contracts list",
+  "sig": "f95fd020711a",
+  "group": "CAO",
+  "sheet": "contracts-and-ordering-from-a-contract-v1",
+  "compiledAt": "2026-12-01T12:54:21.261Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "unconfirmed label \"Superseded\" in an absence check (expect_text) — a name the product does not use is always absent, so this proves nothing until the label is confirmed"
+  ],
+  "warnings": [
+   "coverage partial: unconfirmed label \"Superseded\" in an absence check (expect_text) — a name the product does not use is always absent, so this proves nothing until the label is confirmed",
+   "can only test part of this — a generic step relies on a label not yet confirmed from the app"
+  ],
+  "source": "llm",
+  "steps": 4,
+  "stepNames": [
+   "open_purchase_requisitions",
+   "pr_tab",
+   "do_on_screen",
+   "expect_text"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "CAO-002 — Superseded contract excluded",
+  "steps": [
+   {
+    "step": "open_purchase_requisitions",
+    "args": {},
+    "note": "Reach the purchase requisitions rather than the sourcing events list."
+   },
+   {
+    "step": "pr_tab",
+    "args": {
+     "tab": "Open"
+    },
+    "note": "Locate the open requisition supplied for this test."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the run-owned PR line assigned to the buyer for the test product, variant Standard, unit Each, quantity 10, at Test Warehouse; click Purchase via contract and wait for its contracts list to finish loading. Verify that the supplied Superseded contract for QA_Platform Vendor 1, price 90 per unit, contract quantity 20, remaining quantity 20, effective 1 August 2026 and expiring 31 August 2026, is absent across all pages of the list; stop on the contracts list."
+    },
+    "note": "Reach and inspect the actual contract-selection screen, checking the specific fixture rather than assuming the vendor has no other eligible contracts."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Superseded",
+     "present": false
+    },
+    "note": "Assert that the loaded selection list does not display a Superseded contract status."
+   }
+  ]
+ }
+}

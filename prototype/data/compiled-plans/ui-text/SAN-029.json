@@ -1,0 +1,83 @@
+{
+ "meta": {
+  "caseId": "SAN-029",
+  "title": "Use the existing direct PO route in another company",
+  "sig": "6cda9b364eac",
+  "group": "SAN",
+  "sheet": "session-s-mx5qj3vk1xlj",
+  "compiledAt": "2026-12-03T08:06:18.850Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The non-GMMCO target company is not identified; switch_company requires a company ID.",
+   "The referenced PRD's completion criteria are not supplied, so full conformance cannot be asserted."
+  ],
+  "warnings": [
+   "starts from the PR one step at a time (Purchase Requisitions → Open → tick a PR → Purchase Items → Start New Project → the stages the tester picks); dropped 5 step(s) that would open a blank event or replace the PR's items",
+   "starts from the PR one step at a time (Purchase Requisitions → Open → tick a PR → Purchase Items → Start New Project → the stages the tester picks); dropped 5 step(s) that would open a blank event or replace the PR's items",
+   "can only test part of this — no step for: The non-GMMCO target company is not identified; switch_company requires a company ID.; The referenced PRD's completion criteria are not supplied, so full conformance cannot be asserted."
+  ],
+  "source": "llm",
+  "steps": 9,
+  "stepNames": [
+   "open_purchase_requisitions",
+   "pr_tab",
+   "select_pr",
+   "purchase_items",
+   "choose_stages",
+   "expect_pr_items",
+   "require_setting",
+   "require_setting",
+   "expect_screen_clean"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "SAN-029 Direct PO from PR outside GMMCO",
+  "steps": [
+   {
+    "step": "open_purchase_requisitions"
+   },
+   {
+    "step": "pr_tab",
+    "args": {
+     "tab": "Open"
+    }
+   },
+   {
+    "step": "select_pr"
+   },
+   {
+    "step": "purchase_items"
+   },
+   {
+    "step": "choose_stages",
+    "args": {}
+   },
+   {
+    "step": "expect_pr_items"
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "phrase": "Create PO from PR",
+     "value": "On"
+    },
+    "note": "Require this setting on the approved target test company."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "phrase": "Direct PO Eligibility Check",
+     "value": "Off"
+    },
+    "note": "Exercise the existing route without the GMMCO eligibility check."
+   },
+   {
+    "step": "expect_screen_clean",
+    "args": {},
+    "note": "Assert the resulting screen has no crash, server error, or malformed displayed values; PO creation itself must be proven by the preceding on-screen check."
+   }
+  ]
+ }
+}

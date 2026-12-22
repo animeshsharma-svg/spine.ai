@@ -1,0 +1,64 @@
+{
+ "meta": {
+  "caseId": "SAN-010",
+  "title": "Repeat an approved-code load",
+  "sig": "61ecdc788fc6",
+  "group": "SAN",
+  "sheet": "session-s-mx5qj3vk1xlj",
+  "compiledAt": "2026-12-03T07:11:55.575Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Verify full PRD compliance, including the exact unchanged-code results and required undo-file contents, because those acceptance criteria are not supplied."
+  ],
+  "warnings": [
+   "starts from the PR one step at a time (Purchase Requisitions → Open → tick a PR → Purchase Items → Start New Project → the stages the tester picks); dropped 1 step(s) that would open a blank event or replace the PR's items",
+   "starts from the PR one step at a time (Purchase Requisitions → Open → tick a PR → Purchase Items → Start New Project → the stages the tester picks); dropped 1 step(s) that would open a blank event or replace the PR's items",
+   "can only test part of this — no step for: Verify full PRD compliance, including the exact unchanged-code results and required undo-file contents, because those acceptance criteria are not supplied."
+  ],
+  "source": "llm",
+  "steps": 7,
+  "stepNames": [
+   "open_purchase_requisitions",
+   "pr_tab",
+   "select_pr",
+   "purchase_items",
+   "choose_stages",
+   "expect_pr_items",
+   "expect_download"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "SAN-010 Repeat approved-code load",
+  "steps": [
+   {
+    "step": "open_purchase_requisitions"
+   },
+   {
+    "step": "pr_tab",
+    "args": {
+     "tab": "Open"
+    }
+   },
+   {
+    "step": "select_pr"
+   },
+   {
+    "step": "purchase_items"
+   },
+   {
+    "step": "choose_stages",
+    "args": {}
+   },
+   {
+    "step": "expect_pr_items"
+   },
+   {
+    "step": "expect_download",
+    "args": {},
+    "note": "Assert that the repeated run's undo-file download was obtained; this does not establish its unspecified PRD-required contents."
+   }
+  ]
+ }
+}

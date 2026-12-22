@@ -1,0 +1,69 @@
+{
+ "meta": {
+  "caseId": "SAN-017",
+  "title": "Retry after blocked creation",
+  "sig": "fad3982372de",
+  "group": "SAN",
+  "sheet": "session-s-mx5qj3vk1xlj",
+  "compiledAt": "2026-12-03T07:36:51.897Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [
+   "starts from the PR one step at a time (Purchase Requisitions → Open → tick a PR → Purchase Items → Start New Project → the stages the tester picks); dropped 1 step(s) that would open a blank event or replace the PR's items",
+   "starts from the PR one step at a time (Purchase Requisitions → Open → tick a PR → Purchase Items → Start New Project → the stages the tester picks); dropped 1 step(s) that would open a blank event or replace the PR's items"
+  ],
+  "source": "llm",
+  "steps": 8,
+  "stepNames": [
+   "open_purchase_requisitions",
+   "pr_tab",
+   "select_pr",
+   "purchase_items",
+   "choose_stages",
+   "expect_pr_items",
+   "expect_message",
+   "expect_no_error"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "SAN-017 — Retry Direct PO after eligibility block",
+  "steps": [
+   {
+    "step": "open_purchase_requisitions"
+   },
+   {
+    "step": "pr_tab",
+    "args": {
+     "tab": "Open"
+    }
+   },
+   {
+    "step": "select_pr"
+   },
+   {
+    "step": "purchase_items"
+   },
+   {
+    "step": "choose_stages",
+    "args": {}
+   },
+   {
+    "step": "expect_pr_items"
+   },
+   {
+    "step": "expect_message",
+    "args": {
+     "kind": "error"
+    },
+    "note": "Confirm the preceding creation attempt displays its blocked-code error before changing the selection."
+   },
+   {
+    "step": "expect_no_error",
+    "args": {},
+    "note": "Confirm the completed retry leaves no application error."
+   }
+  ]
+ }
+}

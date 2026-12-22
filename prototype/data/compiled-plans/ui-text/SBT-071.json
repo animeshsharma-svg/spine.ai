@@ -1,0 +1,71 @@
+{
+ "meta": {
+  "caseId": "SBT-071",
+  "title": "Event's Download Report (quotes / bids report): before and during awarding",
+  "sig": "d0d9aba686e9",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T09:19:28.293Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The fixed prepared event has only one vendor and one line item, not Item A with five quotes from Demo1, Demo2, Demo3, Demo4 and Demo6 at ₹1,000, ₹1,000, ₹1,100, ₹1,100 and ₹1,300; therefore the required first-file ranks L2/L2/L3/L3/L4 and second-file ranks L1/L1/L2/L2/L3 cannot be tested.",
+   "The prepared closed state guarantees bidding has ended, but does not establish that evaluation was also ended through End Evaluation Time."
+  ],
+  "warnings": [
+   "can only test part of this — no step for: The fixed prepared event has only one vendor and one line item, not Item A with five quotes from Demo1, Demo2, Demo3, Demo4 and Demo6 at ₹1,000, ₹1,000, ₹1,100, ₹1,100 and ₹1,300; therefore the required first-file ranks L2/L2/L3/L3/L4 and second-file ranks L1/L1/L2/L2/L3 cannot be tested.; The prepared closed state guarantees bidding has ended, but does not establish that evaluation was also ended through End Evaluation Time."
+  ],
+  "source": "llm",
+  "steps": 6,
+  "stepNames": [
+   "open_prepared",
+   "expect_report_matches_qcs",
+   "start_awarding",
+   "expect_navigated",
+   "open_master_qcs",
+   "expect_report_matches_qcs"
+  ],
+  "state": "closed",
+  "screen": "master_qcs",
+  "ms": 0
+ },
+ "plan": {
+  "title": "Quotes report before and during awarding",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Open the prepared closed RFQ before awarding has started."
+   },
+   {
+    "step": "expect_report_matches_qcs",
+    "args": {},
+    "note": "Download the first quotes report and compare its displayed rows, including ranks, with the current Master QCS."
+   },
+   {
+    "step": "start_awarding",
+    "args": {},
+    "note": "Enter awarding without allocating or submitting an award."
+   },
+   {
+    "step": "expect_navigated",
+    "args": {
+     "path": "/awarding/"
+    },
+    "note": "Assert that Start Awarding opened the awarding screen."
+   },
+   {
+    "step": "open_master_qcs",
+    "args": {},
+    "note": "Return to the event’s comparison grid to access its quotes report after starting awarding."
+   },
+   {
+    "step": "expect_report_matches_qcs",
+    "args": {},
+    "note": "Download the report again and compare it with the screen at this point; this checks consistency, not the unavailable five-vendor rank transition."
+   }
+  ]
+ }
+}

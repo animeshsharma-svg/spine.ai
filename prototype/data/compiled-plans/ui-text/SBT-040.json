@@ -1,0 +1,63 @@
+{
+ "meta": {
+  "caseId": "SBT-040",
+  "title": "Vendor lowers its own price in evaluation time to match L1",
+  "sig": "90cba9cdaa00",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T06:58:05.570Z",
+  "tier": "fast",
+  "coverage": "none",
+  "gaps": [
+   "The prepared event lacks Demo1, Demo2, Demo3, Demo4 and Demo6 with the five specified quotes; its fixed state cannot supply the required competing bids.",
+   "The case requires DLF Hospitality, but no QA company ID is supplied and the prepared event uses default settings.",
+   "The prepared closed state does not establish an active 10-minute evaluation window with vendor counter-offer changes enabled, so Demo4's evaluation-time revision and subsequent End Evaluation Time action cannot be tested.",
+   "Cannot verify the requested five-vendor rankings: before awarding Demo1/Demo2/Demo4 L2, Demo3 L3 and Demo6 L4; during awarding Demo1/Demo2/Demo4 L1, Demo3 L2 and Demo6 L3."
+  ],
+  "warnings": [
+   "cannot test this case yet — no step can observe: The prepared event lacks Demo1, Demo2, Demo3, Demo4 and Demo6 with the five specified quotes; its fixed state cannot supply the required competing bids.; The case requires DLF Hospitality, but no QA company ID is supplied and the prepared event uses default settings.; The prepared closed state does not establish an active 10-minute evaluation window with vendor counter-offer changes enabled, so Demo4's evaluation-time revision and subsequent End Evaluation Time action cannot be tested.; Cannot verify the requested five-vendor rankings: before awarding Demo1/Demo2/Demo4 L2, Demo3 L3 and Demo6 L4; during awarding Demo1/Demo2/Demo4 L1, Demo3 L2 and Demo6 L3."
+  ],
+  "source": "llm",
+  "steps": 4,
+  "stepNames": [
+   "open_prepared",
+   "open_master_qcs",
+   "expect_qcs_cell",
+   "expect_qcs_cell"
+  ],
+  "state": "closed",
+  "screen": "responses",
+  "ms": 0
+ },
+ "plan": {
+  "title": "SBT-040 Evaluation revision and tied award rankings",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "responses"
+    },
+    "note": "Open the required fixed prepared RFQ without creating or changing its bidding state."
+   },
+   {
+    "step": "open_master_qcs",
+    "args": {},
+    "note": "Assert the available comparison grid renders; this does not establish the required tie scenario."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank"
+    },
+    "note": "Inspect the available vendor's populated Rank cell only, not the unavailable five-vendor expected ranks."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Overall Ranking"
+    },
+    "note": "Inspect the available Overall Ranking cell without claiming the evaluation revision or awarding rank shift was tested."
+   }
+  ]
+ }
+}

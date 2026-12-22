@@ -13,6 +13,7 @@
 //   ids              encode / decode Procol ids
 //   ledger_append    one line per case attempt (the watcher reads these)
 //   ledger_read      read the run ledger (optionally one case)
+//   perm_*           permission-module tools (permissions.ts): sign in as any user, keys held, QA role changes with undo, probes
 // Nothing prints tokens. stdout is the MCP channel: every console.log is sent to stderr.
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
@@ -457,6 +458,19 @@ server.registerTool("ledger_read", {
   const count = (k: string) => [...latest.values()].reduce((m: any, x: any) => ((m[x[k] ?? "-"] = (m[x[k] ?? "-"] ?? 0) + 1), m), {});
   return text({ cases: latest.size, by_status: count("status"), by_cause: count("cause"), entries: rows.slice(-(last ?? 200)) });
 });
+
+// ---- permission module (role-based action keys): perm_start / perm_signin / perm_whois / perm_roles / perm_change /
+// perm_restore / perm_call / perm_probe / perm_screen — see permissions.ts and agents/permissions/{probes,keymap}.json ----
+{
+  const { pathToFileURL } = await import("node:url");
+  const { CONST } = await import(pathToFileURL("/Users/animesh/Desktop/procol/procol test/src/config.ts").href);
+  const { registerPermissionTools } = await import("./permissions.ts");
+  registerPermissionTools(server, {
+    text, fail, runDir, log, encode: (n: number) => encodeProcolId(n), decode: dec, namedRecords, never: NEVER as any, mergeOrigin,
+    authFile: AUTH_FILE, pg, authDir: join(UI_MAIN, ".auth"), appKey: CONST.consoleKey, appSecret: CONST.consoleSecret, appVersion: CONST.consoleAppVersion,
+    vendorKey: CONST.agribidKey, vendorSecret: CONST.agribidSecret, vendorVersion: CONST.agribidAppVersion,
+  });
+}
 
 await server.connect(new StdioServerTransport());
 console.error("procol MCP server ready");

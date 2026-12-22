@@ -1,0 +1,97 @@
+{
+ "meta": {
+  "caseId": "IPA-WF-013",
+  "title": "A workflow conditioned on a delivery location is offered only for that location",
+  "group": "IPA-WF",
+  "sheet": "in-principle-approval",
+  "compiledAt": "2026-11-18T12:24:35.973Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Establish and compare fresh Noida and non-Noida projects in the fixed prepared state.",
+   "Establish a project with line items at two locations and verify that a single-location condition never matches."
+  ],
+  "warnings": [
+   "moved open_prepared to the front — every later step acts on that screen",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "can only test part of this — no step for: Establish and compare fresh Noida and non-Noida projects in the fixed prepared state.; Establish a project with line items at two locations and verify that a single-location condition never matches."
+  ],
+  "source": "llm",
+  "steps": 8,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "do_on_screen",
+   "expect_text",
+   "ask_tester",
+   "open_master_qcs",
+   "click",
+   "expect_visible"
+  ],
+  "state": "closed_two_bids",
+  "screen": "summary",
+  "ms": 0
+ },
+ "plan": {
+  "title": "IPA-WF-013 — Delivery-location workflow eligibility",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "summary"
+    },
+    "note": "Use the supplied closed RFQ rather than creating a replacement event."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "in_principle_approval_price_recovery",
+     "value": "On"
+    },
+    "note": "Enable the required IPA feature before opening the prepared event."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "In approval workflow setup, create QA_Platform IPA Noida with delivery location = Noida and a value range containing the prepared project's approval value, with Rohan Mehta followed by Anita Rao and one day per step; stop on the saved workflow showing its name and conditions."
+    },
+    "note": "Configure the requested workflow through the buyer UI; the value range must not independently exclude the prepared project's value."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "QA_Platform IPA Noida"
+    },
+    "note": "Confirm the named workflow is visible after setup, not its project eligibility."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Provide comparable Noida, other-location and mixed-location projects to verify the workflow is offered only for Noida."
+    },
+    "note": "The fixed prepared state cannot supply the location variants; if skipped, these eligibility checks remain untested."
+   },
+   {
+    "step": "open_master_qcs",
+    "args": {},
+    "note": "Reach the prepared event's IPA entry point."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "In-Principle Approval"
+    },
+    "note": "Open the workflow-selection pop-up without submitting an approval."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "text": "Select Approval Workflow",
+     "within": "dialog"
+    },
+    "note": "Assert only that the workflow picker opened; this is not an assertion of location-conditioned eligibility."
+   }
+  ]
+ }
+}

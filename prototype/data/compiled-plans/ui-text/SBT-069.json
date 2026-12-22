@@ -1,0 +1,78 @@
+{
+ "meta": {
+  "caseId": "SBT-069",
+  "title": "Auction bids comparison: before and during awarding",
+  "sig": "1bb570dcbb2f",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T09:12:38.106Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The fixed prepared event cannot supply the five quotes from Demo1, Demo2, Demo3, Demo4 and Demo6 at ₹1,000, ₹1,000, ₹1,100, ₹1,100 and ₹1,300 for Item A, 10 Nos.",
+   "The prepared closed state does not establish that both End Submission Time and End Evaluation Time were performed.",
+   "Cannot verify the requested five-vendor overall and item rank sequences before awarding (L2, L2, L3, L3, L4) and during awarding (L1, L1, L2, L2, L3), or green L1 highlighting on both tied vendors, using the single-vendor fixture.",
+   "No catalog assertion compares the during-awarding workbook's ranks and green cell formatting with the awarding screen; tester assistance is required."
+  ],
+  "warnings": [
+   "can only test part of this — no step for: The fixed prepared event cannot supply the five quotes from Demo1, Demo2, Demo3, Demo4 and Demo6 at ₹1,000, ₹1,000, ₹1,100, ₹1,100 and ₹1,300 for Item A, 10 Nos.; The prepared closed state does not establish that both End Submission Time and End Evaluation Time were performed.; Cannot verify the requested five-vendor overall and item rank sequences before awarding (L2, L2, L3, L3, L4) and during awarding (L1, L1, L2, L2, L3), or green L1 highlighting on both tied vendors, using the single-vendor fixture.; No catalog assertion compares the during-awarding workbook's ranks and green cell formatting with the awarding screen; tester assistance is required."
+  ],
+  "source": "llm",
+  "steps": 6,
+  "stepNames": [
+   "open_prepared",
+   "expect_report_matches_qcs",
+   "start_awarding",
+   "expect_navigated",
+   "ask_tester",
+   "expect_visible"
+  ],
+  "state": "closed",
+  "screen": "master_qcs",
+  "ms": 0
+ },
+ "plan": {
+  "title": "SBT-069 — Comparison reports before and during awarding",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Open the fixed closed auction before awarding has started."
+   },
+   {
+    "step": "expect_report_matches_qcs",
+    "args": {},
+    "note": "Download the pre-awarding report and compare its supported rows with the current single-vendor grid; this does not test the requested ties or green formatting."
+   },
+   {
+    "step": "start_awarding",
+    "args": {},
+    "note": "Enter awarding without allocating a line or submitting a proposal."
+   },
+   {
+    "step": "expect_navigated",
+    "args": {
+     "path": "/awarding/"
+    },
+    "note": "Assert that Start Awarding reached the awarding screen."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Download the Auction bids comparison report during awarding and verify its ranks and green L1 highlights against the awarding screen."
+    },
+    "note": "Request the unsupported during-awarding workbook inspection; the available fixture still cannot prove the five-vendor expectations."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "role": "button",
+     "name": "Create Proposal"
+    },
+    "note": "Confirm the buyer remains in the awarding flow, without treating this screen assertion as evidence of report correctness."
+   }
+  ]
+ }
+}

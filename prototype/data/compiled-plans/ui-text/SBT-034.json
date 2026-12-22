@@ -1,0 +1,85 @@
+{
+ "meta": {
+  "caseId": "SBT-034",
+  "title": "Reopen, nobody changes, end again",
+  "sig": "a29cc678ea9f",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T06:27:22.388Z",
+  "tier": "fast",
+  "coverage": "none",
+  "gaps": [
+   "The prepared event lacks the five specified vendors and quotes for Item A: Demo1 and Demo2 at ₹1,000, Demo3 and Demo4 at ₹1,100, and Demo6 at ₹1,300.",
+   "The fixed closed state cannot exercise reopening submission for 15 minutes, leaving bids unchanged, ending submission, and ending evaluation again.",
+   "Cannot verify preservation of an award draft across the unavailable reopen-and-end lifecycle.",
+   "Cannot verify live ranks L2, L2, L3, L3, L4 or final ranks L1, L1, L2, L2, L3 in the Rank and Overall Ranking rows with the single-vendor prepared event."
+  ],
+  "warnings": [
+   "cannot test this case yet — no step can observe: The prepared event lacks the five specified vendors and quotes for Item A: Demo1 and Demo2 at ₹1,000, Demo3 and Demo4 at ₹1,100, and Demo6 at ₹1,300.; The fixed closed state cannot exercise reopening submission for 15 minutes, leaving bids unchanged, ending submission, and ending evaluation again.; Cannot verify preservation of an award draft across the unavailable reopen-and-end lifecycle.; Cannot verify live ranks L2, L2, L3, L3, L4 or final ranks L1, L1, L2, L2, L3 in the Rank and Overall Ranking rows with the single-vendor prepared event."
+  ],
+  "source": "llm",
+  "steps": 7,
+  "stepNames": [
+   "open_prepared",
+   "open_master_qcs",
+   "start_awarding",
+   "expect_navigated",
+   "open_master_qcs",
+   "expect_qcs_cell",
+   "expect_qcs_cell"
+  ],
+  "state": "closed",
+  "screen": "summary",
+  "ms": 0
+ },
+ "plan": {
+  "title": "SBT-034 Reopen and re-end without bid changes",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "summary"
+    },
+    "note": "Open the required prepared closed RFQ."
+   },
+   {
+    "step": "open_master_qcs",
+    "args": {},
+    "note": "Reach the comparison grid and its awarding entry point."
+   },
+   {
+    "step": "start_awarding",
+    "args": {},
+    "note": "Exercise the requested initial action without submitting an award."
+   },
+   {
+    "step": "expect_navigated",
+    "args": {
+     "path": "/awarding/"
+    },
+    "note": "Verify Start Awarding opens the awarding screen; this does not establish draft persistence."
+   },
+   {
+    "step": "open_master_qcs",
+    "args": {},
+    "note": "Return to the ranking grid in the unchanged prepared state."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank",
+     "vendor": 1
+    },
+    "note": "Check that the available vendor has a populated Rank cell, not the unavailable tie-ranking outcome."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Overall Ranking",
+     "vendor": 1
+    },
+    "note": "Inspect the requested overall-ranking row for the available vendor only; this cannot prove the five-vendor transition."
+   }
+  ]
+ }
+}

@@ -1,0 +1,54 @@
+{
+ "meta": {
+  "caseId": "SBT-010",
+  "title": "Do not touch other people's events",
+  "sig": "fe72cefb8779",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T05:51:23.448Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Enforce an ownership guard across subsequent tests that blocks ending, awarding, rejecting or extending events not created by the tester."
+  ],
+  "warnings": [
+   "can only test part of this — no step for: Enforce an ownership guard across subsequent tests that blocks ending, awarding, rejecting or extending events not created by the tester."
+  ],
+  "source": "llm",
+  "steps": 4,
+  "stepNames": [
+   "open_events_list",
+   "expect_events_list",
+   "do_on_screen",
+   "expect_events_list"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "SBT-010 — Inventory and protect others' events",
+  "steps": [
+   {
+    "step": "open_events_list",
+    "args": {},
+    "note": "Reach the event inventory without creating or changing any event."
+   },
+   {
+    "step": "expect_events_list",
+    "args": {},
+    "note": "Confirm the list rendered before inspecting it."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Using read-only inspection, list the DLF events created today by other users, especially RFQ-16xx events created through the support login; verify creation date and creator from displayed metadata, record their identifiers as excluded from testing, and return to the events list without ending, awarding, rejecting, extending or otherwise modifying any event. Report any ownership or creation date that cannot be verified rather than assuming it."
+    },
+    "note": "Inspect the actual ownership and creation-date evidence rather than treating an RFQ number as proof of ownership."
+   },
+   {
+    "step": "expect_events_list",
+    "args": {},
+    "note": "Confirm the read-only inspection ends back on the events list; this assertion does not establish a guard for future tests."
+   }
+  ]
+ }
+}

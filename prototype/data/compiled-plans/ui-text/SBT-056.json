@@ -1,0 +1,536 @@
+{
+ "meta": {
+  "caseId": "SBT-056",
+  "title": "Forward (sell) auction: higher bid is better",
+  "sig": "5e14a8c96386",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T07:53:50.618Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [
+   "added compose_stages(rfq) — the screen defaults to an Auction stage, so this test would have run against the wrong stage",
+   "moved open_create to the front — the steps before it had no create screen to act on",
+   "dropped configure_single_stage — the case never asks for the single-stage screen, a strategy or an awarding rule",
+   "invite_vendor now names Demo1, Demo2, Demo3, Demo4, Demo6 — a later step expects that vendor on the event",
+   "set_schedule now uses a 3-minute window — close_event waits for the window to lapse when the tenant offers no force-end",
+   "switched open_create to the eRFX screen — the plan composes stages, which only that screen has",
+   "added compose_stages(rfq) — the screen defaults to an Auction stage, so this test would have run against the wrong stage",
+   "moved open_create to the front — the steps before it had no create screen to act on",
+   "dropped configure_single_stage — the case never asks for the single-stage screen, a strategy or an awarding rule",
+   "invite_vendor now names Demo1, Demo2, Demo3, Demo4, Demo6 — a later step expects that vendor on the event",
+   "set_schedule now uses a 3-minute window — close_event waits for the window to lapse when the tenant offers no force-end",
+   "switched open_create to the eRFX screen — the plan composes stages, which only that screen has"
+  ],
+  "source": "llm",
+  "steps": 54,
+  "stepNames": [
+   "open_create",
+   "compose_stages",
+   "set_title",
+   "do_on_screen",
+   "select_template",
+   "add_line_items",
+   "fill_sheet",
+   "set_schedule",
+   "invite_vendor",
+   "publish",
+   "expect_published",
+   "place_bid",
+   "expect_bid_submitted",
+   "place_bid",
+   "expect_bid_submitted",
+   "place_bid",
+   "expect_bid_submitted",
+   "place_bid",
+   "expect_bid_submitted",
+   "place_bid",
+   "expect_bid_submitted",
+   "switch_portal",
+   "expect_responses",
+   "expect_table",
+   "expect_table",
+   "expect_table",
+   "expect_table",
+   "expect_table",
+   "close_event",
+   "do_on_screen",
+   "open_master_qcs",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "start_awarding",
+   "expect_visible",
+   "open_master_qcs",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "expect_qcs_cell"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "SBT-056: Forward auction tie ranks before and during awarding",
+  "steps": [
+   {
+    "step": "open_create",
+    "args": {
+     "path": "erfx"
+    },
+    "note": "Open a new auction configuration in the logged-in DLF QA buyer session."
+   },
+   {
+    "step": "compose_stages",
+    "args": {
+     "stages": [
+      "rfq"
+     ]
+    }
+   },
+   {
+    "step": "set_title",
+    "args": {},
+    "note": "Give this test event a unique title."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Configure this new auction as a forward sell auction using the buyer's on-screen controls; stop on the create screen with the sell configuration visibly confirmed."
+    },
+    "note": "The configuration domain step does not expose buy versus sell direction."
+   },
+   {
+    "step": "select_template",
+    "args": {},
+    "note": "Apply an available template for the configured sell auction."
+   },
+   {
+    "step": "add_line_items",
+    "args": {
+     "count": 1,
+     "quantity": "1"
+    },
+    "note": "Use one unit so quoted prices and bid totals have the same ordering."
+   },
+   {
+    "step": "fill_sheet",
+    "args": {},
+    "note": "Complete the buyer's required pricing-sheet fields."
+   },
+   {
+    "step": "set_schedule",
+    "args": {
+     "minutes": 3
+    },
+    "note": "Commit a live bidding window."
+   },
+   {
+    "step": "invite_vendor",
+    "args": {
+     "vendors": [
+      "Demo1",
+      "Demo2",
+      "Demo3",
+      "Demo4",
+      "Demo6"
+     ],
+     "count": 5,
+     "names": [
+      "Demo1",
+      "Demo2",
+      "Demo3",
+      "Demo4",
+      "Demo6"
+     ]
+    },
+    "note": "Invite exactly the five vendors specified by the case."
+   },
+   {
+    "step": "publish",
+    "args": {},
+    "note": "Publish the configured forward auction."
+   },
+   {
+    "step": "expect_published",
+    "args": {},
+    "note": "Verify publication reached a real event page."
+   },
+   {
+    "step": "place_bid",
+    "args": {
+     "vendor": "Demo1",
+     "price": 1300
+    },
+    "note": "Submit V1's quote."
+   },
+   {
+    "step": "expect_bid_submitted",
+    "args": {},
+    "note": "Verify V1's quote was accepted."
+   },
+   {
+    "step": "place_bid",
+    "args": {
+     "vendor": "Demo2",
+     "price": 1300
+    },
+    "note": "Submit V2's matching highest quote."
+   },
+   {
+    "step": "expect_bid_submitted",
+    "args": {},
+    "note": "Verify V2's quote was accepted."
+   },
+   {
+    "step": "place_bid",
+    "args": {
+     "vendor": "Demo3",
+     "price": 1100
+    },
+    "note": "Submit V3's quote."
+   },
+   {
+    "step": "expect_bid_submitted",
+    "args": {},
+    "note": "Verify V3's quote was accepted."
+   },
+   {
+    "step": "place_bid",
+    "args": {
+     "vendor": "Demo4",
+     "price": 1100
+    },
+    "note": "Submit V4's matching middle quote."
+   },
+   {
+    "step": "expect_bid_submitted",
+    "args": {},
+    "note": "Verify V4's quote was accepted."
+   },
+   {
+    "step": "place_bid",
+    "args": {
+     "vendor": "Demo6",
+     "price": 1000
+    },
+    "note": "Submit V5's lowest quote."
+   },
+   {
+    "step": "expect_bid_submitted",
+    "args": {},
+    "note": "Verify V5's quote was accepted."
+   },
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "buyer"
+    },
+    "note": "Inspect the results from the buyer portal."
+   },
+   {
+    "step": "expect_responses",
+    "args": {
+     "count": 5,
+     "direct": 5,
+     "vendors": [
+      "Demo1",
+      "Demo2",
+      "Demo3",
+      "Demo4",
+      "Demo6"
+     ],
+     "participation": "5/5",
+     "stage": "auction"
+    },
+    "note": "Open the live auction's quotes view and verify all five responses; this event has an auction stage rather than an RFQ stage."
+   },
+   {
+    "step": "expect_table",
+    "args": {
+     "row": "Demo1",
+     "cells": {
+      "Rank": "2"
+     }
+    },
+    "note": "Check V1's specified before-awarding rank, L2."
+   },
+   {
+    "step": "expect_table",
+    "args": {
+     "row": "Demo2",
+     "cells": {
+      "Rank": "2"
+     }
+    },
+    "note": "Check V2 shares L2."
+   },
+   {
+    "step": "expect_table",
+    "args": {
+     "row": "Demo3",
+     "cells": {
+      "Rank": "3"
+     }
+    },
+    "note": "Check V3's specified before-awarding rank, L3."
+   },
+   {
+    "step": "expect_table",
+    "args": {
+     "row": "Demo4",
+     "cells": {
+      "Rank": "3"
+     }
+    },
+    "note": "Check V4 shares L3."
+   },
+   {
+    "step": "expect_table",
+    "args": {
+     "row": "Demo6",
+     "cells": {
+      "Rank": "4"
+     }
+    },
+    "note": "Check V5's specified before-awarding rank, L4."
+   },
+   {
+    "step": "close_event",
+    "args": {},
+    "note": "End the created event's submission window through the product's force-end flow."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On this auction's Settings menu, choose End Evaluation Time and confirm; stop on the event page showing that evaluation has ended."
+    },
+    "note": "Explicitly end evaluation before opening the pre-awarding comparison."
+   },
+   {
+    "step": "open_master_qcs",
+    "args": {
+     "vendors": [
+      "Demo1",
+      "Demo2",
+      "Demo3",
+      "Demo4",
+      "Demo6"
+     ]
+    },
+    "note": "Verify the comparison grid contains every bidding vendor."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank",
+     "vendor": "Demo1",
+     "number": 2
+    },
+    "note": "Verify V1's pre-awarding line rank."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Overall Ranking",
+     "vendor": "Demo1",
+     "number": 2
+    },
+    "note": "Verify V1's pre-awarding overall rank."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank",
+     "vendor": "Demo2",
+     "number": 2
+    },
+    "note": "Verify V2's tied pre-awarding line rank."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Overall Ranking",
+     "vendor": "Demo2",
+     "number": 2
+    },
+    "note": "Verify V2's tied pre-awarding overall rank."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank",
+     "vendor": "Demo3",
+     "number": 3
+    },
+    "note": "Verify V3's pre-awarding line rank."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Overall Ranking",
+     "vendor": "Demo3",
+     "number": 3
+    },
+    "note": "Verify V3's pre-awarding overall rank."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank",
+     "vendor": "Demo4",
+     "number": 3
+    },
+    "note": "Verify V4's tied pre-awarding line rank."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Overall Ranking",
+     "vendor": "Demo4",
+     "number": 3
+    },
+    "note": "Verify V4's tied pre-awarding overall rank."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank",
+     "vendor": "Demo6",
+     "number": 4
+    },
+    "note": "Verify V5's pre-awarding line rank."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Overall Ranking",
+     "vendor": "Demo6",
+     "number": 4
+    },
+    "note": "Verify V5's pre-awarding overall rank."
+   },
+   {
+    "step": "start_awarding",
+    "args": {},
+    "note": "Enter awarding without allocating or submitting an award."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "role": "button",
+     "name": "Create Proposal"
+    },
+    "note": "Verify the awarding screen opened."
+   },
+   {
+    "step": "open_master_qcs",
+    "args": {},
+    "note": "Return to Master QCS as requested to check ranks during awarding."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank",
+     "vendor": "Demo1",
+     "number": 1
+    },
+    "note": "Verify the highest quote now has line rank L1."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Overall Ranking",
+     "vendor": "Demo1",
+     "number": 1
+    },
+    "note": "Verify V1's overall rank is L1."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank",
+     "vendor": "Demo2",
+     "number": 1
+    },
+    "note": "Verify the tied highest quote also has line rank L1."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Overall Ranking",
+     "vendor": "Demo2",
+     "number": 1
+    },
+    "note": "Verify V2 shares overall rank L1."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank",
+     "vendor": "Demo3",
+     "number": 2
+    },
+    "note": "Verify V3's line rank is L2."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Overall Ranking",
+     "vendor": "Demo3",
+     "number": 2
+    },
+    "note": "Verify V3's overall rank is L2."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank",
+     "vendor": "Demo4",
+     "number": 2
+    },
+    "note": "Verify V4 shares line rank L2."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Overall Ranking",
+     "vendor": "Demo4",
+     "number": 2
+    },
+    "note": "Verify V4 shares overall rank L2."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank",
+     "vendor": "Demo6",
+     "number": 3
+    },
+    "note": "Verify the lowest quote has line rank L3."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Overall Ranking",
+     "vendor": "Demo6",
+     "number": 3
+    },
+    "note": "Verify the lowest quote has overall rank L3."
+   }
+  ]
+ }
+}

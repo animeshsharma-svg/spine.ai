@@ -1,0 +1,158 @@
+{
+ "meta": {
+  "caseId": "INV-001A",
+  "title": "Create and prepare a single-stage RFQ with one line item and the suggested vendors invited (Invite Vendor — all suggested vendors)",
+  "group": "INV",
+  "sheet": "invite-pair-proof",
+  "compiledAt": "2026-11-19T22:38:32.031Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [
+   "invite_vendor presses \"Invite Vendor\" (every suggested vendor) — the case says so",
+   "a second invite_vendor with no names repeated the Invite Vendor press — dropped",
+   "added compose_stages(rfq) — the screen defaults to an Auction stage, so this test would have run against the wrong stage",
+   "moved open_create to the front — the steps before it had no create screen to act on",
+   "dropped the stage steps — the single-stage screen has no stage tabs; its type is set in the drawer",
+   "invite_vendor presses \"Invite Vendor\" (every suggested vendor) — the case says so",
+   "a second invite_vendor with no names repeated the Invite Vendor press — dropped",
+   "added compose_stages(rfq) — the screen defaults to an Auction stage, so this test would have run against the wrong stage",
+   "moved open_create to the front — the steps before it had no create screen to act on",
+   "dropped the stage steps — the single-stage screen has no stage tabs; its type is set in the drawer"
+  ],
+  "source": "llm",
+  "steps": 15,
+  "stepNames": [
+   "open_create",
+   "require_setting",
+   "require_setting",
+   "expect_visible",
+   "configure_single_stage",
+   "expect_visible",
+   "set_title",
+   "select_template",
+   "expect_template_selected",
+   "add_line_items",
+   "expect_line_items",
+   "expect_sheet_cell",
+   "invite_vendor",
+   "do_on_screen",
+   "expect_text"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "Single-stage RFQ with suggested vendors",
+  "steps": [
+   {
+    "step": "open_create",
+    "args": {
+     "path": "single-stage"
+    },
+    "note": "Enter single-stage creation through the buyer flow."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "default_event_type",
+     "value": "rfi"
+    },
+    "note": "Apply the required company default."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "lock_vendors_addition_in_event_creation",
+     "value": "Off"
+    },
+    "note": "Allow vendor invitation on the create screen."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "role": "button",
+     "name": "RFP"
+    },
+    "note": "Check the technical event default displayed for the configured rfi default before changing it to RFQ."
+   },
+   {
+    "step": "configure_single_stage",
+    "args": {
+     "eventType": "rfq"
+    },
+    "note": "Explicitly select RFQ because the required company default is rfi."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "role": "button",
+     "name": "RFQ"
+    },
+    "note": "Verify RFQ is the selected event type."
+   },
+   {
+    "step": "set_title",
+    "args": {},
+    "note": "Give the prepared event a unique title."
+   },
+   {
+    "step": "select_template",
+    "args": {},
+    "note": "Choose the first available RFQ pricing template."
+   },
+   {
+    "step": "expect_template_selected",
+    "args": {},
+    "note": "Verify the selected template is displayed."
+   },
+   {
+    "step": "add_line_items",
+    "args": {
+     "count": 1,
+     "quantity": "1"
+    },
+    "note": "Add one available test product with quantity 1 without inventing a product name."
+   },
+   {
+    "step": "expect_line_items",
+    "args": {
+     "count": 1
+    },
+    "note": "Verify exactly one item was added."
+   },
+   {
+    "step": "expect_sheet_cell",
+    "args": {
+     "row": 1,
+     "column": "Quantity Requested",
+     "equals": "1"
+    },
+    "note": "Verify the item's requested quantity."
+   },
+   {
+    "step": "invite_vendor",
+    "args": {
+     "vendors": [
+      "Vendor A"
+     ],
+     "all": true
+    },
+    "note": "Search for and select the vendor named in the case."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On the create screen, verify every product-suggested vendor is included in the invited audience, record the suggested and invited vendor counts, and stop with the Participants panel showing the invited vendors."
+    },
+    "note": "Check audience completeness and record its actual size rather than assuming a fixed number of suggestions."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Vendor A"
+    },
+    "note": "Confirm the explicitly selected vendor remains visible in the invited audience."
+   }
+  ]
+ }
+}

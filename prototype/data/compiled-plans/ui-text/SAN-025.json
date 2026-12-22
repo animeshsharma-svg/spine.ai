@@ -1,0 +1,99 @@
+{
+ "meta": {
+  "caseId": "SAN-025",
+  "title": "Create an RFQ or event with No products",
+  "sig": "acf5d1db10d4",
+  "group": "SAN",
+  "sheet": "session-s-mx5qj3vk1xlj",
+  "compiledAt": "2026-12-03T07:57:23.381Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [
+   "added compose_stages(rfq) — the screen defaults to an Auction stage, so this test would have run against the wrong stage",
+   "starts from the PR one step at a time (Purchase Requisitions → Open → tick a PR → Purchase Items → Start New Project → rfq); dropped 7 step(s) that would open a blank event or replace the PR's items",
+   "added compose_stages(rfq) — the screen defaults to an Auction stage, so this test would have run against the wrong stage",
+   "starts from the PR one step at a time (Purchase Requisitions → Open → tick a PR → Purchase Items → Start New Project → rfq); dropped 7 step(s) that would open a blank event or replace the PR's items"
+  ],
+  "source": "llm",
+  "steps": 13,
+  "stepNames": [
+   "open_purchase_requisitions",
+   "pr_tab",
+   "select_pr",
+   "purchase_items",
+   "choose_stages",
+   "expect_pr_items",
+   "select_template",
+   "fill_sheet",
+   "set_title",
+   "set_schedule",
+   "invite_vendor",
+   "publish",
+   "expect_published"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "SAN-025 Create an RFQ or event with No products from PR",
+  "steps": [
+   {
+    "step": "open_purchase_requisitions"
+   },
+   {
+    "step": "pr_tab",
+    "args": {
+     "tab": "Open"
+    }
+   },
+   {
+    "step": "select_pr"
+   },
+   {
+    "step": "purchase_items"
+   },
+   {
+    "step": "choose_stages",
+    "args": {
+     "stages": [
+      "rfq"
+     ]
+    }
+   },
+   {
+    "step": "expect_pr_items"
+   },
+   {
+    "step": "select_template"
+   },
+   {
+    "step": "fill_sheet"
+   },
+   {
+    "step": "set_title",
+    "args": {},
+    "note": "Provide a title for the event"
+   },
+   {
+    "step": "set_schedule",
+    "args": {},
+    "note": "Set schedule duration"
+   },
+   {
+    "step": "invite_vendor",
+    "args": {},
+    "note": "Invite vendors to the event"
+   },
+   {
+    "step": "publish",
+    "args": {},
+    "note": "Publish the event and verify completion"
+   },
+   {
+    "step": "expect_published",
+    "args": {},
+    "note": "Assert the event reached a real project page"
+   }
+  ]
+ }
+}

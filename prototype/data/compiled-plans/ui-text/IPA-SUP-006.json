@@ -1,0 +1,117 @@
+{
+ "meta": {
+  "caseId": "IPA-SUP-006",
+  "title": "Vendor tries to quote higher than RFQ 1",
+  "group": "IPA-SUP",
+  "sheet": "in-principle-approval",
+  "compiledAt": "2026-11-18T13:00:53.672Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [
+   "dropped expect_published — the API built this case's event; open_prepared opens its screen",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "dropped expect_published — the API built this case's event; open_prepared opens its screen",
+   "moved open_prepared to the front — every later step acts on that screen"
+  ],
+  "source": "llm",
+  "steps": 11,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "set_schedule",
+   "publish",
+   "switch_portal",
+   "vendor_open_event",
+   "vendor_bid",
+   "expect_bid_submitted",
+   "switch_portal",
+   "open_master_qcs",
+   "expect_qcs_cell"
+  ],
+  "state": "ipa_approved",
+  "screen": "rfq2_draft",
+  "ms": 0
+ },
+ "plan": {
+  "title": "RFQ 2 accepts a higher quote and shows negative recovery",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "rfq2_draft"
+    },
+    "note": "Open RFQ 2 already created by the approved in-principle approval."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "in_principle_approval_price_recovery",
+     "value": "On"
+    },
+    "note": "Enable the required feature before running the case."
+   },
+   {
+    "step": "set_schedule",
+    "args": {
+     "minutes": 20
+    },
+    "note": "Commit RFQ 2's live bidding window."
+   },
+   {
+    "step": "publish",
+    "args": {},
+    "note": "Publish RFQ 2 with its existing invited quoting vendors."
+   },
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "vendor",
+     "vendor": 1
+    },
+    "note": "Use the prepared QA vendor mapped to asd."
+   },
+   {
+    "step": "vendor_open_event",
+    "args": {
+     "stage": "pricing"
+    },
+    "note": "Open the prepared RFQ 2 pricing round in the supplier portal."
+   },
+   {
+    "step": "vendor_bid",
+    "args": {
+     "price": 550
+    },
+    "note": "Submit a price above asd's RFQ 1 price of ₹500 without adding a ceiling."
+   },
+   {
+    "step": "expect_bid_submitted",
+    "args": {},
+    "note": "Assert the higher quote was accepted."
+   },
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "buyer"
+    },
+    "note": "Return to the buyer to inspect the recovery."
+   },
+   {
+    "step": "open_master_qcs",
+    "args": {},
+    "note": "Open and verify the comparison grid."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Recovery",
+     "vendor": 1,
+     "product": "DAB Hi-Media Make",
+     "contains": "-"
+    },
+    "note": "Assert asd's recovery is displayed as negative after the higher RFQ 2 quote."
+   }
+  ]
+ }
+}

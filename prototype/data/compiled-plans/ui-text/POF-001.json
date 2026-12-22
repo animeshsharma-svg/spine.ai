@@ -1,0 +1,73 @@
+{
+ "meta": {
+  "caseId": "POF-001",
+  "title": "Vendor B's 6-piece line amount is 600",
+  "sig": "ee3729984b94",
+  "group": "POF",
+  "sheet": "purchase-orders-from-an-approved-award-l-v1",
+  "compiledAt": "2026-12-01T11:32:53.051Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The fixed prepared event requests 6 pieces, not 10 with only 6 awarded; it cannot reproduce the partial-award condition that distinguishes INR 600 from INR 1,000.",
+   "The prepared state does not establish Vendor B's INR 100 unit price or the specified PROCOL DEMO baseline, and no company ID is supplied for switching tenants."
+  ],
+  "warnings": [
+   "moved open_prepared to the front — every later step acts on that screen",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "can only test part of this — no step for: The fixed prepared event requests 6 pieces, not 10 with only 6 awarded; it cannot reproduce the partial-award condition that distinguishes INR 600 from INR 1,000.; The prepared state does not establish Vendor B's INR 100 unit price or the specified PROCOL DEMO baseline, and no company ID is supplied for switching tenants."
+  ],
+  "source": "llm",
+  "steps": 5,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "create_po",
+   "do_on_screen",
+   "expect_po_items"
+  ],
+  "state": "awarded",
+  "screen": "summary",
+  "ms": 0
+ },
+ "plan": {
+  "title": "PO line amount uses awarded quantity",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "summary"
+    },
+    "note": "Open the fixed event with its submitted award rather than creating another RFQ."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "phrase": "Awarded quantity to order",
+     "value": "On"
+    },
+    "note": "Apply the required quantity-to-order setting before generating the order."
+   },
+   {
+    "step": "create_po",
+    "args": {},
+    "note": "Complete approval and generate the prepared award's purchase order; the prepared state does not already guarantee a generated PO."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open Purchase Orders from the buyer's left menu and open the purchase order generated for this prepared event; verify that line 1 shows 6 pieces at INR 100 per piece and a line amount of INR 600, stopping on the purchase-order detail page."
+    },
+    "note": "Observe and check the actual PO line amount, without treating this fixture as proof of the missing 10-requested/6-awarded scenario."
+   },
+   {
+    "step": "expect_po_items",
+    "args": {
+     "count": 1,
+     "quantity": 6
+    },
+    "note": "Confirm that the generated purchase order carries one line with 6 pieces."
+   }
+  ]
+ }
+}

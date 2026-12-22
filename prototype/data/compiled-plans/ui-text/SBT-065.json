@@ -1,0 +1,75 @@
+{
+ "meta": {
+  "caseId": "SBT-065",
+  "title": "Approval rule on rank (needs a QA workflow)",
+  "sig": "20bae574ace7",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T08:58:12.891Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The fixed prepared event lacks Demo1, Demo2, Demo3, Demo4 and Demo6 with the five specified quotes; their bids cannot be added in this state.",
+   "The prepared closed state does not establish that evaluation was also ended using End Evaluation Time.",
+   "Obtain Animesh's explicit permission, configure the QA-only rank-based Bid Proposal approval rule with the buyer as approver, verify that submitting an award to tied Demo2 does not trigger it, and delete the QA rule afterwards."
+  ],
+  "warnings": [
+   "can only test part of this — no step for: The fixed prepared event lacks Demo1, Demo2, Demo3, Demo4 and Demo6 with the five specified quotes; their bids cannot be added in this state.; The prepared closed state does not establish that evaluation was also ended using End Evaluation Time.; Obtain Animesh's explicit permission, configure the QA-only rank-based Bid Proposal approval rule with the buyer as approver, verify that submitting an award to tied Demo2 does not trigger it, and delete the QA rule afterwards."
+  ],
+  "source": "llm",
+  "steps": 5,
+  "stepNames": [
+   "open_prepared",
+   "expect_qcs_vendors",
+   "ask_tester",
+   "open_prepared",
+   "expect_qcs_cell"
+  ],
+  "state": "closed",
+  "screen": "master_qcs",
+  "ms": 0
+ },
+ "plan": {
+  "title": "SBT-065: Tied-rank approval rule",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Open the mandated prepared event without creating or substituting another event."
+   },
+   {
+    "step": "expect_qcs_vendors",
+    "args": {
+     "count": 1,
+     "realNames": true
+    },
+    "note": "Establish the fixture limitation; one vendor cannot reproduce the five-quote tie."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "With Animesh's explicit permission and the required five-quote fixture, configure the QA-only rank approval rule with this buyer as approver, verify that awarding and submitting tied Demo2 does not trigger it, and delete the rule afterwards."
+    },
+    "note": "Request the missing authorized workflow test rather than awarding the wrong vendor or treating a single-vendor rank as evidence about ties."
+   },
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Return to the fixed prepared event for the limited catalog-supported check."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank",
+     "vendor": 1,
+     "number": 1
+    },
+    "note": "Check only the available vendor's displayed rank; this does not prove tie ranking or approval-rule non-triggering."
+   }
+  ]
+ }
+}

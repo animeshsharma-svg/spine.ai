@@ -1,0 +1,91 @@
+{
+ "meta": {
+  "caseId": "SAN-020",
+  "title": "Attempt Create PO while another buyer converts the same lines",
+  "sig": "52439fd950f0",
+  "group": "SAN",
+  "sheet": "session-s-mx5qj3vk1xlj",
+  "compiledAt": "2026-12-03T07:46:53.264Z",
+  "tier": "fast",
+  "coverage": "none",
+  "gaps": [
+   "Synchronize two buyers' Create PO submissions for the same PR lines to exercise the concurrency conflict.",
+   "Assert the intended concurrency outcome: the referenced PRD does not specify an expected result in this case."
+  ],
+  "warnings": [
+   "starts from the PR one step at a time (Purchase Requisitions → Open → tick a PR → Purchase Items → Start New Project → the stages the tester picks); dropped 4 step(s) that would open a blank event or replace the PR's items",
+   "starts from the PR one step at a time (Purchase Requisitions → Open → tick a PR → Purchase Items → Start New Project → the stages the tester picks); dropped 4 step(s) that would open a blank event or replace the PR's items",
+   "cannot test this case yet — no step can observe: Synchronize two buyers' Create PO submissions for the same PR lines to exercise the concurrency conflict.; Assert the intended concurrency outcome: the referenced PRD does not specify an expected result in this case."
+  ],
+  "source": "llm",
+  "steps": 10,
+  "stepNames": [
+   "open_purchase_requisitions",
+   "pr_tab",
+   "select_pr",
+   "purchase_items",
+   "choose_stages",
+   "expect_pr_items",
+   "expect_visible",
+   "click",
+   "capture_screen",
+   "expect_screen_clean"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "SAN-020 Concurrent direct PO creation",
+  "steps": [
+   {
+    "step": "open_purchase_requisitions"
+   },
+   {
+    "step": "pr_tab",
+    "args": {
+     "tab": "Open"
+    }
+   },
+   {
+    "step": "select_pr"
+   },
+   {
+    "step": "purchase_items"
+   },
+   {
+    "step": "choose_stages",
+    "args": {}
+   },
+   {
+    "step": "expect_pr_items"
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "role": "button",
+     "name": "Create PO"
+    },
+    "note": "Check that the direct PO entry point is available for the selected lines."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Create PO"
+    },
+    "note": "Attempt direct PO creation for the overlapping selection."
+   },
+   {
+    "step": "capture_screen",
+    "args": {
+     "label": "concurrent-direct-po-outcome"
+    },
+    "note": "Preserve the actual outcome for comparison with the missing PRD requirements."
+   },
+   {
+    "step": "expect_screen_clean",
+    "args": {},
+    "note": "Check only for a crash or malformed screen; this does not establish correct concurrency handling."
+   }
+  ]
+ }
+}

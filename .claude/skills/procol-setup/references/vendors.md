@@ -73,3 +73,11 @@ Needs a yes?            —
 Put back                —
 Traps                   the portal saves only the NEW line items on an amendment; "Event Overview" shows the buyer's phone — never photograph it (open the stage tab)
 Code                    `procol-ui-tests/src/pages/VendorPortalPage.ts`; `serial-vendor.ts` (on demo since 8 Dec), `_sbx-login.ts` (on no branch yet)
+
+## Vendor onboarding prefill (learned on KFin UAT, 21 Dec 2026)
+- Prefill mapping lives in the template field's source (`auto_fetch_hash`: `path` + ordered `fallback`); KFin's template 6697 on UAT is mapped (22 fields). Read it with `GET templates/<uuid>` and list fields with `auto_fetch_hash`.
+- Bulk upload answers before rows run — judge by row status (`vendor_bulk_upload_jobs` by user + id above the baseline, or the error sheet), never by the 200.
+- UAT mails land in the test mail catcher (mailhog-dev.procol.tech, API `/api/v1/search?query=<email>`, keeps ~500 mails).
+- KFin's upload screen sends only the file, so uploaded vendors wait under Prospects; Start Onboarding (pick the template) makes one event per vendor. The draft is made when the vendor signs up (no user, no draft) and again on Extend Submission Time — which REBUILDS an existing draft and wipes the vendor's typing (bug VPF-B02).
+- Read a vendor's prefilled draft as the portal does: `GET v1/trade/<event uuid>/quote_details/<template response uuid>` with the vendor's headers; values are in `draft_value`. Vendor form fields sit in wrappers `[id$="#<key_attribute>"]`; Upload opens "Upload Participant attachments" (set the file on its input, then Save).
+- KFin traps: India + GST rows are refused on UAT since 18 Dec ("Tax Type not configured…", bug VPF-B01) → upload without the tax columns, GST in the "GST Number" column; no phone column and no phone on Invite Vendor (TEL_NUMBER always empty); Submit stays silent while PAN / bank checks fail (dummy values) → submit QA forms with Supplier Country = Outside India; the vendor's Reset deletes the draft; onboarding approval flow reaches real KFin people.

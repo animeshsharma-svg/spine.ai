@@ -1,0 +1,120 @@
+{
+ "meta": {
+  "caseId": "PRD-KBSRC-001·1",
+  "title": "Create and publish a Single Stage RFQ event end to end — 1 of 2: Build the event",
+  "group": "PRD-KBSRC-001·1",
+  "sheet": "regression",
+  "compiledAt": "2026-11-24T15:25:52.576Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Save the single-stage RFQ as a persisted draft and verify that its configuration, products, mandatory fields and suggested participants are retained without publishing."
+  ],
+  "warnings": [
+   "added compose_stages(rfq) — the screen defaults to an Auction stage, so this test would have run against the wrong stage",
+   "moved open_create to the front — the steps before it had no create screen to act on",
+   "dropped the stage steps — the single-stage screen has no stage tabs; its type is set in the drawer",
+   "added compose_stages(rfq) — the screen defaults to an Auction stage, so this test would have run against the wrong stage",
+   "moved open_create to the front — the steps before it had no create screen to act on",
+   "dropped the stage steps — the single-stage screen has no stage tabs; its type is set in the drawer",
+   "can only test part of this — no step for: Save the single-stage RFQ as a persisted draft and verify that its configuration, products, mandatory fields and suggested participants are retained without publishing."
+  ],
+  "source": "llm",
+  "steps": 12,
+  "stepNames": [
+   "open_create",
+   "configure_single_stage",
+   "set_title",
+   "select_template",
+   "expect_template_selected",
+   "add_line_items",
+   "expect_line_items",
+   "fill_sheet",
+   "fill_required",
+   "invite_vendor",
+   "ask_tester",
+   "expect_count"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "Build an unpublished single-stage RFQ",
+  "steps": [
+   {
+    "step": "open_create",
+    "args": {
+     "path": "single-stage"
+    },
+    "note": "Reach the single-stage create screen through the supported creation flow."
+   },
+   {
+    "step": "configure_single_stage",
+    "args": {
+     "eventType": "rfq",
+     "awarding": "lot"
+    },
+    "note": "Choose RFQ and Lot, one of the awarding types permitted by the case."
+   },
+   {
+    "step": "set_title",
+    "args": {},
+    "note": "Give the event a unique title."
+   },
+   {
+    "step": "select_template",
+    "args": {},
+    "note": "Apply an available predefined template."
+   },
+   {
+    "step": "expect_template_selected",
+    "args": {},
+    "note": "Verify that the template was applied."
+   },
+   {
+    "step": "add_line_items",
+    "args": {
+     "count": 1
+    },
+    "note": "Add a catalogue product through the supported product-selection flow."
+   },
+   {
+    "step": "expect_line_items",
+    "args": {
+     "count": 1
+    },
+    "note": "Verify that the product was added."
+   },
+   {
+    "step": "fill_sheet",
+    "args": {},
+    "note": "Complete the template table's required values."
+   },
+   {
+    "step": "fill_required",
+    "args": {},
+    "note": "Complete any remaining tenant-specific mandatory fields."
+   },
+   {
+    "step": "invite_vendor",
+    "args": {},
+    "note": "Add the product's suggested mapped vendors without inventing vendor names."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Save this single-stage RFQ as an unpublished draft and verify that all entered details and suggested participants persist."
+    },
+    "note": "The catalog has no single-stage draft-saving or draft-persistence verification flow."
+   },
+   {
+    "step": "expect_count",
+    "args": {
+     "role": "button",
+     "name": "Save as draft",
+     "count": 0
+    },
+    "note": "Confirm the documented single-stage limitation; this does not prove that a draft was saved."
+   }
+  ]
+ }
+}

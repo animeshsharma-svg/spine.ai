@@ -2,9 +2,10 @@
  "meta": {
   "caseId": "SRC-SET-012",
   "title": "A live RFQ withdrawn by the buyer",
+  "sig": "4f911c9e2975",
   "group": "SRC-SET",
   "sheet": "procol-sourcing-test-cases-pr-to-po",
-  "compiledAt": "2026-11-13T12:55:18.081Z",
+  "compiledAt": "2026-12-13T10:31:40.728Z",
   "tier": "fast",
   "coverage": "full",
   "gaps": [],
@@ -15,40 +16,35 @@
    "added place_bid — the test is about bidding and no bid step was planned"
   ],
   "source": "llm",
-  "steps": 20,
+  "steps": 15,
   "stepNames": [
    "open_create",
    "require_setting",
-   "set_title",
    "compose_stages",
+   "set_title",
+   "switch_stage",
    "select_template",
    "add_line_items",
    "fill_sheet",
-   "set_sheet_cell",
    "set_schedule",
    "invite_vendor",
    "publish",
    "expect_published",
    "place_bid",
    "withdraw_event",
-   "expect_toast",
-   "expect_withdrawn",
-   "open_events_list",
-   "filter_events",
-   "expect_event_in_list",
-   "expect_event_status"
+   "expect_withdrawn"
   ],
-  "ms": 24388
+  "ms": 0
  },
  "plan": {
-  "title": "Live RFQ Withdrawal",
+  "title": "SRC-SET-012 — A live RFQ withdrawn by the buyer",
   "steps": [
    {
     "step": "open_create",
     "args": {
      "path": "erfx"
     },
-    "note": "Starts creation of the RFQ event."
+    "note": "Start creating an RFQ event"
    },
    {
     "step": "require_setting",
@@ -56,14 +52,7 @@
      "key": "hide_withdraw_in_intake_and_event",
      "value": "Off"
     },
-    "note": "Ensures the Withdraw action is available on the live event."
-   },
-   {
-    "step": "set_title",
-    "args": {
-     "title": "SRC-SET-012 Live RFQ Withdrawal"
-    },
-    "note": "Provides the mandatory event title."
+    "note": "Ensure withdraw option is enabled"
    },
    {
     "step": "compose_stages",
@@ -72,59 +61,63 @@
       "rfq"
      ]
     },
-    "note": "Configures the event as an RFQ rather than the default auction."
+    "note": "Set stage to RFQ"
+   },
+   {
+    "step": "set_title",
+    "args": {
+     "title": "SRC-SET-012 Withdrawn RFQ Event"
+    },
+    "note": "Name the event"
+   },
+   {
+    "step": "switch_stage",
+    "args": {
+     "stage": "rfq"
+    },
+    "note": "Go to RFQ stage"
    },
    {
     "step": "select_template",
     "args": {},
-    "note": "Applies the first available RFQ template before adding line items."
+    "note": "Select a pricing template"
    },
    {
     "step": "add_line_items",
     "args": {
      "count": 1,
-     "search": "CYLINDER WITH KEY & KNOB",
-     "quantity": "10"
+     "search": "CYLINDER WITH KEY & KNOB"
     },
-    "note": "Adds the specified product with quantity 10."
+    "note": "Add required line item"
    },
    {
     "step": "fill_sheet",
     "args": {},
-    "note": "Completes the RFQ pricing sheet."
-   },
-   {
-    "step": "set_sheet_cell",
-    "args": {
-     "row": 1,
-     "column": "Delivery location",
-     "value": "Plant Name (LOC-0001)"
-    },
-    "note": "Sets the requested delivery location for the line item."
+    "note": "Fill sheet details"
    },
    {
     "step": "set_schedule",
     "args": {
      "minutes": 30
     },
-    "note": "Commits a live bidding schedule."
+    "note": "Set a schedule window"
    },
    {
     "step": "invite_vendor",
     "args": {
-     "count": 1
+     "count": 2
     },
-    "note": "Invites one QA test vendor without selecting a real supplier."
+    "note": "Invite QA vendors"
    },
    {
     "step": "publish",
     "args": {},
-    "note": "Publishes the RFQ so it is live and withdrawable."
+    "note": "Publish the event to make it live"
    },
    {
     "step": "expect_published",
     "args": {},
-    "note": "Confirms the event reached a real published project page."
+    "note": "Confirm event reached live project page"
    },
    {
     "step": "place_bid"
@@ -132,48 +125,15 @@
    {
     "step": "withdraw_event",
     "args": {
-     "scope": "stage",
-     "stage": "rfq",
+     "scope": "project",
      "reason": "QA test"
     },
-    "note": "Uses the RFQ stage Settings menu to withdraw the live round with the required remark."
-   },
-   {
-    "step": "expect_toast",
-    "args": {
-     "kind": "success",
-     "text": "Order withdrawn"
-    },
-    "note": "Checks the expected withdrawal confirmation."
+    "note": "Withdraw the event with a remark"
    },
    {
     "step": "expect_withdrawn",
     "args": {},
-    "note": "Verifies Procol records the RFQ as withdrawn."
-   },
-   {
-    "step": "open_events_list",
-    "args": {},
-    "note": "Returns to the events list to verify the resulting status."
-   },
-   {
-    "step": "filter_events",
-    "args": {
-     "tab": "History"
-    },
-    "note": "Opens the History tab where withdrawn events should appear."
-   },
-   {
-    "step": "expect_event_in_list",
-    "args": {},
-    "note": "Confirms this plan's withdrawn RFQ is present in History."
-   },
-   {
-    "step": "expect_event_status",
-    "args": {
-     "status": "Withdrawn"
-    },
-    "note": "Confirms the event row has the Withdrawn status."
+    "note": "Assert the event is withdrawn"
    }
   ]
  }

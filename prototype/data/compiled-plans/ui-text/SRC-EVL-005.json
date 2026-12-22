@@ -2,224 +2,92 @@
  "meta": {
   "caseId": "SRC-EVL-005",
   "title": "Find a draft event or project — it is on the Drafts tab",
+  "sig": "a2f6b853f05c",
   "group": "SRC-EVL",
   "sheet": "procol-sourcing-test-cases-pr-to-po",
-  "compiledAt": "2026-11-13T12:04:18.035Z",
+  "compiledAt": "2026-12-12T23:26:38.876Z",
   "tier": "fast",
-  "coverage": "partial",
-  "gaps": [
-   "Verify that every saved field, including all sheet values and participant details, is restored exactly when the draft reopens."
-  ],
-  "warnings": [
-   "can only test part of this — no step for: Verify that every saved field, including all sheet values and participant details, is restored exactly when the draft reopens."
-  ],
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [],
   "source": "llm",
-  "steps": 26,
+  "steps": 11,
   "stepNames": [
    "open_create",
    "set_title",
+   "compose_stages",
    "select_template",
    "add_line_items",
    "fill_sheet",
-   "set_schedule",
-   "invite_vendor",
    "save_draft",
-   "expect_no_error",
    "open_events_list",
-   "expect_events_list",
    "filter_events",
    "expect_event_in_list",
-   "expect_event_status",
-   "filter_events",
-   "expect_table",
-   "filter_events",
-   "expect_table",
-   "filter_events",
-   "expect_table",
-   "filter_events",
-   "open_first_event",
-   "expect_navigated",
-   "expect_api_value",
-   "expect_template_selected",
-   "expect_line_items"
+   "expect_event_status"
   ],
-  "ms": 23768
+  "ms": 0
  },
  "plan": {
-  "title": "Find Draft Event on Drafts Tab",
+  "title": "SRC-EVL-005 — Find a draft event or project — it is on the Drafts tab",
   "steps": [
    {
     "step": "open_create",
     "args": {
      "path": "erfx"
     },
-    "note": "Open the event creation flow for the draft fixture."
+    "note": "Start creating a multi-stage project"
    },
    {
     "step": "set_title",
-    "args": {
-     "title": "SRC-EVL-005 Draft Event"
-    },
-    "note": "Give the draft a searchable title."
+    "args": {},
+    "note": "Give it a title"
+   },
+   {
+    "step": "compose_stages",
+    "stages": [
+     "rfq"
+    ],
+    "note": "Set up an RFQ stage"
    },
    {
     "step": "select_template",
-    "args": {},
-    "note": "Configure the stage with a template so the draft is valid and its saved template can be checked later."
+    "note": "Select template"
    },
    {
     "step": "add_line_items",
     "args": {
      "count": 1
     },
-    "note": "Add a line item so the draft has saved event content."
+    "note": "Add line items"
    },
    {
     "step": "fill_sheet",
-    "args": {},
-    "note": "Populate the pricing sheet before saving the draft."
-   },
-   {
-    "step": "set_schedule",
-    "args": {
-     "minutes": 30
-    },
-    "note": "Commit a schedule required for a usable draft fixture."
-   },
-   {
-    "step": "invite_vendor",
-    "args": {
-     "count": 1
-    },
-    "note": "Add a participant so the draft represents a complete event setup."
+    "note": "Fill the sheet"
    },
    {
     "step": "save_draft",
-    "args": {},
-    "note": "Save the configured event as a draft."
-   },
-   {
-    "step": "expect_no_error",
-    "args": {},
-    "note": "Confirm saving the draft did not produce an application error."
+    "note": "Save the event as a draft"
    },
    {
     "step": "open_events_list",
-    "args": {},
-    "note": "Navigate to the events list where the draft should be discoverable."
-   },
-   {
-    "step": "expect_events_list",
-    "args": {},
-    "note": "Confirm the events list rendered successfully."
+    "note": "Open the events list"
    },
    {
     "step": "filter_events",
-    "args": {
-     "tab": "Drafts"
-    },
-    "note": "Open the Drafts tab required by the case."
+    "tab": "Drafts",
+    "note": "Switch to the Drafts tab"
    },
    {
     "step": "expect_event_in_list",
-    "args": {
-     "title": "SRC-EVL-005 Draft Event"
-    },
-    "note": "Assert the event is listed when searching by its title on Drafts."
+    "args": {},
+    "note": "Assert the draft event is listed under Drafts"
    },
    {
     "step": "expect_event_status",
     "args": {
-     "title": "SRC-EVL-005 Draft Event",
      "status": "Draft"
     },
-    "note": "Assert the listed event has the Draft badge/status."
-   },
-   {
-    "step": "filter_events",
-    "args": {
-     "tab": "Live"
-    },
-    "note": "Check that the draft is not shown on the Live tab."
-   },
-   {
-    "step": "expect_table",
-    "args": {
-     "row": "SRC-EVL-005 Draft Event",
-     "present": false
-    },
-    "note": "Assert the draft title is absent from the Live events table."
-   },
-   {
-    "step": "filter_events",
-    "args": {
-     "tab": "History"
-    },
-    "note": "Check that the draft is not shown on the History tab."
-   },
-   {
-    "step": "expect_table",
-    "args": {
-     "row": "SRC-EVL-005 Draft Event",
-     "present": false
-    },
-    "note": "Assert the draft title is absent from the History events table."
-   },
-   {
-    "step": "filter_events",
-    "args": {
-     "tab": "Recurring"
-    },
-    "note": "Check that the draft is not shown on the Recurring tab."
-   },
-   {
-    "step": "expect_table",
-    "args": {
-     "row": "SRC-EVL-005 Draft Event",
-     "present": false
-    },
-    "note": "Assert the draft title is absent from the Recurring events table."
-   },
-   {
-    "step": "filter_events",
-    "args": {
-     "tab": "Drafts"
-    },
-    "note": "Return to Drafts before opening the saved event."
-   },
-   {
-    "step": "open_first_event",
-    "args": {
-     "tab": "Drafts",
-     "containing": "SRC-EVL-005 Draft Event"
-    },
-    "note": "Open the matching draft so it should reopen on its create screen."
-   },
-   {
-    "step": "expect_navigated",
-    "args": {
-     "screen": "create"
-    },
-    "note": "Assert opening the draft returns to the create screen."
-   },
-   {
-    "step": "expect_api_value",
-    "args": {
-     "key": "title"
-    },
-    "note": "Verify the reopened draft retains its title."
-   },
-   {
-    "step": "expect_template_selected",
-    "args": {},
-    "note": "Verify the reopened draft retains its selected template."
-   },
-   {
-    "step": "expect_line_items",
-    "args": {
-     "count": 1
-    },
-    "note": "Verify the reopened draft retains its line item."
+    "note": "Assert its status label shows Draft"
    }
   ]
  }

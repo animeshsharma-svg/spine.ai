@@ -1,0 +1,87 @@
+{
+ "meta": {
+  "caseId": "SBT-030",
+  "title": "Cancel the awarding draft",
+  "sig": "1f622c7ac7da",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T06:25:06.161Z",
+  "tier": "fast",
+  "coverage": "none",
+  "gaps": [
+   "The fixed prepared event cannot supply Item A with five quotes from Demo1, Demo2, Demo3, Demo4 and Demo6 at ₹1,000, ₹1,000, ₹1,100, ₹1,100 and ₹1,300 respectively.",
+   "Cannot assert that both Rank and Overall Ranking return to V1 L2, V2 L2, V3 L3, V4 L3 and V5 L4 after cancellation using the prepared event's single bid."
+  ],
+  "warnings": [
+   "cannot test this case yet — no step can observe: The fixed prepared event cannot supply Item A with five quotes from Demo1, Demo2, Demo3, Demo4 and Demo6 at ₹1,000, ₹1,000, ₹1,100, ₹1,100 and ₹1,300 respectively.; Cannot assert that both Rank and Overall Ranking return to V1 L2, V2 L2, V3 L3, V4 L3 and V5 L4 after cancellation using the prepared event's single bid."
+  ],
+  "source": "llm",
+  "steps": 7,
+  "stepNames": [
+   "open_prepared",
+   "start_awarding",
+   "expect_navigated",
+   "do_on_screen",
+   "expect_navigated",
+   "expect_qcs_cell",
+   "expect_qcs_cell"
+  ],
+  "state": "closed",
+  "screen": "master_qcs",
+  "ms": 0
+ },
+ "plan": {
+  "title": "SBT-030 — Discard awarding draft",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Open the supplied closed RFQ without creating or modifying its bidding state."
+   },
+   {
+    "step": "start_awarding",
+    "args": {},
+    "note": "Enter awarding without submitting an award proposal."
+   },
+   {
+    "step": "expect_navigated",
+    "args": {
+     "path": "/awarding/"
+    },
+    "note": "Assert that Start Awarding opened the awarding screen."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Cancel or discard the current awarding draft using the buyer's on-screen controls, confirm the discard if prompted, and return to Master QCS."
+    },
+    "note": "Exercise the cancellation flow without inventing an unconfirmed discard control label."
+   },
+   {
+    "step": "expect_navigated",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Assert that the buyer returned to Master QCS."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank",
+     "vendor": 1
+    },
+    "note": "Check that the available vendor's Rank is populated; this does not verify the requested tied ranks."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Overall Ranking",
+     "vendor": 1
+    },
+    "note": "Check that the available vendor's Overall Ranking is populated; the five-vendor expected values remain untested."
+   }
+  ]
+ }
+}

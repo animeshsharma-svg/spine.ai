@@ -1,0 +1,65 @@
+{
+ "meta": {
+  "caseId": "LAF-001",
+  "title": "Selecting two statuses shows lines from either status",
+  "sig": "68b137f20bfa",
+  "group": "LAF",
+  "sheet": "lists-and-filters-events-purchase-reques-v1",
+  "compiledAt": "2026-12-01T11:08:31.009Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [],
+  "source": "llm",
+  "steps": 5,
+  "stepNames": [
+   "open_purchase_requisitions",
+   "do_on_screen",
+   "expect_text",
+   "expect_text",
+   "expect_text"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "LAF-001 — PR status filter uses OR",
+  "steps": [
+   {
+    "step": "open_purchase_requisitions",
+    "args": {},
+    "note": "Open the buyer's Purchase Requisitions list."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the Purchase Requisitions status filter, select rejected and sent-back together, and apply the filters; verify the resulting list includes QA Request North lines in each selected status and excludes lines in other statuses, then leave the filtered list visible."
+    },
+    "note": "Exercise multiple selections in one status filter without substituting separate status tabs."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "QA Request North",
+     "within": "table"
+    },
+    "note": "Confirm the existing request's lines remain in the filtered results."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "rejected",
+     "within": "table"
+    },
+    "note": "Confirm rejected lines appear in the results, not merely in the filter selection."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "sent-back",
+     "within": "table"
+    },
+    "note": "Confirm sent-back lines also appear under the same applied filter."
+   }
+  ]
+ }
+}

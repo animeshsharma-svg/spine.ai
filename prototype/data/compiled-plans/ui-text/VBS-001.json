@@ -1,0 +1,101 @@
+{
+ "meta": {
+  "caseId": "VBS-001",
+  "title": "Loaded event information contains no other vendor's quote data",
+  "sig": "046f70a10f53",
+  "group": "VBS",
+  "sheet": "vendor-bidding-sheet-quote-taxes-discoun-v1",
+  "compiledAt": "2026-12-01T10:48:41.985Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The fixed prepared event has one invited vendor, one line item and no submitted quotes, rather than two quoting vendors and Vendor 2's specified prices and totals.",
+   "The prepared event does not establish the named event's specified 15 July 2026, 10:00–11:00 schedule."
+  ],
+  "warnings": [
+   "resolved: “Inspect the contents loaded by the supplier portal for competitor names, prices, totals and participation details; scree” — switch_portal / vendor_open_event open the supplier portal as the invited QA vendor in a second browser",
+   "can only test part of this — no step for: The fixed prepared event has one invited vendor, one line item and no submitted quotes, rather than two quoting vendors and Vendor 2's specified prices and totals.; The prepared event does not establish the named event's specified 15 July 2026, 10:00–11:00 schedule."
+  ],
+  "source": "llm",
+  "steps": 8,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "require_setting",
+   "switch_portal",
+   "vendor_open_event",
+   "click",
+   "ask_tester",
+   "expect_visible"
+  ],
+  "state": "live",
+  "screen": "summary",
+  "ms": 0
+ },
+ "plan": {
+  "title": "VBS-001: Vendor-loaded quote privacy",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "summary"
+    },
+    "note": "Open the fixed prepared event as required; do not recreate or search for a different event."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "other_auction_indicators_config.best_price",
+     "value": "Off"
+    },
+    "note": "Require best-price visibility to be off before opening the supplier portal."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "phrase": "Show Rank (RFQ visibility choice)",
+     "value": "Off"
+    },
+    "note": "Require rank visibility to be off for the privacy scenario."
+   },
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "vendor",
+     "vendor": "QA_Platform Vendor 1 1790820862139"
+    },
+    "note": "Use the case's participating vendor identity in its own supplier session."
+   },
+   {
+    "step": "vendor_open_event",
+    "args": {
+     "overview": true
+    },
+    "note": "Open this prepared event in the vendor portal, not another event with a similar title."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "tab",
+     "name": "Submission Sheet"
+    },
+    "note": "Attempt the tab named by the case; its label is not confirmed by the catalog."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Inspect the information loaded for the vendor's event and Submission Sheet for other vendors' names, prices, totals and participation details."
+    },
+    "note": "Request the payload inspection no catalog assertion supports; the missing competitor fixture still prevents a conclusive result."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "role": "tab",
+     "name": "Submission Sheet"
+    },
+    "note": "Check only that the requested screen control is present; this does not prove loaded-data privacy."
+   }
+  ]
+ }
+}

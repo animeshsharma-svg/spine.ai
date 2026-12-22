@@ -1,0 +1,81 @@
+{
+ "meta": {
+  "caseId": "IPA-PND-003",
+  "title": "Editing RFQ 1 is blocked",
+  "group": "IPA-PND",
+  "sheet": "in-principle-approval",
+  "compiledAt": "2026-11-18T12:20:20.935Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The fixed prepared fixture does not establish the completed technical stage, the exact DAB Hi-Media Make line item, or the additional non-quoting vendor asdf."
+  ],
+  "warnings": [
+   "moved open_prepared to the front — every later step acts on that screen",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "can only test part of this — no step for: The fixed prepared fixture does not establish the completed technical stage, the exact DAB Hi-Media Make line item, or the additional non-quoting vendor asdf."
+  ],
+  "source": "llm",
+  "steps": 6,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "go_to",
+   "expect_text",
+   "do_on_screen",
+   "expect_text"
+  ],
+  "state": "ipa_pending",
+  "screen": "summary",
+  "ms": 0
+ },
+ "plan": {
+  "title": "Pending IPA locks RFQ editing",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "summary"
+    },
+    "note": "Open the prepared pending-approval project as the already signed-in event owner."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "in_principle_approval_price_recovery",
+     "value": "On"
+    },
+    "note": "Ensure the required IPA feature is enabled."
+   },
+   {
+    "step": "go_to",
+    "args": {
+     "screen": "stage",
+     "stage": "rfq"
+    },
+    "note": "Inspect the RFQ whose editing must be frozen."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Locked"
+    },
+    "note": "Assert that the RFQ displays its pending-approval lock tag."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On this RFQ, record the existing line items, terms and attachments, then check each corresponding editing route: require its option to be hidden or disabled, or an attempted edit to be refused with 'This RFQ is locked because of in-principle approval'; fail if editing is allowed, verify all recorded content remains unchanged after reopening the RFQ, and confirm its Locked tag is orange."
+    },
+    "note": "Check all three editing restrictions and unchanged content without substituting a new-version action for editing RFQ 1."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Locked"
+    },
+    "note": "Confirm that RFQ 1 remains visibly locked after the editing checks."
+   }
+  ]
+ }
+}

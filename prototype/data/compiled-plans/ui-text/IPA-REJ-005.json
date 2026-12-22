@@ -1,0 +1,183 @@
+{
+ "meta": {
+  "caseId": "IPA-REJ-005",
+  "title": "Vendors get nothing about the rejection",
+  "group": "IPA-REJ",
+  "sheet": "in-principle-approval",
+  "compiledAt": "2026-11-18T13:55:36.593Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Inspect asd's and demo123's Mailpit mailboxes to verify that neither received an email about the rejection.",
+   "unconfirmed label \"In-Principle\" in an absence check (expect_text) — a name the product does not use is always absent, so this proves nothing until the label is confirmed",
+   "unconfirmed label \"Budget frozen for this quarter\" in an absence check (expect_text) — a name the product does not use is always absent, so this proves nothing until the label is confirmed"
+  ],
+  "warnings": [
+   "moved open_prepared to the front — every later step acts on that screen",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "resolved: “Prove that both vendor views are unchanged from their pre-rejection ended RFQ views without a captured baseline or a ded” — switch_portal / vendor_open_event open the supplier portal as the invited QA vendor in a second browser",
+   "coverage partial: unconfirmed label \"In-Principle\" in an absence check (expect_text) — a name the product does not use is always absent, so this proves nothing until the label is confirmed",
+   "coverage partial: unconfirmed label \"Budget frozen for this quarter\" in an absence check (expect_text) — a name the product does not use is always absent, so this proves nothing until the label is confirmed",
+   "can only test part of this — no step for: Inspect asd's and demo123's Mailpit mailboxes to verify that neither received an email about the rejection."
+  ],
+  "source": "llm",
+  "steps": 17,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "ask_tester",
+   "switch_portal",
+   "vendor_open_event",
+   "expect_text",
+   "expect_text",
+   "vendor_open_event",
+   "expect_text",
+   "expect_text",
+   "switch_portal",
+   "vendor_open_event",
+   "expect_text",
+   "expect_text",
+   "vendor_open_event",
+   "expect_text",
+   "expect_text"
+  ],
+  "state": "ipa_rejected",
+  "screen": "summary",
+  "ms": 0
+ },
+ "plan": {
+  "title": "IPA rejection stays private from vendors",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "summary"
+    },
+    "note": "Use the existing rejected approval without raising another request."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "in_principle_approval_price_recovery",
+     "value": "On"
+    },
+    "note": "Ensure the case's required approval feature is enabled."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Check asd's and demo123's Mailpit mailboxes and verify neither received an email about the In-Principle Approval rejection."
+    },
+    "note": "Mailbox access is not available through the catalog."
+   },
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "vendor",
+     "vendor": 1
+    },
+    "note": "Inspect the prepared QA vendor playing asd."
+   },
+   {
+    "step": "vendor_open_event",
+    "args": {
+     "overview": true
+    },
+    "note": "Open this event's vendor overview to check for disclosures."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "In-Principle",
+     "present": false
+    },
+    "note": "The overview must not disclose the internal approval."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Budget frozen for this quarter",
+     "present": false
+    },
+    "note": "The rejection reason must not appear to asd."
+   },
+   {
+    "step": "vendor_open_event",
+    "args": {
+     "stage": "pricing"
+    },
+    "note": "Inspect asd's RFQ round as well as the overview."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "In-Principle",
+     "present": false
+    },
+    "note": "The RFQ must not mention the internal approval."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Budget frozen for this quarter",
+     "present": false
+    },
+    "note": "The RFQ must not expose the rejection reason."
+   },
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "vendor",
+     "vendor": 2
+    },
+    "note": "Inspect the separate session of the prepared vendor playing demo123."
+   },
+   {
+    "step": "vendor_open_event",
+    "args": {
+     "overview": true
+    },
+    "note": "Check demo123's event overview."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "In-Principle",
+     "present": false
+    },
+    "note": "The overview must not disclose the internal approval."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Budget frozen for this quarter",
+     "present": false
+    },
+    "note": "The rejection reason must not appear to demo123."
+   },
+   {
+    "step": "vendor_open_event",
+    "args": {
+     "stage": "pricing"
+    },
+    "note": "Inspect demo123's RFQ round."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "In-Principle",
+     "present": false
+    },
+    "note": "The RFQ must not mention the internal approval."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Budget frozen for this quarter",
+     "present": false
+    },
+    "note": "The RFQ must not expose the rejection reason."
+   }
+  ]
+ }
+}

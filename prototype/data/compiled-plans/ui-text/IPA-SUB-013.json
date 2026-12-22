@@ -1,0 +1,132 @@
+{
+ "meta": {
+  "caseId": "IPA-SUB-013",
+  "title": "Closing Remarks editor formatting",
+  "group": "IPA-SUB",
+  "sheet": "in-principle-approval",
+  "compiledAt": "2026-11-18T12:18:08.113Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The prepared event cannot reproduce the completed technical stage and the fourth invited, non-bidding vendor asdf.",
+   "unconfirmed label \"QA_Platform IPA 2-step\" (click) — not among the labels known from the app nor in the case",
+   "unconfirmed label \"Bold approval context\" (expect_text) — not among the labels known from the app nor in the case"
+  ],
+  "warnings": [
+   "moved open_prepared to the front — every later step acts on that screen",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "coverage partial: unconfirmed label \"QA_Platform IPA 2-step\" (click) — not among the labels known from the app nor in the case",
+   "coverage partial: unconfirmed label \"Bold approval context\" (expect_text) — not among the labels known from the app nor in the case",
+   "can only test part of this — no step for: The prepared event cannot reproduce the completed technical stage and the fourth invited, non-bidding vendor asdf."
+  ],
+  "source": "llm",
+  "steps": 11,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "click",
+   "click",
+   "click",
+   "expect_visible",
+   "do_on_screen",
+   "click",
+   "do_on_screen",
+   "expect_text",
+   "expect_text"
+  ],
+  "state": "closed_two_bids",
+  "screen": "master_qcs",
+  "ms": 0
+ },
+ "plan": {
+  "title": "IPA closing remarks formatting",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Use the existing closed RFQ as the already-signed-in event owner."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "in_principle_approval_price_recovery",
+     "value": "On"
+    },
+    "note": "Enable the required company feature before running the UI steps."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "In-Principle Approval"
+    },
+    "note": "Open the submission pop-up."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "QA_Platform IPA 2-step",
+     "within": "dialog"
+    },
+    "note": "Choose the workflow corresponding to Rohan Mehta followed by Anita Rao."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Next",
+     "within": "dialog"
+    },
+    "note": "Reach page two, which contains Closing Remarks."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "text": "Add context for senior approvers",
+     "within": "dialog"
+    },
+    "note": "Check the empty editor's expected placeholder before typing."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "In the Closing Remarks editor, enter 'Bold approval context' as a bold line, 'Italic approval context' as an italic line, and a bullet list containing 'First approval point' and 'Second approval point'; verify those formats are applied and stop on page two of the submission pop-up."
+    },
+    "note": "Apply rich-text formatting using the editor's actual controls."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Submit",
+     "within": "dialog"
+    },
+    "note": "Submit the approval with the formatted remarks."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the newly submitted In-Principle Approval from its Master QCS link or the Approvals list; verify Note for Approval renders 'Bold approval context' in bold, 'Italic approval context' in italics, and 'First approval point' and 'Second approval point' as two bullet items, not plain text or literal markup; stop with Note for Approval visible."
+    },
+    "note": "Verify persisted formatting on the approval page rather than merely confirming submission."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Note for Approval"
+    },
+    "note": "Confirm the final screen exposes the approval note section."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Bold approval context",
+     "within": "Note for Approval"
+    },
+    "note": "Assert the submitted remarks appear in the destination section."
+   }
+  ]
+ }
+}

@@ -1,0 +1,67 @@
+{
+ "meta": {
+  "caseId": "SAN-011",
+  "title": "Undo an approved-code load",
+  "sig": "e8b14253b97e",
+  "group": "SAN",
+  "sheet": "session-s-mx5qj3vk1xlj",
+  "compiledAt": "2026-12-03T07:16:32.173Z",
+  "tier": "fast",
+  "coverage": "none",
+  "gaps": [
+   "Select the intended load's undo file and execute its authorized undo operation: the file and undo procedure are not supplied, and no catalog step implements this workflow.",
+   "Verify affected products' Allowed for Direct PO values against their pre-load values: the affected products and expected restored values are not supplied."
+  ],
+  "warnings": [
+   "starts from the PR one step at a time (Purchase Requisitions → Open → tick a PR → Purchase Items → Start New Project → the stages the tester picks); dropped 1 step(s) that would open a blank event or replace the PR's items",
+   "starts from the PR one step at a time (Purchase Requisitions → Open → tick a PR → Purchase Items → Start New Project → the stages the tester picks); dropped 1 step(s) that would open a blank event or replace the PR's items",
+   "cannot test this case yet — no step can observe: Select the intended load's undo file and execute its authorized undo operation: the file and undo procedure are not supplied, and no catalog step implements this workflow.; Verify affected products' Allowed for Direct PO values against their pre-load values: the affected products and expected restored values are not supplied."
+  ],
+  "source": "llm",
+  "steps": 7,
+  "stepNames": [
+   "open_purchase_requisitions",
+   "pr_tab",
+   "select_pr",
+   "purchase_items",
+   "choose_stages",
+   "expect_pr_items",
+   "expect_visible"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "SAN-011 — Undo an approved-code load",
+  "steps": [
+   {
+    "step": "open_purchase_requisitions"
+   },
+   {
+    "step": "pr_tab",
+    "args": {
+     "tab": "Open"
+    }
+   },
+   {
+    "step": "select_pr"
+   },
+   {
+    "step": "purchase_items"
+   },
+   {
+    "step": "choose_stages",
+    "args": {}
+   },
+   {
+    "step": "expect_pr_items"
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "text": "Allowed for Direct PO"
+    },
+    "note": "Confirm the affected product page exposes the relevant field; this checks visibility only, not successful undo or restored values."
+   }
+  ]
+ }
+}

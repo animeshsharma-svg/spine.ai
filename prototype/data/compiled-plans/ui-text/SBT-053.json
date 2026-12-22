@@ -1,0 +1,293 @@
+{
+ "meta": {
+  "caseId": "SBT-053",
+  "title": "RFQ with 2 items, tie on Item 1 only",
+  "sig": "5c5eb566679d",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T07:35:11.171Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [
+   "added a surrogate bid before start_awarding — an award needs a bid to allocate",
+   "added close_event before start_awarding — awarding opens once bidding has ended",
+   "invite_vendor now names Demo1, Demo2, Demo3, Demo4, Demo6 — a later step expects that vendor on the event",
+   "place_surrogate_bid now bids as Demo1 — the vendor the plan's assertions are about",
+   "set_schedule now uses a 3-minute window — close_event waits for the window to lapse when the tenant offers no force-end",
+   "added a surrogate bid before start_awarding — an award needs a bid to allocate",
+   "added close_event before start_awarding — awarding opens once bidding has ended",
+   "invite_vendor now names Demo1, Demo2, Demo3, Demo4, Demo6 — a later step expects that vendor on the event",
+   "place_surrogate_bid now bids as Demo1 — the vendor the plan's assertions are about",
+   "set_schedule now uses a 3-minute window — close_event waits for the window to lapse when the tenant offers no force-end"
+  ],
+  "source": "llm",
+  "steps": 28,
+  "stepNames": [
+   "open_create",
+   "compose_stages",
+   "set_title",
+   "select_template",
+   "add_line_items",
+   "expect_line_items",
+   "fill_sheet",
+   "set_schedule",
+   "invite_vendor",
+   "publish",
+   "expect_published",
+   "open_participants",
+   "do_on_screen",
+   "expect_responses",
+   "do_on_screen",
+   "expect_visible",
+   "do_on_screen",
+   "open_master_qcs",
+   "expect_qcs_vendors",
+   "do_on_screen",
+   "expect_visible",
+   "place_surrogate_bid",
+   "close_event",
+   "start_awarding",
+   "open_master_qcs",
+   "do_on_screen",
+   "expect_qcs_cell",
+   "expect_qcs_cell"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "SBT-053: RFQ item-specific tie rankings",
+  "steps": [
+   {
+    "step": "open_create",
+    "args": {
+     "path": "erfx"
+    },
+    "note": "Start a new project in the logged-in DLF QA buyer session."
+   },
+   {
+    "step": "compose_stages",
+    "args": {
+     "stages": [
+      "rfq"
+     ]
+    },
+    "note": "Create the RFQ specified by the scenario."
+   },
+   {
+    "step": "set_title",
+    "args": {},
+    "note": "Give this test project a unique title."
+   },
+   {
+    "step": "select_template",
+    "args": {},
+    "note": "Apply an RFQ pricing template before adding products."
+   },
+   {
+    "step": "add_line_items",
+    "args": {
+     "count": 2,
+     "quantity": "1"
+    },
+    "note": "Use two items with unit quantities so overall totals follow the supplied prices."
+   },
+   {
+    "step": "expect_line_items",
+    "args": {
+     "count": 2
+    },
+    "note": "Confirm the two-item prerequisite."
+   },
+   {
+    "step": "fill_sheet",
+    "args": {},
+    "note": "Complete the buyer's required pricing-sheet fields."
+   },
+   {
+    "step": "set_schedule",
+    "args": {
+     "minutes": 3
+    },
+    "note": "Commit a live bidding window."
+   },
+   {
+    "step": "invite_vendor",
+    "args": {
+     "vendors": [
+      "Demo1",
+      "Demo2",
+      "Demo3",
+      "Demo4",
+      "Demo6"
+     ],
+     "count": 5,
+     "names": [
+      "Demo1",
+      "Demo2",
+      "Demo3",
+      "Demo4",
+      "Demo6"
+     ]
+    },
+    "note": "Invite exactly the five test vendors in V1–V5 order."
+   },
+   {
+    "step": "publish",
+    "args": {},
+    "note": "Publish the configured RFQ."
+   },
+   {
+    "step": "expect_published",
+    "args": {},
+    "note": "Confirm publication reached a real project."
+   },
+   {
+    "step": "open_participants",
+    "args": {},
+    "note": "Reach buyer-side surrogate bidding."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On this RFQ's Participants list, enter and submit one surrogate bid for each named vendor using its Add Bid control: Demo1 Item 1=1000 and Item 2=500; Demo2 Item 1=1000 and Item 2=520; Demo3 Item 1=1100 and Item 2=540; Demo4 Item 1=1100 and Item 2=560; Demo6 Item 1=1300 and Item 2=580. Keep offered quantities at 1 and other price components identical so they cannot change the intended ties; do not use a single price for both items. Stop on the RFQ Responses tab with all five submitted bids visible."
+    },
+    "note": "The fixed-price surrogate helper fills every item identically, so enter this case's two distinct prices per vendor through the buyer UI."
+   },
+   {
+    "step": "expect_responses",
+    "args": {
+     "stage": "rfq",
+     "count": 5,
+     "surrogate": 5,
+     "vendors": [
+      "Demo1",
+      "Demo2",
+      "Demo3",
+      "Demo4",
+      "Demo6"
+     ],
+     "participation": "5/5"
+    },
+    "note": "Verify all five submitted responses reached the buyer."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "While the RFQ is live, inspect its Responses quotes/bids comparison by line item. Verify the saved Item 1 prices for Demo1, Demo2, Demo3, Demo4, Demo6 are respectively 1000,1000,1100,1100,1300 and their ranks are respectively 2,2,3,3,4; verify Item 2 prices are respectively 500,520,540,560,580 and ranks are 1,2,3,4,5. Compare vendors by company name, not incidental column order, and stop on Responses with both item checks recorded."
+    },
+    "note": "Assert the live per-item ranks, including the shifted ranks caused by a tie at the best price."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "role": "tab",
+     "name": "Responses"
+    },
+    "note": "Confirm the live comparison checkpoint remains on the RFQ screen."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On the RFQ stage, open Settings, select End Submission Time and confirm; verify submission has ended. Then reopen Settings, select End Evaluation Time and confirm; verify evaluation has ended, and stop on the closed RFQ stage."
+    },
+    "note": "Use the two explicit force-end actions requested, rather than silently substituting expiry or ending just one phase."
+   },
+   {
+    "step": "open_master_qcs",
+    "args": {
+     "vendors": [
+      "Demo1",
+      "Demo2",
+      "Demo3",
+      "Demo4",
+      "Demo6"
+     ]
+    },
+    "note": "Open the pre-awarding comparison after both phases end."
+   },
+   {
+    "step": "expect_qcs_vendors",
+    "args": {
+     "count": 5,
+     "vendors": [
+      "Demo1",
+      "Demo2",
+      "Demo3",
+      "Demo4",
+      "Demo6"
+     ]
+    },
+    "note": "Ensure no vendor is missing from the ranking comparison."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Before Start Awarding, read Master QCS by vendor name and item. Assert Item 1 Rank for Demo1, Demo2, Demo3, Demo4, Demo6 is 2,2,3,3,4; assert Item 2 Rank is 1,2,3,4,5. Read each vendor's total and Overall Ranking and verify the totals increase in that vendor order and Overall Ranking is 1,2,3,4,5, since there is no overall-total tie. Stop on Master QCS."
+    },
+    "note": "Check the pre-awarding ranks and ensure Item 1's tie does not incorrectly propagate to overall ranking."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "role": "button",
+     "name": "Start Awarding"
+    },
+    "note": "Confirm the checkpoint is before awarding initiation."
+   },
+   {
+    "step": "place_surrogate_bid",
+    "args": {
+     "price": 100,
+     "vendor": "Demo1"
+    }
+   },
+   {
+    "step": "close_event"
+   },
+   {
+    "step": "start_awarding",
+    "args": {},
+    "note": "Initiate awarding without allocating items or submitting a proposal."
+   },
+   {
+    "step": "open_master_qcs",
+    "args": {
+     "vendors": [
+      "Demo1",
+      "Demo2",
+      "Demo3",
+      "Demo4",
+      "Demo6"
+     ]
+    },
+    "note": "Return to Master QCS as requested after awarding starts."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "After awarding has started, read Master QCS by vendor name and item. Assert Item 1 Rank for Demo1, Demo2, Demo3, Demo4, Demo6 is now 1,1,2,2,3; assert Item 2 Rank remains 1,2,3,4,5. Verify Overall Ranking remains 1,2,3,4,5 in increasing vendor-total order because the overall totals are not tied. Stop on Master QCS with these rank checks recorded."
+    },
+    "note": "Directly verify the requested tie-rank transition and the unchanged untied rankings."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank",
+     "vendor": "Demo1",
+     "number": 1
+    },
+    "note": "Independently assert the first Item 1 tied vendor now has rank 1."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank",
+     "vendor": "Demo2",
+     "number": 1
+    },
+    "note": "Independently assert the other Item 1 tied vendor also has rank 1."
+   }
+  ]
+ }
+}

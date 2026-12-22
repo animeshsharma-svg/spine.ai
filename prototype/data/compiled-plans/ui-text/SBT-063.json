@@ -1,0 +1,84 @@
+{
+ "meta": {
+  "caseId": "SBT-063",
+  "title": "Approver sees L1 for a tied vendor",
+  "sig": "bfc54073ce31",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T08:57:01.067Z",
+  "tier": "fast",
+  "coverage": "none",
+  "gaps": [
+   "Establish the required five-vendor RFQ with Demo1 and Demo2 bidding ₹1,000, Demo3 and Demo4 bidding ₹1,100, and Demo6 bidding ₹1,300 for Item A, 10 Nos.; the fixed prepared event has only one vendor and does not permit additional bids.",
+   "Award all to Demo2 and verify that the approver sees this tied vendor as rank 1 / L1 without 'This is not your L1 vendor'; Demo2's tied bid is unavailable in the prepared state."
+  ],
+  "warnings": [
+   "cannot test this case yet — no step can observe: Establish the required five-vendor RFQ with Demo1 and Demo2 bidding ₹1,000, Demo3 and Demo4 bidding ₹1,100, and Demo6 bidding ₹1,300 for Item A, 10 Nos.; the fixed prepared event has only one vendor and does not permit additional bids.; Award all to Demo2 and verify that the approver sees this tied vendor as rank 1 / L1 without 'This is not your L1 vendor'; Demo2's tied bid is unavailable in the prepared state."
+  ],
+  "source": "llm",
+  "steps": 7,
+  "stepNames": [
+   "open_prepared",
+   "award_event",
+   "expect_awarded",
+   "act_as",
+   "expect_navigated",
+   "do_on_screen",
+   "expect_text"
+  ],
+  "state": "closed",
+  "screen": "master_qcs",
+  "ms": 0
+ },
+ "plan": {
+  "title": "SBT-063 — Approver L1 classification for a tied vendor",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Open the mandated prepared closed RFQ, not the unavailable five-quote event."
+   },
+   {
+    "step": "award_event",
+    "args": {},
+    "note": "Exercise the closest available flow: allocate the line to the sole available bidder and submit the proposal, not an award to Demo2."
+   },
+   {
+    "step": "expect_awarded",
+    "args": {},
+    "note": "Verify that the available bidder's award proposal was submitted."
+   },
+   {
+    "step": "act_as",
+    "args": {
+     "who": "the approver"
+    },
+    "note": "Open the submitted proposal in the approver's own session."
+   },
+   {
+    "step": "expect_navigated",
+    "args": {
+     "screen": "proposal"
+    },
+    "note": "Verify that the approver reached the proposal."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Inspect the submitted approval and verify that the sole awarded vendor is shown as rank 1 / L1; leave the approval open."
+    },
+    "note": "Check only the available single-bidder classification; this does not exercise tie handling."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "This is not your L1 vendor",
+     "present": false
+    },
+    "note": "Check the requested warning is absent in the single-bidder approval, without claiming the tied-Demo2 regression is covered."
+   }
+  ]
+ }
+}

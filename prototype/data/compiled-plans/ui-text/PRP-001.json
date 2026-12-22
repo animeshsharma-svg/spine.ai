@@ -1,0 +1,74 @@
+{
+ "meta": {
+  "caseId": "PRP-001",
+  "title": "Submitting the first PO orders 4 for an intake-created Line 1",
+  "sig": "40ff62bf61f2",
+  "group": "PRP",
+  "sheet": "purchase-request-to-purchase-order-quant-v1",
+  "compiledAt": "2026-12-01T11:34:24.137Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The fixed prepared event cannot establish the required PROCOL DEMO UAT fixture: an approved intake-linked PR with quantities 10 and 6, its RFQ awarded to QA_Platform Vendor 1, and a dedicated no-approval PO form containing quantities 4 and 2 at INR 90 and INR 40."
+  ],
+  "warnings": [
+   "can only test part of this — no step for: The fixed prepared event cannot establish the required PROCOL DEMO UAT fixture: an approved intake-linked PR with quantities 10 and 6, its RFQ awarded to QA_Platform Vendor 1, and a dedicated no-approval PO form containing quantities 4 and 2 at INR 90 and INR 40."
+  ],
+  "source": "llm",
+  "steps": 6,
+  "stepNames": [
+   "open_prepared",
+   "ask_tester",
+   "do_on_screen",
+   "open_purchase_requisitions",
+   "do_on_screen",
+   "expect_screen_clean"
+  ],
+  "state": "awarded",
+  "screen": "summary",
+  "ms": 0
+ },
+ "plan": {
+  "title": "PRP-001 — Intake PR ordered quantity after first PO",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "summary"
+    },
+    "note": "Open the supplied awarded event as required; this alone does not establish the intake-linked prerequisite."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Provide the specified intake-linked two-line awarded RFQ and its no-approval PO form in PROCOL DEMO UAT."
+    },
+    "note": "The supplied one-line award cannot demonstrate intake quantity reconciliation; continue only with the correct fixture."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On the supplied intake-linked awarded RFQ, open QA_Platform Vendor 1's PO form and verify Line 1 has quantity 4 at INR 90, Line 2 has quantity 2 at INR 40, and the total is INR 440; click Submit through the dedicated no-approval path and stop when the screen proves the PO was submitted."
+    },
+    "note": "Submit the specified custom PO form without substituting automatic PO generation or an approval workflow."
+   },
+   {
+    "step": "open_purchase_requisitions",
+    "args": {},
+    "note": "Reach the PR screen after PO submission."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the same PR created from the approved Intake Request, identify Line 1 with requested quantity 10 each, and verify its ordered quantity is exactly 4 each; stop with that line and its ordered quantity visible."
+    },
+    "note": "Check the actual intake-linked PR's ordered quantity, not its requested or awarded quantity."
+   },
+   {
+    "step": "expect_screen_clean",
+    "args": {},
+    "note": "Check the final PR screen for rendering errors; this is supplementary and does not replace the ordered-quantity check or resolve the missing fixture."
+   }
+  ]
+ }
+}

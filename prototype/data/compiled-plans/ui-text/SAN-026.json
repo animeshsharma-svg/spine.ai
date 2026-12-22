@@ -1,0 +1,51 @@
+{
+ "meta": {
+  "caseId": "SAN-026",
+  "title": "Create an award PO with No products",
+  "sig": "a887b9bf98ed",
+  "group": "SAN",
+  "sheet": "session-s-mx5qj3vk1xlj",
+  "compiledAt": "2026-12-03T08:00:47.647Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [
+   "open_event → open_prepared(master_qcs) — the case starts from an award proposal, which the run's pick never finds among live events; the API builds it",
+   "open_event → open_prepared(master_qcs) — the case starts from an award proposal, which the run's pick never finds among live events; the API builds it"
+  ],
+  "source": "llm",
+  "steps": 3,
+  "stepNames": [
+   "open_prepared",
+   "do_on_screen",
+   "expect_message"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "SAN-026 — Award PO for Direct PO-ineligible products",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "the API builds the proposal event this case starts from"
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the existing approved award's PO form and verify that its awarded products have Allowed for Direct PO set to No, consulting their product details if necessary. Check the PO lines, quantities and prices against the approved award, complete the required form fields and submit the PO; stop on the created PO showing successful creation and the matching awarded lines, quantities and prices."
+    },
+    "note": "Exercise the actual PO form and prove that Direct PO-ineligible products remain eligible for award-based PO creation."
+   },
+   {
+    "step": "expect_message",
+    "args": {
+     "kind": "success"
+    },
+    "note": "Assert that PO submission succeeds rather than being blocked by the products' No eligibility flag."
+   }
+  ]
+ }
+}

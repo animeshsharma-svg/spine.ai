@@ -1,0 +1,72 @@
+{
+ "meta": {
+  "caseId": "RAR-002",
+  "title": "A Price Cap cannot be below a carried-over RFQ quote",
+  "sig": "0378f82a9d68",
+  "group": "RAR",
+  "sheet": "reverse-auction-rules-tie-bids-price-cap-v1",
+  "compiledAt": "2026-12-01T13:24:48.476Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Reproduce the specified conversion with evaluation ended at 08:30 and four carried-over opening bids of 100.00, 110.00, 120.00 and 130.00: the fixed prepared state is a closed RFQ with one vendor and one bid."
+  ],
+  "warnings": [
+   "can only test part of this — no step for: Reproduce the specified conversion with evaluation ended at 08:30 and four carried-over opening bids of 100.00, 110.00, 120.00 and 130.00: the fixed prepared state is a closed RFQ with one vendor and one bid."
+  ],
+  "source": "llm",
+  "steps": 5,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "ask_tester",
+   "do_on_screen",
+   "expect_message"
+  ],
+  "state": "closed",
+  "screen": "summary",
+  "ms": 0
+ },
+ "plan": {
+  "title": "RAR-002: Protect carried-over bids from a lower Price Cap",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "summary"
+    },
+    "note": "Open the mandatory prepared event without creating or searching for another event."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "phrase": "RFQ conversion",
+     "value": "On"
+    },
+    "note": "Require the administrator-controlled conversion setting."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Supply the specified converted live auction with evaluation ended at 08:30 and all four vendors' RFQ quotes carried over as opening bids of 100.00, 110.00, 120.00 and 130.00."
+    },
+    "note": "The fixed one-vendor prepared event cannot establish this prerequisite; do not substitute its single bid for the four specified bids."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On the supplied converted auction as its buyer owner, open Edit Price Cap and record the existing line 1 Price Cap in the displayed company currency and supported precision; enter 100.00 and select Save Price Cap, then verify that saving is refused and the line 1 Price Cap remains equal to the recorded value."
+    },
+    "note": "Exercise the auction-level cap editor, not the different per-vendor Add Price Cap flow, and verify that rejection preserves the prior cap."
+   },
+   {
+    "step": "expect_message",
+    "args": {
+     "kind": "error",
+     "text": "Price Cap cannot be below a vendor's live bid."
+    },
+    "note": "Assert the exact refusal required by the case."
+   }
+  ]
+ }
+}

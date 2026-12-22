@@ -1,0 +1,67 @@
+{
+ "meta": {
+  "caseId": "SBT-078",
+  "title": "Home page event list and project list",
+  "sig": "2ad9ba11c591",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T09:55:01.644Z",
+  "tier": "fast",
+  "coverage": "none",
+  "gaps": [
+   "The fixed prepared event cannot reproduce the specified five quotes from Demo1, Demo2, Demo3, Demo4 and Demo6 for Item A, so preservation of their existing tied ranks on both lists cannot be checked.",
+   "The prepared closed state does not establish that evaluation was also ended using End Evaluation Time."
+  ],
+  "warnings": [
+   "cannot test this case yet — no step can observe: The fixed prepared event cannot reproduce the specified five quotes from Demo1, Demo2, Demo3, Demo4 and Demo6 for Item A, so preservation of their existing tied ranks on both lists cannot be checked.; The prepared closed state does not establish that evaluation was also ended using End Evaluation Time."
+  ],
+  "source": "llm",
+  "steps": 5,
+  "stepNames": [
+   "open_prepared",
+   "start_awarding",
+   "expect_navigated",
+   "do_on_screen",
+   "expect_events_list"
+  ],
+  "state": "closed",
+  "screen": "master_qcs",
+  "ms": 0
+ },
+ "plan": {
+  "title": "SBT-078 — List ranks after starting awarding",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Open the required prepared event; it is only a one-vendor approximation of the case."
+   },
+   {
+    "step": "start_awarding",
+    "args": {},
+    "note": "Start awarding without allocating items or submitting a proposal."
+   },
+   {
+    "step": "expect_navigated",
+    "args": {
+     "path": "/awarding/"
+    },
+    "note": "Confirm Start Awarding reached the awarding screen."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the buyer home page event list and the project (event group) list, inspect this prepared RFQ on each, and record any displayed ranks as notes only, not bugs; finish on the events list."
+    },
+    "note": "Inspect both requested lists without treating the one-vendor observations as proof of five-vendor tied-rank preservation."
+   },
+   {
+    "step": "expect_events_list",
+    "args": {},
+    "note": "Confirm the final events list rendered; this checks navigation, not the unavailable tied-rank outcome."
+   }
+  ]
+ }
+}

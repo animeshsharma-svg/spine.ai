@@ -1,0 +1,79 @@
+{
+ "meta": {
+  "caseId": "SAN-019",
+  "title": "Use Create PO with the eligibility check off",
+  "sig": "8f3fbd377252",
+  "group": "SAN",
+  "sheet": "session-s-mx5qj3vk1xlj",
+  "compiledAt": "2026-12-03T07:46:21.844Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [
+   "starts from the PR one step at a time (Purchase Requisitions → Open → tick a PR → Purchase Items → Start New Project → the stages the tester picks); dropped 3 step(s) that would open a blank event or replace the PR's items",
+   "starts from the PR one step at a time (Purchase Requisitions → Open → tick a PR → Purchase Items → Start New Project → the stages the tester picks); dropped 3 step(s) that would open a blank event or replace the PR's items"
+  ],
+  "source": "llm",
+  "steps": 9,
+  "stepNames": [
+   "open_purchase_requisitions",
+   "pr_tab",
+   "select_pr",
+   "purchase_items",
+   "choose_stages",
+   "expect_pr_items",
+   "require_setting",
+   "require_setting",
+   "expect_screen_clean"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "SAN-019 Direct PO with eligibility check off",
+  "steps": [
+   {
+    "step": "open_purchase_requisitions"
+   },
+   {
+    "step": "pr_tab",
+    "args": {
+     "tab": "Open"
+    }
+   },
+   {
+    "step": "select_pr"
+   },
+   {
+    "step": "purchase_items"
+   },
+   {
+    "step": "choose_stages",
+    "args": {}
+   },
+   {
+    "step": "expect_pr_items"
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "phrase": "Create PO from PR",
+     "value": "On"
+    },
+    "note": "Enable the direct purchase-order entry point on purchase requisitions."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "phrase": "Direct PO Eligibility Check",
+     "value": "Off"
+    },
+    "note": "Disable the eligibility gate under test."
+   },
+   {
+    "step": "expect_screen_clean",
+    "args": {},
+    "note": "Confirm the resulting purchase-order screen renders without a crash, server error or malformed placeholder values."
+   }
+  ]
+ }
+}

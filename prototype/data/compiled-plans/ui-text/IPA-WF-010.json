@@ -1,0 +1,188 @@
+{
+ "meta": {
+  "caseId": "IPA-WF-010",
+  "title": "Changing the workflow affects only NEW approvals",
+  "group": "IPA-WF",
+  "sheet": "in-principle-approval",
+  "compiledAt": "2026-11-18T14:05:21.216Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Prepare another eligible copy of Project A and raise its new In-Principle Approval using the edited workflow.",
+   "The fixed prepared fixture does not establish the completed technical stage or the full specified Project A product and non-quoting vendor setup.",
+   "unconfirmed label \"QA_Platform IPA 2-step\" (click) — not among the labels known from the app nor in the case"
+  ],
+  "warnings": [
+   "moved open_prepared to the front — every later step acts on that screen",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "coverage partial: unconfirmed label \"QA_Platform IPA 2-step\" (click) — not among the labels known from the app nor in the case",
+   "can only test part of this — no step for: Prepare another eligible copy of Project A and raise its new In-Principle Approval using the edited workflow.; The fixed prepared fixture does not establish the completed technical stage or the full specified Project A product and non-quoting vendor setup."
+  ],
+  "source": "llm",
+  "steps": 18,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "click",
+   "click",
+   "click",
+   "expect_text",
+   "fill",
+   "click",
+   "do_on_screen",
+   "expect_text",
+   "act_as",
+   "do_on_screen",
+   "expect_text",
+   "act_as",
+   "do_on_screen",
+   "expect_text",
+   "ask_tester",
+   "expect_text"
+  ],
+  "state": "closed_two_bids",
+  "screen": "master_qcs",
+  "ms": 0
+ },
+ "plan": {
+  "title": "IPA workflow edits affect only new approvals",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Use the supplied closed RFQ as the first approval's project."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "in_principle_approval_price_recovery",
+     "value": "On"
+    },
+    "note": "Enable the required feature before exercising approvals."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "In-Principle Approval"
+    },
+    "note": "Open the approval submission wizard."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "QA_Platform IPA 2-step",
+     "within": "dialog"
+    },
+    "note": "Select the workflow corresponding to Rohan Mehta and Anita Rao rather than accepting the default."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Next",
+     "within": "dialog"
+    },
+    "note": "Reach the approvers and closing remarks page."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Anita Rao",
+     "within": "dialog"
+    },
+    "note": "Confirm the original workflow includes Anita before raising the request."
+   },
+   {
+    "step": "fill",
+    "args": {
+     "label": "Closing Remarks",
+     "value": "Requesting in-principle approval at L1 value so purchase can run RFQ 2",
+     "within": "dialog"
+    },
+    "note": "Enter the case's submission remarks."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Submit",
+     "within": "dialog"
+    },
+    "note": "Create the original approval before changing its workflow."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open this project's submitted In-Principle Approval and verify it is pending with Rohan Mehta in Step 1 and Anita Rao in Step 2; stop on its approval details."
+    },
+    "note": "Establish that submission produced a pending request, not merely an open submission dialog."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Anita Rao"
+    },
+    "note": "Check the original request's approver before the workflow edit."
+   },
+   {
+    "step": "act_as",
+    "args": {
+     "who": "admin"
+    },
+    "note": "Perform the workflow edit as the administrator specified by the case."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Edit the In-Principle Approval workflow QA_Platform IPA 2-step: replace Step 2 approver Anita Rao with Vikram Shah, preserve Rohan Mehta in Step 1 and the one-day duration of both steps, and save; stop on the saved workflow details showing Step 2."
+    },
+    "note": "Change the workflow definition without modifying the already-pending request."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Vikram Shah"
+    },
+    "note": "Verify the saved workflow displays the replacement approver."
+   },
+   {
+    "step": "act_as",
+    "args": {
+     "who": "buyer"
+    },
+    "note": "Return to the event owner to inspect the pending approval."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Reload and reopen the original project's pending In-Principle Approval, inspect its Step 2, and verify Anita Rao remains assigned rather than Vikram Shah; stop on that request's Step 2 details."
+    },
+    "note": "Read the existing request afresh so stale browser content cannot establish retention."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Anita Rao"
+    },
+    "note": "Assert the pending approval retains its original Step 2 approver."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Prepare another eligible copy of Project A and raise its In-Principle Approval using the edited QA_Platform IPA 2-step workflow, leaving the new request's Step 2 details open."
+    },
+    "note": "The fixed prepared state does not supply a second project for the new-request comparison."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Vikram Shah"
+    },
+    "note": "Check that the new approval displays the replacement Step 2 approver; this portion remains untested if assistance is skipped."
+   }
+  ]
+ }
+}

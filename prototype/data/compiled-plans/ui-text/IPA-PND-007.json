@@ -1,0 +1,112 @@
+{
+ "meta": {
+  "caseId": "IPA-PND-007",
+  "title": "Counter offer on RFQ 1 is blocked",
+  "group": "IPA-PND",
+  "sheet": "in-principle-approval",
+  "compiledAt": "2026-11-18T12:41:45.984Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The fixed prepared fixture does not include the completed technical stage or the fourth invited, non-quoting vendor asdf specified in the test data."
+  ],
+  "warnings": [
+   "moved open_prepared to the front — every later step acts on that screen",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "can only test part of this — no step for: The fixed prepared fixture does not include the completed technical stage or the fourth invited, non-quoting vendor asdf specified in the test data."
+  ],
+  "source": "llm",
+  "steps": 10,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "do_on_screen",
+   "expect_text",
+   "open_master_qcs",
+   "attempt",
+   "go_to",
+   "expect_text",
+   "expect_api_value",
+   "expect_api_value"
+  ],
+  "state": "ipa_pending",
+  "screen": "responses",
+  "ms": 0
+ },
+ "plan": {
+  "title": "IPA-PND-007: Pending approval blocks RFQ counter offers",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "responses"
+    },
+    "note": "Open RFQ 1 as the already signed-in event owner with approval pending."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "in_principle_approval_price_recovery",
+     "value": "On"
+    },
+    "note": "Ensure the required company feature is enabled."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Verify that RFQ 1 carries an orange Locked tag while its In-Principle Approval is pending; remain on RFQ 1."
+    },
+    "note": "Check the requested tag color, not merely its text."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Locked"
+    },
+    "note": "Assert the RFQ visibly indicates its locked state."
+   },
+   {
+    "step": "open_master_qcs",
+    "args": {},
+    "note": "Reach the vendor-column counter-offer entry point."
+   },
+   {
+    "step": "attempt",
+    "args": {
+     "step": "place_counter_offer",
+     "args": {},
+     "expect": "refused"
+    },
+    "note": "Require positive evidence that negotiation is blocked; do not require the lock message when the control is disabled instead."
+   },
+   {
+    "step": "go_to",
+    "args": {
+     "screen": "responses"
+    },
+    "note": "Return to RFQ 1 to check its state after the refused action."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Locked"
+    },
+    "note": "Confirm the RFQ remains locked."
+   },
+   {
+    "step": "expect_api_value",
+    "args": {
+     "key": "bidPrice"
+    },
+    "note": "Confirm the original L1 bid price remains unchanged."
+   },
+   {
+    "step": "expect_api_value",
+    "args": {
+     "key": "bidTotal"
+    },
+    "note": "Confirm the original L1 bid total remains unchanged."
+   }
+  ]
+ }
+}

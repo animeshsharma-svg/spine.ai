@@ -1,0 +1,90 @@
+{
+ "meta": {
+  "caseId": "SBT-081",
+  "title": "Control: ranks during awarding do NOT change",
+  "sig": "221904cffe23",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T09:56:51.068Z",
+  "tier": "fast",
+  "coverage": "none",
+  "gaps": [
+   "The prepared event lacks Demo1, Demo2, Demo3, Demo4 and Demo6 with their specified bids, so neither ranking row can be checked for L2, L2, L3, L3, L4 or for preservation of the best-price tie.",
+   "The fixed closed state cannot exercise End Submission Time followed by End Evaluation Time on a live RFQ with a 10-minute evaluation window.",
+   "The prepared event uses default settings and cannot establish the specified PROCOL DEMO control configuration; the case supplies neither a tenant ID nor the identity of the setting to turn off."
+  ],
+  "warnings": [
+   "cannot test this case yet — no step can observe: The prepared event lacks Demo1, Demo2, Demo3, Demo4 and Demo6 with their specified bids, so neither ranking row can be checked for L2, L2, L3, L3, L4 or for preservation of the best-price tie.; The fixed closed state cannot exercise End Submission Time followed by End Evaluation Time on a live RFQ with a 10-minute evaluation window.; The prepared event uses default settings and cannot establish the specified PROCOL DEMO control configuration; the case supplies neither a tenant ID nor the identity of the setting to turn off."
+  ],
+  "source": "llm",
+  "steps": 7,
+  "stepNames": [
+   "open_prepared",
+   "expect_qcs_vendors",
+   "expect_qcs_cell",
+   "start_awarding",
+   "expect_navigated",
+   "go_to",
+   "expect_qcs_cell"
+  ],
+  "state": "closed",
+  "screen": "master_qcs",
+  "ms": 0
+ },
+ "plan": {
+  "title": "SBT-081 — Tie ranks remain unchanged during awarding",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Open the required prepared closed RFQ, not a replacement event."
+   },
+   {
+    "step": "expect_qcs_vendors",
+    "args": {
+     "count": 1
+    },
+    "note": "Confirm the available single-vendor scope; this does not establish the five-vendor tie precondition."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank",
+     "vendor": 1,
+     "number": 1
+    },
+    "note": "Check the available vendor's baseline rank before entering awarding."
+   },
+   {
+    "step": "start_awarding",
+    "args": {},
+    "note": "Enter awarding without allocating or submitting a proposal."
+   },
+   {
+    "step": "expect_navigated",
+    "args": {
+     "path": "/awarding/"
+    },
+    "note": "Assert that Start Awarding reached the awarding screen."
+   },
+   {
+    "step": "go_to",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Return to Master QCS to inspect the rank after entering awarding."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank",
+     "vendor": 1,
+     "number": 1
+    },
+    "note": "Check that the single available vendor remains Rank 1; this cannot prove preservation of tied ranks or the requested Overall Ranking values."
+   }
+  ]
+ }
+}

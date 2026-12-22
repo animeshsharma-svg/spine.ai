@@ -1,0 +1,76 @@
+{
+ "meta": {
+  "caseId": "SSR-004",
+  "title": "Enter a surrogate bid of 100 for the invited vendor",
+  "sig": "d44e8e517f28",
+  "group": "SSR",
+  "sheet": "single-stage-rfq-create-invite-one-vendo-v9",
+  "compiledAt": "2026-11-23T23:41:09.927Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [],
+  "source": "llm",
+  "steps": 5,
+  "stepNames": [
+   "open_prepared",
+   "place_surrogate_bid",
+   "expect_responses",
+   "open_master_qcs",
+   "expect_qcs_cell"
+  ],
+  "state": "live",
+  "screen": "participants",
+  "ms": 0
+ },
+ "plan": {
+  "title": "SSR-004: Record a surrogate RFQ bid of 100",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "participants"
+    },
+    "note": "Open the prepared live RFQ's Participants tab as the buyer."
+   },
+   {
+    "step": "place_surrogate_bid",
+    "args": {
+     "vendor": "Vendor A",
+     "price": 100
+    },
+    "note": "Submit 100 per unit on behalf of the invited vendor."
+   },
+   {
+    "step": "expect_responses",
+    "args": {
+     "count": 1,
+     "surrogate": 1,
+     "vendors": [
+      "Vendor A"
+     ],
+     "stage": "rfq"
+    },
+    "note": "Verify the recorded response belongs to Vendor A and is marked Surrogate Bid."
+   },
+   {
+    "step": "open_master_qcs",
+    "args": {
+     "vendors": [
+      "Vendor A"
+     ]
+    },
+    "note": "Open the recorded bid's comparison grid."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "RFQ Rate",
+     "vendor": "Vendor A",
+     "number": 100
+    },
+    "note": "Assert that Vendor A's recorded unit price is 100."
+   }
+  ]
+ }
+}

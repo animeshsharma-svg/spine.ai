@@ -1,0 +1,63 @@
+{
+ "meta": {
+  "caseId": "SBT-050",
+  "title": "Vendor regrets / withdraws its own bid while live",
+  "sig": "89a9074848ac",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T07:17:12.616Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The required live DLF Hospitality RFQ with Item A, 10 Nos, a 10-minute evaluation period, and Demo1–Demo4 plus Demo6 bidding at the specified prices is unavailable in the fixed closed, single-vendor prepared state.",
+   "Withdraw or regret Demo2's own quote in the supplier portal; no catalog action implements vendor regret, and the prepared event has neither Demo2's bid nor an open bidding window.",
+   "Verify Demo2 leaves the ranking and the remaining ranks are Demo1 L1, Demo3 and Demo4 L2, and Demo6 L3; the prepared event cannot show these vendors or ties."
+  ],
+  "warnings": [
+   "can only test part of this — no step for: The required live DLF Hospitality RFQ with Item A, 10 Nos, a 10-minute evaluation period, and Demo1–Demo4 plus Demo6 bidding at the specified prices is unavailable in the fixed closed, single-vendor prepared state.; Withdraw or regret Demo2's own quote in the supplier portal; no catalog action implements vendor regret, and the prepared event has neither Demo2's bid nor an open bidding window.; Verify Demo2 leaves the ranking and the remaining ranks are Demo1 L1, Demo3 and Demo4 L2, and Demo6 L3; the prepared event cannot show these vendors or ties."
+  ],
+  "source": "llm",
+  "steps": 4,
+  "stepNames": [
+   "open_prepared",
+   "ask_tester",
+   "open_master_qcs",
+   "expect_qcs_vendors"
+  ],
+  "state": "closed",
+  "screen": "summary",
+  "ms": 0
+ },
+ "plan": {
+  "title": "SBT-050 — Vendor regret removes tied bidder from ranking",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "summary"
+    },
+    "note": "Open the mandatory prepared event without substituting a newly created event."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "As Demo2, withdraw or regret its own quote in the required live DLF Hospitality RFQ."
+    },
+    "note": "This missing action requires tester assistance and is blocked by the supplied fixture; do not treat buyer withdrawal or another vendor's bid as equivalent."
+   },
+   {
+    "step": "open_master_qcs",
+    "args": {},
+    "note": "Inspect the closest available buyer comparison screen on the prepared event; rendering this grid does not verify the requested reranking."
+   },
+   {
+    "step": "expect_qcs_vendors",
+    "args": {
+     "count": 1,
+     "realNames": true
+    },
+    "note": "Check only the supplied fixture's single real vendor column, explicitly not the missing five-vendor withdrawal outcome."
+   }
+  ]
+ }
+}

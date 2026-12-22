@@ -1,0 +1,68 @@
+{
+ "meta": {
+  "caseId": "MQR-001",
+  "title": "Master QCS shows the scheduled submission end time",
+  "sig": "d4fe8478b284",
+  "group": "MQR",
+  "sheet": "master-qcs-report-download-v1",
+  "compiledAt": "2026-12-01T12:02:32.110Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Inspect the downloaded workbook's Event Closed At header and compare it with the event page's displayed closing time, recording the actual value and time zone.",
+   "The fixed prepared event does not establish the named PROCOL DEMO RFQ, four bidding vendors, or a scheduled close of 15 September 2026 at 12:00 Asia/Kolkata; its state cannot be rebuilt for this case."
+  ],
+  "warnings": [
+   "can only test part of this — no step for: Inspect the downloaded workbook's Event Closed At header and compare it with the event page's displayed closing time, recording the actual value and time zone.; The fixed prepared event does not establish the named PROCOL DEMO RFQ, four bidding vendors, or a scheduled close of 15 September 2026 at 12:00 Asia/Kolkata; its state cannot be rebuilt for this case."
+  ],
+  "source": "llm",
+  "steps": 5,
+  "stepNames": [
+   "open_prepared",
+   "click",
+   "expect_download",
+   "ask_tester",
+   "expect_download"
+  ],
+  "state": "closed",
+  "screen": "master_qcs",
+  "ms": 0
+ },
+ "plan": {
+  "title": "MQR-001 Master QCS export closing time",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Open the required prepared closed RFQ rather than searching for or creating another event."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Download Report"
+    },
+    "note": "Use the actual Master QCS download control."
+   },
+   {
+    "step": "expect_download",
+    "args": {},
+    "note": "Confirm the report downloaded; this does not verify its closing-time header."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Inspect the downloaded workbook's Event Closed At header and verify it matches the event page's closing time and 15 September 2026 at 12:00 Asia/Kolkata, recording the displayed value and time zone."
+    },
+    "note": "Workbook-header inspection requires tester assistance; report any prepared-event schedule mismatch rather than treating it as the requested fixture."
+   },
+   {
+    "step": "expect_download",
+    "args": {},
+    "note": "Retain an automated assertion that the report exists, without claiming its header was automatically checked."
+   }
+  ]
+ }
+}

@@ -1,0 +1,67 @@
+{
+ "meta": {
+  "caseId": "SBT-028",
+  "title": "Ranks stay L1, L1 after Submit Proposal",
+  "sig": "a290ca0e0ebe",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T06:24:18.222Z",
+  "tier": "fast",
+  "coverage": "none",
+  "gaps": [
+   "Run the case against the specified five-quote RFQ: Demo1 and Demo2 at ₹1,000, Demo3 and Demo4 at ₹1,100, and Demo6 at ₹1,300 for Item A, 10 Nos; the fixed prepared event has only one vendor and one bid.",
+   "Verify that both Rank and Overall Ranking retain L1, L1, L2, L2, L3 after Submit Proposal; the required competing and tied bids are absent and cannot be added in this prepared state."
+  ],
+  "warnings": [
+   "cannot test this case yet — no step can observe: Run the case against the specified five-quote RFQ: Demo1 and Demo2 at ₹1,000, Demo3 and Demo4 at ₹1,100, and Demo6 at ₹1,300 for Item A, 10 Nos; the fixed prepared event has only one vendor and one bid.; Verify that both Rank and Overall Ranking retain L1, L1, L2, L2, L3 after Submit Proposal; the required competing and tied bids are absent and cannot be added in this prepared state."
+  ],
+  "source": "llm",
+  "steps": 5,
+  "stepNames": [
+   "open_prepared",
+   "award_event",
+   "expect_awarded",
+   "open_master_qcs",
+   "expect_qcs_cell"
+  ],
+  "state": "closed",
+  "screen": "master_qcs",
+  "ms": 0
+ },
+ "plan": {
+  "title": "SBT-028 — Tied ranks after proposal submission",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Open the mandated prepared closed RFQ, not a newly created substitute."
+   },
+   {
+    "step": "award_event",
+    "args": {},
+    "note": "Start awarding, allocate the available line, create the proposal and submit it using the sole available bid."
+   },
+   {
+    "step": "expect_awarded",
+    "args": {},
+    "note": "Verify that the proposal was created and submitted."
+   },
+   {
+    "step": "open_master_qcs",
+    "args": {},
+    "note": "Return to Master QCS and verify that its comparison grid renders after submission."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank",
+     "vendor": 1,
+     "number": 1
+    },
+    "note": "Check the available vendor's post-submission rank as a limited smoke check; this does not establish tied or dense ranking."
+   }
+  ]
+ }
+}

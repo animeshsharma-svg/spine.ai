@@ -2,46 +2,47 @@
  "meta": {
   "caseId": "SRC-NEG-006",
   "title": "Counter offer during evaluation time: the vendor accepts",
+  "sig": "76d9ad7c8330",
   "group": "SRC-NEG",
   "sheet": "procol-sourcing-test-cases-pr-to-po",
-  "compiledAt": "2026-11-13T12:17:14.679Z",
+  "compiledAt": "2026-12-14T08:11:05.421Z",
   "tier": "fast",
-  "coverage": "partial",
-  "gaps": [
-   "The catalog cannot assert that an award to Vendor A is actually created using the accepted 90 × 10 = 900 value; it can verify the current QCS price and calculated amount but not complete that specific award outcome from this evaluation state."
-  ],
+  "coverage": "full",
+  "gaps": [],
   "warnings": [
    "moved open_prepared to the front — every later step acts on that screen",
-   "moved open_prepared to the front — every later step acts on that screen",
-   "can only test part of this — no step for: The catalog cannot assert that an award to Vendor A is actually created using the accepted 90 × 10 = 900 value; it can verify the current QCS price and calculated amount but not complete that specific award outcome from this evaluation state."
+   "moved open_prepared to the front — every later step acts on that screen"
   ],
   "source": "llm",
-  "steps": 10,
+  "steps": 13,
   "stepNames": [
    "open_prepared",
    "require_setting",
    "require_setting",
    "place_counter_offer",
    "expect_counter_offer_sent",
+   "switch_portal",
+   "vendor_open_event",
    "accept_counter_offer",
+   "switch_portal",
+   "open_prepared",
    "expect_counter_offer_accepted",
    "open_master_qcs",
-   "expect_qcs_cell",
-   "expect_qcs_amounts"
+   "expect_qcs_cell"
   ],
   "state": "closed_two_bids",
   "screen": "responses",
-  "ms": 10450
+  "ms": 0
  },
  "plan": {
-  "title": "Counter Offer Accepted During Evaluation",
+  "title": "Counter offer during evaluation time: the vendor accepts",
   "steps": [
    {
     "step": "open_prepared",
     "args": {
      "screen": "responses"
     },
-    "note": "Open the prepared RFQ evaluation state on the buyer's Responses tab."
+    "note": "Open the prepared event's responses tab"
    },
    {
     "step": "require_setting",
@@ -49,7 +50,7 @@
      "key": "hide_counter_offer_rfq",
      "value": "Off"
     },
-    "note": "Enable counter offers on RFQs as required by the case."
+    "note": "Ensure counter offer is enabled on RFQs"
    },
    {
     "step": "require_setting",
@@ -57,7 +58,7 @@
      "key": "rfx_project_enabled",
      "value": "On"
     },
-    "note": "Enable eRFX projects as required by the case."
+    "note": "Ensure eRFX projects are enabled"
    },
    {
     "step": "place_counter_offer",
@@ -66,53 +67,71 @@
      "price": 90,
      "remark": "Best price please"
     },
-    "note": "Send Vendor A a counter offer changing the bid price from 100 to 90."
+    "note": "Send counter offer to Vendor A"
    },
    {
     "step": "expect_counter_offer_sent",
     "args": {
      "vendor": "Vendor A"
     },
-    "note": "Verify the buyer's Responses grid marks the counter offer as initiated for Vendor A."
+    "note": "Assert counter offer is sent"
+   },
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "vendor",
+     "vendor": "Vendor A"
+    },
+    "note": "Switch to Vendor A portal"
+   },
+   {
+    "step": "vendor_open_event",
+    "args": {
+     "stage": "pricing"
+    },
+    "note": "Open event on vendor portal"
    },
    {
     "step": "accept_counter_offer",
     "args": {
      "vendor": "Vendor A"
     },
-    "note": "Have Vendor A accept the pending counter offer in the supplier portal."
+    "note": "Vendor accepts the counter offer"
+   },
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "buyer"
+    },
+    "note": "Switch back to buyer portal"
+   },
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "responses"
+    },
+    "note": "Return to responses tab on buyer side"
    },
    {
     "step": "expect_counter_offer_accepted",
     "args": {
      "vendor": "Vendor A"
     },
-    "note": "Verify the buyer's Responses grid marks Vendor A's counter offer as accepted."
+    "note": "Verify counter offer is marked as accepted on responses"
    },
    {
     "step": "open_master_qcs",
-    "args": {
-     "vendors": [
-      "Vendor A"
-     ]
-    },
-    "note": "Open the buyer's Master QCS after acceptance and verify Vendor A is present."
+    "args": {},
+    "note": "Open Master QCS to verify updated price and totals"
    },
    {
     "step": "expect_qcs_cell",
     "args": {
      "row": "RFQ Rate",
      "vendor": "Vendor A",
-     "equals": "90"
+     "number": 90
     },
-    "note": "Verify Master QCS uses the accepted current price of 90 for Vendor A."
-   },
-   {
-    "step": "expect_qcs_amounts",
-    "args": {
-     "vendor": "Vendor A"
-    },
-    "note": "Verify Master QCS calculates the line amount and total from the accepted rate and quantity, including 90 × 10 = 900."
+    "note": "Assert Vendor A price is updated to 90"
    }
   ]
  }

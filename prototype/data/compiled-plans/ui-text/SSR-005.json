@@ -1,0 +1,84 @@
+{
+ "meta": {
+  "caseId": "SSR-005",
+  "title": "View the vendor's bid and rank",
+  "sig": "f706abb9f8bd",
+  "group": "SSR",
+  "sheet": "single-stage-rfq-create-invite-one-vendo-v9",
+  "compiledAt": "2026-11-23T23:42:20.538Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [],
+  "source": "llm",
+  "steps": 6,
+  "stepNames": [
+   "open_prepared",
+   "place_surrogate_bid",
+   "expect_responses",
+   "expect_text",
+   "open_master_qcs",
+   "expect_qcs_cell"
+  ],
+  "state": "live",
+  "screen": "participants",
+  "ms": 0
+ },
+ "plan": {
+  "title": "SSR-005 — Surrogate bid price and vendor rank",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "participants"
+    },
+    "note": "Open the prepared live RFQ's Participants tab as the buyer."
+   },
+   {
+    "step": "place_surrogate_bid",
+    "args": {
+     "vendor": "Vendor A",
+     "price": 100
+    },
+    "note": "Enter 100 per unit on behalf of the invited vendor."
+   },
+   {
+    "step": "expect_responses",
+    "args": {
+     "count": 1,
+     "surrogate": 1,
+     "vendors": [
+      "Vendor A"
+     ]
+    },
+    "note": "Open Responses and verify that Vendor A's surrogate response was accepted."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "100",
+     "within": "Vendor A"
+    },
+    "note": "Assert that Vendor A's response displays the entered bid of 100."
+   },
+   {
+    "step": "open_master_qcs",
+    "args": {
+     "vendors": [
+      "Vendor A"
+     ]
+    },
+    "note": "Open the comparison grid and verify that Vendor A appears."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank",
+     "vendor": "Vendor A",
+     "number": 1
+    },
+    "note": "Assert that Vendor A is ranked first for the RFQ's single line item."
+   }
+  ]
+ }
+}

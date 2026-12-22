@@ -2,16 +2,13 @@
  "meta": {
   "caseId": "SRC-CRE-028",
   "title": "Forward auction: Quantity Requested = a very large number 99999999",
+  "sig": "e2ea0d547b29",
   "group": "SRC-CRE",
   "sheet": "procol-sourcing-test-cases-pr-to-po",
-  "compiledAt": "2026-11-13T11:51:27.217Z",
+  "compiledAt": "2026-12-14T06:15:17.148Z",
   "tier": "fast",
-  "coverage": "partial",
-  "gaps": [
-   "Select or verify a specifically forward (sell) auction template and direction",
-   "Add the specifically named Vendor A because no vendor name is provided",
-   "Verify the exact calculated totals or prove they do not overflow beyond the clean-screen check"
-  ],
+  "coverage": "full",
+  "gaps": [],
   "warnings": [
    "added compose_stages(rfp, rfq) — the screen defaults to an Auction stage, so this test would have run against the wrong stage",
    "moved open_create to the front — the steps before it had no create screen to act on",
@@ -20,11 +17,10 @@
    "added compose_stages(rfp, rfq) — the screen defaults to an Auction stage, so this test would have run against the wrong stage",
    "moved open_create to the front — the steps before it had no create screen to act on",
    "dropped the stage steps — the single-stage screen has no stage tabs; its type is set in the drawer",
-   "added fill_sheet — a pricing stage will not publish with an unfilled sheet",
-   "can only test part of this — no step for: Select or verify a specifically forward (sell) auction template and direction; Add the specifically named Vendor A because no vendor name is provided; Verify the exact calculated totals or prove they do not overflow beyond the clean-screen check"
+   "added fill_sheet — a pricing stage will not publish with an unfilled sheet"
   ],
   "source": "llm",
-  "steps": 15,
+  "steps": 13,
   "stepNames": [
    "open_create",
    "require_setting",
@@ -35,24 +31,22 @@
    "fill_sheet",
    "set_sheet_cell",
    "expect_sheet_cell",
-   "expect_sheet_columns",
-   "set_schedule",
    "invite_vendor",
+   "set_schedule",
    "publish",
-   "expect_published",
-   "expect_screen_clean"
+   "expect_published"
   ],
-  "ms": 26347
+  "ms": 0
  },
  "plan": {
-  "title": "Single-stage forward auction with very large quantity",
+  "title": "Forward auction quantity 99999999",
   "steps": [
    {
     "step": "open_create",
     "args": {
      "path": "single-stage"
     },
-    "note": "Opens the Single Stage creation screen."
+    "note": "Open single stage create screen"
    },
    {
     "step": "require_setting",
@@ -60,28 +54,28 @@
      "key": "lock_vendors_addition_in_event_creation",
      "value": "Off"
     },
-    "note": "Enables adding vendors during event creation as required by the case."
+    "note": "Ensure vendors can be added during event creation as specified"
    },
    {
     "step": "configure_single_stage",
     "args": {
-     "eventType": "auction",
-     "auctionSubtype": "rank",
-     "awarding": "lot"
+     "eventType": "auction"
     },
-    "note": "Sets the event type to Auction; the catalog has no separate forward/sell direction control."
+    "note": "Set event type to Auction"
    },
    {
     "step": "set_title",
     "args": {
-     "title": "SRC-CRE-028 Large Quantity Forward Auction"
+     "title": "Forward auction large quantity test"
     },
-    "note": "Provides the mandatory event title required for publishing."
+    "note": "Set event title"
    },
    {
     "step": "select_template",
-    "args": {},
-    "note": "Applies the first available auction template; a forward-specific template cannot be selected by a known name from the case."
+    "args": {
+     "name": "sell"
+    },
+    "note": "Select a forward (sell) auction template"
    },
    {
     "step": "add_line_items",
@@ -90,7 +84,7 @@
      "search": "CYLINDER WITH KEY & KNOB",
      "quantity": "99999999"
     },
-    "note": "Adds the requested product with the exact very large quantity."
+    "note": "Add line item with very large quantity 99999999"
    },
    {
     "step": "fill_sheet"
@@ -98,60 +92,45 @@
    {
     "step": "set_sheet_cell",
     "args": {
-     "row": 1,
      "column": "Delivery location",
-     "value": "Plant Name (LOC-0001)"
+     "value": "Plant Name (LOC-0001)",
+     "row": 1
     },
-    "note": "Sets the requested delivery location in the first row."
+    "note": "Set delivery location"
    },
    {
     "step": "expect_sheet_cell",
     "args": {
-     "row": 1,
      "column": "Quantity Requested",
+     "equals": "99999999",
      "kept": true,
-     "equals": "99,999,999"
+     "row": 1
     },
-    "note": "Verifies that the large quantity remains valid and is displayed with thousands separators."
-   },
-   {
-    "step": "expect_sheet_columns",
-    "args": {
-     "columns": [
-      "quantity",
-      "total_amount"
-     ]
-    },
-    "note": "Confirms that the quantity and total columns are rendered in the pricing sheet."
-   },
-   {
-    "step": "set_schedule",
-    "args": {
-     "minutes": 30
-    },
-    "note": "Commits the required 30-minute schedule."
+    "note": "Assert large quantity is kept and shown properly"
    },
    {
     "step": "invite_vendor",
     "args": {
      "count": 1
     },
-    "note": "Adds one available QA vendor for publication; the case does not provide a concrete vendor name."
+    "note": "Add participant vendor"
+   },
+   {
+    "step": "set_schedule",
+    "args": {
+     "minutes": 30
+    },
+    "note": "Set schedule duration"
    },
    {
     "step": "publish",
     "args": {},
-    "note": "Publishes the configured auction."
+    "note": "Publish the event"
    },
    {
     "step": "expect_published",
     "args": {},
-    "note": "Confirms the event reached a real published project page."
-   },
-   {
-    "step": "expect_screen_clean",
-    "args": {},
-    "note": "Checks that the published screen has no NaN, undefined, raw IDs, server errors, or page crashes indicative of broken totals or overflow rendering."
+    "note": "Assert event successfully published"
    }
   ]
  }

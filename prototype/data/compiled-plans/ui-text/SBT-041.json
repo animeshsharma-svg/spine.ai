@@ -1,0 +1,85 @@
+{
+ "meta": {
+  "caseId": "SBT-041",
+  "title": "Vendor who tied by counter offer still sees L2",
+  "sig": "a9cb2cff8037",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T06:59:02.129Z",
+  "tier": "fast",
+  "coverage": "none",
+  "gaps": [
+   "The prepared event cannot reproduce DLF Hospitality's Item A scenario with Demo1, Demo2, Demo3, Demo4 and Demo6 bidding ₹1,000, ₹1,000, ₹1,100, ₹1,100 and ₹1,300 respectively; no DLF QA company ID is supplied.",
+   "The fixed state cannot establish the specified running 10-minute evaluation period, Demo3's ₹1,000 counter-offer acceptance, and subsequent End Evaluation Time transition.",
+   "Demo3's conditional vendor-visible Rank 2 during awarding cannot be checked on the prepared event's single-vendor bid; checking that vendor's rank would not observe a counter-offer tie."
+  ],
+  "warnings": [
+   "cannot test this case yet — no step can observe: The prepared event cannot reproduce DLF Hospitality's Item A scenario with Demo1, Demo2, Demo3, Demo4 and Demo6 bidding ₹1,000, ₹1,000, ₹1,100, ₹1,100 and ₹1,300 respectively; no DLF QA company ID is supplied.; The fixed state cannot establish the specified running 10-minute evaluation period, Demo3's ₹1,000 counter-offer acceptance, and subsequent End Evaluation Time transition.; Demo3's conditional vendor-visible Rank 2 during awarding cannot be checked on the prepared event's single-vendor bid; checking that vendor's rank would not observe a counter-offer tie."
+  ],
+  "source": "llm",
+  "steps": 7,
+  "stepNames": [
+   "open_prepared",
+   "open_master_qcs",
+   "start_awarding",
+   "expect_navigated",
+   "switch_portal",
+   "vendor_open_event",
+   "expect_visible"
+  ],
+  "state": "closed",
+  "screen": "responses",
+  "ms": 0
+ },
+ "plan": {
+  "title": "SBT-041 Counter-offer tie rank during awarding",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "responses"
+    },
+    "note": "Open the required fixed prepared RFQ, not a newly created replacement."
+   },
+   {
+    "step": "open_master_qcs",
+    "args": {},
+    "note": "Reach the existing closed event's comparison grid and assert it rendered."
+   },
+   {
+    "step": "start_awarding",
+    "args": {},
+    "note": "Enter awarding on the available single-vendor event; this does not reproduce the counter-offer tie."
+   },
+   {
+    "step": "expect_navigated",
+    "args": {
+     "path": "/awarding/"
+    },
+    "note": "Verify the buyer actually reached the awarding screen."
+   },
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "vendor"
+    },
+    "note": "Open the available invited vendor's supplier session, which is not evidence of Demo3's view."
+   },
+   {
+    "step": "vendor_open_event",
+    "args": {
+     "overview": true
+    },
+    "note": "Open the prepared RFQ in that vendor's session while the buyer is in awarding."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "role": "tab",
+     "name": "RFQ"
+    },
+    "note": "Check only that the supplier can see the RFQ tab; this makes no assertion about tie ranking."
+   }
+  ]
+ }
+}

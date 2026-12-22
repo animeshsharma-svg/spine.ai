@@ -1,0 +1,71 @@
+{
+ "meta": {
+  "caseId": "SBT-042",
+  "title": "Surrogate bid below the tie",
+  "sig": "90060ea31eb3",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T06:59:26.556Z",
+  "tier": "fast",
+  "coverage": "none",
+  "gaps": [
+   "Establish the required live DLF Hospitality RFQ with Item A, 10 Nos, Demo1–Demo4 and Demo6, their five specified initial bids, and a 10-minute evaluation period; the fixed prepared event is closed with one vendor.",
+   "Submit or revise Demo6's surrogate bid to ₹950 while bidding is live.",
+   "End submission and then evaluation through the requested Settings actions; the prepared event is already closed and its lifecycle is fixed.",
+   "Verify Demo6 is L1, Demo1 and Demo2 are L2, and Demo3 and Demo4 are L3 in both Rank and Overall Ranking before and during awarding."
+  ],
+  "warnings": [
+   "cannot test this case yet — no step can observe: Establish the required live DLF Hospitality RFQ with Item A, 10 Nos, Demo1–Demo4 and Demo6, their five specified initial bids, and a 10-minute evaluation period; the fixed prepared event is closed with one vendor.; Submit or revise Demo6's surrogate bid to ₹950 while bidding is live.; End submission and then evaluation through the requested Settings actions; the prepared event is already closed and its lifecycle is fixed.; Verify Demo6 is L1, Demo1 and Demo2 are L2, and Demo3 and Demo4 are L3 in both Rank and Overall Ranking before and during awarding."
+  ],
+  "source": "llm",
+  "steps": 5,
+  "stepNames": [
+   "open_prepared",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "start_awarding",
+   "expect_navigated"
+  ],
+  "state": "closed",
+  "screen": "master_qcs",
+  "ms": 0
+ },
+ "plan": {
+  "title": "SBT-042 — Surrogate bid below tied bids",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Open the mandated prepared event rather than creating a replacement scenario."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank"
+    },
+    "note": "Check that the available vendor's Rank cell is populated; this does not verify the five-vendor tie ordering."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Overall Ranking"
+    },
+    "note": "Check the requested overall-ranking row for the available vendor without claiming the missing comparative outcome."
+   },
+   {
+    "step": "start_awarding",
+    "args": {},
+    "note": "Exercise the requested awarding entry on the already-closed prepared event."
+   },
+   {
+    "step": "expect_navigated",
+    "args": {
+     "path": "/awarding/"
+    },
+    "note": "Confirm awarding opens; navigation alone does not establish ranking correctness during awarding."
+   }
+  ]
+ }
+}

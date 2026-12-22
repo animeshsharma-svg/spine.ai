@@ -1,0 +1,144 @@
+{
+ "meta": {
+  "caseId": "IPA-SUB-001",
+  "title": "Closing the pop-up does not create an approval",
+  "group": "IPA-SUB",
+  "sheet": "in-principle-approval",
+  "compiledAt": "2026-11-18T12:07:36.222Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Verify that neither Rohan Mehta nor Anita Rao receives an approval email after cancellation; the catalog cannot inspect their inboxes.",
+   "The fixed prepared RFQ does not reproduce the completed technical stage and all four named vendors in the requested Project A fixture.",
+   "unconfirmed label \"QA_Platform IPA 2-step\" (click) — not among the labels known from the app nor in the case"
+  ],
+  "warnings": [
+   "moved open_prepared to the front — every later step acts on that screen",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "coverage partial: unconfirmed label \"QA_Platform IPA 2-step\" (click) — not among the labels known from the app nor in the case",
+   "can only test part of this — no step for: Verify that neither Rohan Mehta nor Anita Rao receives an approval email after cancellation; the catalog cannot inspect their inboxes.; The fixed prepared RFQ does not reproduce the completed technical stage and all four named vendors in the requested Project A fixture."
+  ],
+  "source": "llm",
+  "steps": 12,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "click",
+   "expect_visible",
+   "click",
+   "click",
+   "fill",
+   "click",
+   "expect_visible",
+   "expect_text",
+   "ask_tester",
+   "expect_visible"
+  ],
+  "state": "closed_two_bids",
+  "screen": "master_qcs",
+  "ms": 0
+ },
+ "plan": {
+  "title": "IPA-SUB-001 Cancel approval submission",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Use the prepared closed RFQ as the already signed-in event owner."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "in_principle_approval_price_recovery",
+     "value": "On"
+    },
+    "note": "Enable the required company feature before interacting with the event."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "In-Principle Approval"
+    },
+    "note": "Open the submission pop-up without creating an approval."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "role": "dialog",
+     "name": "Submit for In-Principle Approval"
+    },
+    "note": "Verify the submission pop-up opened."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "QA_Platform IPA 2-step",
+     "within": "dialog"
+    },
+    "note": "Choose the workflow mapped to Rohan Mehta and Anita Rao."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Next",
+     "within": "dialog"
+    },
+    "note": "Reach the second page containing Closing Remarks."
+   },
+   {
+    "step": "fill",
+    "args": {
+     "label": "Closing Remarks",
+     "value": "Requesting in-principle approval at L1 value so purchase can run RFQ 2",
+     "within": "dialog"
+    },
+    "note": "Enter the requested remarks without submitting."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Cancel",
+     "within": "dialog"
+    },
+    "note": "Exercise the case's Cancel alternative."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "role": "dialog",
+     "name": "Submit for In-Principle Approval",
+     "visible": false
+    },
+    "note": "Assert that cancellation closes the pop-up."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Pending",
+     "present": false
+    },
+    "note": "Check that the fresh event does not show a pending approval after cancellation."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Verify that neither Rohan Mehta nor Anita Rao received an approval email for this cancelled submission."
+    },
+    "note": "Email delivery cannot be established from the buyer's screen."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "role": "button",
+     "name": "In-Principle Approval"
+    },
+    "note": "Assert that Master QCS still offers the original approval-raising button."
+   }
+  ]
+ }
+}

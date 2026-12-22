@@ -1,0 +1,53 @@
+{
+ "meta": {
+  "caseId": "CAO-001",
+  "title": "Contract with Expiry Date before Effective Date is refused",
+  "sig": "5ddf8c461edc",
+  "group": "CAO",
+  "sheet": "contracts-and-ordering-from-a-contract-v1",
+  "compiledAt": "2026-12-01T12:44:06.970Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [],
+  "source": "llm",
+  "steps": 3,
+  "stepNames": [
+   "do_on_screen",
+   "attempt",
+   "expect_field_error"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "CAO-001 — Refuse reversed contract dates",
+  "steps": [
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "In the buyer portal, open Contracts from the left navigation and click + New. Prepare a run-owned contract with Vendor QA_Platform Vendor 1 1790820862139, the test product in Product(s), Product Variant Standard, Unit Each, Contract Price 90, Contract Quantity 20, Effective Date 1 August 2026, Expiry Date 31 July 2026, and Status Draft. Stop on the populated contract form before Save; do not submit for approval."
+    },
+    "note": "Reach the contract form and isolate the reversed-date condition while filling the other required fields."
+   },
+   {
+    "step": "attempt",
+    "args": {
+     "step": "click",
+     "args": {
+      "role": "button",
+      "name": "Save"
+     },
+     "expect": "refused"
+    },
+    "note": "Require positive evidence that the invalid contract cannot be saved."
+   },
+   {
+    "step": "expect_field_error",
+    "args": {
+     "field": "Expiry Date"
+    },
+    "note": "Verify that refusal is attributed to the expiry-date field rather than an unrelated save failure."
+   }
+  ]
+ }
+}

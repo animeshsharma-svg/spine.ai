@@ -1,0 +1,179 @@
+{
+ "meta": {
+  "caseId": "IPA-CRT-011",
+  "title": "Project withdrawn between the last approval and RFQ 2 creation",
+  "group": "IPA-CRT",
+  "sheet": "in-principle-approval",
+  "compiledAt": "2026-11-18T13:49:23.825Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Deterministically pause RFQ 2 creation after final approval and resume it only after project withdrawal; the catalog cannot control the background job.",
+   "Reproduce the exact fresh Project A fixture, including its completed technical stage, named product and additional non-quoting vendor asdf, from the fixed prepared event."
+  ],
+  "warnings": [
+   "moved open_prepared to the front — every later step acts on that screen",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "can only test part of this — no step for: Deterministically pause RFQ 2 creation after final approval and resume it only after project withdrawal; the catalog cannot control the background job.; Reproduce the exact fresh Project A fixture, including its completed technical stage, named product and additional non-quoting vendor asdf, from the fixed prepared event."
+  ],
+  "source": "llm",
+  "steps": 18,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "go_to",
+   "act_as",
+   "do_on_screen",
+   "expect_text",
+   "ask_tester",
+   "act_as",
+   "do_on_screen",
+   "act_as",
+   "open_prepared",
+   "withdraw_event",
+   "expect_withdrawn",
+   "do_on_screen",
+   "expect_text",
+   "go_to",
+   "expect_text",
+   "expect_text"
+  ],
+  "state": "ipa_pending",
+  "screen": "summary",
+  "ms": 0
+ },
+ "plan": {
+  "title": "IPA approval followed by withdrawal before RFQ 2 creation",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "summary"
+    },
+    "note": "Use the existing project with its pending two-step approval."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "in_principle_approval_price_recovery",
+     "value": "On"
+    },
+    "note": "Enable the required company feature."
+   },
+   {
+    "step": "go_to",
+    "args": {
+     "screen": "path",
+     "path": "{ipaApprovalPath}"
+    },
+    "note": "Open the existing approval request without raising another."
+   },
+   {
+    "step": "act_as",
+    "args": {
+     "who": "Rohan Mehta"
+    },
+    "note": "Perform the first approval as its assigned approver."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Approve this In-Principle Approval request as Rohan Mehta, completing any required comment and confirmation; stop on the approval page showing his step approved."
+    },
+    "note": "Use the approval page's actual controls rather than the award-approval flow."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Approved",
+     "within": "Rohan Mehta"
+    },
+    "note": "Verify that the first approver's step succeeded."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Have a developer pause RFQ 2 creation before it commits, then resume and finish that job only after the project is withdrawn."
+    },
+    "note": "Coordinate the race window; without this assistance the required interleaving is not guaranteed."
+   },
+   {
+    "step": "act_as",
+    "args": {
+     "who": "Anita Rao"
+    },
+    "note": "Perform the final approval as the CFO."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Approve this In-Principle Approval request as Anita Rao, completing any required comment and confirmation; stop when the final approval is submitted."
+    },
+    "note": "Trigger final approval while RFQ 2 creation is held."
+   },
+   {
+    "step": "act_as",
+    "args": {
+     "who": "buyer"
+    },
+    "note": "Return immediately to the event owner."
+   },
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "summary"
+    },
+    "note": "Return to this same project's withdrawal controls."
+   },
+   {
+    "step": "withdraw_event",
+    "args": {
+     "scope": "project"
+    },
+    "note": "Withdraw the whole project before the held creation job resumes."
+   },
+   {
+    "step": "expect_withdrawn",
+    "args": {},
+    "note": "Confirm that project withdrawal actually completed."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "After the developer confirms the held RFQ 2 creation job has resumed and finished, reopen this project's summary and inspect all Published Stages; verify that no RFQ 2 or second RFQ stage was created and remain on the withdrawn project."
+    },
+    "note": "Check the final stage inventory, not merely a transient absence while creation is paused."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Withdrawn"
+    },
+    "note": "Confirm the reopened project remains withdrawn."
+   },
+   {
+    "step": "go_to",
+    "args": {
+     "screen": "path",
+     "path": "{ipaApprovalPath}"
+    },
+    "note": "Inspect the original approval after withdrawal and job completion."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Approved"
+    },
+    "note": "Verify that withdrawal did not undo the completed approval."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Retry",
+     "present": false
+    },
+    "note": "Verify that the withdrawn project's approval offers no Retry action."
+   }
+  ]
+ }
+}

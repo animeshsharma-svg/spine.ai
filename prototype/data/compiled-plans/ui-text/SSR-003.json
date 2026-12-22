@@ -1,0 +1,212 @@
+{
+ "meta": {
+  "caseId": "SSR-003",
+  "title": "Publish the scheduled RFQ with one invited vendor",
+  "sig": "6dd8c1a5414e",
+  "group": "SSR",
+  "sheet": "single-stage-rfq-create-invite-one-vendo-v9",
+  "compiledAt": "2026-11-23T23:32:07.003Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Save and reopen the same single-stage RFQ as a draft across a buyer login; the catalog provides no single-stage draft-saving flow."
+  ],
+  "warnings": [
+   "added compose_stages(rfq) — the screen defaults to an Auction stage, so this test would have run against the wrong stage",
+   "moved open_create to the front — the steps before it had no create screen to act on",
+   "dropped the stage steps — the single-stage screen has no stage tabs, its event type is set in a drawer",
+   "inserted configure_single_stage{eventType:rfq} — the single-stage screen opens as RFP, whose templates have no price sheet",
+   "added compose_stages(rfq) — the screen defaults to an Auction stage, so this test would have run against the wrong stage",
+   "moved open_create to the front — the steps before it had no create screen to act on",
+   "dropped the stage steps — the single-stage screen has no stage tabs, its event type is set in a drawer",
+   "inserted configure_single_stage{eventType:rfq} — the single-stage screen opens as RFP, whose templates have no price sheet",
+   "can only test part of this — no step for: Save and reopen the same single-stage RFQ as a draft across a buyer login; the catalog provides no single-stage draft-saving flow."
+  ],
+  "source": "llm",
+  "steps": 23,
+  "stepNames": [
+   "open_create",
+   "require_setting",
+   "require_setting",
+   "expect_visible",
+   "set_title",
+   "configure_single_stage",
+   "select_template",
+   "add_line_items",
+   "expect_line_items",
+   "fill_sheet",
+   "invite_vendor",
+   "ask_tester",
+   "expect_line_items",
+   "set_schedule",
+   "do_on_screen",
+   "publish",
+   "expect_published",
+   "open_events_list",
+   "expect_event_status",
+   "open_event",
+   "open_participants",
+   "expect_participant",
+   "expect_participant_count"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "SSR-003: Publish RFQ with Vendor A",
+  "steps": [
+   {
+    "step": "open_create",
+    "args": {
+     "path": "single-stage"
+    },
+    "note": "Enter the requested single-stage creation path."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "lock_vendors_addition_in_event_creation",
+     "value": "Off"
+    },
+    "note": "Enable vendor invitation and publishing."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "default_event_type",
+     "value": "rfq"
+    },
+    "note": "Make RFQ the default rather than selecting it manually."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "role": "button",
+     "name": "RFQ"
+    },
+    "note": "Verify the screen opened with RFQ selected without changing its type."
+   },
+   {
+    "step": "set_title",
+    "args": {},
+    "note": "Give the event a unique title for publishing and subsequent lookup."
+   },
+   {
+    "step": "configure_single_stage",
+    "args": {
+     "eventType": "rfq"
+    },
+    "note": "a priced single-stage event needs its type set before a template (the screen opens as RFP)"
+   },
+   {
+    "step": "select_template",
+    "args": {},
+    "note": "Apply an offered RFQ pricing template."
+   },
+   {
+    "step": "add_line_items",
+    "args": {
+     "count": 1
+    },
+    "note": "Add one item with a valid default quantity because the case specifies no quantity value."
+   },
+   {
+    "step": "expect_line_items",
+    "args": {
+     "count": 1
+    },
+    "note": "Verify exactly one line item was added."
+   },
+   {
+    "step": "fill_sheet",
+    "args": {},
+    "note": "Complete the required pricing-sheet fields."
+   },
+   {
+    "step": "invite_vendor",
+    "args": {
+     "vendors": [
+      "Vendor A"
+     ],
+     "count": 1
+    },
+    "note": "Select and invite only the named vendor."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Provide a reopenable draft of this same single-stage RFQ after buyer login, preserving its line item and Vendor A."
+    },
+    "note": "The requested draft handoff has no supported single-stage save-and-reopen flow; report it as untested if unavailable."
+   },
+   {
+    "step": "expect_line_items",
+    "args": {
+     "count": 1
+    },
+    "note": "Verify the reopened create screen retains the line item."
+   },
+   {
+    "step": "set_schedule",
+    "args": {
+     "minutes": 30
+    },
+    "note": "Commit a 30-minute bidding schedule."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Inspect the RFQ schedule and verify its end time is at least 30 minutes ahead of the current time, adjusting and saving the schedule if necessary; stop on the create screen with the committed schedule visible."
+    },
+    "note": "Check the requested time boundary rather than relying only on the schedule chip's duration."
+   },
+   {
+    "step": "publish",
+    "args": {},
+    "note": "Publish the completed RFQ."
+   },
+   {
+    "step": "expect_published",
+    "args": {},
+    "note": "Verify publication reaches a real project page."
+   },
+   {
+    "step": "open_events_list",
+    "args": {},
+    "note": "Reach the list to check this event's status."
+   },
+   {
+    "step": "expect_event_status",
+    "args": {
+     "status": "Live"
+    },
+    "note": "Assert this plan's event is Live."
+   },
+   {
+    "step": "open_event",
+    "args": {},
+    "note": "Return to this plan's published project."
+   },
+   {
+    "step": "open_participants",
+    "args": {},
+    "note": "Open the published RFQ's participant list."
+   },
+   {
+    "step": "expect_participant",
+    "args": {
+     "vendor": "Vendor A",
+     "present": true,
+     "selected": true
+    },
+    "note": "Verify Vendor A is on this round."
+   },
+   {
+    "step": "expect_participant_count",
+    "args": {
+     "count": 1
+    },
+    "note": "Verify Vendor A is the only invited participant across all pages."
+   }
+  ]
+ }
+}

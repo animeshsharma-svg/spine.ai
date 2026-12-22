@@ -1,0 +1,130 @@
+{
+ "meta": {
+  "caseId": "SAN-007",
+  "title": "View product eligibility without edit permission",
+  "sig": "7bb4a36fadee",
+  "group": "SAN",
+  "sheet": "session-s-mx5qj3vk1xlj",
+  "compiledAt": "2026-12-03T06:57:55.936Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Prepare a product bulk-upload workbook containing Yes, No and blank eligibility values, and verify workbook and error-sheet contents; the catalog has no product-workbook editing or cell-inspection step.",
+   "Verify unspecified PRD rules for blank values, approval outcomes, upload errors and retained statuses; the case does not provide these expected results."
+  ],
+  "warnings": [
+   "starts from the PR one step at a time (Purchase Requisitions → Open → tick a PR → Purchase Items → Start New Project → the stages the tester picks); dropped 8 step(s) that would open a blank event or replace the PR's items",
+   "starts from the PR one step at a time (Purchase Requisitions → Open → tick a PR → Purchase Items → Start New Project → the stages the tester picks); dropped 8 step(s) that would open a blank event or replace the PR's items",
+   "can only test part of this — no step for: Prepare a product bulk-upload workbook containing Yes, No and blank eligibility values, and verify workbook and error-sheet contents; the catalog has no product-workbook editing or cell-inspection step.; Verify unspecified PRD rules for blank values, approval outcomes, upload errors and retained statuses; the case does not provide these expected results."
+  ],
+  "source": "llm",
+  "steps": 15,
+  "stepNames": [
+   "open_purchase_requisitions",
+   "pr_tab",
+   "select_pr",
+   "purchase_items",
+   "choose_stages",
+   "expect_pr_items",
+   "require_setting",
+   "act_as",
+   "act_as",
+   "expect_text",
+   "act_as",
+   "expect_text",
+   "expect_download",
+   "act_as",
+   "expect_text"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "SAN-007 Product eligibility without edit permission",
+  "steps": [
+   {
+    "step": "open_purchase_requisitions"
+   },
+   {
+    "step": "pr_tab",
+    "args": {
+     "tab": "Open"
+    }
+   },
+   {
+    "step": "select_pr"
+   },
+   {
+    "step": "purchase_items"
+   },
+   {
+    "step": "choose_stages",
+    "args": {}
+   },
+   {
+    "step": "expect_pr_items"
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "phrase": "Allowed for Direct PO",
+     "value": "On"
+    },
+    "note": "Establish the company configuration required by the case."
+   },
+   {
+    "step": "act_as",
+    "args": {
+     "who": "Product admin"
+    },
+    "note": "Perform product creation and changes as the user permitted to manage products."
+   },
+   {
+    "step": "act_as",
+    "args": {
+     "who": "Product approver"
+    },
+    "note": "Review and decide the pending request using the approver's own permissions."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Allowed for Direct PO"
+    },
+    "note": "Assert that the eligibility field is exposed on the resulting product details."
+   },
+   {
+    "step": "act_as",
+    "args": {
+     "who": "Product admin"
+    },
+    "note": "Return to the product requester to exercise withdrawal."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Allowed for Direct PO"
+    },
+    "note": "Confirm the retained field remains available on product details."
+   },
+   {
+    "step": "expect_download",
+    "args": {},
+    "note": "Assert that the template download actually occurred; this does not validate workbook cells."
+   },
+   {
+    "step": "act_as",
+    "args": {
+     "who": "Buyer without edit permission"
+    },
+    "note": "Switch to the permission context that is the subject of SAN-007."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Allowed for Direct PO"
+    },
+    "note": "Assert field visibility in the non-editing buyer's session."
+   }
+  ]
+ }
+}

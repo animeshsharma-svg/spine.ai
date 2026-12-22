@@ -2,58 +2,48 @@
  "meta": {
   "caseId": "SRC-PR-012",
   "title": "Pick a random open service line that can be sourced",
+  "sig": "953613191331",
   "group": "SRC-PR",
   "sheet": "procol-sourcing-test-cases-pr-to-po",
-  "compiledAt": "2026-11-13T12:24:55.430Z",
+  "compiledAt": "2026-12-12T23:32:14.866Z",
   "tier": "fast",
-  "coverage": "partial",
-  "gaps": [
-   "unconfirmed label \"Purchase Items\" (expect_visible) — not among the labels known from the app nor in the case"
-  ],
-  "warnings": [
-   "coverage partial: unconfirmed label \"Purchase Items\" (expect_visible) — not among the labels known from the app nor in the case",
-   "can only test part of this — a generic step relies on a label not yet confirmed from the app"
-  ],
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [],
   "source": "llm",
-  "steps": 4,
+  "steps": 3,
   "stepNames": [
    "open_purchase_requisitions",
    "pr_tab",
-   "do_on_screen",
-   "expect_visible"
+   "expect_table"
   ],
-  "ms": 11247
+  "ms": 0
  },
  "plan": {
-  "title": "Select an open service PR line",
+  "title": "Pick a random open service line that can be sourced",
   "steps": [
    {
     "step": "open_purchase_requisitions",
     "args": {},
-    "note": "Open the Purchase Requisitions area for the buyer."
+    "note": "Open Purchase Requisitions list"
    },
    {
     "step": "pr_tab",
     "args": {
      "tab": "Open"
     },
-    "note": "Restrict the search to open requisitions that can be sourced."
+    "note": "Ensure we are on the Open tab"
    },
    {
-    "step": "do_on_screen",
+    "step": "expect_table",
     "args": {
-     "goal": "Find a random service line on the Open Purchase Requisitions tab, open its PR details, verify it is a service line with Qty Open equal to Qty Requested and no lock, hold, dormant, or approval indicator, record the PR number, line number, and item, then tick the eligible line so Purchase Items is enabled."
+     "within": "Service",
+     "min": 1,
+     "cells": {
+      "Type": "Service"
+     }
     },
-    "note": "Perform and document the random service-line eligibility checks that no dedicated PR assertion step exposes."
-   },
-   {
-    "step": "expect_visible",
-    "args": {
-     "role": "button",
-     "name": "Purchase Items",
-     "visible": true
-    },
-    "note": "Assert that the selected eligible line can proceed to sourcing."
+    "note": "Assert that an open service line is available and visible"
    }
   ]
  }

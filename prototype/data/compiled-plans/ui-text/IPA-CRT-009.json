@@ -1,0 +1,93 @@
+{
+ "meta": {
+  "caseId": "IPA-CRT-009",
+  "title": "Line items, quantities, terms and attachments are copied",
+  "group": "IPA-CRT",
+  "sheet": "in-principle-approval",
+  "compiledAt": "2026-11-18T14:22:55.827Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [
+   "moved open_prepared to the front — every later step acts on that screen",
+   "moved open_prepared to the front — every later step acts on that screen"
+  ],
+  "source": "llm",
+  "steps": 8,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "expect_api_value",
+   "do_on_screen",
+   "expect_text",
+   "expect_api_value",
+   "expect_api_value",
+   "expect_text"
+  ],
+  "state": "ipa_approved",
+  "screen": "summary",
+  "ms": 0
+ },
+ "plan": {
+  "title": "IPA-CRT-009 — RFQ 2 copied content",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "summary"
+    },
+    "note": "Open the prepared approved project as the already-signed-in event owner."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "in_principle_approval_price_recovery",
+     "value": "On"
+    },
+    "note": "Ensure the required In-Principle Approval feature is enabled."
+   },
+   {
+    "step": "expect_api_value",
+    "args": {
+     "key": "rfq2Ref"
+    },
+    "note": "Verify that the project's generated RFQ 2 is present."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Inspect RFQ 1 and record its complete line items, quantities, units, delivery locations, terms and conditions, and attachment list; open RFQ 2 and verify that each matches, inspecting attachment contents where accessible and documenting anything missing or different; stop on the RFQ 2 draft with its line-item sheet visible."
+    },
+    "note": "Compare the source and copied content directly, including terms and attachments rather than inferring copying from the existence of RFQ 2."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "DAB Hi-Media Make"
+    },
+    "note": "Check that RFQ 2 contains the expected product."
+   },
+   {
+    "step": "expect_api_value",
+    "args": {
+     "key": "quantity"
+    },
+    "note": "Check the copied quantity against the prepared source value of 10."
+   },
+   {
+    "step": "expect_api_value",
+    "args": {
+     "key": "unit"
+    },
+    "note": "Check that the source unit is preserved."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "AES NOIDA HO"
+    },
+    "note": "Check the expected delivery location on RFQ 2."
+   }
+  ]
+ }
+}

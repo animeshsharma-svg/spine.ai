@@ -2,56 +2,130 @@
  "meta": {
   "caseId": "SRC-EVL-004",
   "title": "Find an event in evaluation time — it is on the Live tab",
+  "sig": "03d84dd430f1",
   "group": "SRC-EVL",
   "sheet": "procol-sourcing-test-cases-pr-to-po",
-  "compiledAt": "2026-11-13T12:04:06.300Z",
+  "compiledAt": "2026-12-13T11:36:23.309Z",
   "tier": "fast",
-  "coverage": "partial",
-  "gaps": [
-   "Search for the specific event because its title is not provided",
-   "Verify that the matched event has its own countdown",
-   "Verify that the same specific event is absent from History, Drafts, and Recurring"
-  ],
+  "coverage": "full",
+  "gaps": [],
   "warnings": [
-   "can only test part of this — no step for: Search for the specific event because its title is not provided; Verify that the matched event has its own countdown; Verify that the same specific event is absent from History, Drafts, and Recurring"
+   "set_schedule now uses a 3-minute window — close_event waits for the window to lapse when the tenant offers no force-end",
+   "set_schedule now uses a 3-minute window — close_event waits for the window to lapse when the tenant offers no force-end"
   ],
   "source": "llm",
-  "steps": 4,
+  "steps": 15,
   "stepNames": [
+   "open_create",
+   "set_title",
+   "select_template",
+   "add_line_items",
+   "fill_sheet",
+   "set_schedule",
+   "invite_vendor",
+   "publish",
+   "expect_published",
+   "close_event",
    "open_events_list",
    "expect_events_list",
    "filter_events",
-   "expect_table"
+   "expect_event_in_list",
+   "expect_event_status"
   ],
-  "ms": 17531
+  "ms": 0
  },
  "plan": {
-  "title": "Find evaluation event on Live",
+  "title": "Find an event in evaluation time on the Live tab",
   "steps": [
+   {
+    "step": "open_create",
+    "args": {
+     "path": "erfx"
+    },
+    "note": "Start creating an event"
+   },
+   {
+    "step": "set_title",
+    "args": {},
+    "note": "Give it a title"
+   },
+   {
+    "step": "select_template",
+    "args": {},
+    "note": "Select a template"
+   },
+   {
+    "step": "add_line_items",
+    "args": {
+     "count": 1
+    },
+    "note": "Add a line item"
+   },
+   {
+    "step": "fill_sheet",
+    "args": {},
+    "note": "Fill pricing sheet"
+   },
+   {
+    "step": "set_schedule",
+    "args": {
+     "minutes": 3
+    },
+    "note": "Set schedule"
+   },
+   {
+    "step": "invite_vendor",
+    "args": {
+     "count": 1
+    },
+    "note": "Invite a vendor"
+   },
+   {
+    "step": "publish",
+    "args": {},
+    "note": "Publish the event"
+   },
+   {
+    "step": "expect_published",
+    "args": {},
+    "note": "Assert event is published"
+   },
+   {
+    "step": "close_event",
+    "args": {
+     "natural": true,
+     "maxWaitMinutes": 36
+    },
+    "note": "Wait for bidding window to end to enter evaluation time"
+   },
    {
     "step": "open_events_list",
     "args": {},
-    "note": "Open the Events list, which is the subject of the case."
+    "note": "Open the events list"
    },
    {
     "step": "expect_events_list",
     "args": {},
-    "note": "Verify the list rendered successfully with the Create Event control and no error."
+    "note": "Assert events list rendered"
    },
    {
     "step": "filter_events",
     "args": {
      "tab": "Live"
     },
-    "note": "Switch to the Live tab where an event in evaluation should appear."
+    "note": "Switch to Live tab"
    },
    {
-    "step": "expect_table",
+    "step": "expect_event_in_list",
+    "args": {},
+    "note": "Assert event appears in Live list"
+   },
+   {
+    "step": "expect_event_status",
     "args": {
-     "row": "In - Evaluation",
-     "present": true
+     "status": "Evaluation"
     },
-    "note": "Verify that the Live list contains a row showing the evaluation status."
+    "note": "Assert event shows evaluation status"
    }
   ]
  }

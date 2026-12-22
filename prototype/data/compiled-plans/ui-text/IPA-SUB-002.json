@@ -1,0 +1,129 @@
+{
+ "meta": {
+  "caseId": "IPA-SUB-002",
+  "title": "Clicking Submit twice quickly creates only ONE approval",
+  "group": "IPA-SUB",
+  "sheet": "in-principle-approval",
+  "compiledAt": "2026-11-18T12:00:58.528Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Verify that Rohan Mehta and Anita Rao each receive exactly one approval email in their inboxes.",
+   "The fixed prepared RFQ does not reproduce the complete Project A fixture: its completed technical stage, exact named product and vendors, fourth invited non-quoting vendor, and specified discount and tax breakdowns.",
+   "unconfirmed label \"QA_Platform IPA 2-step\" (click) — not among the labels known from the app nor in the case"
+  ],
+  "warnings": [
+   "moved open_prepared to the front — every later step acts on that screen",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "coverage partial: unconfirmed label \"QA_Platform IPA 2-step\" (click) — not among the labels known from the app nor in the case",
+   "can only test part of this — no step for: Verify that Rohan Mehta and Anita Rao each receive exactly one approval email in their inboxes.; The fixed prepared RFQ does not reproduce the complete Project A fixture: its completed technical stage, exact named product and vendors, fourth invited non-quoting vendor, and specified discount and tax breakdowns."
+  ],
+  "source": "llm",
+  "steps": 11,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "click",
+   "expect_visible",
+   "click",
+   "click",
+   "fill",
+   "do_on_screen",
+   "ask_tester",
+   "do_on_screen",
+   "expect_table"
+  ],
+  "state": "closed_two_bids",
+  "screen": "master_qcs",
+  "ms": 0
+ },
+ "plan": {
+  "title": "IPA-SUB-002 — Double-submit creates one approval",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Use the fresh prepared closed RFQ as the already-signed-in event owner."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "in_principle_approval_price_recovery",
+     "value": "On"
+    },
+    "note": "Enable the required feature before browser actions."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "In-Principle Approval"
+    },
+    "note": "Open the approval submission pop-up."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "text": "Submit for In-Principle Approval"
+    },
+    "note": "Verify the submission pop-up opened."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "QA_Platform IPA 2-step",
+     "within": "dialog"
+    },
+    "note": "Select the workflow for Rohan Mehta followed by Anita Rao instead of accepting the preselected workflow."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Next",
+     "within": "dialog"
+    },
+    "note": "Reach the second page containing Closing Remarks and Submit."
+   },
+   {
+    "step": "fill",
+    "args": {
+     "label": "Closing Remarks",
+     "value": "Requesting in-principle approval at L1 value so purchase can run RFQ 2",
+     "within": "dialog"
+    },
+    "note": "Enter the case's exact submission remark."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Double-click Submit quickly in the In-Principle Approval pop-up without waiting between clicks; stop on the resulting approval screen."
+    },
+    "note": "Exercise rapid duplicate submission rather than two sequential clicks separated by navigation waits."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Check Rohan Mehta's and Anita Rao's inboxes and verify each received exactly one approval email for this submission."
+    },
+    "note": "Email delivery and duplicate notifications cannot be checked through the catalog's browser assertions."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the Approvals page and filter its list to this prepared project's In-Principle Approvals across all statuses; stop with the matching approval records visible."
+    },
+    "note": "Isolate this project's records without hiding duplicates through a status filter."
+   },
+   {
+    "step": "expect_table",
+    "args": {
+     "rows": 1
+    },
+    "note": "Assert that the project-filtered Approvals list contains exactly one approval after the rapid double-submit."
+   }
+  ]
+ }
+}

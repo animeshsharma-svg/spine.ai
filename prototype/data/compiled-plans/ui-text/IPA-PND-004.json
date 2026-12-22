@@ -1,0 +1,105 @@
+{
+ "meta": {
+  "caseId": "IPA-PND-004",
+  "title": "Adding a vendor to RFQ 1 is blocked",
+  "group": "IPA-PND",
+  "sheet": "in-principle-approval",
+  "compiledAt": "2026-11-18T12:23:13.351Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The fixed prepared fixture does not include Project A's completed Technical stage or fourth invited, non-quoting vendor asdf; the pending-approval fixture has three participants."
+  ],
+  "warnings": [
+   "moved open_prepared to the front — every later step acts on that screen",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "can only test part of this — no step for: The fixed prepared fixture does not include Project A's completed Technical stage or fourth invited, non-quoting vendor asdf; the pending-approval fixture has three participants."
+  ],
+  "source": "llm",
+  "steps": 9,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "go_to",
+   "do_on_screen",
+   "expect_text",
+   "open_participants",
+   "expect_participant_count",
+   "attempt",
+   "expect_participant_count"
+  ],
+  "state": "ipa_pending",
+  "screen": "summary",
+  "ms": 0
+ },
+ "plan": {
+  "title": "IPA pending blocks adding an RFQ participant",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "summary"
+    },
+    "note": "Open the existing pending-approval project as its already signed-in owner."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "in_principle_approval_price_recovery",
+     "value": "On"
+    },
+    "note": "Ensure the required company feature is enabled."
+   },
+   {
+    "step": "go_to",
+    "args": {
+     "screen": "stage",
+     "stage": "rfq"
+    },
+    "note": "Inspect the RFQ subject to the pending approval."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Verify that the RFQ stage carries an orange Locked tag while its In-Principle Approval is pending; remain on the RFQ stage."
+    },
+    "note": "Check the tag's orange styling, not just its text."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Locked"
+    },
+    "note": "Assert the RFQ visibly indicates its locked state."
+   },
+   {
+    "step": "open_participants",
+    "args": {},
+    "note": "Reach the published RFQ's participant controls."
+   },
+   {
+    "step": "expect_participant_count",
+    "args": {
+     "count": 3
+    },
+    "note": "Confirm the specialized pending-approval fixture's starting audience."
+   },
+   {
+    "step": "attempt",
+    "args": {
+     "step": "select_participant",
+     "args": {},
+     "expect": "refused"
+    },
+    "note": "Try adding an eligible unselected vendor and require evidence of refusal; do not require the quoted message because a disabled control is also an accepted outcome."
+   },
+   {
+    "step": "expect_participant_count",
+    "args": {
+     "count": 3
+    },
+    "note": "Verify the blocked addition left the RFQ audience unchanged."
+   }
+  ]
+ }
+}
