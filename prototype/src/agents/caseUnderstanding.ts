@@ -18,6 +18,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chat } from "../ai/llm.js";
+import { agentEngine } from "../claude/claudeCase.js";
 import { parseJsonObject } from "../hubspot/slingringFast.js";
 import { prdExcerpt, type Prd } from "../checks/prdDocs.js";
 import { sheetCaseProse, type SheetCase } from "../checks/sheetCases.js";
@@ -31,6 +32,18 @@ const CACHE = join(ROOT, "data", "case-understanding.json");
 export const RUN_ACCESS = ["buyer_login", "vendor_login"] as const;
 const NEEDS = ["buyer_login", "vendor_login", "another_buyer_login", "email_inbox", "phone_sms", "outside_system"] as const;
 export type Need = (typeof NEEDS)[number];
+/** 22 Dec: when the execution agent runs the cases it can sign other existing buyer users in (procol helper_signin, no SMS)
+ *  and read the test mailbox (mail_search / mail_open) — so those needs no longer block a case before the agent sees it
+ *  (VOT-010 and 6 more were "Not run" in 9 s on Amity). A phone or an outside system still blocks. */
+export function runAccess(): readonly Need[] {
+  return agentEngine().ok ? [...RUN_ACCESS, "another_buyer_login", "email_inbox"] : RUN_ACCESS;
+}
+/** the block decision always follows what THIS run can use — also for an understanding read earlier (cached) */
+function withAccess(u: CaseUnderstanding): CaseUnderstanding {
+  const can = runAccess();
+  const missing = u.needs.filter((n) => !can.includes(n));
+  return { ...u, blocked: missing.length ? (u.blocked ?? `It needs ${missing.join(", ").replace(/_/g, " ")}, which this run cannot use.`) : null };
+}
 
 export interface CaseUnderstanding {
   goal: string;
@@ -69,7 +82,7 @@ const CONTRACT = `Answer with ONE JSON object and nothing else:
 Rules for this answer:
 - "prd" is "none" when no PRD is given. Never use the code to decide what is right; there is no code here on purpose.
 - "another_buyer_login" only when a check must be SEEN by a different buyer-side person than the one running it (their bell, their inbox, their approvals page). Doing an action that affects another user does not need their login.
-- This run can use: ${RUN_ACCESS.join(", ")}. If "needs" has anything else, "blocked" says what and why, in one sentence, and how a person could finish it (e.g. "log in as the assignee and check the bell shows '…'").
+- This run can use: __RUN_ACCESS__. If "needs" has anything else, "blocked" says what and why, in one sentence, and how a person could finish it (e.g. "log in as the assignee and check the bell shows '…'").
 - Keep every string short and plain.`;
 
 type Cache = Record<string, CaseUnderstanding>;
@@ -112,7 +125,8 @@ function clean(raw: any, hasPrd: boolean): CaseUnderstanding | null {
 
 /** The cached understanding of a case, if it was read before. */
 export function cachedUnderstanding(c: SheetCase, prd: Prd | null): CaseUnderstanding | null {
-  return readCache()[keyOf(c, prd, runnerPrompt())] ?? null;
+  const u = readCache()[keyOf(c, prd, runnerPrompt())];
+  return u ? withAccess(u) : null;
 }
 
 /**
@@ -123,11 +137,13 @@ export async function understandCase(c: SheetCase, prd: Prd | null): Promise<Cas
   const prompt = runnerPrompt();
   const key = keyOf(c, prd, prompt);
   const hit = readCache()[key];
-  if (hit) return hit;
+  if (hit) return withAccess(hit);
   const prose = sheetCaseProse(c);
   const user = [
     "RUN CONTEXT",
-    `This run is signed in as one buyer user (the person running the sheet) and can open the vendor portal as a QA test vendor. No other logins, no mailbox, no phone.`,
+    runAccess().includes("another_buyer_login")
+      ? `This run is signed in as one buyer user, can sign in other existing buyer users of the company (team members, approvers, admins — no SMS), can open the vendor portal as a QA test vendor, and can read the test mailbox. No phone.`
+      : `This run is signed in as one buyer user (the person running the sheet) and can open the vendor portal as a QA test vendor. No other logins, no mailbox, no phone.`,
     "",
     prd ? `THE PRD ("${prd.name}") — the source of truth for what the product should do:\n${prdExcerpt(prd, prose)}` : "NO PRD was given for this sheet: judge by the case's own Expected Result.",
     "",
@@ -135,7 +151,7 @@ export async function understandCase(c: SheetCase, prd: Prd | null): Promise<Cas
   ].join("\n");
   let raw = "";
   try {
-    raw = await chat([{ role: "system", content: `${prompt}\n\n---\n\n${CONTRACT}` }, { role: "user", content: user }], { tier: "fast", temperature: 0.1, maxTokens: 1400, timeoutMs: 45_000 });
+    raw = await chat([{ role: "system", content: `${prompt}\n\n---\n\n${CONTRACT.replace("__RUN_ACCESS__", runAccess().join(", "))}` }, { role: "user", content: user }], { tier: "fast", temperature: 0.1, maxTokens: 1400, timeoutMs: 45_000 });
   } catch {
     return null;
   }
@@ -143,7 +159,7 @@ export async function understandCase(c: SheetCase, prd: Prd | null): Promise<Cas
   if (!u) return null;
   readCache()[key] = u;
   writeCache();
-  return u;
+  return withAccess(u);
 }
 
 /** The oracle line the compilers read after the case's own Expected Result. */

@@ -15,7 +15,8 @@
 // Private values (mailbox address, sandbox) come from agents/recipes/helpers/local.env; nothing secret is returned.
 import { z } from "zod";
 import { spawn } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { basename, join } from "node:path";
 
 type Helpers = {
@@ -153,12 +154,17 @@ export function registerHelperTools(server: any, h: Helpers) {
   });
 
   server.registerTool("vendor_bulk_sheet", {
-    description: "Fill the company's vendor bulk-upload format (download it from Vendors > Bulk Upload into the run folder first) with test rows; writes out_name into the run folder for upload on the screen. rows = [{\"<exact column header>\": value}, …]; a column starting 'QA Extra' is added to test unknown columns. Changes nothing in Procol.",
+    description: "Fill the company's vendor bulk-upload format with test rows: first download the format on the screen (Vendors > Bulk Upload), then pass its file name — the tool finds it in the run folder, the browser's download folder or Downloads (saved in the last 2 hours); writes out_name into the run folder for upload on the screen. rows = [{\"<exact column header>\": value}, …]; a column starting 'QA Extra' is added to test unknown columns. Changes nothing in Procol.",
     inputSchema: { run: z.string(), format_file: z.string(), rows: z.array(z.record(z.string(), z.any())).min(1).max(200), out_name: z.string(), sheet: z.string().optional(), header_row: z.number().optional() },
   }, async ({ run, format_file, rows, out_name, sheet, header_row }: any) => {
     const W = h.runDir(run);
-    const fmt = format_file.startsWith("/") ? format_file : join(W, format_file);
-    if (!existsSync(fmt)) return h.fail(`no format file at ${fmt}`);
+    // the screen's download lands in the case browser's output folder or Chrome's Downloads, not the run folder (22 Dec,
+    // VOT on Amity): look for THAT file name there too — only a file saved in the last 2 hours, never "the latest file"
+    const name = basename(format_file);
+    const places = format_file.startsWith("/") ? [format_file] : [join(W, name), join(W, "..", "agent", "browser", name), join(homedir(), "Downloads", name)];
+    const fresh = (f: string) => { try { return existsSync(f) && Date.now() - statSync(f).mtimeMs < 2 * 3600_000; } catch { return false; } };
+    const fmt = places.find((f) => (f === format_file ? existsSync(f) : fresh(f)));
+    if (!fmt) return h.fail(`no format file "${name}" (looked in the run folder, the browser's download folder and Downloads, last 2 hours) — download it from Vendors > Bulk Upload first`);
     const rf = join(W, `bulk-rows-${Date.now()}.json`); writeFileSync(rf, JSON.stringify(rows));
     const out = join(W, basename(out_name.endsWith(".xlsx") ? out_name : `${out_name}.xlsx`));
     return done(run, "vendor_bulk_sheet", { format_file, out }, await runHelper(run, "python3", ["-I", join(HELP, "vendor", "bulk-sheet.py"), fmt, rf, out, ...(sheet ? [sheet] : []), ...(header_row ? [String(header_row)] : [])], {}, 60));
