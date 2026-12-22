@@ -24,6 +24,7 @@ import { addSheetCases, renameSheet } from "../checks/sheetCases.js";
 import { startCampaign } from "../checks/sheetCampaign.js";
 import { textOf } from "../routes/prd.js";
 import { notify } from "../checks/watchdog.js";
+import { toolServers } from "../claude/toolServers.js";
 
 const PROTO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const RCA = join(PROTO, "..");
@@ -61,9 +62,8 @@ async function claudeJson(j: WorkflowJob, prompt: string, system: string, schema
   let mcp: string[] = [];
   if (opts.db) {
     try {
-      const all = JSON.parse(readFileSync(join(RCA, ".mcp.json"), "utf8")).mcpServers ?? {};
       const f = join(DIR, `${j.id}-files`, ".mcp.json");
-      writeFileSync(f, JSON.stringify({ mcpServers: { procol: all.procol } }), { mode: 0o600 });
+      writeFileSync(f, JSON.stringify({ mcpServers: { procol: toolServers().procol } }), { mode: 0o600 }); // this checkout's (toolServers.ts)
       mcp = ["--mcp-config", f, "--strict-mcp-config"];
     } catch { /* no DB check: the map says so */ }
   }

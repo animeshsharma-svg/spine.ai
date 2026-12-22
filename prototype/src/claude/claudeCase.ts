@@ -24,6 +24,7 @@ import { extractRecordings, saveRecording } from "./recordings.js";
 import { chromium, type Browser } from "playwright-core";
 import type { SheetCase } from "../checks/sheetCases.js";
 import { correctionWords } from "./stepCorrections.js";
+import { toolServers, toolServersMissing } from "./toolServers.js";
 
 const PROTO = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const RCA = resolve(PROTO, "..");
@@ -39,6 +40,8 @@ const EVID = join(PROTO, "data", "evidence");
 export function agentEngine(): { ok: boolean; why: string } {
   if (process.env.SPINE_EXECUTOR === "builtin") return { ok: false, why: "switched off (SPINE_EXECUTOR=builtin)" };
   if (!existsSync(join(PROJECT, ".mcp.json")) || !existsSync(SCHEMA)) return { ok: false, why: "the agent set-up is not on this computer" };
+  const missing = toolServersMissing();
+  if (missing) return { ok: false, why: missing };
   const a = accountSignedIn();
   return a.ok ? { ok: true, why: `signed in (${activeAccount()}${a.org ? ` · ${a.org}` : ""})` } : { ok: false, why: "not signed in — run `claude auth login` (or agents/headless/add-account.sh) in a terminal and start spine from there" };
 }
@@ -369,12 +372,13 @@ export async function runCaseWithAgent(c: SheetCase, o: { companyId: number; vis
     preSigned = await preSignIn(chrome.endpoint, o.companyId, line, chrome.dir);
     if (!preSigned) line("» I'll sign in from inside the run.");
   }
-  const all = JSON.parse(readFileSync(join(PROJECT, ".mcp.json"), "utf8")).mcpServers ?? {};
+  // the tool servers from this checkout's own folders, the spine server on this spine's port (toolServers.ts, 22 Dec)
+  const all = toolServers();
   const planFlag = join(out, `.plan-${c.id.replace(/[^\w.-]/g, "_")}-${t0}`);
   const mcp = {
     mcpServers: {
-      procol: { ...all.procol, env: { ...(all.procol?.env ?? {}), SPINE_PLAN_FLAG: planFlag, SPINE_CDP: chrome.endpoint, SPINE_RUN: run } }, spine: all.spine,
-      browser: { command: all.browser?.command ?? all["browser-headless"]?.command, args: ["--cdp-endpoint", chrome.endpoint, "--caps", "storage", "--output-dir", join(out, "browser")] },
+      procol: { ...all.procol, env: { ...(all.procol.env ?? {}), SPINE_PLAN_FLAG: planFlag, SPINE_CDP: chrome.endpoint, SPINE_RUN: run } }, spine: all.spine,
+      browser: { command: all.browser.command, args: ["--cdp-endpoint", chrome.endpoint, "--caps", "storage", "--output-dir", join(out, "browser")] },
     },
   };
   // (planFlag is defined above, with the tool servers)
