@@ -11,6 +11,7 @@
 import type { RouteHandler } from "./index.js";
 import {
   decide,
+  healTick,
   live,
   noticeOutsideWrites,
   questionsOf,
@@ -142,6 +143,12 @@ export const handle: RouteHandler = async (ctx) => {
     return true;
   }
 
+  // the healing loop by hand: diagnose the waiting agent-run cases now, then hand platform gaps over (22 Dec)
+  if (p === "/api/argus/heal" && ctx.req.method === "POST") {
+    const r = await healTick(true);
+    ctx.json({ ok: true, ...r });
+    return true;
+  }
   if (p === "/api/argus/rescan" && ctx.req.method === "POST") {
     const s = await scan();
     ctx.json({ ok: true, at: s.at, files: s.files, issues: s.issues.length });

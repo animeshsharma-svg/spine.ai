@@ -19,6 +19,7 @@
  * generation.ts, review.ts, execution.ts): this file only orders them and translates what they say.
  */
 import { addSheetCases, removeSheetCases, sheetCases, type SheetCase } from "../checks/sheetCases.js";
+import { diagnosisFor } from "../argus/diagnoses.js";
 import { activeSheetRun, loadSheetRun, stopSheetRun } from "../checks/sheetRunner.js";
 import { sameTitle } from "../agents/deriveCases.js";
 import { plainText } from "../regression/suite.js";
@@ -820,13 +821,19 @@ export async function runResume(s: Session, _b: unknown, say: Say): Promise<void
 }
 
 /** Every test case that failed in the last run is run once more, each on a fresh event. */
-export async function runRecheck(s: Session, b: { caseId?: string; notPassed?: boolean }, say: Say): Promise<void> {
+export async function runRecheck(s: Session, b: { caseId?: string; notPassed?: boolean; everything?: boolean }, say: Say): Promise<void> {
   const rep = report(loadSession(s.id) ?? s);
   // notPassed (22 Dec, the healing loop): every case whose latest result is not a Pass — failed, could not check, partly
   // checked, not run — so a fix can be proven on the very cases it was made for; else only the failures, as before
-  const ids = b.caseId ? [b.caseId] : Object.values(rep.latest).filter((v) => (b.notPassed ? v.status !== "Pass" : v.status === "Fail")).map((v) => v.id);
-  if (!ids.length) throw new Error(b.notPassed ? "Every test case that ran has passed, so there is nothing to run again." : "Nothing failed, so there is nothing to check again.");
-  say({ type: "phase", phase: "run", text: ids.length === 1 ? "Checking it again on a fresh event" : b.notPassed ? `Running the ${ids.length} test cases that did not pass again` : `Checking ${ids.length} failures again, each on a fresh event` });
+  // …but not the ones Argus's triage placed as a Procol bug or a test set-up matter: spine cannot change those, so a
+  // rerun only repeats the result (b.everything runs them too)
+  const stoppedElsewhere = (v: { id: string; runId: string }) => { const d = diagnosisFor(v.runId, v.id); return !!d && (d.bucket === "procol" || d.bucket === "setup"); };
+  const pool = Object.values(rep.latest).filter((v) => (b.notPassed ? v.status !== "Pass" : v.status === "Fail"));
+  const left = b.notPassed && !b.everything ? pool.filter(stoppedElsewhere) : [];
+  const ids = b.caseId ? [b.caseId] : pool.filter((v) => !left.includes(v)).map((v) => v.id);
+  if (!ids.length) throw new Error(b.notPassed ? (left.length ? `The ${left.length} test cases that did not pass are stopped by a Procol bug or by test set-up, so running them again would not change the result.` : "Every test case that ran has passed, so there is nothing to run again.") : "Nothing failed, so there is nothing to check again.");
+  say({ type: "phase", phase: "run", text: ids.length === 1 ? "Checking it again on a fresh event" : b.notPassed ? `Running the ${ids.length} test cases that did not pass again${left.length ? ` (${left.length} left out: a Procol bug or test set-up stops them)` : ""}` : `Checking ${ids.length} failures again, each on a fresh event` });
+  if (left.length) say({ type: "note", text: `${left.length} test case(s) are not run again: Argus found a Procol bug or a test set-up matter stops them — see Argus for each.` });
   let i = 0;
   for (const id of ids) {
     i++;

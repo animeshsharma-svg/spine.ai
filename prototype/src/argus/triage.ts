@@ -15,7 +15,7 @@
  * The triage is the only place Argus asks a model; everything after it is counting.
  * Nothing here edits code or a run's record. It writes data/argus/diagnoses.json only.
  */
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { chat } from "../ai/llm.js";
 import { parseJsonObject } from "../hubspot/slingringFast.js";
@@ -123,9 +123,10 @@ export function triage(opts: { maxCalls?: number; days?: number; ask?: (system: 
       // the keys worth offering: the newest 60 issues
       const known = Object.entries(store.issues).sort((a, b) => b[1].firstSeen.localeCompare(a[1].firstSeen)).slice(0, 60).map(([key, v]) => ({ key, title: v.title, need: v.need, bucket: v.bucket }));
       let raw = "";
-      try { raw = await ask(SYSTEM, userText(batch, known)); } catch { break; } // no model: the cases stay pending
+      try { raw = await ask(SYSTEM, userText(batch, known)); } catch (e) { raw = `(the model call failed: ${(e as Error).message})`; } // no model: the cases stay pending
       const got = readAnswer(raw, batch);
-      if (!Object.keys(got).length) break;
+      // keep the last answer that could not be used, so "diagnosed 0" can be explained
+      if (!Object.keys(got).length) { try { writeFileSync(join(OWN_DATA, "argus", "triage-last.txt"), `${new Date().toISOString()} — ${batch.length} item(s), nothing usable came back:\n${raw.slice(0, 4000)}\n`); } catch { /* best effort */ } break; }
       const next = { cases: { ...store.cases }, issues: { ...store.issues } };
       for (const [id, dg] of Object.entries(got)) {
         // an issue keeps the bucket and words it was first given, so a key never changes meaning between batches

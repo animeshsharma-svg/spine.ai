@@ -611,8 +611,10 @@ export async function healTick(force = false): Promise<{ diagnosed: number; sent
     let diagnosed = 0;
     if (due) {
       lastTriageAt = Date.now();
+      console.log(`[argus] triage: ${waiting} agent-run case(s) wait for a diagnosis — asking the model`);
       const r = await triage();
       diagnosed = r.diagnosed;
+      console.log(`[argus] triage: diagnosed ${r.diagnosed} of ${r.pending}${r.diagnosed ? ` in ${r.issues.length} root cause(s)` : " — the model gave nothing usable (see data/argus/triage-last.txt); next try in 5 minutes"}`);
       if (r.diagnosed) logEvent({ kind: "triage", text: `Argus read ${r.diagnosed} agent-run case(s) that did not pass and placed them in ${r.issues.length} root cause(s): ${r.issues.slice(0, 6).join(", ")}${r.issues.length > 6 ? " …" : ""}.` });
     }
     const sent = await autoHandOff(diagnosed > 0 || force);
@@ -638,7 +640,7 @@ export function startArgus() {
     } catch {
       /* the slot is best effort */
     }
-    if (++tick % 3 === 0) scan().then(() => healTick()).catch(() => undefined);
+    if (++tick % 3 === 0) scan().then(() => healTick()).catch((e) => console.warn(`[argus] scan failed: ${(e as Error).message}`));
   }, 20_000);
   timer.unref();
 }
