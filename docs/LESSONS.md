@@ -415,3 +415,30 @@ Refresh + stray publish/bid (17 Dec 2026, KFIN DM_007/019/049/086): plans said p
 - VENDOR SIDE: every vendor step runs on quotes.ag-ri.in as the client's Internal Procol Vendor (GMMCO 47053 → company 47168, vendor_onboarding_test3@…; KFIN 34020 → 59551). A client without an entry gets every vendor case Blocked ("REFUSED: vendor sign-in needs …") — add its Internal Procol Vendor first (Aanya's standing yes, 21 Dec).
 - PLAN FIRST, ENFORCED: asked in words, the agent clicked first; on Opus 5.5 text between tool calls can land in hidden thinking ("my plan is written above" — it was not). The plan is now the procol show_plan TOOL; a PreToolUse hook (--settings) locks mcp__browser__* until show_plan wrote SPINE_PLAN_FLAG (unlocks anyway after 3 refusals). The run screen's plan card shows sheet steps vs plan with "Correct the steps" → sheet steps replaced, note kept per client (data/step-corrections.jsonl), case restarts with the fix.
 - THE MAC SLEPT: 19–20 Dec GMMCO lost 25 cases — each loaded its tools, then a request hung while the Mac slept; the CLI retries after 10 min, exactly when the watchdog killed it. Now: caffeinate -i -s during every run, API_TIMEOUT_MS=180000 for the agent. Lid closed on battery still sleeps — keep it plugged in.
+
+## 21 Dec (later) — one case took 6–12 minutes
+- Measured from the agent's own logs: 100–150 tool turns a case, ~70% of the time is the model between turns, not the browser.
+- The biggest waste was the agent grepping old .stream.jsonl logs for records earlier cases made (case 006: 30 of 94 turns). Each case now gets "EARLIER CASES OF THIS RUN" (their verdict + actual, last 8) in its message, and reading .stream.jsonl is denied.
+- ToolSearch turns (3–5 a case) gone: ENABLE_TOOL_SEARCH=false loads every tool up front.
+- SPEED rules: one db_select for all fields, one browser_fill_form per form, screenshots only at Expected-Result checks (spine streams the screen anyway). Optional `SPINE_AGENT_EFFORT` passes `--effort`.
+- The typed-case "How it will run" card showed the OLD compiler's 6-step preview and "Not covered by any step" while the agent ran all 18 steps — with the agent on, the card now says the agent does every written step, and no compiler verdict can mark it Not run.
+- Live view: buyer page and vendor-portal tab are pictured side by side (watchScreen sends the quotes.ag-ri.in tab as the "side" pane).
+- Take control now works on AGENT runs too (public/agentControl.js, /api/agent/control + /api/agent/input): a hold file makes the browser tools' PreToolUse hook wait (timeout 7200 s), the tester's clicks/wheel/keys go into the agent's Chrome over CDP, hand-back refuses one call with "snapshot first, say which steps the tester did". Held minutes don't count toward the 25-min limit; a line each minute keeps the watchdog quiet.
+
+## 22 Dec — a client's common steps, the fast way, and replay without the AI
+- GMMCO's tester writes cases against shared blocks (S-PO, S-IR, S-WAIVE, S-QAN, S-ASN). They are pasted once per client and stored in `data/workflows/common-steps/<company>.json`, which is git-ignored.
+  - Cases like "CT-2: … Expected: … Pass: …" are kept exactly as written. The AI rewriter had turned CT-2 into 47 generic steps, with a made-up vendor and no SAP fallback.
+  - The agent gets every block spelled out. When a case doesn't name a block, it gets all of the client's blocks.
+- One PO took the agent 8 minutes and all 121 moves, including 33 database look-ups. The Vendor Code box searches by CODE (10506216), not by name.
+  - Each block now carries a FAST WAY: exact values, with no look-ups. The agent's `learned` output refreshes it after every run.
+  - With the fast way, the second run had the PO filled in about 3 minutes.
+  - Cases that use common steps get 220 moves.
+- Replay (`src/claude/recordings.ts`):
+  - **Record:** the agent wraps each block in `procol block_mark` start/end. Afterwards, the "Ran Playwright code" of each browser step between the marks, plus approve_own, run_script and the request tools, are saved as the block's recording. Sign-in and storage code is never saved.
+  - **Replay:** `procol fast_replay` runs the recording on the run's Chrome over CDP, with no model in between.
+  - **New records:** a number or id above the block_mark start's mark is swapped for the record of the same kind and order that the replay made.
+  - **Failures:** a failed step stops the replay with "carry on by hand from step N". The next recording is the replayed part plus the hand part.
+- A case cut off by the time limit or a stop used to throw away everything and say "Not run, nothing was run". CT-2 had passed 4 of its 5 checks at that point.
+  - Now the agent's own sentences, tagged by plan step, become the case's steps, and the status is "Couldn't tell" with where it stopped.
+  - The CT-2 run sheet-mxyin2xu was corrected from its evidence to Partly checked (steps 1–10, six screenshots, one question).
+- A Sessions row for a sheet run names its cases ("CT-2 · Over-offering is blocked") and its result. It used to read "typed-cases (1 cases)".

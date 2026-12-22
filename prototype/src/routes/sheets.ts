@@ -20,8 +20,9 @@
 import { flowApiTwin, isFlowUiCase } from "../checks/flowApi.js";
 import type { RouteHandler } from "./index.js";
 import { checkFlowVendors, FLOW_SHEET } from "./flowVendors.js";
-import { addSheetCases, importSheetBuffer, listSheets, sheetCaseById, sheetCases, sheetPrep, sheetProfile, TYPED_SHEET } from "../checks/sheetCases.js";
+import { addSheetCases, importSheetBuffer, listSheets, sheetCaseById, sheetCases, sheetPrep, sheetProfile, TYPED_SHEET, type SheetCase } from "../checks/sheetCases.js";
 import { caseFromText, suggestEdgeCases, understandCase } from "../checks/singleCase.js";
+import { blocksFor, parseCommonSteps, saveCommonSteps, splitPaste } from "../checks/commonSteps.js";
 import { deriveCases, allQuestions } from "../agents/deriveCases.js";
 import { askQuestion, cancelQuestions } from "../agents/questions.js";
 import * as XLSX from "xlsx";
@@ -182,8 +183,29 @@ export const handle: RouteHandler = async (ctx) => {
       closed = true;
     });
     const line = (l: string) => !closed && out.send("line", { id: "typed", line: l });
+    const company = Number(sp.get("c")) || 198678;
     try {
-      const made = await caseFromText(text, { log: line });
+      // a client's common steps (S-PO: …) and/or cases written against them (CT-2: … Expected: … Pass: …), 22 Dec
+      const paste = splitPaste(text);
+      let saved: ReturnType<typeof saveCommonSteps> | null = null;
+      if (paste.common) {
+        saved = saveCommonSteps(company, paste.common);
+        line(`Saved ${parseCommonSteps(paste.common).length} common steps for company ${company}: ${parseCommonSteps(paste.common).map((b) => `${b.code} (${b.title})`).join(", ")}. Every case that names them gets them spelled out.`);
+      }
+      if (!paste.cases.length && saved) {
+        if (!closed) out.send("done", { saved: { company, blocks: saved.blocks.map((b) => ({ code: b.code, title: b.title, steps: b.body })) } });
+        if (!closed) out.end();
+        return true;
+      }
+      let pastedCases: SheetCase[] = [];
+      if (paste.cases.length) {
+        pastedCases = addSheetCases(paste.cases.map((r) => ({ ...r, module: "Typed", configs: "None", priority: "High", testType: /blocked|refused|not allowed|negative/i.test(`${r.title} ${r.expected}`) ? "Negative" : "Positive", status: "Not Run",
+          reference: `typed ${new Date().toISOString().slice(0, 10)} for company ${company}` })), TYPED_SHEET);
+        const { missing } = blocksFor(company, pastedCases.map((c) => c.steps.join(" ")).join(" "));
+        if (missing.length) line(`Not in this client's common steps yet: ${missing.join(", ")} — paste those blocks too, or the agent does its best guess and asks in the report.`);
+        if (pastedCases.length > 1) line(`${pastedCases.length} cases read as written: ${pastedCases.map((c) => c.id).join(", ")}. They run one after another in one browser; the first is shown here, all are in the report.`);
+      }
+      const made = pastedCases.length ? { case: pastedCases[0], source: "sheet" as const, note: "Kept exactly as you wrote it; the codes (S-PO …) are spelled out for the agent from this client's common steps." } : await caseFromText(text, { log: line });
       let c = made.case;
       // Home's "API" choice: the case is checked through the API, whatever words it used
       if (sp.get("layer") === "api" && c.layer !== "api" && made.source !== "sheet") {
@@ -191,7 +213,7 @@ export const handle: RouteHandler = async (ctx) => {
         line("Run through the API, as chosen on Home.");
       }
       if (!closed) out.send("case", { case: c, source: made.source, note: made.note });
-      const u = await understandCase(c, { compile: true, log: line });
+      const u = await understandCase(c, { compile: true, log: line, companyId: company });
       if (!closed) out.send("understanding", u);
       if (sp.get("dry") === "1") {
         if (!closed) out.send("done", { dry: true, caseId: c.id, sheet: c.sheet });
@@ -208,7 +230,7 @@ export const handle: RouteHandler = async (ctx) => {
         if (!closed) out.end();
         return true;
       }
-      const run = await runSheetCases([c], {
+      const run = await runSheetCases(pastedCases.length > 1 ? pastedCases : [c], {
         companyId: Number(sp.get("c")) || sheetProfile(c.sheet)?.companyId || 198678, sheet: c.sheet, headed: sp.get("headed") === "1",
         emit: (e) => {
           if (closed) return;
@@ -217,7 +239,7 @@ export const handle: RouteHandler = async (ctx) => {
         },
       });
       const result = run.cases[0];
-      const suggestions = await suggestEdgeCases(c, line);
+      const suggestions = pastedCases.length ? [] : await suggestEdgeCases(c, line);
       if (!closed) out.send("suggestions", { cases: suggestions });
       if (!closed) out.send("done", { runId: run.id, caseId: c.id, sheet: c.sheet, status: result?.status, why: result?.why, report: `/api/sheets/report?run=${run.id}`, export: `/api/sheets/export?run=${run.id}&format=xlsx` });
     } catch (err) {

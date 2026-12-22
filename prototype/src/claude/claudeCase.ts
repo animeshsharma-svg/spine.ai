@@ -14,10 +14,12 @@
  * Switch off with SPINE_EXECUTOR=builtin; when Claude Code is not installed or not signed in, the built-in runner runs.
  */
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { commonStepsPrompt, saveFastWay } from "../checks/commonSteps.js";
+import { extractRecordings, saveRecording } from "./recordings.js";
 import { chromium, type Browser } from "playwright-core";
 import type { SheetCase } from "../checks/sheetCases.js";
 import { correctionWords } from "./stepCorrections.js";
@@ -28,6 +30,8 @@ const RCA = resolve(PROTO, "..");
 const PROJECT = process.env.SPINE_AGENTS_PROJECT ?? RCA;
 const CHROME = process.env.SPINE_CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const SCHEMA = join(RCA, "agents", "headless", "case-result.schema.json");
+/** the one file runs may upload when a form wants a document (22 Dec: "supporting docs are required, how will u attach?") */
+const TEST_DOC = join(PROTO, "data", "fixtures", "test-docs", "Test-Supporting-Document.pdf");
 const EVID = join(PROTO, "data", "evidence");
 
 let ready: { ok: boolean; why: string } | null = null;
@@ -103,29 +107,91 @@ function vendorFor(company: number): { vendorCompany: number; vendorName: string
   } catch { return null; }
 }
 
-/** spine's own eye on the same Chrome: the newest real page's screen, about once a second */
-async function watchScreen(endpoint: string, frame: (b64: string) => void): Promise<() => Promise<void>> {
+/**
+ * TAKE CONTROL of the agent's browser (21 Dec 2026, Aanya: "give take control button here as well").
+ * Taking control writes a hold file; the browser tools' PreToolUse hook waits while it exists, so the agent pauses
+ * before its next browser action. The tester's clicks, scrolls and keys (on the live pictures, in fractions of the
+ * picture) go straight into the same Chrome over CDP. Handing back removes the file: the hook then refuses that one
+ * call with "the tester changed the page — snapshot first", and the agent carries on from the page as it was left.
+ */
+const agentLive: { caseId: string; holdFile: string; held: boolean; since: number; heldMs: number; browser: Browser | null; say: ((l: string) => void) | null } =
+  { caseId: "", holdFile: "", held: false, since: 0, heldMs: 0, browser: null, say: null };
+export function agentControlState(): { live: string | null; held: boolean } {
+  return { live: agentLive.caseId || null, held: !!agentLive.caseId && agentLive.held };
+}
+export function setAgentHold(held: boolean): { ok: boolean; held: boolean; error?: string } {
+  if (!agentLive.caseId || !agentLive.holdFile) return { ok: false, held: false, error: "No agent case is running, so there is nothing to take control of." };
+  if (held === agentLive.held) return { ok: true, held };
+  if (held) {
+    writeFileSync(agentLive.holdFile, String(Date.now()));
+    Object.assign(agentLive, { held: true, since: Date.now() });
+    agentLive.say?.("» You have the browser. I pause before my next browser step; hand it back when you're done.");
+  } else {
+    rmSync(agentLive.holdFile, { force: true });
+    agentLive.heldMs += Date.now() - agentLive.since;
+    agentLive.held = false;
+    agentLive.say?.("» You handed the browser back. Carrying on from the page as you left it.");
+  }
+  return { ok: true, held };
+}
+const isVendorUrl = (u: string) => /^https?:\/\/quotes\./.test(u);
+function livePages(browser: Browser) {
+  const pages = browser.contexts().flatMap((c) => c.pages()).filter((p) => !p.isClosed() && /^https?:/.test(p.url()));
+  const buyer = [...pages].reverse().find((p) => !isVendorUrl(p.url()));
+  const vendor = [...pages].reverse().find((p) => isVendorUrl(p.url()));
+  return { buyer, vendor };
+}
+export type AgentInput = { t: "click" | "wheel" | "key" | "type" | "nav"; pane?: "side"; fx?: number; fy?: number; count?: number; dx?: number; dy?: number; key?: string; text?: string; to?: "back" | "forward" | "reload" };
+/** what the tester does while holding the browser, done in the agent's real Chrome */
+export async function agentInput(events: AgentInput[]): Promise<{ ok: boolean; error?: string }> {
+  if (!agentLive.held || !agentLive.browser) return { ok: false, error: "Take control first." };
+  const { buyer, vendor } = livePages(agentLive.browser);
+  for (const e of events.slice(0, 200)) {
+    const page = e.pane === "side" ? vendor : (buyer ?? vendor);
+    if (!page) continue;
+    try {
+      const [w, h] = await page.evaluate(() => [innerWidth, innerHeight]);
+      const x = Math.max(0, Math.min(1, Number(e.fx) || 0)) * w, y = Math.max(0, Math.min(1, Number(e.fy) || 0)) * h;
+      if (e.t === "click") await page.mouse.click(x, y, { clickCount: Math.min(3, Math.max(1, Number(e.count) || 1)) });
+      else if (e.t === "wheel") { await page.mouse.move(x, y); await page.mouse.wheel(Number(e.dx) || 0, Number(e.dy) || 0); }
+      else if (e.t === "key" && e.key) await page.keyboard.press(String(e.key));
+      else if (e.t === "type" && e.text) await page.keyboard.type(String(e.text));
+      else if (e.t === "nav") await (e.to === "back" ? page.goBack({ timeout: 15_000 }) : e.to === "forward" ? page.goForward({ timeout: 15_000 }) : page.reload({ timeout: 30_000 }));
+    } catch (err) { return { ok: false, error: (err as Error).message.slice(0, 160) }; }
+  }
+  return { ok: true };
+}
+
+/**
+ * spine's own eye on the same Chrome, about once a second: the buyer's newest page as the main picture and the vendor
+ * portal's tab (quotes.ag-ri.in) as a second one beside it (21 Dec: "open buyer and vendor portal side by side").
+ * A tab that cannot be pictured this tick (a background tab mid-load) keeps its last picture.
+ */
+async function watchScreen(endpoint: string, frame: (b64: string, pane?: "side") => void): Promise<() => Promise<void>> {
   let browser: Browser | null = null;
   let on = true, busy = false;
   try { browser = await chromium.connectOverCDP(endpoint, { timeout: 15_000 }); } catch { return async () => { /* no live view */ }; }
+  agentLive.browser = browser;
   const loop = async () => {
     while (on) {
-      await sleep(900);
+      await sleep(agentLive.held ? 350 : 900);
       if (busy || !browser) continue;
       busy = true;
       try {
-        const pages = browser.contexts().flatMap((c) => c.pages()).filter((p) => !p.isClosed());
-        const page = [...pages].reverse().find((p) => /^https?:/.test(p.url())) ?? pages[pages.length - 1];
-        if (page) {
-          const buf = await page.screenshot({ type: "jpeg", quality: 55, timeout: 4_000 });
-          frame(buf.toString("base64"));
+        const { buyer, vendor } = livePages(browser);
+        const main = buyer ?? vendor;
+        if (main) {
+          try { frame((await main.screenshot({ type: "jpeg", quality: 55, timeout: 4_000 })).toString("base64")); } catch { /* next tick */ }
+        }
+        if (buyer && vendor) {
+          try { frame((await vendor.screenshot({ type: "jpeg", quality: 55, timeout: 2_500 })).toString("base64"), "side"); } catch { /* keeps its last picture */ }
         }
       } catch { /* a page mid-navigation: next tick */ }
       busy = false;
     }
   };
   void loop();
-  return async () => { on = false; try { await browser?.close(); } catch { /* the CDP link only */ } };
+  return async () => { on = false; if (agentLive.browser === browser) agentLive.browser = null; try { await browser?.close(); } catch { /* the CDP link only */ } };
 }
 
 function caseText(c: SheetCase, companyId: number): string {
@@ -134,7 +200,8 @@ function caseText(c: SheetCase, companyId: number): string {
   const line = (k: string, v: unknown) => (v && String(v).trim() && !/^(none|-)$/i.test(String(v).trim()) ? `${k}: ${String(v).trim()}\n` : "");
   return [line("Case", c.id), line("Title", c.title), line("Module", c.module), line("Scenario", c.scenario), line("Role", c.role), line("Portal", c.portal),
     line("Pre-conditions", c.preconditions), line("Configs needed", c.configs), line("Test data", c.testData), `Test steps:\n${steps}\n`,
-    line("Expected result", c.expected), line("Reference", c.reference), fix ? `\n${fix}\n` : ""].join("");
+    line("Expected result", c.expected), line("Reference", c.reference), fix ? `\n${fix}\n` : "",
+    commonStepsPrompt(companyId, `${c.title} ${steps} ${c.expected} ${c.preconditions}`)].join("");
 }
 
 /** the company's own buyer site when it is not cpanel (procol-ui-tests/.plans/company-sites.json, e.g. KFIN's preview frontend) */
@@ -142,6 +209,25 @@ function site(company: number): string {
   try {
     const u = JSON.parse(readFileSync(join(RCA, "procol-ui-tests", ".plans", "company-sites.json"), "utf8"))?.[String(company)]?.appUrl;
     return u ? `\nSite: this company is tested on ${String(u).replace(/\/$/, "")} (not cpanel.ag-ri.in) — open every buyer page there; browser_signin puts the sign-in on that site too.` : "";
+  } catch { return ""; }
+}
+
+/**
+ * What the earlier cases of this run found, from their saved results (21 Dec: "it takes too much time for even 1
+ * testcase" — case 006 spent 30 of its 94 turns grepping old stream logs for the PO numbers earlier cases had made).
+ */
+function earlierResults(out: string, caseId: string): string {
+  try {
+    const files = readdirSync(out).filter((f) => f.endsWith(".stream.jsonl") && !f.startsWith(`${caseId.replace(/[^\w.-]/g, "_")}-`))
+      .map((f) => ({ f, t: statSync(join(out, f)).mtimeMs })).sort((a, b) => b.t - a.t).slice(0, 8);
+    const lines: string[] = [];
+    for (const { f } of files) {
+      const raw = readFileSync(join(out, f), "utf8").trimEnd();
+      const last = raw.slice(raw.lastIndexOf("\n") + 1);
+      const r = JSON.parse(last)?.structured_output;
+      if (r?.case_id && r?.actual) lines.push(`- ${r.case_id} (${r.status}): ${String(r.actual).replace(/\s+/g, " ").slice(0, 400)}`);
+    }
+    return lines.length ? `\nEARLIER CASES OF THIS RUN (newest first) — the records they made or used are named here; use these instead of searching for them:\n${lines.join("\n")}\n` : "";
   } catch { return ""; }
 }
 
@@ -160,8 +246,14 @@ Method: the procol-qa and procol-setup skills (.claude/skills in this project).$
 5. Do the Test Steps exactly as written, in order, on the portal the case names. Never replace a written step by another step or a request; if only requests were possible for a screen step, the status is at best "Couldn't Tell".
 6. Judge from the case's Expected Result (the PRD), never from the code. A suspected bug gets a control run first.
 7. Approvals only by the record's own item_uuid. Never touch records this run did not make.
-HOW YOU TALK — the tester watches your words live, like a colleague narrating. Before every action write ONE short plain-English sentence with Procol's own screen words: what you are about to do and why ("Opening Purchase Requisitions to find an open PR line."). After every check write one sentence saying what you saw ("The PR shows 2 line items, both Open."). When you are stuck, say exactly where and why ("Stuck on step 4: there is no 'Details' on the line — checking the ⋮ menu next."). Never name tools, code or JSON in these sentences.
+ATTACHMENTS: when a form needs a document (Supporting Document, attachment, upload), click its upload control so the file chooser opens, then browser_file_upload with ${TEST_DOC} — a test PDF made for this. Never upload anything else from this computer.
+HOW YOU TALK — the tester watches your words live, like a colleague narrating. Once your plan is shown, START EVERY SENTENCE WITH THE NUMBER OF THE PLAN STEP it belongs to, in square brackets — "[3] Setting Status to Approved." — so the plan ticks off on the tester's screen as you go. Before every action write ONE short plain-English sentence with Procol's own screen words: what you are about to do and why ("Opening Purchase Requisitions to find an open PR line."). After every check write one sentence saying what you saw ("The PR shows 2 line items, both Open."). When you are stuck, say exactly where and why ("Stuck on step 4: there is no 'Details' on the line — checking the ⋮ menu next."). Never name tools, code or JSON in these sentences.
 8. Nobody answers during the run. When the case leaves a choice open (which record, which vendor, which value), take the most sensible one yourself, say which in "actual", and put the question in "questions". Use "Not Run" only when no safe choice exists.
+SPEED — the tester waits for every turn, so spend as few as you can:
+- Never search or read old run logs, evidence or .stream.jsonl files; what earlier cases found is in the case message. Look records up with procol db_select (one query that gets everything you need, not one per field).
+- Read the skills once, only the part you need. All tools are already loaded.
+- Fill a form's fields with ONE browser_fill_form call, not a click and type per field. Use browser_snapshot only when you need the page's refs.
+- Spine already shows the screen live: call browser_take_screenshot only at a check of the Expected Result (the evidence), never to look around.
 Your final answer is ONLY the JSON object of the result schema — no other words.`;
 }
 
@@ -176,6 +268,21 @@ function toolLine(name: string, input: any): string | null {
   return null;
 }
 
+/** 22 Dec: CT-6 saved six named evidence pictures and the report showed none — pick up this case's pictures. */
+function caseShots(out: string, caseId: string, since: number): Array<{ file: string; caption: string }> {
+  const pre = `${caseId.replace(/[^\w.-]/g, "_")}-`;
+  try {
+    return readdirSync(out).filter((f) => f.startsWith(pre) && /\.(png|jpe?g)$/i.test(f))
+      .map((f) => ({ f, t: statSync(join(out, f)).mtimeMs })).filter((x) => x.t >= since - 1000).sort((a, b) => a.t - b.t)
+      .map(({ f }) => {
+        const rest = f.slice(pre.length).replace(/\.(png|jpe?g)$/i, "");
+        const m = rest.match(/^step-?(\d+)-?(.*)$/i);
+        const words = (m ? m[2] : rest).replace(/[-_]+/g, " ").trim();
+        return { file: join(out, f), caption: m ? `Step ${m[1]}${words ? ` — ${words}` : ""}` : words || f };
+      });
+  } catch { return []; }
+}
+
 export interface AgentCaseResult {
   status: Verdict; why: string; ms: number;
   steps: Array<{ n: number; words: string; outcome: "done" | "failed" | "not reached" | "checked"; detail?: string }>;
@@ -184,14 +291,16 @@ export interface AgentCaseResult {
   sessionId?: string; turns?: number;
   /** what only a person can answer — listed together in the run report (unattended runs, 19 Dec 2026) */
   questions?: string[];
+  /** the evidence pictures the agent saved for this case (<case>-stepN-what.png in the run's agent folder) */
+  shots?: Array<{ file: string; caption: string }>;
 }
 
 /**
  * Run one case with the agent. line(text) = a line for the page ("» …" = the agent's own words, shown as written);
  * frame(b64) = a live picture; setStop(fn) gives the runner a way to stop it.
  */
-export async function runCaseWithAgent(c: SheetCase, o: { companyId: number; visible?: boolean; run?: string; timeoutMin?: number; model?: string; browserKey?: string; onPlan?: (steps: string[]) => void },
-  line: (l: string) => void, frame: (b64: string) => void, setStop: (fn: () => void) => void): Promise<AgentCaseResult> {
+export async function runCaseWithAgent(c: SheetCase, o: { companyId: number; visible?: boolean; run?: string; timeoutMin?: number; model?: string; browserKey?: string; onPlan?: (steps: string[]) => void; onStep?: (n: number, end?: boolean) => void },
+  line: (l: string) => void, frame: (b64: string, pane?: "side") => void, setStop: (fn: () => void) => void): Promise<AgentCaseResult> {
   const t0 = Date.now();
   const d = new Date();
   const run = o.run ?? `spine-${String(d.getDate()).padStart(2, "0")}${String(d.getMonth() + 1).padStart(2, "0")}`;
@@ -204,7 +313,7 @@ export async function runCaseWithAgent(c: SheetCase, o: { companyId: number; vis
   const planFlag = join(out, `.plan-${c.id.replace(/[^\w.-]/g, "_")}-${t0}`);
   const mcp = {
     mcpServers: {
-      procol: { ...all.procol, env: { ...(all.procol?.env ?? {}), SPINE_PLAN_FLAG: planFlag } }, spine: all.spine,
+      procol: { ...all.procol, env: { ...(all.procol?.env ?? {}), SPINE_PLAN_FLAG: planFlag, SPINE_CDP: chrome.endpoint, SPINE_RUN: run } }, spine: all.spine,
       browser: { command: all.browser?.command ?? all["browser-headless"]?.command, args: ["--cdp-endpoint", chrome.endpoint, "--caps", "storage", "--output-dir", join(out, "browser")] },
     },
   };
@@ -212,24 +321,44 @@ export async function runCaseWithAgent(c: SheetCase, o: { companyId: number; vis
   // THE PLAN COMES FIRST, enforced (21 Dec 2026: asked in words, the agent still clicked first): every browser tool is
   // refused until spine has seen the "PLAN:" message (it writes planFlag then), so the tester always sees the plan
   // before the first click
-  const hookSettings = JSON.stringify({ hooks: { PreToolUse: [{ matcher: "mcp__browser__.*", hooks: [{ type: "command", command: `test -f '${planFlag}' || { n=$(cat '${planFlag}.n' 2>/dev/null || echo 0); n=$((n+1)); echo $n > '${planFlag}.n'; [ $n -gt 3 ] && exit 0; echo 'Locked: call the procol show_plan tool first with your plan (one string per screen step: portal, screen, record). A plan in your thinking or in text does not count. The browser unlocks as soon as show_plan is called. Do not work around the browser with scripts.' >&2; exit 2; }` }] }] } });
+  let lastStep = 0, timedOut = false;
+  /** the agent's own sentences, with the plan step each belongs to — kept so a case cut off still shows what it did */
+  const said: Array<{ n: number; text: string }> = [];
+  let planNow: string[] = [];
+  const holdFile = `${planFlag}.hold`;
+  Object.assign(agentLive, { caseId: c.id, holdFile, held: false, since: 0, heldMs: 0, say: line });
+  const holdCheck = `if [ -f '${holdFile}' ]; then while [ -f '${holdFile}' ]; do sleep 1; done; echo 'The tester took control of the browser and has handed it back. The page may have changed: take a browser_snapshot first, then carry on from where it is. Say in "actual" which steps the tester did by hand.' >&2; exit 2; fi; `;
+  const hookSettings = JSON.stringify({ hooks: { PreToolUse: [{ matcher: "mcp__browser__.*", hooks: [{ type: "command", timeout: 7200, command: holdCheck + `test -f '${planFlag}' || { n=$(cat '${planFlag}.n' 2>/dev/null || echo 0); n=$((n+1)); echo $n > '${planFlag}.n'; [ $n -gt 3 ] && exit 0; echo 'Locked: call the procol show_plan tool first with your plan (one string per screen step: portal, screen, record). A plan in your thinking or in text does not count. The browser unlocks as soon as show_plan is called. Do not work around the browser with scripts.' >&2; exit 2; }` }] }] } });
   const mcpFile = join(chrome.dir, "mcp.json");
   writeFileSync(mcpFile, JSON.stringify(mcp), { mode: 0o600 });
-  const args = ["-p", `Run this Procol test case now and return the result JSON.\n\n${caseText(c, o.companyId)}\nBEFORE YOUR FIRST BROWSER STEP (after any look-ups), call the procol show_plan tool with every step you will do on screen, in order — the portal (Buyer / Vendor), the screen, the record (e.g. "Vendor portal: open Purchase Orders and open PO 6600000681"). The tester checks it live and may correct it. The browser tools stay locked until you call it; never replace the browser with scripts to get round it.`,
+  const args = ["-p", `Run this Procol test case now and return the result JSON.\n\n${caseText(c, o.companyId)}${earlierResults(out, c.id)}\nBEFORE YOUR FIRST BROWSER STEP (after any look-ups), call the procol show_plan tool with every step you will do on screen, in order — the portal (Buyer / Vendor), the screen, the record (e.g. "Vendor portal: open Purchase Orders and open PO 6600000681"). The tester checks it live and may correct it. The browser tools stay locked until you call it; never replace the browser with scripts to get round it.`,
     "--output-format", "stream-json", "--verbose", "--json-schema", readFileSync(SCHEMA, "utf8"), "--model", o.model ?? process.env.SPINE_AGENT_MODEL ?? "claude-opus-5-5",
-    "--max-turns", String(Number(process.env.SPINE_AGENT_MAX_TURNS) || 120), "--permission-mode", "dontAsk", "--allowedTools", "mcp__procol", "mcp__spine", "mcp__browser", "Read", "Grep", "Glob",
-    "--disallowedTools", "Bash", "Write", "Edit", "NotebookEdit", "WebFetch", "WebSearch", "--mcp-config", mcpFile, "--strict-mcp-config",
+    "--max-turns", String(Number(process.env.SPINE_AGENT_MAX_TURNS) || (/COMMON STEPS/.test(caseText(c, o.companyId)) ? 220 : 120)), "--permission-mode", "dontAsk", "--allowedTools", "mcp__procol", "mcp__spine", "mcp__browser", "Read", "Grep", "Glob",
+    "--disallowedTools", "Bash", "Write", "Edit", "NotebookEdit", "WebFetch", "WebSearch", `Read(/${EVID}/**/*.stream.jsonl)`,
+    ...(process.env.SPINE_AGENT_EFFORT ? ["--effort", process.env.SPINE_AGENT_EFFORT] : []), "--mcp-config", mcpFile, "--strict-mcp-config",
     "--append-system-prompt", rules(o.companyId, run, !!o.visible, reused), "--add-dir", RCA, "--settings", hookSettings];
   const env = { ...process.env };
   delete env.ANTHROPIC_API_KEY; delete env.ANTHROPIC_AUTH_TOKEN; // the Claude plan, never API billing
   // a request that gets no answer (the Mac slept, the network dropped) is tried again after 3 minutes, not the CLI's
   // default 10 — which is also when the watchdog gave up, so the retry never came (19–20 Dec GMMCO: 25 cases lost)
   env.API_TIMEOUT_MS = env.API_TIMEOUT_MS ?? "180000";
+  // every tool's schema up front: the agent spent 3–5 turns a case on ToolSearch before it could click (21 Dec)
+  env.ENABLE_TOOL_SEARCH = env.ENABLE_TOOL_SEARCH ?? "false";
   const child = spawn("claude", args, { cwd: PROJECT, env, stdio: ["ignore", "pipe", "pipe"] });
   let stopped = false;
   const stopAll = () => { stopped = true; try { child.kill("SIGTERM"); } catch { /* gone */ } };
   setStop(stopAll);
-  const killer = setTimeout(() => { line(`» Stopping: the case took longer than ${o.timeoutMin ?? 25} minutes.`); stopAll(); }, (o.timeoutMin ?? 25) * 60_000);
+  // the time limit does not count the minutes the tester held the browser; while held, a line every minute keeps
+  // the watchdog from taking the pause for a frozen case
+  // 22 Dec: CT-2 (two POs, three IRs) was stopped at 25 min one step from the end; common-step cases get 45
+  const limitMin = o.timeoutMin ?? (/COMMON STEPS/.test(caseText(c, o.companyId)) ? 45 : 25);
+  const limitMs = limitMin * 60_000;
+  let heldTick = 0;
+  const killer = setInterval(() => {
+    if (agentLive.caseId === c.id && agentLive.held) { if (++heldTick % 4 === 0) line("» Paused: you have the browser."); return; }
+    const heldMs = agentLive.caseId === c.id ? agentLive.heldMs : 0;
+    if (Date.now() - t0 - heldMs > limitMs) { clearInterval(killer); timedOut = true; line(`» Stopping: the case took longer than ${limitMin} minutes.`); stopAll(); }
+  }, 15_000);
   let pending = "", last: any = null, err = "";
   const stream: string[] = [];
   child.stdout.on("data", (b) => {
@@ -245,11 +374,16 @@ export async function runCaseWithAgent(c: SheetCase, o: { companyId: number; vis
         if (blk.type === "text" && /(^|\n)\s*[#*]*\s*(my |the |here'?s my )?plan\b[^\n]*:?/i.test(blk.text ?? "") && (blk.text.match(/^\s*\d+[.)]\s+/gm) ?? []).length >= 2) {
           // the agent's plan: shown as a list beside the case's written steps, where the tester can correct it
           const steps = blk.text.split("\n").map((x: string) => x.trim()).filter((x: string) => /^\d+[.)]\s+/.test(x)).map((x: string) => x.replace(/^\d+[.)]\s+/, "").replace(/\*\*/g, "").slice(0, 300));
-          if (steps.length) { try { writeFileSync(planFlag, "seen"); } catch { /* the hook keeps asking */ } o.onPlan?.(steps); line(`» My plan: ${steps.length} steps (shown beside the case — correct them if they are wrong).`); }
-        } else if (blk.type === "text" && blk.text?.trim() && !blk.text.trim().startsWith("{")) for (const s of blk.text.trim().split("\n").map((x: string) => x.trim()).filter(Boolean).slice(0, 3)) line(`» ${s.slice(0, 240)}`);
+          if (steps.length) { try { writeFileSync(planFlag, "seen"); } catch { /* the hook keeps asking */ } planNow = steps; o.onPlan?.(steps); line(`» My plan: ${steps.length} steps (shown beside the case — correct them if they are wrong).`); }
+        } else if (blk.type === "text" && blk.text?.trim() && !blk.text.trim().startsWith("{")) for (const s of blk.text.trim().split("\n").map((x: string) => x.trim()).filter(Boolean).slice(0, 3)) {
+          // "[3] Opening PO A…" = working on plan step 3: the plan box ticks off the steps before it (22 Dec)
+          const m = s.match(/^\[(\d{1,2})\]\s*(.*)$/);
+          if (m) { lastStep = Math.max(lastStep, Number(m[1])); o.onStep?.(Number(m[1])); said.push({ n: Number(m[1]), text: m[2] }); line(`» Step ${m[1]} · ${m[2].slice(0, 230)}`); }
+          else { said.push({ n: lastStep, text: s }); line(`» ${s.slice(0, 240)}`); }
+        }
         else if (blk.type === "tool_use" && /show_plan$/.test(blk.name) && Array.isArray(blk.input?.steps)) {
           const steps = blk.input.steps.map((x: unknown) => String(x).replace(/^\d+[.)]\s*/, "").slice(0, 300)).filter(Boolean);
-          if (steps.length) { o.onPlan?.(steps); line(`» My plan: ${steps.length} steps (shown beside the case — correct them if they are wrong).`); }
+          if (steps.length) { planNow = steps; o.onPlan?.(steps); line(`» My plan: ${steps.length} steps (shown beside the case — correct them if they are wrong).`); }
         }
         else if (blk.type === "tool_use") { const t = toolLine(blk.name, blk.input); if (t) line(t); }
       }
@@ -257,7 +391,8 @@ export async function runCaseWithAgent(c: SheetCase, o: { companyId: number; vis
   });
   child.stderr.on("data", (b) => { err += b; });
   await new Promise<void>((res) => child.on("close", () => res()));
-  clearTimeout(killer);
+  clearInterval(killer);
+  if (agentLive.caseId === c.id) { try { rmSync(holdFile, { force: true }); } catch { /* gone */ } Object.assign(agentLive, { caseId: "", holdFile: "", held: false, say: null }); }
   await stopWatching();
   try { rmSync(planFlag, { force: true }); rmSync(`${planFlag}.n`, { force: true }); } catch { /* gone */ }
   // a shared Chrome stays for the next case — unless this one ended without a result (frozen / stopped: start clean)
@@ -266,6 +401,13 @@ export async function runCaseWithAgent(c: SheetCase, o: { companyId: number; vis
   else if (o.browserKey) closeAgentBrowser(o.browserKey);
   else closeChrome(chrome);
   try { writeFileSync(join(out, `${c.id.replace(/[^\w.-]/g, "_")}-${Date.now()}.stream.jsonl`), stream.join("\n")); } catch { /* best effort */ }
+  // the common-step blocks done by hand in this case become recordings the next run replays without the AI (22 Dec)
+  try {
+    for (const r of extractRecordings(stream, o.companyId, `run ${run} ${c.id}`)) {
+      saveRecording(r);
+      line(`» Recorded ${r.block} (${r.steps.length} steps) — the next run replays it in seconds.`);
+    }
+  } catch { /* a recording is a bonus */ }
 
   const res = last?.structured_output ?? (() => { const m = String(last?.result ?? "").match(/\{[\s\S]*\}/); try { return m ? JSON.parse(m[0]) : null; } catch { return null; } })();
   const ms = Date.now() - t0;
@@ -277,6 +419,18 @@ export async function runCaseWithAgent(c: SheetCase, o: { companyId: number; vis
       : /authenticate|OAuth|log ?in/i.test(text) ? "The agent could not sign in on this computer, so the case did not run (start spine from a terminal where `claude auth status` is signed in)."
       : last?.subtype === "error_max_turns" ? `The agent used all its ${last?.num_turns ?? "allowed"} moves before it finished, so there is no verdict. This is the automation's limit, not a bug in Procol.`
       : `The case ended without a result (${String(last?.result ?? err ?? "no answer").replace(/\s+/g, " ").slice(0, 200)}).`;
+    // 22 Dec ("not runnn???? i saw everyything runn"): a case cut off by the time limit or a stop keeps what it did —
+    // the plan steps it got through, each with the agent's own words — and is "Couldn't tell", never "Not run"
+    if (said.length) {
+      const words = (n: number) => said.filter((x) => x.n === n).map((x) => x.text).join(" ").replace(/\s+/g, " ").slice(0, 900);
+      const plan = planNow.length ? planNow : [];
+      const steps: AgentCaseResult["steps"] = plan.length
+        ? plan.map((p, i) => ({ n: i + 1, words: p, outcome: (i + 1 < lastStep ? "done" : i + 1 === lastStep ? "failed" : "not reached") as AgentCaseResult["steps"][number]["outcome"], detail: words(i + 1) || undefined }))
+        : [{ n: 1, words: "What it did before it was stopped", outcome: "failed", detail: said.slice(-15).map((x) => x.text).join(" · ").slice(0, 1500) }];
+      const cut = timedOut ? `It was stopped by the ${limitMin}-minute case limit` : stopped ? "It was stopped" : "It ended without a verdict";
+      const at = lastStep && plan.length ? ` on plan step ${lastStep} of ${plan.length}` : "";
+      return { status: "Couldn't tell", why: `${cut}${at}, so there is no verdict — what it did up to there is in the steps. Last: ${said[said.length - 1].text.slice(0, 240)}`, ms, steps, shots: caseShots(out, c.id, t0) };
+    }
     return { status: stopped ? "Not run" : "Couldn't tell", why, ms, steps: [] };
   }
   const status = VERDICT[res.status] ?? "Couldn't tell";
@@ -285,8 +439,13 @@ export async function runCaseWithAgent(c: SheetCase, o: { companyId: number; vis
     outcome: (s.how === "skipped" ? "not reached" : s.ok ? (/check/i.test(String(s.step)) ? "checked" : "done") : "failed") as AgentCaseResult["steps"][number]["outcome"],
     detail: [s.did && s.did !== s.step ? `Did: ${s.did}` : "", s.saw ? `Saw: ${s.saw}` : ""].filter(Boolean).join(" · ") || undefined,
   }));
+  // what the agent learned about the client's common steps: next run does the block its fastest way (22 Dec)
+  if (Array.isArray(res.learned)) for (const l of res.learned) {
+    if (l?.block && Array.isArray(l.how) && saveFastWay(o.companyId, String(l.block), l.how.map(String), `run ${run} ${c.id}`)) line(`» Saved the fast way for ${String(l.block).toUpperCase()} — the next run does it straight away.`);
+  }
   const b = Array.isArray(res.bugs) && res.bugs[0];
   const why = [String(res.actual ?? "").trim(), res.questions?.length ? `Question for a person: ${res.questions.join(" ")}` : ""].filter(Boolean).join(" ");
+  if (lastStep) o.onStep?.(lastStep, true);
   line(`» ${status === "Pass" ? "Done — it passed." : `Done — ${status.toLowerCase()}.`} ${String(res.actual ?? "").slice(0, 200)}`);
   return {
     status, why: why || "The agent gave no words.", ms, steps,
@@ -294,5 +453,6 @@ export async function runCaseWithAgent(c: SheetCase, o: { companyId: number; vis
     settings: Array.isArray(res.settings_switched) ? res.settings_switched.map((x: any) => ({ key: String(x.key), from: x.from, to: x.to })) : undefined,
     sessionId: last?.session_id, turns: last?.num_turns,
     questions: Array.isArray(res.questions) ? res.questions.map((q: unknown) => String(q).trim()).filter(Boolean) : undefined,
+    shots: caseShots(out, c.id, t0),
   };
 }

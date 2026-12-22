@@ -20,6 +20,17 @@
     return el;
   }
 
+  // 22 Dec ("keep ticking the steps u have done"): the agent starts each sentence with its plan step ("[3] …"),
+  // so steps before the one it is on are done; at the end, everything up to its last step is done
+  function ticked(plan, L) {
+    const at = Number(L.planAt) || 0;
+    return `<ol class="plan-ticks">${plan.map((s, i) => {
+      const n = i + 1;
+      const st = !at ? "" : n < at || (L.planEnd && n <= at) ? "done" : n === at && !L.planEnd ? "now" : "";
+      return `<li class="${st}">${st === "done" ? `<span class="plan-tick">✓</span>` : st === "now" ? `<span class="plan-spin"></span>` : ""}${esc(s)}</li>`;
+    }).join("")}</ol>`;
+  }
+
   function html(L) {
     const written = L.written || [], plan = L.plan || [];
     const list = (a) => `<ol>${a.map((s) => `<li>${esc(s)}</li>`).join("")}</ol>`;
@@ -36,7 +47,7 @@
         <button class="plan-btn" id="plan-correct">Correct the steps</button></div>
       <div class="plan-cols">
         <div><h4>Steps in the sheet</h4>${written.length ? list(written) : `<p class="plan-sub">No written steps.</p>`}</div>
-        <div><h4>My plan</h4>${plan.length ? list(plan) : `<p class="plan-wait"><span class="plan-spin"></span>Writing the plan — it shows here before the first click.</p>`}</div>
+        <div><h4>My plan${plan.length && L.planAt ? ` <span class="plan-count">${L.planEnd ? Math.min(L.planAt, plan.length) : Math.max(0, L.planAt - 1)} of ${plan.length} done</span>` : ""}</h4>${plan.length ? ticked(plan, L) : `<p class="plan-wait"><span class="plan-spin"></span>Writing the plan — it shows here before the first click.</p>`}</div>
       </div>${P.msg ? `<div class="plan-foot"><span class="plan-msg ok">${esc(P.msg)}</span></div>` : ""}`;
   }
 
@@ -48,7 +59,7 @@
     el.hidden = !show;
     if (!show) return;
     // repaint only when something changed, and never while the tester is typing
-    const shape = JSON.stringify([L.caseId, L.written, L.plan, L.restarting, P.edit, P.msg, P.saving]);
+    const shape = JSON.stringify([L.caseId, L.written, L.plan, L.planAt, L.planEnd, L.restarting, P.edit, P.msg, P.saving]);
     if (shape === P.shape && el.innerHTML) return;
     if (P.edit && el.contains(document.activeElement) && el.innerHTML) return;
     P.shape = shape;

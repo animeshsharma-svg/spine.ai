@@ -739,9 +739,15 @@ const server = createServer(async (req, res) => {
         return {
           id: s.id,
           ts: s.startedAt,
-          request: `test sheet: ${s.sheet} (${s.total} cases)`,
+          // 22 Dec ("it doesnt show the run that happened today"): it did, as "typed-cases (1 cases)" — name the cases
+          request: (() => {
+            const cs = full?.cases ?? [];
+            const named = cs.slice(0, 3).map((x: any) => `${x.id}${cs.length === 1 && x.title ? ` · ${x.title}` : ""}`).join(", ");
+            return cs.length ? `${named}${cs.length > 3 ? ` +${cs.length - 3} more` : ""}${s.sheet === "typed-cases" ? "" : ` — sheet ${s.sheet}`}` : `test sheet: ${s.sheet} (${s.total} cases)`;
+          })(),
           companyName: full?.companyId != null ? String(full.companyId) : null,
-          headline: c.Fail ? `${c.Fail} of ${s.total} cases failed` : null,
+          headline: c.Fail ? `${c.Fail} of ${s.total} cases failed`
+            : s.total === 1 && full?.cases[0] ? `${full.cases[0].status}: ${String(full.cases[0].why ?? "").replace(/\s+/g, " ").slice(0, 140)}` : null,
           passed: c.Pass ?? 0,
           failed: c.Fail ?? 0,
           inconclusive: inc,

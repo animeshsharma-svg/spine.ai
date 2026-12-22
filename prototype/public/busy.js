@@ -44,6 +44,8 @@
     [/done with its steps|tell me what to do next/i, () => ({ what: "Done — waiting for you", why: "Nothing is running. The browser stays open on this screen for your next instruction." })],
     [/stopping|writing up|writing the report/i, () => ({ what: "Wrapping up", why: "Saving what the run got to and writing the report — a few seconds." })],
     [/finishing/i, () => ({ what: "Finishing", why: "Last checks and the report — a few seconds." })],
+    // 22 Dec: the agent engine's own wait (sheets.js run panel), not the old compiler's "turning the case into steps"
+    [/agent is getting ready/i, () => ({ what: "Getting ready", why: "The agent looks up the records it needs and signs in, then shows its plan in the box below. The picture appears with the first page, usually in 1–2 minutes." })],
     [/^thinking/i, () => ({ what: "Thinking", why: "The AI reads your message and decides whether to answer or run it — a few seconds." })],
     [/against the api/i, () => ({ what: "Calling Procol's API", why: "Each call goes to Procol's UAT server and waits for its answer — about a second each, more for creates." })],
     [/running \d+ steps? in the browser/i, () => ({ what: "Running in the browser", why: "The browser signs in to Procol first (about a minute), then goes step by step." })],
@@ -150,7 +152,7 @@
       } else if (lastSheets.length) {
         // a regression / sheet run between cases: the next case is being turned into steps
         const s = lastSheets[0];
-        server = { what: `Regression run — preparing case ${Math.min(s.done + 1, s.total)} of ${s.total}`, why: "The AI turns the next case into browser steps (20–60 s the first time, instant when saved), then the browser signs in.", since: Date.now() - (s.minutes || 0) * 60_000, who: s.sheet };
+        server = { what: `Regression run — preparing case ${Math.min(s.done + 1, s.total)} of ${s.total}`, why: "The agent signs in, looks up what the case needs and shows its plan, then works through it — the plan ticks off on the Test sheets page.", since: Date.now() - (s.minutes || 0) * 60_000, who: s.sheet };
       } else server = null;
       if (server && lastSheets.length && run) server.who = `${lastSheets[0].sheet} · ${lastSheets[0].done}/${lastSheets[0].total} cases done`;
     } catch {

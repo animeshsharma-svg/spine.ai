@@ -21,22 +21,23 @@
       <div class="sht-cols"><div><b>Test steps</b><ol>${c.steps.map((x) => `<li>${esc(x)}</li>`).join("")}</ol></div><div><b>Expected result</b><p class="sht-exp">${esc(c.expected)}</p></div></div></div>`;
   }
   function undCard(u) {
-    return `<div class="sht-uc"><div class="sht-cchead"><b>What the platform understood</b>${u.canRunHere ? `<span class="pill ok">can run here</span>` : `<span class="pill bad">cannot run here</span>`}${u.coverage ? `<span class="pill ${u.coverage === "full" ? "ok" : u.coverage === "partial" ? "warn" : "bad"}">steps cover: ${esc(u.coverage)}</span>` : ""}</div>
+    return `<div class="sht-uc"><div class="sht-cchead"><b>What the platform understood</b>${u.canRunHere ? `<span class="pill ok">can run here</span>` : `<span class="pill bad">cannot run here</span>`}${u.coverage && u.engine !== "agent" ? `<span class="pill ${u.coverage === "full" ? "ok" : u.coverage === "partial" ? "warn" : "bad"}">steps cover: ${esc(u.coverage)}</span>` : ""}</div>
       <div class="sht-grid"><div class="sht-f"><b>Goal</b><span>${esc(u.goal)}</span></div><div class="sht-f"><b>Who acts</b><span>${esc(u.actor)}</span></div><div class="sht-f"><b>Where</b><span>${esc(u.where.join(" · "))}</span></div><div class="sht-f"><b>Starts from</b><span>${esc(u.startState)}</span></div>
       <div class="sht-f"><b>Company settings</b><span>${u.configs.length ? esc(u.configs.map((x) => `${x.key} = ${JSON.stringify(x.value)}${x.why ? ` — ${x.why}` : ""}`).join("; ")) : u.configPhrase ? esc(`looked up from the pre-condition: "${u.configPhrase}"`) : "none"}</span></div><div class="sht-f"><b>Kind</b><span>${esc(u.kind.join(", "))}</span></div></div>
       <div class="sht-cols"><div><b>Checks it will make</b><ol class="sht-checks">${u.checks.map((k) => `<li><span class="pill idle">${esc(k.how)}</span> ${esc(k.what)}</li>`).join("")}</ol></div>
-      <div>${u.plannedSteps?.length ? `<b>How it will run (${u.plannedSteps.length} steps)</b><ol class="sht-steps">${u.plannedSteps.map((x) => `<li><code>${esc(x)}</code></li>`).join("")}</ol>` : ""}${u.gaps?.length ? `<p class="sht-hint"><b>Not covered by any step:</b> ${esc(u.gaps.join("; "))}</p>` : ""}${u.whyNot ? `<p class="sht-msg bad">${esc(u.whyNot)}</p>` : ""}</div></div></div>`;
+      <div>${u.engine === "agent" ? `<b>How it will run</b><p class="sht-hint">The agent does all ${u.plannedSteps?.length || ""} written steps, on both portals where the steps say so. Its own plan appears in the plan box on this page before the browser starts, beside "Correct the steps".</p>` : u.plannedSteps?.length ? `<b>How it will run (${u.plannedSteps.length} steps)</b><ol class="sht-steps">${u.plannedSteps.map((x) => `<li><code>${esc(x)}</code></li>`).join("")}</ol>` : ""}${u.gaps?.length ? `<p class="sht-hint"><b>Not covered by any step:</b> ${esc(u.gaps.join("; "))}</p>` : ""}${u.whyNot ? `<p class="sht-msg bad">${esc(u.whyNot)}</p>` : ""}</div></div></div>`;
   }
   function runCard(r) {
     if (!r) return "";
     const d = r.done;
     return `<div class="sht-uc"><div class="sht-cchead"><b>${d ? "The run" : "Running it now"}</b>${d ? `<span class="pill ${PILL[d.status] || "idle"}">${esc(d.status)}</span>` : `<span class="pill warn">live</span>`}</div>
-      <div class="sht-runbody"><div class="sht-live">${r.frame ? `<img class="sht-frame" src="data:image/jpeg;base64,${r.frame}" alt="The browser the run is driving">` : `<p class="sht-hint">The browser picture appears here while a browser case runs; an API case shows its requests below.</p><div data-busy-live></div>`}
+      <div class="sht-runbody"><div class="sht-live">${r.frame && r.side ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><figure style="margin:0"><figcaption class="sht-muted" style="margin-bottom:4px">Buyer</figcaption><img class="sht-frame" src="data:image/jpeg;base64,${r.frame}" alt="The buyer's browser" style="width:100%"></figure><figure style="margin:0"><figcaption class="sht-muted" style="margin-bottom:4px">${esc(r.sideLabel || "Vendor portal")}</figcaption><img class="sht-frame-side" src="data:image/jpeg;base64,${r.side}" alt="The vendor portal's browser" style="width:100%"></figure></div>` : r.frame ? `<img class="sht-frame" src="data:image/jpeg;base64,${r.frame}" alt="The browser the run is driving">` : `<p class="sht-hint">The browser picture appears here while a browser case runs; an API case shows its requests below.</p><div data-busy-live></div>`}
         ${r.lines.length && !d ? `<ul class="sht-lines">${r.lines.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>` : ""}</div>
       <div>${d ? `<p class="why"><b>${esc(d.why)}</b></p>${d.steps?.length ? `<ol class="sht-did">${d.steps.map((s) => `<li class="${esc(s.outcome)}">${esc(s.words)}${s.outcome === "failed" && s.detail ? `<em>${esc(s.detail)}</em>` : ""}</li>`).join("")}</ol>` : ""}${d.bug ? `<div class="sht-bug"><b>Bug row</b> · ${esc(d.bug.severity)}<div>${esc(d.bug.title)}</div><small>${esc(d.bug.whatHappened)}</small>${d.bug.appSaid ? `<small>The app said: “${esc(d.bug.appSaid)}”</small>` : ""}</div>` : ""}` : `<p class="sht-hint">${esc(r.current?.title || "")}</p>`}</div></div></div>`;
   }
   function endCard(e) {
     if (!e || e.dry) return "";
+    if (e.saved) return `<div class="sht-uc"><div class="sht-cchead"><span class="pill ok">Saved</span><b>${e.saved.blocks.length} common steps for this client</b><span class="sht-hint" style="flex-basis:auto">Now paste the cases that name them (e.g. "S-PO.").</span></div><ol class="sht-sugg">${e.saved.blocks.map((b) => `<li><div><b>${esc(b.code)}</b> ${esc(b.title)}<ol>${(b.steps || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ol></div></li>`).join("")}</ol></div>`;
     if (e.notRun) return `<div class="sht-uc"><div class="sht-cchead"><span class="pill idle">Not run</span><b>${esc(e.notRun)}</b></div></div>`;
     return `<div class="sht-filters">${e.report ? `<a class="btn primary" href="${esc(e.report)}" target="_blank" rel="noopener">Open the report (screenshots, the bug row)</a><a class="btn" href="${esc(e.export)}">Download the results sheet</a>` : ""}<a class="btn" href="#/sheets">All typed cases</a></div>`;
   }
@@ -46,7 +47,7 @@
   }
   function render(g) {
     if (!g) return "";
-    return `<div class="sht-singleout">${g.lines?.length && g.live && !g.run ? `<ul class="sht-lines">${g.lines.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>` : ""}${g.case ? caseCard(g.case, g.source, g.note) : ""}${g.und ? undCard(g.und) : ""}${runCard(g.run)}${endCard(g.end)}${g.sugg?.length ? suggCard(g.sugg) : g.end && !g.end.dry && !g.end.notRun ? `<p class="sht-hint">No extra cases were suggested.</p>` : ""}${g.error ? `<p class="sht-msg bad">${esc(g.error)}</p>` : ""}</div>`;
+    return `<div class="sht-singleout">${g.lines?.length && g.live && !g.run ? `<ul class="sht-lines">${g.lines.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>` : ""}${g.case ? caseCard(g.case, g.source, g.note) : ""}${g.und ? undCard(g.und) : ""}${runCard(g.run)}${endCard(g.end)}${g.sugg?.length ? suggCard(g.sugg) : g.end && !g.end.dry && !g.end.notRun && !g.end.saved && !g.end.multi ? `<p class="sht-hint">No extra cases were suggested.</p>` : ""}${g.error ? `<p class="sht-msg bad">${esc(g.error)}</p>` : ""}</div>`;
   }
   function wire(el, g, opts = {}) {
     el.querySelectorAll(".sht-sugg-add").forEach((b) =>
@@ -72,7 +73,7 @@
     es.addEventListener("case", (ev) => { const d = JSON.parse(ev.data); g.case = d.case; g.source = d.source; g.note = d.note; tell(); });
     es.addEventListener("understanding", (ev) => { g.und = JSON.parse(ev.data); tell(); });
     es.addEventListener("case-start", (ev) => { g.run = { current: JSON.parse(ev.data), lines: [], frame: null, done: null }; tell(); });
-    es.addEventListener("frame", (ev) => { const d = JSON.parse(ev.data); if (!g.run) g.run = { current: null, lines: [], frame: null, done: null }; g.run.frame = d.frame; const img = document.querySelector(".sht-frame"); if (img) img.src = `data:image/jpeg;base64,${d.frame}`; else tell(); });
+    es.addEventListener("frame", (ev) => { const d = JSON.parse(ev.data); if (!g.run) g.run = { current: null, lines: [], frame: null, done: null }; if (d.pane === "side") { const first = !g.run.side; g.run.side = d.frame; g.run.sideLabel = d.label || g.run.sideLabel; const si = document.querySelector(".sht-frame-side"); if (si && !first) si.src = `data:image/jpeg;base64,${d.frame}`; else tell(); return; } g.run.frame = d.frame; const img = document.querySelector(".sht-frame"); if (img) img.src = `data:image/jpeg;base64,${d.frame}`; else tell(); });
     es.addEventListener("case-done", (ev) => { const d = JSON.parse(ev.data); if (!g.run) g.run = { current: null, lines: [], frame: null, done: null }; g.run.done = d.result; tell(); });
     es.addEventListener("suggestions", (ev) => { g.sugg = JSON.parse(ev.data).cases || []; tell(); });
     es.addEventListener("done", (ev) => { g.end = JSON.parse(ev.data); g.live = false; es.close(); tell(); });
@@ -88,15 +89,20 @@
   const HEADINGS = /\b(expected( result)?|pre-?conditions?|test steps|steps|test data|actual result)\s*[:\-]/i;
   const NUMBERED = /(^|\n)\s*\d+[.)]\s+\S/;
   const CHECK = /\b(check|verify|expect(ed|s)?|should|must|assert|make sure|confirm|is (shown|visible|listed|refused|rejected|accepted|not (shown|offered|allowed)))\b/i;
+  // a client's common steps ("S-PO: create a test PO") and cases written against them ("CT-2: … Expected: … Pass: …"), 22 Dec
+  const CLIENT_BLOCK = /(^|\n)\s*S-[A-Z0-9]+\s*:/;
+  const CLIENT_CASE = /(^|\n)\s*[A-Z]{1,6}-\d+[A-Za-z]?\s*[:.]\s*\S/;
+  const looksLikeClientCases = (t) => CLIENT_BLOCK.test(t) || (CLIENT_CASE.test(t) && /\b(expected|pass)\s*:/i.test(t));
   const looksLikeCase = (text) => {
     const t = String(text || "");
-    return HEADINGS.test(t) || (NUMBERED.test(t) && CHECK.test(t)) || CHECK.test(t);
+    return looksLikeClientCases(t) || HEADINGS.test(t) || (NUMBERED.test(t) && CHECK.test(t)) || CHECK.test(t);
   };
   /** Words that read as a FEATURE / PRD / FLOW to derive the permutations from, not one case and not a journey. */
   const looksLikeDerivation = (text) => {
     // a bare case id (RCA-AWD-019, SRC-RJB-003, UI-PUB-004): show the case, never run the id as a journey
     if (/^[A-Z]{2,5}-[A-Z0-9]{1,8}-\d{1,4}[A-Z]?$/i.test(String(text).trim())) return true;
     const t = String(text || "").trim();
+    if (looksLikeClientCases(t)) return false;
     if (/\b(prd|acceptance criteria|user stor(y|ies)|requirements?|feature:|scope:|overview:)\b/i.test(t)) return true;
     if (t.length > 900 || t.split(/\n\s*\n/).length >= 3) return true;
     const w = t.split(/\s+/);

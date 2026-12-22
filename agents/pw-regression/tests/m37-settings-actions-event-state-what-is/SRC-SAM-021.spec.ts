@@ -37,7 +37,7 @@ const PLAN = {
  ]
 };
 test.use({ trace: "on", video: "retain-on-failure" });
-test("SRC-SAM-021: Reschedule Event is not offered on a live RFQ where Vendor An and Vendor B have bid @needs-state @spine", async ({ page }) => {
+test("SRC-SAM-021: Reschedule Event is not offered on a live RFQ where Vendor A and Vendor B have bid @needs-state @spine", async ({ page }) => {
   // A setting the case needs: a plain spec run never switches it. Read it (read-only); at the needed value the
   // runner is told it is set, otherwise the spec is skipped with the setting named (never a silent fail).
   for (const st of PLAN.steps.filter((x: any) => x.step === "require_setting")) {

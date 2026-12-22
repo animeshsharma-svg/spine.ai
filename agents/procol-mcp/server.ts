@@ -128,6 +128,12 @@ const NEVER = [
 ] as const;
 
 const server = new McpServer({ name: "procol", version: "0.1.0" });
+// every tool's handler, so fast_replay can call approve_own & co. the way the agent did (22 Dec 2026)
+const HANDLERS = new Map<string, (a: any) => Promise<any>>();
+{
+  const reg = server.registerTool.bind(server) as any;
+  (server as any).registerTool = (name: string, cfg: any, cb: any) => { HANDLERS.set(name, cb); return reg(name, cfg, cb); };
+}
 
 server.registerTool("run_start", {
   description: "Start (or resume) a run: records the baseline ids — max event group, order, round, proposal and PO page record id — BEFORE the first write. Only records above it can be changed by the other tools. Call once per run; calling again keeps the first baseline.",
@@ -490,6 +496,37 @@ server.registerTool("ledger_read", {
   const latest = new Map<string, any>(); for (const x of all) latest.set(x.case_id, x);
   const count = (k: string) => [...latest.values()].reduce((m: any, x: any) => ((m[x[k] ?? "-"] = (m[x[k] ?? "-"] ?? 0) + 1), m), {});
   return text({ cases: latest.size, by_status: count("status"), by_cause: count("cause"), entries: rows.slice(-(last ?? 200)) });
+});
+
+// ── recorded common steps (prototype/src/claude/recordings.ts, 22 Dec 2026) ──
+server.registerTool("block_mark", {
+  description: "Mark where one of the client's common-step blocks (S-PO, S-IR …) starts and ends, so spine records it and the next run replays it in seconds without you. Call phase 'start' right before the block's first action and phase 'end' right after its last one, with ok: true only when the whole block worked.",
+  inputSchema: { block: z.string(), phase: z.enum(["start", "end"]), ok: z.boolean().optional() },
+}, async ({ block, phase, ok }) => {
+  if (phase === "end") return text(`${block.toUpperCase()} ended (${ok ? "ok — it is recorded for next time" : "not ok — not recorded"}).`);
+  const m = Number((await q(`select max(id) m from fx_responses`))[0]?.m ?? 0);
+  return text(`${block.toUpperCase()} started — mark ${m}.`);
+});
+
+server.registerTool("fast_replay", {
+  description: "Do one of the client's common-step blocks (S-PO, S-IR …) by replaying its recording on this run's browser — no AI between the steps, seconds instead of minutes. Call it inside block_mark start / end. It answers JSON: ok true = the block is done (check its end state once); ok false = it stopped at a step — carry on by hand from there. `company`: the run's company.",
+  inputSchema: { block: z.string(), company: z.number() },
+}, async ({ block, company }) => {
+  const endpoint = process.env.SPINE_CDP;
+  if (!endpoint) return text({ ok: false, error: "no browser endpoint for this run", next: `Do ${block} by hand.` });
+  const { replayBlock } = await import(join(PROTO, "src/claude/recordings.ts"));
+  const r = await replayBlock(company, block, {
+    q, enc: (n: number) => encodeProcolId(n), dec, endpoint,
+    holdFile: process.env.SPINE_PLAN_FLAG ? `${process.env.SPINE_PLAN_FLAG}.hold` : undefined,
+    callTool: async (name: string, input: Record<string, unknown>) => {
+      const h = HANDLERS.get(name);
+      if (!h) return { text: `no tool ${name}`, isError: true };
+      // the replayed call belongs to THIS run (its baseline decides what is ours), not the recording's
+      const out = await h(process.env.SPINE_RUN && "run" in input ? { ...input, run: process.env.SPINE_RUN } : input);
+      return { text: (out?.content ?? []).map((c: any) => c.text ?? "").join("\n"), isError: !!out?.isError };
+    },
+  });
+  return text(r);
 });
 
 await server.connect(new StdioServerTransport());

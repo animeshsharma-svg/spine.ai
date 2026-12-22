@@ -106,8 +106,8 @@ def case(prefix, module, scenario, title, steps, expected, *, role="Buyer", port
     _counters[prefix] = _counters.get(prefix, 0) + 1
     cid = f"{prefix}-{_counters[prefix]:03d}"
     import re as _re0
-    title = _re0.sub(r"\b([Aa]) (?=[aeiouAEIOU]|eRFX)", lambda m: m.group(1) + "n ", cap(title))
-    scenario = _re0.sub(r"\b([Aa]) (?=[aeiouAEIOU]|eRFX)", lambda m: m.group(1) + "n ", scenario)
+    title = _re0.sub(r"(?<!Vendor )(?<!Vendors )\b([Aa]) (?=[aeiouAEIOU]|eRFX)", lambda m: m.group(1) + "n ", cap(title))
+    scenario = _re0.sub(r"(?<!Vendor )(?<!Vendors )\b([Aa]) (?=[aeiouAEIOU]|eRFX)", lambda m: m.group(1) + "n ", scenario)
     flat = []
     for s in steps:
         if isinstance(s, (list, tuple)):

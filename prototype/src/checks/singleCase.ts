@@ -15,6 +15,8 @@
  *
  * The run itself is the sheet runner (sheetRunner.ts): one case, same verdict rules, same report.
  */
+import { agentEngine } from "../claude/claudeCase.js";
+import { previewSteps } from "./commonSteps.js";
 import { storedTextPlan, textPlanIsFresh } from "./compiledUiText.js";
 import { chat } from "../ai/llm.js";
 import { compileTestCase } from "../agents/planner.js";
@@ -147,6 +149,8 @@ export interface Understanding {
   plannedSteps?: string[];
   coverage?: "full" | "partial" | "none";
   gaps?: string[];
+  /** "agent": the Claude agent runs the written steps as they are (its own plan shows before the browser starts) */
+  engine?: "agent" | "compiler";
 }
 
 const SCREEN_WORDS: Array<[RegExp, string]> = [
@@ -177,7 +181,7 @@ function kindOf(c: SheetCase): string[] {
 }
 
 /** What the platform understood, before anything runs. With `compile`, the UI compiler is asked how it would run it (cached). */
-export async function understandCase(c: SheetCase, opts: { compile?: boolean; log?: (l: string) => void } = {}): Promise<Understanding> {
+export async function understandCase(c: SheetCase, opts: { compile?: boolean; log?: (l: string) => void; companyId?: number } = {}): Promise<Understanding> {
   const sp = c.layer === "ui" ? sheetPrep(c) : null;
   const listed = parseConfigs(c.configs);
   const phrase = listed.length ? undefined : companySetting(c.preconditions) ?? undefined;
@@ -200,6 +204,13 @@ export async function understandCase(c: SheetCase, opts: { compile?: boolean; lo
   } else if (/\b(email|mailbox|sms|whatsapp|mobile app)\b/i.test(`${c.portal} ${c.steps.join(" ")}`)) {
     u.canRunHere = false;
     u.whyNot = "It needs a mailbox, phone or the mobile app, which the run cannot read.";
+  }
+  // 21 Dec ("not covered in any step?"): browser cases run through the agent with every written step, so the old
+  // compiler's preview (fewer steps, "not covered", even "Not run") described a run that never happens
+  if (c.layer === "ui" && agentEngine().ok) {
+    u.engine = "agent";
+    u.plannedSteps = opts.companyId ? previewSteps(opts.companyId, c.steps) : c.steps;
+    return u;
   }
   if (opts.compile && c.layer === "ui" && u.canRunHere) {
     try {

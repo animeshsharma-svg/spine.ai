@@ -162,7 +162,7 @@ export function activeSheetRun(): string | null {
  * The run panel got pictures only over the SSE of the tab that pressed Run, so a reload or a second tab showed
  * nothing. /api/sheets/live hands these to any Test sheets page, which then draws both side by side.
  */
-export const sheetLive: { caseId: string; frame: string | null; side: string | null; sideLabel: string; sideState: string; at: number; sheet?: string; companyId?: number; written?: string[]; plan?: string[]; restarting?: boolean } = { caseId: "", frame: null, side: null, sideLabel: "", sideState: "", at: 0 };
+export const sheetLive: { caseId: string; frame: string | null; side: string | null; sideLabel: string; sideState: string; at: number; sheet?: string; companyId?: number; written?: string[]; plan?: string[]; restarting?: boolean; planAt?: number; planEnd?: boolean } = { caseId: "", frame: null, side: null, sideLabel: "", sideState: "", at: 0 };
 /** "Correct the steps" on the run screen (21 Dec 2026): stop the case running now and start it again with the corrected steps */
 let restartHook: ((caseId: string) => boolean) | null = null;
 export function restartLiveCase(caseId: string): boolean { return restartHook?.(caseId) ?? false; }
@@ -484,13 +484,18 @@ export async function runSheetCases(cases: SheetCase[], opts: { companyId: numbe
   // screen still sends pictures)
   let lastLife = Date.now();
   opts = { ...opts, emit: (e: SheetEvent) => {
-    if (e.type === "case-start") { liveCase = e.id; Object.assign(sheetLive, { plan: [], written: [], restarting: false }); }
+    if (e.type === "case-start") { liveCase = e.id; Object.assign(sheetLive, { plan: [], written: [], restarting: false, planAt: 0, planEnd: false }); }
     if (e.type !== "frame" && e.type !== "spot") lastLife = Date.now();
     // the agent's pictures reach the shared live view too, so a run nobody's tab started (Continue, a restart) is watchable
     if (e.type === "frame" && e.frame && !(e as { pane?: string }).pane) {
       if (sheetLive.caseId !== liveCase) Object.assign(sheetLive, { caseId: liveCase, frame: null, side: null, sideLabel: "", sideState: "" });
       sheetLive.frame = e.frame;
       sheetLive.at = Date.now();
+    }
+    // the vendor portal's picture beside the buyer's (the agent's second tab, 21 Dec)
+    if (e.type === "frame" && e.frame && (e as { pane?: string }).pane === "side") {
+      if (sheetLive.caseId !== liveCase) Object.assign(sheetLive, { caseId: liveCase, frame: null, side: null, sideLabel: "", sideState: "" });
+      Object.assign(sheetLive, { side: e.frame, sideLabel: (e as { label?: string }).label ?? "Vendor portal" });
     }
     if (e.type === "tester" && !e.ask?.answered && e.ask?.question) asked.set(e.id, [...(asked.get(e.id) ?? []), String(e.ask.question).replace(/\s+/g, " ").trim()]);
     emitOut(e);
@@ -690,8 +695,10 @@ export async function runSheetCases(cases: SheetCase[], opts: { companyId: numbe
         // live and narrates each step; otherwise the built-in runner (16 Dec 2026)
         const viaAgent = async (x: SheetCase): Promise<SheetRunCase> => {
           let a: Awaited<ReturnType<typeof runCaseWithAgent>>;
-          Object.assign(sheetLive, { caseId: x.id, sheet: x.sheet, companyId: opts.companyId, written: [...(x.steps ?? [])], plan: [], restarting: false });
-          try { a = await runCaseWithAgent(x, { companyId: opts.companyId, visible: !!opts.headed, browserKey, onPlan: (p) => { if (sheetLive.caseId === x.id) sheetLive.plan = p; } }, line, (f) => opts.emit({ type: "frame", frame: f }), (s) => (stopChild = s)); }
+          Object.assign(sheetLive, { caseId: x.id, sheet: x.sheet, companyId: opts.companyId, written: [...(x.steps ?? [])], plan: [], restarting: false, planAt: 0, planEnd: false });
+          // 22 Dec ("if i can see it on my platform then why another browser is opening here?"): the platform's live pane is
+          // the view; a Chrome window on the Mac only when SPINE_AGENT_WINDOW=1, whatever "headed" the page sent
+          try { a = await runCaseWithAgent(x, { companyId: opts.companyId, visible: process.env.SPINE_AGENT_WINDOW === "1", browserKey, onPlan: (p) => { if (sheetLive.caseId === x.id) Object.assign(sheetLive, { plan: p, planAt: 0, planEnd: false }); }, onStep: (n, end) => { if (sheetLive.caseId === x.id) Object.assign(sheetLive, { planAt: n, planEnd: !!end }); } }, line, (f, pane) => opts.emit(pane ? { type: "frame", frame: f, pane: "side", label: "Vendor portal" } as any : { type: "frame", frame: f }), (s) => (stopChild = s)); }
           catch (e) {
             // the agent's browser could not start: the built-in runner takes the case, so the run never stops on it
             line(`» The live browser could not start (${mask((e as Error).message).slice(0, 120)}), so this case runs on the built-in runner.`);
@@ -702,6 +709,7 @@ export async function runSheetCases(cases: SheetCase[], opts: { companyId: numbe
           if (a.bug) rr.bug = { ...a.bug, shots: [] };
           if (a.settings?.length) rr.settings = a.settings;
           if (a.questions?.length) rr.questions = a.questions;
+          if (a.shots?.length) rr.shots = a.shots;
           return rr;
         };
         const runOne = () => watched(cc, () => runBare(), () => {

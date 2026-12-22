@@ -451,7 +451,7 @@
     else if (flowApi) o = { what: R.step || "Running the flow's API steps", why: /waiting for the bidding/i.test(R.step || "") ? "Procol only lets the buyer award once bidding has closed. The window is kept short (about a minute)." : "Each step is one Procol API call. No browser opens." };
     else if (srvNow && srvNow.since && !/preparing case/.test(srvNow.what)) o = apiRun(R) && /browser|compil|turning .* into|click/i.test(`${srvNow.what} ${srvNow.why || ""}`) ? { what: "Writing the API test", why: "The AI turns the case into Procol API requests and checks. No browser opens.", since: srvNow.since } : { what: srvNow.what, why: srvNow.why, since: srvNow.since };
     else if ((fresh || !R.cases.length) && apiRun(R)) o = { what: "Writing the API test", why: "The AI turns the case into Procol API requests and checks — 20–60 s the first time, instant when it was saved before. No browser opens.", since: R.caseSince || R.since };
-    else if (fresh || !R.cases.length) o = { what: "Turning the case into browser steps", why: "The AI reads the case and writes each click — 20–60 s the first time, instant when it was saved before. Then the browser signs in (about a minute).", since: R.caseSince || R.since };
+    else if (fresh || !R.cases.length) o = { what: "Getting the case ready", why: "The agent signs in and looks up what the case needs, then shows its plan — usually 1–2 minutes.", since: R.caseSince || R.since };
     else o = { what: R.step || "Running the steps", why: window.Busy ? Busy.explain(R.step || "").why : "" };
     return window.Busy ? Busy.html(o) : `<p class="rg-muted">${h(o.what)}</p>`;
   }
