@@ -137,6 +137,9 @@ TIME BOX: about ${Number(process.env.SPINE_CASE_TIMEOUT_MIN) || 25} minutes for 
 8. WHEN YOU ARE STUCK, ASK SPINE BEFORE YOU GIVE UP — the goal is a finished execution, not an early "Blocked":
    - can't find a control or the way to a screen → spine_understand_case / spine_route_case (spine's map of Procol's screens and the steps it knows), then try again;
    - the start state is missing or wrong (no live / closed RFQ, no quotes, no awarding proposal) → spine_build_state, or the procol tools spine uses;
+   - a record the case names is used up or in the wrong state (a leftover of an earlier run) → build a FRESH one and carry on with it: qa_prospect (a
+     vendor prospect with city + categories), qa_prospect → start_onboarding → vendor_signup → vendor_form (an onboarding with the form filled),
+     qa_team (read / create / save a "QA …" team; also to SEND a team save the product must refuse). Never stop on a leftover;
    - a setting is needed → config_search / config_explain / config_read, then config_switch (and config_restore after); if spine refuses the switch, run the rest of the case and say which setting it needs;
    - a step will not go through on screen → spine_run_case (spine's own runner does that case's steps), then continue from where it left the screen;
    - a vendor-side step → procol browser_signin for one of the company's vendors;
@@ -171,6 +174,9 @@ export interface AgentCaseResult {
 }
 export interface AgentTrace {
   actual: string; questions: string[]; model: string; turns?: number; minutes: number; sessionId?: string; rfxPo?: string;
+  /** when not a Pass, the agent's own cause: A start state · B missing step/tool · C second person · D screen read · E setting/workflow
+   *  · F environment · G tool bug · H judging doubt · T out of time / turns (set by spine). Argus's triage reads it. */
+  cause?: string;
   steps: Array<{ n: number; step: string; did: string; saw: string; ok: boolean; skipped?: boolean }>;
 }
 
@@ -210,7 +216,9 @@ export async function runCaseWithAgent(c: SheetCase, o: { companyId: number; vis
   let stopped = false;
   const stopAll = () => { stopped = true; try { child.kill("SIGTERM"); } catch { /* gone */ } };
   setStop(stopAll);
-  const killer = setTimeout(() => { line(`» Stopping: the case took longer than ${o.timeoutMin ?? (Number(process.env.SPINE_CASE_TIMEOUT_MIN) || 25)} minutes.`); stopAll(); }, (o.timeoutMin ?? (Number(process.env.SPINE_CASE_TIMEOUT_MIN) || 25)) * 60_000);
+  const boxMin = o.timeoutMin ?? (Number(process.env.SPINE_CASE_TIMEOUT_MIN) || 25);
+  let timedOut = false, lastSaid = "";
+  const killer = setTimeout(() => { timedOut = true; line(`» Stopping: the case took longer than ${boxMin} minutes.`); try { child.kill("SIGTERM"); } catch { /* gone */ } }, boxMin * 60_000);
   let pending = "", last: any = null, err = "";
   const stream: string[] = [];
   child.stdout.on("data", (b) => {
@@ -223,7 +231,7 @@ export async function runCaseWithAgent(c: SheetCase, o: { companyId: number; vis
       if (ev.type === "result") { last = ev; continue; }
       if (ev.type !== "assistant") continue;
       for (const blk of ev.message?.content ?? []) {
-        if (blk.type === "text" && blk.text?.trim() && !blk.text.trim().startsWith("{")) for (const s of blk.text.trim().split("\n").map((x: string) => x.trim()).filter(Boolean).slice(0, 3)) line(`» ${s.slice(0, 240)}`);
+        if (blk.type === "text" && blk.text?.trim() && !blk.text.trim().startsWith("{")) for (const s of blk.text.trim().split("\n").map((x: string) => x.trim()).filter(Boolean).slice(0, 3)) { lastSaid = s.slice(0, 240); line(`» ${s.slice(0, 240)}`); }
         else if (blk.type === "tool_use") { const t = toolLine(blk.name, blk.input); if (t) line(t); }
       }
     }
@@ -243,8 +251,11 @@ export async function runCaseWithAgent(c: SheetCase, o: { companyId: number; vis
     const why = stopped ? "The run was stopped before this case finished."
       : LIMIT_RE.test(text) ? (switchToNextAccount(text) ? "The Claude account's limit was reached mid-case; spine moved to the next signed-in account, so run this case again." : "The agent's plan limit was reached and no other signed-in account is left, so the case did not finish.")
       : /authenticate|OAuth|log ?in/i.test(text) ? "The agent could not sign in on this computer, so the case did not run (start spine from a terminal where `claude auth status` is signed in)."
-      : `The case ended without a result (${String(last?.result ?? err ?? "no answer").replace(/\s+/g, " ").slice(0, 200)}).`;
-    return { status: stopped ? "Not run" : "Couldn't tell", why, ms, steps: [] };
+      : timedOut ? `The case ran out of its ${boxMin} minutes before it could give a verdict.${lastSaid ? ` It was at: ${lastSaid}` : ""}`
+      : /max_turns/.test(String(last?.subtype ?? "")) ? `The case used all its turns before it could give a verdict.${lastSaid ? ` It was at: ${lastSaid}` : ""}`
+      : `The case ended without a result (${String(last?.result || last?.subtype || err.replace(/Ignoring \d+ permissions\.allow entr[^\n]*\n?/g, "").trim() || "no answer").replace(/\s+/g, " ").slice(0, 200)}).${lastSaid ? ` It was at: ${lastSaid}` : ""}`;
+    // why it stopped, for Argus: T = out of time / turns (a platform matter), never a product verdict
+    return { status: stopped ? "Not run" : "Couldn't tell", why, ms, steps: [], trace: stopped ? undefined : { actual: why, questions: [], model: o.model ?? process.env.SPINE_AGENT_MODEL ?? "claude-opus-5-5", turns: last?.num_turns, minutes: Math.round(ms / 6000) / 10, sessionId: last?.session_id, steps: [], cause: timedOut || /max_turns/.test(String(last?.subtype ?? "")) ? "T" : "G" } };
   }
   const status = VERDICT[res.status] ?? "Couldn't tell";
   const steps = (Array.isArray(res.steps) ? res.steps : []).map((s: any, i: number) => ({
@@ -264,6 +275,7 @@ export async function runCaseWithAgent(c: SheetCase, o: { companyId: number; vis
       actual: String(res.actual ?? "").trim(), questions: Array.isArray(res.questions) ? res.questions.map((q: unknown) => String(q)).filter(Boolean) : [],
       model: o.model ?? process.env.SPINE_AGENT_MODEL ?? "claude-opus-5-5", turns: last?.num_turns, minutes: Math.round(ms / 6000) / 10, sessionId: last?.session_id,
       rfxPo: res.rfx_po ? String(res.rfx_po) : undefined,
+      cause: status === "Pass" ? undefined : (String(res.cause ?? "").trim().match(/^[A-H]/)?.[0]),
       steps: (Array.isArray(res.steps) ? res.steps : []).map((x: any, i: number) => ({ n: Number(x.n) || i + 1, step: String(x.step ?? ""), did: String(x.did ?? ""), saw: String(x.saw ?? ""), ok: !!x.ok, ...(x.how === "skipped" ? { skipped: true } : {}) })),
     },
   };

@@ -18,6 +18,22 @@
   must show the menu item.
 - "Extend Submission Time" and "Edit Evaluation Time" live in the event's Settings menu → the Increase Event Time window.
 
+## Start states: build a fresh one, never stop on a leftover (healing loop, 22 Dec)
+- **A record the case names is missing, used up, in the wrong state or has the wrong city / categories** (an earlier run
+  started its onboarding, rejected it, changed it): that is NOT a reason to stop. Build a fresh one and say in the result
+  which fresh record stood in for the named one.
+- **A vendor prospect (onboarding not started):** `qa_prospect` — a new `qa_…@example.com` vendor named "QA …", with the
+  city (the vendor's country comes from its city) and the "Deals in" category ids the case needs.
+- **An onboarding already started / a vendor who filled the form:** `qa_prospect` → `start_onboarding` (as a signed-in
+  buyer; if a team member's start answers 500, that is the product's known bug — start it as the super admin and say so) →
+  `vendor_signup` → `vendor_form` (mode `loop` fills and submits). Then do the case's own steps.
+- **A team:** `qa_team` reads, creates and saves teams whose name starts "QA " (procol_request refuses team changes).
+  Use it to SEND a team save the product must refuse and read its message, and to make a fresh team a case needs.
+  Put a changed team back when the check is done.
+- **"Log in as <a team member>":** `helper_signin`, then give the session file it returns to the browser's
+  set-storage-state tool and reopen the page. Screen steps of that person are never run as the main buyer.
+- **A bulk-upload file:** download the company's format on the screen, then `vendor_bulk_sheet` with that file's name.
+
 ## Always
 - Only events this run built (titles start "QA "); the company's existing vendors and users; vendors do NOT have to be QA vendors — any vendor the company already has is fine, and a missing QA vendor is never a reason to stop; never type an OTP, code or
   password; settings: switch, test, restore; approvals only by the record's own item_uuid.
@@ -27,6 +43,7 @@ Use these BEFORE giving up on a step spine's other tools cannot do. Each takes t
 - `helper_signin` — sign a second person in (team member, approver, admin) of an approved company, no SMS.
 - `can_act` — "can this person take action?" on an onboarding / a quote, per signed-in person (read-only).
 - `mail_search` / `mail_open` — the test mailbox: who got which mail, how many; open one; save an export sent by mail.
+- `qa_prospect` — START STATE: a fresh QA vendor prospect (city + categories). `qa_team` — read / create / save a "QA …" team.
 - `vendor_signup` — sign a QA vendor (qa_…@example.com, "QA …") up and in; its session file opens the vendor app.
 - `vendor_form` (opts | fill | submit | loop) / `vendor_form_read` — the vendor's onboarding form by request / field by field.
 - `start_onboarding` — start vendor onboarding from a template (title "QA …"). `vendor_bulk_sheet` — bulk-upload file.

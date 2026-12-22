@@ -5,6 +5,8 @@
 //   can_act            "can this person take action?" on an event response, per signed-in person (read-only)
 //   mail_search        the test mailbox: mails / count per person since a time (read-only)
 //   mail_open          one mail's text; with part, saves an attachment (e.g. an export sent by mail) into the run folder
+//   qa_prospect        START STATE: a fresh QA vendor prospect (Not Initiated) with chosen city + categories (22 Dec heal)
+//   qa_team            read / create / save a 'QA …' team (the write path procol_request refuses) (22 Dec heal)
 //   vendor_signup      sign a QA vendor (qa_…@example.com, name "QA …") up and in for an APPROVED company
 //   vendor_form        fill / submit a QA vendor's onboarding form by request (opts | fill | submit | loop)
 //   vendor_form_read   a vendor's saved onboarding form, field by field (read-only)
@@ -22,6 +24,8 @@ import { basename, join } from "node:path";
 type Helpers = {
   text: (v: unknown, max?: number) => any; fail: (m: string) => any; runDir: (run: string) => string;
   log: (run: string, kind: string, entry: object) => void; approved: () => Set<number>; proto: string;
+  /** the company's live buyer session (the server's own) and the read-only DB — for qa_prospect */
+  buyer?: (company: number) => Promise<any>; q?: (sql: string, params?: unknown[]) => Promise<any[]>;
 };
 
 const QA_EMAIL = /^qa_[a-z0-9_.-]+@example\.com$/i;
@@ -59,13 +63,17 @@ export function registerHelperTools(server: any, h: Helpers) {
   };
 
   server.registerTool("helper_signin", {
-    description: "Sign an existing user of an APPROVED company in WITHOUT an SMS (verify-only; phone + the company's UAT code read from the read-only DB, never shown). Leaves a header file in the run folder under `who`, used by can_act, vendor_form_read and start_onboarding. Use it for a second person (team member, approver, admin) — the buyer console itself is already signed in. Approved companies only.",
+    description: "Sign an existing user of an APPROVED company in WITHOUT an SMS (verify-only; phone + the company's UAT code read from the read-only DB, never shown). Use it for a second person (team member, approver, admin). It leaves (1) a header file under `who`, used by can_act, vendor_form_read and start_onboarding, and (2) a browser session file: pass the path it returns to the browser's set-storage-state tool and reopen the page, and every screen step (clicks, uploads, what is shown or hidden) runs AS that person. A case that says 'log in as <member>' is done this way — never run that person's screen steps as the main buyer.",
     inputSchema: { run: z.string(), who: z.string(), company: z.number(), user: z.number() },
   }, async ({ run, who, company, user }: any) => {
     if (!KEY.test(who)) return h.fail("who: letters, digits, - and _ only");
     if (!h.approved().has(company)) return h.fail(`company ${company} is not approved for runs`);
     const r = await runHelper(run, "node", [join(HELP, "session", "signin-db.mjs"), who, String(company), String(user)]);
-    if (r.code === 0) writeFileSync(join(h.runDir(run), `who-${who}.json`), JSON.stringify({ company, user, at: new Date().toISOString() }));
+    if (r.code === 0) {
+      writeFileSync(join(h.runDir(run), `who-${who}.json`), JSON.stringify({ company, user, at: new Date().toISOString() }));
+      // 22 Dec (ARG-06CDK): cases ran a screen step as the support admin because the agent did not know the next move
+      r.out = `${r.out.trim()}\nTO ACT ON SCREEN AS THIS PERSON: call the browser's set-storage-state tool with this file, then open the page again — ${join(h.runDir(run), `state-${who}.json`)}\n(Uploads, clicks and what the screen shows are then this person's. To go back, sign the main buyer in the same way or use procol browser_signin.)`;
+    }
     return done(run, "helper_signin", { who, company, user }, r);
   });
 
@@ -109,6 +117,66 @@ export function registerHelperTools(server: any, h: Helpers) {
     const r = await runHelper(run, TSX, [join(HELP, "vendor", "vendor.ts"), key, email, name], { TENANT: String(company), ...(skip_signup ? { SKIP_SIGNUP: "1" } : {}) }, 240);
     if (r.code === 0) writeFileSync(join(h.runDir(run), `who-${key}.json`), JSON.stringify({ company, vendor: email, at: new Date().toISOString() }));
     return done(run, "vendor_signup", { company, key, email }, r);
+  });
+
+  // 22 Dec, healing loop (root cause "fresh vendor prospect start state", 8 cases on Amity): a case that needs a prospect
+  // whose onboarding has NOT started found the named QA vendor used up by an earlier run and stopped. This makes a fresh one.
+  server.registerTool("qa_prospect", {
+    description: "START STATE: make a FRESH QA vendor prospect (onboarding 'Not Initiated') on an APPROVED company — use it whenever a case needs a prospect and the one it names is missing, already 'In Progress', rejected or has the wrong city / categories (a leftover of an earlier run is never a reason to stop). Sends the buyer's own Invite Vendor request. name must start 'QA ', email must be a NEW qa_…@example.com. city_id: `select id, name, country_id from cities where name ilike '…'` (the vendor's country comes from its city); category_ids ('Deals in'): `select id, name, ancestry from product_categories where company_id = <company> and name ilike '…'`. Returns the new vendor company's uuid — carry on with the case using this vendor, and say in the result that a fresh prospect stood in for the named one.",
+    inputSchema: { run: z.string(), company: z.number(), name: z.string(), email: z.string(), city_id: z.number().optional(), category_ids: z.array(z.number()).max(10).optional(), tax_type_country_mapping_id: z.number().optional(), address: z.string().optional() },
+  }, async ({ run, company, name, email, city_id, category_ids, tax_type_country_mapping_id, address }: any) => {
+    if (!h.buyer || !h.q) return h.fail("qa_prospect is not wired in this server");
+    if (!h.approved().has(company)) return h.fail(`company ${company} is not approved for runs`);
+    if (!QA_EMAIL.test(email) || !/^QA /.test(name)) return h.fail("only a name starting 'QA ' and a qa_…@example.com email");
+    try {
+      if ((await h.q(`select 1 from users where lower(email) = lower($1) limit 1`, [email])).length) return h.fail(`${email} is already used — pick a new qa_…@example.com (add the time, e.g. qa_vot_${Date.now().toString().slice(-6)}@example.com)`);
+      const cats: number[] = category_ids ?? [];
+      if (cats.length) {
+        const mine = await h.q(`select id from product_categories where id = any($1::int[]) and company_id = $2`, [cats, company]);
+        if (mine.length !== cats.length) return h.fail(`category ids ${cats.filter((c) => !mine.some((m: any) => Number(m.id) === c)).join(", ")} are not this company's categories`);
+      }
+      const body: any = { invite_type: "vendor_invite", firm_name: name, name: `${name} Contact`, email, category: "manufacturer", address: address || `${name} Street`, skip_vendor_onboarding: false,
+        ...(city_id ? { city_id } : {}), ...(cats.length ? { category_ids: cats } : {}), ...(tax_type_country_mapping_id ? { tax_type_country_mapping_id } : {}) };
+      const api = await h.buyer(company);
+      const r = await api.attempt("POST", "/invitations/send_invite", { body });
+      h.log(run, "helpers", { tool: "qa_prospect", args: { company, name, email, city_id, category_ids: cats }, code: r.ok ? 0 : 1, status: r.status });
+      if (!r.ok) return h.fail(`the invite was refused: HTTP ${r.status} ${r.errorCode ?? ""} ${r.errorMessage ?? ""}`.trim());
+      const co = r.data?.company ?? {};
+      return h.text({ created: true, vendor: name, email, vendor_company_uuid: co.uuid ?? null, vendor_company_id: co.id ?? null, onboarding: "Not Initiated (a prospect)", note: "Find it under Vendors > Prospects; sign it up with vendor_signup only when the case needs the vendor's side." });
+    } catch (e: any) { return h.fail(String(e?.message ?? e).slice(0, 300)); }
+  });
+
+  // 22 Dec, healing loop (root cause "team save write path missing"): procol_request refuses every change to teams, so a
+  // case that must SEND a team save (to read the product's refusal, or to set a QA team up) could not. Only "QA …" teams.
+  server.registerTool("qa_team", {
+    description: "Create or save a TEAM whose name starts 'QA ' on an APPROVED company — the write path for team cases (procol_request refuses team changes). action read = the team as saved; create = POST a new team; save = PATCH an existing QA team (also the way to SEND a save the product should refuse and read its message). body is sent as given, e.g. {name, team_type: 'vendor_management'|'purchase', product_category_uuids: [], buyer_hub_uuids: [], country_uuids: []} — add any field the case tests (e.g. country_ids). Before the first save of a team its saved state is kept in the run folder and returned: put a changed team back with another save when the check is done. Never a team that is not a QA team.",
+    inputSchema: { run: z.string(), company: z.number(), action: z.enum(["read", "create", "save"]), team_uuid: z.string().optional(), body: z.record(z.string(), z.any()).optional() },
+  }, async ({ run, company, action, team_uuid, body }: any) => {
+    if (!h.buyer) return h.fail("qa_team is not wired in this server");
+    if (!h.approved().has(company)) return h.fail(`company ${company} is not approved for runs`);
+    const isQa = (n: unknown) => /^qa[ _]/i.test(String(n ?? "").trim());
+    try {
+      const api = await h.buyer(company);
+      const say = (r: any) => ({ http: r.status, ok: !!r.ok, code: r.errorCode ?? null, message: r.errorMessage ?? null, data: r.ok ? r.data : undefined });
+      if (action === "create") {
+        if (!isQa(body?.name)) return h.fail("a new team's name must start 'QA '");
+        const r = await api.attempt("POST", "/teams", { body });
+        h.log(run, "helpers", { tool: "qa_team", args: { company, action, name: body.name }, code: r.ok ? 0 : 1, status: r.status });
+        return h.text(say(r), 6000);
+      }
+      if (!team_uuid || !UUIDISH.test(team_uuid)) return h.fail("team_uuid is needed (the id in the team's page address)");
+      const cur = await api.attempt("GET", `/teams/${encodeURIComponent(team_uuid)}`);
+      if (!cur.ok) return h.fail(`team not readable: HTTP ${cur.status} ${cur.errorMessage ?? ""}`);
+      const team = cur.data?.team ?? cur.data ?? {};
+      if (!isQa(team.name)) return h.fail(`"${String(team.name ?? "?").slice(0, 60)}" is not a QA team — only teams whose name starts 'QA ' may be changed`);
+      if (action === "read") return h.text(team, 8000);
+      if (body?.name !== undefined && !isQa(body.name)) return h.fail("a QA team keeps a name that starts 'QA '");
+      const before = join(h.runDir(run), `team-before-${team_uuid.replace(/[^A-Za-z0-9]/g, "_")}.json`);
+      if (!existsSync(before)) writeFileSync(before, JSON.stringify(team, null, 1));
+      const r = await api.attempt("PATCH", `/teams/${encodeURIComponent(team_uuid)}`, { body: { name: team.name, team_type: team.team_type, ...(body ?? {}) } });
+      h.log(run, "helpers", { tool: "qa_team", args: { company, action, team: team.name, keys: Object.keys(body ?? {}) }, code: r.ok ? 0 : 1, status: r.status });
+      return h.text({ ...say(r), team: team.name, saved_state_before_first_change: before, note: r.ok ? "The save went through — put the team back with another save when the check is done." : "The save was refused — nothing changed." }, 6000);
+    } catch (e: any) { return h.fail(String(e?.message ?? e).slice(0, 300)); }
   });
 
   server.registerTool("vendor_form", {
@@ -167,7 +235,7 @@ export function registerHelperTools(server: any, h: Helpers) {
     if (!fmt) return h.fail(`no format file "${name}" (looked in the run folder, the browser's download folder and Downloads, last 2 hours) — download it from Vendors > Bulk Upload first`);
     const rf = join(W, `bulk-rows-${Date.now()}.json`); writeFileSync(rf, JSON.stringify(rows));
     const out = join(W, basename(out_name.endsWith(".xlsx") ? out_name : `${out_name}.xlsx`));
-    return done(run, "vendor_bulk_sheet", { format_file, out }, await runHelper(run, "python3", ["-I", join(HELP, "vendor", "bulk-sheet.py"), fmt, rf, out, ...(sheet ? [sheet] : []), ...(header_row ? [String(header_row)] : [])], {}, 60));
+    return done(run, "vendor_bulk_sheet", { format_file, out }, await runHelper(run, "python3", [join(HELP, "vendor", "bulk-sheet.py"), fmt, rf, out, ...(sheet ? [sheet] : []), ...(header_row ? [String(header_row)] : [])], {}, 60));
   });
 
   server.registerTool("screen_snippet", {

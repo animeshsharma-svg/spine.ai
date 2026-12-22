@@ -14,7 +14,7 @@
 //   ledger_append    one line per case attempt (the watcher reads these)
 //   ledger_read      read the run ledger (optionally one case)
 //   perm_*           permission-module tools (permissions.ts): sign in as any user, keys held, QA role changes with undo, probes
-//   helper tools     (helpers.ts) helper_signin, can_act, mail_search, mail_open, vendor_signup, vendor_form, vendor_form_read,
+//   helper tools     (helpers.ts) qa_prospect, helper_signin, can_act, mail_search, mail_open, vendor_signup, vendor_form, vendor_form_read,
 //                    start_onboarding, vendor_bulk_sheet, screen_snippet — agents/recipes/helpers for agents with no shell
 // Nothing prints tokens. stdout is the MCP channel: every console.log is sent to stderr.
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -478,7 +478,7 @@ server.registerTool("ledger_read", {
 // form, start onboarding, bulk-upload sheet, screen snippets — the helpers of agents/recipes/helpers for agents with no shell ----
 {
   const { registerHelperTools } = await import("./helpers.ts");
-  registerHelperTools(server, { text, fail, runDir, log, approved: approvedCompanies, proto: PROTO });
+  registerHelperTools(server, { text, fail, runDir, log, approved: approvedCompanies, proto: PROTO, buyer, q });
 }
 
 await server.connect(new StdioServerTransport());

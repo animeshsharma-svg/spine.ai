@@ -8,11 +8,14 @@
  *                              must survive it.
  *   data/argus/events.jsonl    what Argus saw happen, newest last (runs ending, a run
  *                              going quiet, answers, briefs sent, fixes verified).
- *   docs/argus/inbox/ARG-*.md  briefs for Claude Code — written only when the tester
- *                              presses "Send to Claude Code". Never automatically.
+ *   docs/argus/inbox/ARG-*.md  briefs for Claude Code — written when the tester presses
+ *                              "Send to Claude Code", and (22 Dec, the healing loop) by itself
+ *                              for a PLATFORM gap the triage diagnosed in 2+ agent-run cases
+ *                              (autoHandOff below; ARGUS_AUTO_SEND=off keeps the button only).
+ *   data/argus/diagnoses.json  the triage's diagnoses (triage.ts / diagnoses.ts).
  *
- * Argus never edits code and never decides for the tester: it finds, groups, asks,
- * hands over, and checks that a fix held.
+ * Argus never edits code: it finds, groups, asks, hands over, and checks that a fix held.
+ * The tester's own answer on an issue always wins over the triage and over every rule.
  */
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { execFile } from "node:child_process";
@@ -20,6 +23,7 @@ import { join, relative, resolve } from "node:path";
 import { historyDirs, OWN_DATA, readAll, type Outcome } from "./sources.js";
 import { BUCKET_LABEL, fingerprint, group, normalise, repeats, stepLabel, type Bucket, type Issue } from "./patterns.js";
 import { slotState } from "../ui/browserSlot.js";
+import { pendingTriage, triage } from "./triage.js";
 
 const DIR = join(OWN_DATA, "argus");
 const DECISIONS = join(DIR, "decisions.json");
@@ -73,7 +77,7 @@ export interface ArgusIssue extends Issue {
 
 export interface ArgusEvent {
   at: string;
-  kind: "run" | "quiet" | "long" | "answer" | "brief" | "fix-ready" | "verified" | "came-back" | "start";
+  kind: "run" | "quiet" | "long" | "answer" | "brief" | "fix-ready" | "verified" | "came-back" | "start" | "triage";
   text: string;
   issue?: string;
   runId?: string;
@@ -168,8 +172,9 @@ export function sinceFix(issue: Issue, at: string, outcomes: Outcome[]): { passe
   let passed = 0;
   let again = 0;
   const fam = issue.family;
-  const steps = issue.checks ?? [issue.step];
-  const runLevel = !issue.checks && /^\(.*\)$/.test(issue.step);
+  // a root-cause issue (triage) has no one step: the fix held when the cases that hit it pass in a later run
+  const steps = issue.diagKey ? (issue.caseIds ?? []) : (issue.checks ?? [issue.step]);
+  const runLevel = !issue.diagKey && !issue.checks && /^\(.*\)$/.test(issue.step);
   for (const o of outcomes) {
     if (Date.parse(o.at) <= t) continue;
     const of = o.family === "api-check" ? "api" : o.family;
@@ -496,10 +501,16 @@ function whereInCode(issue: Issue): Promise<string[]> {
 
 const mdCell = (s: string) => s.replace(/\|/g, "\\|").replace(/\n/g, " ");
 
-export async function writeBrief(id: string): Promise<{ path: string; text: string }> {
+export async function writeBrief(id: string, opts: { auto?: boolean } = {}): Promise<{ path: string; text: string }> {
   const s = await snapshot(0);
   const i = s.issues.find((x) => x.id === id);
   if (!i) throw new Error(`no issue ${id}`);
+  const cameBack = readDecisions().issues[id]?.status === "came-back";
+  // a root-cause issue: what each case said, newest first (the cases share a cause, not words)
+  const said = i.diagKey
+    ? s.outcomes.filter((o) => !o.passed && fingerprint(o) === i.fp).sort((a, b) => (b.at || "").localeCompare(a.at || "")).slice(0, 12)
+        .map((o) => `- **${mdCell((o.ask ?? "").slice(0, 110))}** (\`${o.runId}\`) — ${mdCell((o.reason ?? "").slice(0, 420))}`)
+    : [];
   const files = await whereInCode(i);
   const evidence = i.runIds.map((r) => {
     const o = s.outcomes.find((x) => x.runId === r.runId && x.file);
@@ -512,9 +523,15 @@ export async function writeBrief(id: string): Promise<{ path: string; text: stri
   });
   const text = `# ${i.id} — ${i.title}
 
-> Written by Argus on ${new Date().toISOString().slice(0, 10)} because Aanya pressed **Send to Claude Code**.
-> Fix the root cause in spine.ai. Do not commit. Ask Aanya when something here is unclear.
+> Written by Argus on ${new Date().toISOString().slice(0, 10)} ${opts.auto ? `by itself: the triage read the agent's runs and found this platform gap in ${i.cases ?? i.runs} case(s)${cameBack ? " — it CAME BACK after a fix" : ""}.` : "because Aanya pressed **Send to Claude Code**."}
+> Fix the root cause in spine.ai. Do not commit. Ask ${opts.auto ? "the tester" : "Aanya"} when something here is unclear.
+${i.diagKey ? `
+## Root cause (from the triage)
 
+**${mdCell(i.need || i.title)}**
+
+Kind: \`${i.kind ?? "?"}\` · key: \`${i.diagKey}\`. The triage is a model reading the agent's words: check it against the cases below before you build, and say so in the fix line if the real cause is another.
+` : ""}
 | | |
 |---|---|
 | Whose problem | ${i.bucketLabel} (${i.placedBy}) |
@@ -528,7 +545,7 @@ export async function writeBrief(id: string): Promise<{ path: string; text: stri
 \`\`\`
 ${i.sample}
 \`\`\`
-${i.note ? `\n## Aanya's note\n\n${i.note}\n` : ""}
+${said.length ? `\n### Case by case\n\n${said.join("\n")}\n` : ""}${i.note ? `\n## Aanya's note\n\n${i.note}\n` : ""}
 ## Evidence (latest first)
 
 | When | Run | Checkout | Client | Record |
@@ -541,7 +558,7 @@ ${files.length ? files.map((f) => `- \`${f}\``).join("\n") : "- (no file names t
 
 ## What "fixed" means
 
-The next runs that reach ${i.checks ? "these checks" : `\`${i.step}\``} get through, and this fingerprint is not seen again.
+${i.diagKey ? "The cases above pass (or reach a real verdict) in a later run, and no case is diagnosed with this root cause again." : `The next runs that reach ${i.checks ? "these checks" : `\`${i.step}\``} get through, and this fingerprint is not seen again.`}
 Argus watches for that by itself: after you mark the fix ready it counts the runs that pass
 this step, moves the issue to **Verified** after 3, or to **Came back** if it is seen again.
 
@@ -559,9 +576,51 @@ this step, moves the issue to **Verified** after 3, or to **Came back** if it is
   const d = readDecisions();
   d.issues[id] = { ...d.issues[id], status: "sent", statusAt: new Date().toISOString(), brief: rel };
   writeDecisions(d);
-  logEvent({ kind: "brief", issue: id, text: `${id} sent to Claude Code — ${rel}` });
+  logEvent({ kind: "brief", issue: id, text: `${id} sent to Claude Code${opts.auto ? " by Argus itself (diagnosed platform gap)" : ""} — ${rel}` });
   if (snap) snap.at = new Date(0).toISOString();
   return { path: rel, text };
+}
+
+/* ------------------------------------------------- the healing loop (22 Dec) */
+
+/**
+ * Hand a diagnosed PLATFORM gap to Claude Code without a button: an open (or came-back) root-cause issue the triage
+ * found in ARGUS_AUTO_SEND_MIN (2) or more cases gets its brief written and its status set to "With Claude Code".
+ * At most 5 a call. The tester's own bucket or "Ignored" on an issue stops it. ARGUS_AUTO_SEND=off turns it off.
+ */
+export async function autoHandOff(fresh = false): Promise<string[]> {
+  if (process.env.ARGUS_AUTO_SEND === "off") return [];
+  const s = await snapshot(fresh ? 0 : 60_000);
+  const min = Math.max(1, Number(process.env.ARGUS_AUTO_SEND_MIN ?? 2));
+  const sent: string[] = [];
+  for (const i of s.issues) {
+    if (sent.length >= 5) break;
+    if (!i.diagKey || i.bucket !== "platform" || !(i.status === "open" || i.status === "came-back")) continue;
+    if (i.status === "open" && (i.cases ?? i.runs) < min && !["no-result", "time"].includes(i.kind ?? "")) continue;
+    try { await writeBrief(i.id, { auto: true }); sent.push(i.id); } catch { /* the next scan tries again */ }
+  }
+  return sent;
+}
+
+let lastTriageAt = 0;
+/** Diagnose waiting agent-run cases (when 8+ wait, or a few wait and no sheet run is going), then hand over. Never throws. */
+export async function healTick(force = false): Promise<{ diagnosed: number; sent: string[] }> {
+  try {
+    const waiting = pendingTriage().length;
+    const due = force || (waiting > 0 && Date.now() - lastTriageAt > 5 * 60_000 && (waiting >= 8 || liveSheets().length === 0));
+    let diagnosed = 0;
+    if (due) {
+      lastTriageAt = Date.now();
+      const r = await triage();
+      diagnosed = r.diagnosed;
+      if (r.diagnosed) logEvent({ kind: "triage", text: `Argus read ${r.diagnosed} agent-run case(s) that did not pass and placed them in ${r.issues.length} root cause(s): ${r.issues.slice(0, 6).join(", ")}${r.issues.length > 6 ? " …" : ""}.` });
+    }
+    const sent = await autoHandOff(diagnosed > 0 || force);
+    return { diagnosed, sent };
+  } catch (e) {
+    console.warn(`[argus] heal tick failed: ${(e as Error).message}`);
+    return { diagnosed: 0, sent: [] };
+  }
 }
 
 /* ------------------------------------------------------------ background */
@@ -579,7 +638,7 @@ export function startArgus() {
     } catch {
       /* the slot is best effort */
     }
-    if (++tick % 3 === 0) scan().catch(() => undefined);
+    if (++tick % 3 === 0) scan().then(() => healTick()).catch(() => undefined);
   }, 20_000);
   timer.unref();
 }

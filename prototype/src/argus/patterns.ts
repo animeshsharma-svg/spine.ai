@@ -19,6 +19,7 @@
  *    minutes, which clients, first and last seen.
  */
 import type { Family, Outcome } from "./sources.js";
+import { readDiagnoses } from "./diagnoses.js";
 
 export type Bucket = "platform" | "procol" | "setup" | "environment" | "stopped" | "unsure";
 
@@ -78,7 +79,11 @@ export function verdictHead(reason: string): string {
 export const CHECKS = "(checks)";
 const isClusteredCheck = (o: Outcome) => o.family === "api-check" && o.failureClass === "inconclusive";
 
+/** The step of an issue made by the triage: "(root cause: <key>)". */
+export const DIAG_STEP = /^\(root cause: (.+)\)$/;
 export function fingerprint(o: Outcome): string {
+  // an agent-run case the triage diagnosed: the root cause is the issue, whatever words each case used (22 Dec)
+  if (o.diag) return `sheet|diag|${o.diag.key}`;
   if (isClusteredCheck(o)) return `api|${CHECKS}|${normalise(verdictHead(o.reason ?? ""))}`;
   return `${famGroup(o.family)}|${o.step ?? ""}|${normalise(o.reason ?? "")}`;
 }
@@ -121,7 +126,8 @@ export const RULES: Rule[] = [
   },
 ];
 
-export function autoBucket(o: Pick<Outcome, "reason" | "failureClass" | "step">): { bucket: Bucket; why: string } {
+export function autoBucket(o: Pick<Outcome, "reason" | "failureClass" | "step" | "diag">): { bucket: Bucket; why: string } {
+  if (o.diag) return { bucket: o.diag.bucket, why: "the triage read the agent's run" };
   const fc = o.failureClass;
   if (fc === "environment") return { bucket: "environment", why: "the run marked it an environment failure" };
   if (fc === "product-defect") return { bucket: "procol", why: "the run marked it a product defect" };
@@ -164,9 +170,15 @@ export interface Issue {
   /** Regression issues: how many cases hit it, and which. */
   cases?: number;
   caseIds?: string[];
+  /** Triage issues: the root-cause key, its kind, and what is needed (platform: what spine must be able to do). */
+  diagKey?: string;
+  kind?: string;
+  need?: string;
 }
 
 export function stepLabel(step: string): string {
+  const root = step.match(DIAG_STEP);
+  if (root) return `Root cause: ${root[1].replace(/-/g, " ")}`;
   if (/^\(.*\)$/.test(step)) return step.slice(1, -1).replace(/^./, (c) => c.toUpperCase());
   if (step === CHECKS) return "API checks";
   if (/^[A-Z]+[-_][A-Z0-9-·]+$/.test(step)) return `Check ${step}`; // API-EG-012
@@ -222,14 +234,17 @@ export function group(outcomes: Outcome[], opts: { now?: number; clientName?: (i
     const minutesLost = Math.round(list.reduce((n, o) => n + (o.family === "api-check" ? 0 : (o.ms ?? 0)), 0) / 60_000);
     const score = list.reduce((n, o) => n + weightOf(o.at, now) * (1 + (o.family === "api-check" ? 0 : Math.min(o.ms ?? 0, 30 * 60_000) / (10 * 60_000))), 0);
     const clustered = isClusteredCheck(latest);
-    const step = clustered ? CHECKS : (latest.step ?? "");
+    // a root-cause issue keeps the title and need it was FIRST given (the store's), whatever the newest case said
+    const dg = latest.diag ? { ...latest.diag, ...(readDiagnoses().issues[latest.diag.key] ?? {}) } : undefined;
+    const step = dg ? `(root cause: ${dg.key})` : clustered ? CHECKS : (latest.step ?? "");
     const checks = clustered ? [...new Set(list.map((o) => o.step ?? ""))].filter(Boolean).sort() : undefined;
     issues.push({
       id: `ARG-${shortHash(fp)}`,
       fp,
       family: latest.family === "api-check" ? "api" : latest.family,
       step,
-      title: titleFor(latest.family, step, latest.reason ?? ""),
+      title: dg ? dg.title : titleFor(latest.family, step, latest.reason ?? ""),
+      diagKey: dg?.key, kind: dg?.kind, need: dg?.need,
       sample: latest.reason ?? "",
       bucket,
       autoBucket: bucket,
