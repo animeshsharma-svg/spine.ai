@@ -4113,4 +4113,7 @@ server.listen(PORT, () => {
   ensureEmbedderReady().then((id) => console.log(`   Embedder: ${id}`)).catch(() => {});
   console.log(`\n🚀 spine.ai — Procol QA platform UI  →  http://localhost:${PORT}`);
   console.log(`   AI provider: ${providerLabel()}\n`);
+  // Argus watches from the moment the server is up (22 Dec: its watcher used to start with the first page that polled
+  // it, so after a restart with no page open the healing loop's triage sat idle)
+  import("./argus/argus.js").then((m) => m.startArgus()).catch((e) => console.warn(`[argus] did not start: ${(e as Error).message}`));
 });
