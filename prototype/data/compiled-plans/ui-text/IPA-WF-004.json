@@ -1,0 +1,84 @@
+{
+ "meta": {
+  "caseId": "IPA-WF-004",
+  "title": "Raising an approval when no In-Principle workflow applies",
+  "group": "IPA-WF",
+  "sheet": "in-principle-approval",
+  "compiledAt": "2026-11-18T12:08:06.527Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Establish an L1 value of ₹10 lakh or more outside every applicable In-Principle workflow: the fixed prepared event instead has an L1 total of ₹5,520.",
+   "Reproduce the complete Project A fixture, including its completed technical stage, named material, and both invited non-quoting vendors, in the fixed prepared state."
+  ],
+  "warnings": [
+   "moved open_prepared to the front — every later step acts on that screen",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "can only test part of this — no step for: Establish an L1 value of ₹10 lakh or more outside every applicable In-Principle workflow: the fixed prepared event instead has an L1 total of ₹5,520.; Reproduce the complete Project A fixture, including its completed technical stage, named material, and both invited non-quoting vendors, in the fixed prepared state."
+  ],
+  "source": "llm",
+  "steps": 6,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "click",
+   "expect_text",
+   "do_on_screen",
+   "expect_text"
+  ],
+  "state": "closed_two_bids",
+  "screen": "master_qcs",
+  "ms": 0
+ },
+ "plan": {
+  "title": "IPA-WF-004 — No applicable approval workflow",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Open the prepared closed RFQ as the already authenticated event owner; its value does not satisfy the no-workflow prerequisite."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "in_principle_approval_price_recovery",
+     "value": "On"
+    },
+    "note": "Enable the required company feature before interacting with the event."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "In-Principle Approval"
+    },
+    "note": "Open the approval submission pop-up."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "No approval workflow is configured for In-Principle Approval",
+     "within": "dialog"
+    },
+    "note": "Assert the exact refusal; an applicable workflow on this fixture must not be mistaken for a successful negative test."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Verify that Submit is absent or disabled in the In-Principle Approval pop-up and that no In-Principle approval was created for this event; finish on the no-workflow pop-up."
+    },
+    "note": "Check submission prevention and the absence of a created approval without guessing an approval-list label."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "No approval workflow is configured for In-Principle Approval",
+     "within": "dialog"
+    },
+    "note": "Confirm the final screen remains the no-workflow refusal rather than a submitted approval."
+   }
+  ]
+ }
+}

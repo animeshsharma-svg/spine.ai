@@ -1,0 +1,156 @@
+{
+ "meta": {
+  "caseId": "IPA-SUP-007",
+  "title": "RFQ 2 bidding screens are identical to a normal RFQ",
+  "group": "IPA-SUP",
+  "sheet": "in-principle-approval",
+  "compiledAt": "2026-11-18T13:18:43.078Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Verify screen-by-screen and submission-flow equivalence against a normal RFQ reference that is not supplied.",
+   "Read RFQ 2 notification emails and compare them with normal RFQ emails."
+  ],
+  "warnings": [
+   "dropped expect_published — the API built this case's event; open_prepared opens its screen",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "dropped expect_published — the API built this case's event; open_prepared opens its screen",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "can only test part of this — no step for: Verify screen-by-screen and submission-flow equivalence against a normal RFQ reference that is not supplied.; Read RFQ 2 notification emails and compare them with normal RFQ emails."
+  ],
+  "source": "llm",
+  "steps": 16,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "set_schedule",
+   "publish",
+   "switch_portal",
+   "vendor_open_event",
+   "expect_visible",
+   "probe_controls",
+   "vendor_open_event",
+   "expect_visible",
+   "probe_controls",
+   "vendor_open_event",
+   "vendor_bid",
+   "expect_bid_submitted",
+   "ask_tester",
+   "expect_bid_submitted"
+  ],
+  "state": "ipa_approved",
+  "screen": "rfq2_draft",
+  "ms": 0
+ },
+ "plan": {
+  "title": "RFQ 2 supplier-screen parity",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "rfq2_draft"
+    },
+    "note": "Open RFQ 2 already created by the approved workflow."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "in_principle_approval_price_recovery",
+     "value": "On"
+    },
+    "note": "Enable the case's required company feature."
+   },
+   {
+    "step": "set_schedule",
+    "args": {
+     "minutes": 20
+    },
+    "note": "Commit an open bidding window for RFQ 2."
+   },
+   {
+    "step": "publish",
+    "args": {},
+    "note": "Establish the required published RFQ 2 starting state."
+   },
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "vendor",
+     "vendor": 1
+    },
+    "note": "Use the prepared QA vendor playing asd in a separate supplier session."
+   },
+   {
+    "step": "vendor_open_event",
+    "args": {
+     "overview": true
+    },
+    "note": "Open this event's supplier overview."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "role": "tab",
+     "name": "Details"
+    },
+    "note": "Verify the normal supplier details entry point is present."
+   },
+   {
+    "step": "probe_controls",
+    "args": {},
+    "note": "Explore the overview's tabs and buttons and record their outcomes; this is exploration, not proof of parity."
+   },
+   {
+    "step": "vendor_open_event",
+    "args": {
+     "stage": "pricing"
+    },
+    "note": "Enter RFQ 2's pricing round."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "role": "button",
+     "name": "Submit Quote"
+    },
+    "note": "Verify the standard quote-submission control exists."
+   },
+   {
+    "step": "probe_controls",
+    "args": {},
+    "note": "Explore the pricing screen's controls and record dialogs, navigation and refusals."
+   },
+   {
+    "step": "vendor_open_event",
+    "args": {
+     "stage": "pricing"
+    },
+    "note": "Return to the pricing sheet after exploration."
+   },
+   {
+    "step": "vendor_bid",
+    "args": {
+     "price": 500
+    },
+    "note": "Exercise the supplier's quote-submission flow using asd's stated unit price."
+   },
+   {
+    "step": "expect_bid_submitted",
+    "args": {},
+    "note": "Verify RFQ 2 accepts the quote and shows Submitted."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Compare the recorded RFQ 2 screens and submission flow with a normal RFQ reference, and compare their notification emails."
+    },
+    "note": "Request the missing reference and inbox evidence without claiming the exploration established equivalence."
+   },
+   {
+    "step": "expect_bid_submitted",
+    "args": {},
+    "note": "Confirm the supplier round remains submitted; this does not substitute for the outstanding parity comparison."
+   }
+  ]
+ }
+}

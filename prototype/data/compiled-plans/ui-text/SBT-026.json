@@ -1,0 +1,53 @@
+{
+ "meta": {
+  "caseId": "SBT-026",
+  "title": "Award all to V2 (tied L1, later bidder)",
+  "sig": "6193391faa4a",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T06:22:57.315Z",
+  "tier": "fast",
+  "coverage": "none",
+  "gaps": [
+   "The fixed prepared event lacks the five specified vendor quotes and Demo2's later bid tied with Demo1 at ₹1,000; the catalog cannot establish those bids in this closed prepared state.",
+   "Awarding all 10 Nos to Demo2 and submitting that proposal as an L1 award without 'This is not your L1 vendor' cannot be tested without the required tied-bidder state."
+  ],
+  "warnings": [
+   "cannot test this case yet — no step can observe: The fixed prepared event lacks the five specified vendor quotes and Demo2's later bid tied with Demo1 at ₹1,000; the catalog cannot establish those bids in this closed prepared state.; Awarding all 10 Nos to Demo2 and submitting that proposal as an L1 award without 'This is not your L1 vendor' cannot be tested without the required tied-bidder state."
+  ],
+  "source": "llm",
+  "steps": 3,
+  "stepNames": [
+   "open_prepared",
+   "start_awarding",
+   "expect_navigated"
+  ],
+  "state": "closed",
+  "screen": "master_qcs",
+  "ms": 0
+ },
+ "plan": {
+  "title": "Award all to later tied L1 bidder",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Open the fixed closed RFQ's Master QCS; this is not the required five-quote event."
+   },
+   {
+    "step": "start_awarding",
+    "args": {},
+    "note": "Exercise the available Start Awarding action without substituting the sole vendor for Demo2."
+   },
+   {
+    "step": "expect_navigated",
+    "args": {
+     "path": "/awarding/"
+    },
+    "note": "Verify entry into awarding only; this does not establish correct L1 treatment of a later tied bidder."
+   }
+  ]
+ }
+}

@@ -1,0 +1,81 @@
+{
+ "meta": {
+  "caseId": "COR-004",
+  "title": "Each invited vendor opens the vendor portal with its own test user",
+  "sig": "2cd0655c5b0d",
+  "group": "COR",
+  "sheet": "counter-offers-on-an-rfq-v2",
+  "compiledAt": "2026-12-01T10:13:09.658Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The prepared event has only one invited QA vendor and does not establish invitations for all three named vendor companies, so access by each of those companies cannot be verified in this state.",
+   "Invitation-email receipt requires inbox access outside the available portal steps."
+  ],
+  "warnings": [
+   "resolved: “The explicit logout transitions between the three named vendor sessions are not exercised.” — switch_portal / vendor_open_event open the supplier portal as the invited QA vendor in a second browser",
+   "can only test part of this — no step for: The prepared event has only one invited QA vendor and does not establish invitations for all three named vendor companies, so access by each of those companies cannot be verified in this state.; Invitation-email receipt requires inbox access outside the available portal steps."
+  ],
+  "source": "llm",
+  "steps": 6,
+  "stepNames": [
+   "open_prepared",
+   "switch_portal",
+   "vendor_open_event",
+   "expect_api_value",
+   "ask_tester",
+   "expect_visible"
+  ],
+  "state": "live",
+  "screen": "responses",
+  "ms": 0
+ },
+ "plan": {
+  "title": "COR-004 — Invited vendor portal access",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "responses"
+    },
+    "note": "Open the existing live RFQ without recreating or changing its prepared state."
+   },
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "vendor"
+    },
+    "note": "Sign in using the prepared event's invited QA vendor identity in a separate supplier session."
+   },
+   {
+    "step": "vendor_open_event",
+    "args": {
+     "overview": true
+    },
+    "note": "Open this exact event from the invited vendor's own event list."
+   },
+   {
+    "step": "expect_api_value",
+    "args": {
+     "key": "title"
+    },
+    "note": "Verify that the vendor opened the prepared RFQ, not another event."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Check the invitation inboxes for QA_Platform Vendor 1, QA_Platform Vendor 2 and QA_Platform Vendor 3 and record whether each received the RFQ invitation email."
+    },
+    "note": "Record receipt as an observation, not an assumed pass criterion; the prepared event does not establish all three invitations."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "role": "tab",
+     "name": "RFQ"
+    },
+    "note": "Confirm the invited vendor's event view exposes the RFQ round."
+   }
+  ]
+ }
+}

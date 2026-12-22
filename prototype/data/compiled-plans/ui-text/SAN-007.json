@@ -1,101 +1,129 @@
 {
  "meta": {
   "caseId": "SAN-007",
-  "title": "Submit the full-quantity L1 award proposal",
-  "sig": "6dc5b57c3a00",
+  "title": "View product eligibility without edit permission",
+  "sig": "7bb4a36fadee",
   "group": "SAN",
-  "sheet": "session-s-mxlss86eppv5",
-  "compiledAt": "2026-12-13T12:50:46.226Z",
+  "sheet": "session-s-mx5qj3vk1xlj",
+  "compiledAt": "2026-12-03T06:57:55.936Z",
   "tier": "fast",
   "coverage": "partial",
   "gaps": [
-   "The prepared event has only one line and one bidding vendor, so it cannot show both vendors' quotes or verify QA_Platform Vendor 2 is L1 on both lines.",
-   "Allocation of both PR lines at their full requested quantities to QA_Platform Vendor 2 cannot be tested on this prepared event.",
-   "The agreed approval route is not specified, so its exact approvers and sequence cannot be verified.",
-   "The prepared event is not identified as PR-derived, so PR-linked quantity and delivery-location constraints cannot be verified."
+   "Prepare a product bulk-upload workbook containing Yes, No and blank eligibility values, and verify workbook and error-sheet contents; the catalog has no product-workbook editing or cell-inspection step.",
+   "Verify unspecified PRD rules for blank values, approval outcomes, upload errors and retained statuses; the case does not provide these expected results."
   ],
   "warnings": [
-   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
-   "can only test part of this — no step for: The prepared event has only one line and one bidding vendor, so it cannot show both vendors' quotes or verify QA_Platform Vendor 2 is L1 on both lines.; Allocation of both PR lines at their full requested quantities to QA_Platform Vendor 2 cannot be tested on this prepared event.; The agreed approval route is not specified, so its exact approvers and sequence cannot be verified.; The prepared event is not identified as PR-derived, so PR-linked quantity and delivery-location constraints cannot be verified."
+   "starts from the PR one step at a time (Purchase Requisitions → Open → tick a PR → Purchase Items → Start New Project → the stages the tester picks); dropped 8 step(s) that would open a blank event or replace the PR's items",
+   "starts from the PR one step at a time (Purchase Requisitions → Open → tick a PR → Purchase Items → Start New Project → the stages the tester picks); dropped 8 step(s) that would open a blank event or replace the PR's items",
+   "can only test part of this — no step for: Prepare a product bulk-upload workbook containing Yes, No and blank eligibility values, and verify workbook and error-sheet contents; the catalog has no product-workbook editing or cell-inspection step.; Verify unspecified PRD rules for blank values, approval outcomes, upload errors and retained statuses; the case does not provide these expected results."
   ],
   "source": "llm",
-  "steps": 9,
+  "steps": 15,
   "stepNames": [
-   "open_prepared",
-   "expect_qcs_vendors",
-   "expect_qcs_cell",
-   "expect_qcs_ranks",
-   "do_on_screen",
-   "award_event",
-   "expect_awarded",
-   "do_on_screen",
-   "expect_qcs_ranks"
+   "open_purchase_requisitions",
+   "pr_tab",
+   "select_pr",
+   "purchase_items",
+   "choose_stages",
+   "expect_pr_items",
+   "require_setting",
+   "act_as",
+   "act_as",
+   "expect_text",
+   "act_as",
+   "expect_text",
+   "expect_download",
+   "act_as",
+   "expect_text"
   ],
-  "state": "closed",
-  "screen": "master_qcs",
   "ms": 0
  },
  "plan": {
-  "title": "SAN-007 — Full-quantity L1 award proposal",
+  "title": "SAN-007 Product eligibility without edit permission",
   "steps": [
    {
-    "step": "open_prepared",
-    "args": {
-     "screen": "master_qcs"
-    },
-    "note": "Open the already-closed RFQ's comparison grid without rebuilding the event."
+    "step": "open_purchase_requisitions"
    },
    {
-    "step": "expect_qcs_vendors",
+    "step": "pr_tab",
     "args": {
-     "count": 1,
-     "realNames": true
-    },
-    "note": "Verify the vendor column actually supported by the prepared state."
+     "tab": "Open"
+    }
    },
    {
-    "step": "expect_qcs_cell",
-    "args": {
-     "row": "Qty Offer",
-     "key": "quantity"
-    },
-    "note": "Check the available line's offered quantity against the prepared event quantity."
+    "step": "select_pr"
    },
    {
-    "step": "expect_qcs_ranks",
+    "step": "purchase_items"
+   },
+   {
+    "step": "choose_stages",
+    "args": {}
+   },
+   {
+    "step": "expect_pr_items"
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "phrase": "Allowed for Direct PO",
+     "value": "On"
+    },
+    "note": "Establish the company configuration required by the case."
+   },
+   {
+    "step": "act_as",
+    "args": {
+     "who": "Product admin"
+    },
+    "note": "Perform product creation and changes as the user permitted to manage products."
+   },
+   {
+    "step": "act_as",
+    "args": {
+     "who": "Product approver"
+    },
+    "note": "Review and decide the pending request using the approver's own permissions."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Allowed for Direct PO"
+    },
+    "note": "Assert that the eligibility field is exposed on the resulting product details."
+   },
+   {
+    "step": "act_as",
+    "args": {
+     "who": "Product admin"
+    },
+    "note": "Return to the product requester to exercise withdrawal."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Allowed for Direct PO"
+    },
+    "note": "Confirm the retained field remains available on product details."
+   },
+   {
+    "step": "expect_download",
     "args": {},
-    "note": "Verify that the available bidder is L1."
+    "note": "Assert that the template download actually occurred; this does not validate workbook cells."
    },
    {
-    "step": "do_on_screen",
+    "step": "act_as",
     "args": {
-     "goal": "Keep this event's Master QCS open in another browser tab and continue on the original event tab."
+     "who": "Buyer without edit permission"
     },
-    "note": "Preserve the comparison screen as requested."
+    "note": "Switch to the permission context that is the subject of SAN-007."
    },
    {
-    "step": "award_event",
+    "step": "expect_text",
     "args": {
-     "vendor": "lowest"
+     "text": "Allowed for Direct PO"
     },
-    "note": "Allocate the available line fully to its L1 bidder and create and submit the proposal; this does not establish allocation to Vendor 2 on two lines."
-   },
-   {
-    "step": "expect_awarded",
-    "args": {},
-    "note": "Assert that an award proposal was created and submitted."
-   },
-   {
-    "step": "do_on_screen",
-    "args": {
-     "goal": "Inspect the submitted proposal and verify the available line is allocated at its full requested quantity to the L1 bidder; then return to the retained Master QCS tab, refresh it, and verify its award information and event status agree with the submitted proposal."
-    },
-    "note": "Check full allocation and refreshed-screen consistency for the supported one-line flow."
-   },
-   {
-    "step": "expect_qcs_ranks",
-    "args": {},
-    "note": "Assert that refreshed Master QCS still shows ranks consistent with the bid amounts."
+    "note": "Assert field visibility in the non-editing buyer's session."
    }
   ]
  }

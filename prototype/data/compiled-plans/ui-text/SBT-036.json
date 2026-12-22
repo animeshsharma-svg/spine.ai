@@ -1,0 +1,120 @@
+{
+ "meta": {
+  "caseId": "SBT-036",
+  "title": "Prices that differ only in paise are not a tie",
+  "sig": "c8c0e9652623",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T06:36:47.849Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Execute multi-vendor bids with precise paise values across 5 distinct vendors in one automated sequence without manual vendor logins"
+  ],
+  "warnings": [
+   "set_schedule now uses a 3-minute window — close_event waits for the window to lapse when the tenant offers no force-end",
+   "set_schedule now uses a 3-minute window — close_event waits for the window to lapse when the tenant offers no force-end",
+   "can only test part of this — no step for: Execute multi-vendor bids with precise paise values across 5 distinct vendors in one automated sequence without manual vendor logins"
+  ],
+  "source": "llm",
+  "steps": 13,
+  "stepNames": [
+   "open_create",
+   "set_title",
+   "select_template",
+   "add_line_items",
+   "fill_sheet",
+   "set_schedule",
+   "invite_vendor",
+   "publish",
+   "expect_published",
+   "place_surrogate_bid",
+   "close_event",
+   "open_master_qcs",
+   "expect_qcs_ranks"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "Prices that differ only in paise are not a tie",
+  "steps": [
+   {
+    "step": "open_create",
+    "args": {
+     "path": "erfx"
+    },
+    "note": "Start creating an RFQ event"
+   },
+   {
+    "step": "set_title",
+    "args": {
+     "title": "Tie Ranking Test"
+    },
+    "note": "Set a unique event title"
+   },
+   {
+    "step": "select_template",
+    "note": "Select quotation template"
+   },
+   {
+    "step": "add_line_items",
+    "args": {
+     "count": 1
+    },
+    "note": "Add line item for pricing"
+   },
+   {
+    "step": "fill_sheet",
+    "note": "Fill pricing sheet"
+   },
+   {
+    "step": "set_schedule",
+    "args": {
+     "minutes": 3
+    },
+    "note": "Set event schedule"
+   },
+   {
+    "step": "invite_vendor",
+    "args": {
+     "count": 5
+    },
+    "note": "Invite 5 test vendors"
+   },
+   {
+    "step": "publish",
+    "note": "Publish the event"
+   },
+   {
+    "step": "expect_published",
+    "note": "Verify event is published"
+   },
+   {
+    "step": "place_surrogate_bid",
+    "args": {
+     "price": 999.5
+    },
+    "note": "Place bid for V1"
+   },
+   {
+    "step": "close_event",
+    "args": {
+     "natural": true
+    },
+    "note": "Wait for bidding window to close"
+   },
+   {
+    "step": "open_master_qcs",
+    "note": "Open Master QCS to view ranks"
+   },
+   {
+    "step": "expect_qcs_ranks",
+    "args": {
+     "by": "RFQ Amount",
+     "order": "lowest"
+    },
+    "note": "Verify ranks follow amounts correctly without tie issues"
+   }
+  ]
+ }
+}

@@ -1,0 +1,323 @@
+{
+ "meta": {
+  "caseId": "SBT-062",
+  "title": "Buyer rank separate from vendor rank (if available)",
+  "sig": "685c9ec12c93",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T08:45:40.328Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [
+   "invite_vendor now names Demo1, Demo2, Demo3, Demo4, Demo6 — a later step expects that vendor on the event",
+   "set_schedule now uses a 3-minute window — close_event waits for the window to lapse when the tenant offers no force-end",
+   "added select_template — the Items drawer stays inert without one",
+   "invite_vendor now names Demo1, Demo2, Demo3, Demo4, Demo6 — a later step expects that vendor on the event",
+   "set_schedule now uses a 3-minute window — close_event waits for the window to lapse when the tenant offers no force-end",
+   "added select_template — the Items drawer stays inert without one"
+  ],
+  "source": "llm",
+  "steps": 34,
+  "stepNames": [
+   "open_create",
+   "set_title",
+   "do_on_screen",
+   "expect_template_selected",
+   "select_template",
+   "add_line_items",
+   "fill_sheet",
+   "do_on_screen",
+   "expect_line_items",
+   "set_schedule",
+   "invite_vendor",
+   "publish",
+   "expect_published",
+   "place_surrogate_bid",
+   "place_surrogate_bid",
+   "place_surrogate_bid",
+   "place_surrogate_bid",
+   "place_surrogate_bid",
+   "expect_responses",
+   "do_on_screen",
+   "open_master_qcs",
+   "do_on_screen",
+   "remember",
+   "remember",
+   "close_event",
+   "do_on_screen",
+   "open_master_qcs",
+   "start_awarding",
+   "do_on_screen",
+   "expect_text",
+   "open_master_qcs",
+   "do_on_screen",
+   "expect_visible",
+   "expect_visible"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "SBT-062 Separate buyer and vendor rankings",
+  "steps": [
+   {
+    "step": "open_create",
+    "args": {
+     "path": "erfx"
+    },
+    "note": "Start the new project in the logged-in DLF QA buyer session."
+   },
+   {
+    "step": "set_title",
+    "args": {},
+    "note": "Give the test project a unique identifiable title."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Inspect the available templates and apply one supporting separate buyer ranking through scores or weights; stop on the create screen with that template applied and its separate-ranking support verified. Report Blocked if DLF offers no such template, rather than selecting an ordinary template."
+    },
+    "note": "The case is conditional on a template capability, not an arbitrary template."
+   },
+   {
+    "step": "expect_template_selected",
+    "args": {},
+    "note": "Confirm that the qualifying template was applied."
+   },
+   {
+    "step": "select_template"
+   },
+   {
+    "step": "add_line_items",
+    "args": {
+     "count": 1,
+     "search": "Item A",
+     "quantity": "10"
+    },
+    "note": "Add the specified product and requested quantity."
+   },
+   {
+    "step": "fill_sheet",
+    "args": {},
+    "note": "Complete the template's required buyer fields."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Verify Item A has quantity 10 and unit Nos, and configure the selected template's separate buyer ranking using its score or weight controls; stop on the create screen with separate buyer ranking enabled."
+    },
+    "note": "Establish the unit and ranking configuration without guessing template-specific controls."
+   },
+   {
+    "step": "expect_line_items",
+    "args": {
+     "count": 1
+    },
+    "note": "Confirm the project contains exactly one line item."
+   },
+   {
+    "step": "set_schedule",
+    "args": {
+     "minutes": 3
+    },
+    "note": "Commit the event schedule before publishing."
+   },
+   {
+    "step": "invite_vendor",
+    "args": {
+     "vendors": [
+      "Demo1",
+      "Demo2",
+      "Demo3",
+      "Demo4",
+      "Demo6"
+     ],
+     "count": 5,
+     "names": [
+      "Demo1",
+      "Demo2",
+      "Demo3",
+      "Demo4",
+      "Demo6"
+     ]
+    },
+    "note": "Use exactly the five DLF test vendors specified."
+   },
+   {
+    "step": "publish",
+    "args": {},
+    "note": "Publish the configured ranking test."
+   },
+   {
+    "step": "expect_published",
+    "args": {},
+    "note": "Confirm a real project page was reached."
+   },
+   {
+    "step": "place_surrogate_bid",
+    "args": {
+     "vendor": "Demo1",
+     "price": 1000
+    },
+    "note": "Enter V1's quote from the buyer portal."
+   },
+   {
+    "step": "place_surrogate_bid",
+    "args": {
+     "vendor": "Demo2",
+     "price": 1000
+    },
+    "note": "Enter V2's matching lowest quote."
+   },
+   {
+    "step": "place_surrogate_bid",
+    "args": {
+     "vendor": "Demo3",
+     "price": 1100
+    },
+    "note": "Enter V3's quote."
+   },
+   {
+    "step": "place_surrogate_bid",
+    "args": {
+     "vendor": "Demo4",
+     "price": 1100
+    },
+    "note": "Enter V4's matching quote."
+   },
+   {
+    "step": "place_surrogate_bid",
+    "args": {
+     "vendor": "Demo6",
+     "price": 1300
+    },
+    "note": "Enter V5's quote."
+   },
+   {
+    "step": "expect_responses",
+    "args": {
+     "count": 5,
+     "surrogate": 5,
+     "vendors": [
+      "Demo1",
+      "Demo2",
+      "Demo3",
+      "Demo4",
+      "Demo6"
+     ],
+     "participation": "5/5"
+    },
+    "note": "Verify all five specified bids landed before testing rankings."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Use the template's buyer-only score or weight controls to make Demo1 and Demo2 tie for the lowest buyer score, with the other vendors worse; verify the saved buyer scores are tied and the vendor-score calculation remains independent, then stop on the event page."
+    },
+    "note": "A price tie alone does not prove a tie on the separate buyer score."
+   },
+   {
+    "step": "open_master_qcs",
+    "args": {
+     "vendors": [
+      "Demo1",
+      "Demo2",
+      "Demo3",
+      "Demo4",
+      "Demo6"
+     ]
+    },
+    "note": "Open the comparison grid before closing the event."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Expose the Rank and Overall Ranking rows in Master QCS and verify from the template's ranking definitions which row represents buyer ranking and which represents vendor ranking; stop with both rows visible."
+    },
+    "note": "Avoid silently treating the buyer rank as the vendor rank."
+   },
+   {
+    "step": "remember",
+    "args": {
+     "key": "rankBeforeAwarding",
+     "role": "row",
+     "name": "Rank"
+    },
+    "note": "Capture the complete Rank row for the later vendor-ranking comparison."
+   },
+   {
+    "step": "remember",
+    "args": {
+     "key": "overallRankingBeforeAwarding",
+     "role": "row",
+     "name": "Overall Ranking"
+    },
+    "note": "Capture the other ranking row without assuming which template mapping applies."
+   },
+   {
+    "step": "close_event",
+    "args": {},
+    "note": "End submission through the event's force-end flow."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the event Settings, choose End Evaluation Time, and confirm; verify evaluation has ended and stop on the event page."
+    },
+    "note": "End evaluation explicitly before entering awarding."
+   },
+   {
+    "step": "open_master_qcs",
+    "args": {},
+    "note": "Return to the comparison grid after both phases have ended."
+   },
+   {
+    "step": "start_awarding",
+    "args": {},
+    "note": "Enter awarding without allocating or submitting an award."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On the awarding screen, verify Demo1 and Demo2 are both classified as L1 under the separate buyer ranking, not as non-L1; stop on the awarding screen with that classification visible."
+    },
+    "note": "Check the tied-L1 outcome at the point affected by the known awarding regression."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "L1"
+    },
+    "note": "Require visible L1 classification in addition to the vendor-specific screen check."
+   },
+   {
+    "step": "open_master_qcs",
+    "args": {},
+    "note": "Read both ranking rows after entering awarding, as requested."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Read the Rank and Overall Ranking rows for all five vendors, verify the buyer-ranking row classifies Demo1 and Demo2 as tied L1, and compare the vendor-ranking row against its corresponding captured pre-awarding row to verify every vendor rank is unchanged; stop with both ranking rows visible."
+    },
+    "note": "Compare the vendor row using the verified template mapping rather than imposing buyer tie rules on it."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "role": "row",
+     "name": "Rank"
+    },
+    "note": "Confirm the requested Rank row is rendered."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "role": "row",
+     "name": "Overall Ranking"
+    },
+    "note": "Confirm the second requested ranking row is rendered."
+   }
+  ]
+ }
+}

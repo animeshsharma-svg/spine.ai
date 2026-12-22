@@ -13,6 +13,9 @@
 //   ids              encode / decode Procol ids
 //   ledger_append    one line per case attempt (the watcher reads these)
 //   ledger_read      read the run ledger (optionally one case)
+//   perm_*           permission-module tools (permissions.ts): sign in as any user, keys held, QA role changes with undo, probes
+//   helper tools     (helpers.ts) qa_prospect, helper_signin, can_act, mail_search, mail_open, vendor_signup, vendor_form, vendor_form_read,
+//                    start_onboarding, vendor_bulk_sheet, screen_snippet — agents/recipes/helpers for agents with no shell
 // Nothing prints tokens. stdout is the MCP channel: every console.log is sent to stderr.
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
@@ -528,6 +531,26 @@ server.registerTool("fast_replay", {
   });
   return text(r);
 });
+
+// ---- permission module (role-based action keys): perm_start / perm_signin / perm_whois / perm_roles / perm_change /
+// perm_restore / perm_call / perm_probe / perm_screen — see permissions.ts and agents/permissions/{probes,keymap}.json ----
+{
+  const { pathToFileURL } = await import("node:url");
+  const { CONST } = await import(pathToFileURL(process.env.SPINE_PROCOL_TEST_CONFIG ?? join(AGENTS, "../procol test/src/config.ts")).href); // this checkout's, not one laptop's
+  const { registerPermissionTools } = await import("./permissions.ts");
+  registerPermissionTools(server, {
+    text, fail, runDir, log, encode: (n: number) => encodeProcolId(n), decode: dec, namedRecords, never: NEVER as any, mergeOrigin,
+    authFile: AUTH_FILE, pg, authDir: join(UI_MAIN, ".auth"), appKey: CONST.consoleKey, appSecret: CONST.consoleSecret, appVersion: CONST.consoleAppVersion,
+    vendorKey: CONST.agribidKey, vendorSecret: CONST.agribidSecret, vendorVersion: CONST.agribidAppVersion,
+  });
+}
+
+// ---- helper-script tools (helpers.ts, 22 Dec): sign-in with no SMS, can_act, test mailbox, QA vendor sign-up + onboarding
+// form, start onboarding, bulk-upload sheet, screen snippets — the helpers of agents/recipes/helpers for agents with no shell ----
+{
+  const { registerHelperTools } = await import("./helpers.ts");
+  registerHelperTools(server, { text, fail, runDir, log, approved: approvedCompanies, proto: PROTO, buyer, q });
+}
 
 await server.connect(new StdioServerTransport());
 console.error("procol MCP server ready");

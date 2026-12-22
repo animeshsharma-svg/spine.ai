@@ -1,108 +1,74 @@
 {
  "meta": {
   "caseId": "SAN-009",
-  "title": "Create the PO and check the PR quantities",
-  "sig": "a547ca98262e",
+  "title": "Load the signed approved-code list",
+  "sig": "3e0d146da8c3",
   "group": "SAN",
-  "sheet": "session-s-mxlss86eppv5",
-  "compiledAt": "2026-12-13T13:00:41.847Z",
+  "sheet": "session-s-mx5qj3vk1xlj",
+  "compiledAt": "2026-12-03T07:04:52.342Z",
   "tier": "fast",
   "coverage": "partial",
   "gaps": [
-   "The fixed prepared fixture does not provide the completed, approved two-line award to QA_Platform Vendor 2 at price 90 per line or its two-line source PR; that prerequisite must be supplied before this continuation can be tested."
+   "Run the approved-code loader using the signed list against the target GMMCO company; no loader step, signed-list location, or target company ID is provided.",
+   "Compare resulting Allowed for Direct PO values with the signed list, including requested No values.",
+   "Validate skipped-code and skipped-product reports against the signed list and the PRD's rules.",
+   "Verify that the undo file belongs to this load and correctly reverses its changes."
   ],
   "warnings": [
-   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
-   "can only test part of this — no step for: The fixed prepared fixture does not provide the completed, approved two-line award to QA_Platform Vendor 2 at price 90 per line or its two-line source PR; that prerequisite must be supplied before this continuation can be tested."
+   "starts from the PR one step at a time (Purchase Requisitions → Open → tick a PR → Purchase Items → Start New Project → the stages the tester picks); dropped 0 step(s) that would open a blank event or replace the PR's items",
+   "starts from the PR one step at a time (Purchase Requisitions → Open → tick a PR → Purchase Items → Start New Project → the stages the tester picks); dropped 0 step(s) that would open a blank event or replace the PR's items",
+   "can only test part of this — no step for: Run the approved-code loader using the signed list against the target GMMCO company; no loader step, signed-list location, or target company ID is provided.; Compare resulting Allowed for Direct PO values with the signed list, including requested No values.; Validate skipped-code and skipped-product reports against the signed list and the PRD's rules.; Verify that the undo file belongs to this load and correctly reverses its changes."
   ],
   "source": "llm",
-  "steps": 10,
+  "steps": 8,
   "stepNames": [
-   "open_prepared",
-   "ask_tester",
-   "event_menu",
-   "expect_text",
-   "do_on_screen",
-   "do_on_screen",
-   "expect_text",
    "open_purchase_requisitions",
-   "do_on_screen",
-   "expect_text"
+   "pr_tab",
+   "select_pr",
+   "purchase_items",
+   "choose_stages",
+   "expect_pr_items",
+   "ask_tester",
+   "expect_download"
   ],
-  "state": "proposal",
-  "screen": "summary",
   "ms": 0
  },
  "plan": {
-  "title": "SAN-009 PO and PR quantities",
+  "title": "SAN-009 Signed approved-code list load",
   "steps": [
    {
-    "step": "open_prepared",
+    "step": "open_purchase_requisitions"
+   },
+   {
+    "step": "pr_tab",
     "args": {
-     "screen": "summary"
-    },
-    "note": "Open the supplied event without recreating the preceding PR-to-award flow."
+     "tab": "Open"
+    }
+   },
+   {
+    "step": "select_pr"
+   },
+   {
+    "step": "purchase_items"
+   },
+   {
+    "step": "choose_stages",
+    "args": {}
+   },
+   {
+    "step": "expect_pr_items"
    },
    {
     "step": "ask_tester",
     "args": {
-     "need": "Provide the completed, approved two-line award to QA_Platform Vendor 2 at price 90 per line and its source PR."
+     "need": "Run the signed approved-code load for the target GMMCO company, verify its Yes/No results and skipped reports against the signed list, and download its undo file in this browser."
     },
-    "note": "The supplied draft, one-line fixture cannot establish the case’s starting condition."
+    "note": "The loader and its input artifacts are not accessible through the catalog; these checks require tester assistance."
    },
    {
-    "step": "event_menu",
-    "args": {
-     "item": "Order Activity"
-    },
-    "note": "Open the award event’s activity history."
-   },
-   {
-    "step": "expect_text",
-    "args": {
-     "text": "created the event"
-    },
-    "note": "Confirm the Activity drawer rendered."
-   },
-   {
-    "step": "do_on_screen",
-    "args": {
-     "goal": "Inspect the Activity drawer's money-changing actions for this award, then open the approved award's PO form, fill its required template fields and submit it; complete any required PO approval before continuing."
-    },
-    "note": "Exercise the manual PO form rather than assuming automatic PO creation."
-   },
-   {
-    "step": "do_on_screen",
-    "args": {
-     "goal": "Open Purchase Orders and the PO generated from this award; verify it contains QA_Platform Vendor 2, exactly both awarded products, each line's full awarded quantity and unit price 90, and stop on that PO."
-    },
-    "note": "Check the actual PO against the award, including both lines and their quantities."
-   },
-   {
-    "step": "expect_text",
-    "args": {
-     "text": "QA_Platform Vendor 2"
-    },
-    "note": "Assert the expected vendor is visible on the generated PO."
-   },
-   {
-    "step": "open_purchase_requisitions",
+    "step": "expect_download",
     "args": {},
-    "note": "Return to the source requisition without assuming fully ordered lines remain on the Open tab."
-   },
-   {
-    "step": "do_on_screen",
-    "args": {
-     "goal": "Find and open this PO's source PR; verify both source lines have ordered quantities equal to their full awarded quantities, zero remaining quantities and status Ordered, and stop on the PR showing those lines."
-    },
-    "note": "Verify the PO updated the source PR rather than merely checking the PO itself."
-   },
-   {
-    "step": "expect_text",
-    "args": {
-     "text": "Ordered"
-    },
-    "note": "Assert the fully ordered status is visible on the source PR."
+    "note": "Confirm that a file was obtained after the assisted run; this does not validate its identity, undo contents, or the load results."
    }
   ]
  }

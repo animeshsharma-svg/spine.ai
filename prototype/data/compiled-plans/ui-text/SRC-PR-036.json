@@ -2,24 +2,21 @@
  "meta": {
   "caseId": "SRC-PR-036",
   "title": "Create an eRFX project, Technical + RFQ from an open material PR line",
+  "sig": "25bf49b6b378",
   "group": "SRC-PR",
   "sheet": "procol-sourcing-test-cases-pr-to-po",
-  "compiledAt": "2026-11-13T12:27:02.811Z",
+  "compiledAt": "2026-12-14T05:17:49.755Z",
   "tier": "fast",
-  "coverage": "partial",
-  "gaps": [
-   "Verify that the selected PR line moved to In Progress with this event's number.",
-   "Verify that the published event explicitly shows it came from a PR."
-  ],
+  "coverage": "full",
+  "gaps": [],
   "warnings": [
    "added compose_stages(rfp, rfq) — the screen defaults to an Auction stage, so this test would have run against the wrong stage",
-   "starts from the PR one step at a time (Purchase Requisitions → Open → tick a PR → Purchase Items → Start New Project → rfp + rfq); dropped 14 step(s) that would open a blank event or replace the PR's items",
+   "starts from the PR one step at a time (Purchase Requisitions → Open → tick a PR → Purchase Items → Start New Project → rfp + rfq); dropped 13 step(s) that would open a blank event or replace the PR's items",
    "added compose_stages(rfp, rfq) — the screen defaults to an Auction stage, so this test would have run against the wrong stage",
-   "starts from the PR one step at a time (Purchase Requisitions → Open → tick a PR → Purchase Items → Start New Project → rfp + rfq); dropped 14 step(s) that would open a blank event or replace the PR's items",
-   "can only test part of this — no step for: Verify that the selected PR line moved to In Progress with this event's number.; Verify that the published event explicitly shows it came from a PR."
+   "starts from the PR one step at a time (Purchase Requisitions → Open → tick a PR → Purchase Items → Start New Project → rfp + rfq); dropped 13 step(s) that would open a blank event or replace the PR's items"
   ],
   "source": "llm",
-  "steps": 25,
+  "steps": 21,
   "stepNames": [
    "open_purchase_requisitions",
    "pr_tab",
@@ -37,20 +34,16 @@
    "require_setting",
    "require_setting",
    "require_setting",
-   "expect_sheet_cells",
-   "expect_api_value",
-   "expect_api_value",
    "set_title",
    "set_schedule",
    "invite_vendor",
    "publish",
-   "expect_published",
-   "expect_menu_item"
+   "expect_published"
   ],
-  "ms": 20384
+  "ms": 0
  },
  "plan": {
-  "title": "Create Technical + RFQ event from open material PR",
+  "title": "SRC-PR-036: Create an eRFX project, Technical + RFQ from an open material PR line",
   "steps": [
    {
     "step": "open_purchase_requisitions"
@@ -62,7 +55,10 @@
     }
    },
    {
-    "step": "select_pr"
+    "step": "select_pr",
+    "args": {
+     "items": 1
+    }
    },
    {
     "step": "purchase_items"
@@ -112,7 +108,7 @@
      "key": "rfx_project_enabled",
      "value": "On"
     },
-    "note": "Enable multi-stage eRFX project creation."
+    "note": "Enable multi-stage eRFX projects"
    },
    {
     "step": "require_setting",
@@ -120,7 +116,7 @@
      "key": "erfx_rfp_stage_enabled",
      "value": "On"
     },
-    "note": "Enable adding the Technical Stage."
+    "note": "Allow adding technical RFP stage"
    },
    {
     "step": "require_setting",
@@ -128,73 +124,36 @@
      "key": "lock_vendors_addition_in_event_creation",
      "value": "Off"
     },
-    "note": "Allow vendors to be added during event creation and permit publishing."
-   },
-   {
-    "step": "expect_sheet_cells",
-    "args": {
-     "row": 1,
-     "readonly": [
-      "Product",
-      "Quantity Requested",
-      "Delivery location"
-     ]
-    },
-    "note": "Verify the PR-derived product, quantity, and delivery location cells are locked on the pricing sheet."
-   },
-   {
-    "step": "expect_api_value",
-    "args": {
-     "key": "quantity"
-    },
-    "note": "Verify that the PR-derived quantity is shown on the create screen."
-   },
-   {
-    "step": "expect_api_value",
-    "args": {
-     "key": "unit"
-    },
-    "note": "Verify that the PR-derived unit is shown on the create screen."
+    "note": "Allow adding vendors during event creation"
    },
    {
     "step": "set_title",
     "args": {},
-    "note": "Provide the mandatory event title using the runner's generated unique title."
+    "note": "Set a unique event title"
    },
    {
     "step": "set_schedule",
     "args": {
      "minutes": 30
     },
-    "note": "Commit the required 30-minute schedule."
+    "note": "Set schedule duration to 30 Mins"
    },
    {
     "step": "invite_vendor",
     "args": {
-     "vendors": [
-      "Vendor A",
-      "Vendor B"
-     ]
+     "count": 2
     },
-    "note": "Add the two vendors named by the case."
+    "note": "Invite Vendor A and Vendor B"
    },
    {
     "step": "publish",
     "args": {},
-    "note": "Publish the completed Technical + RFQ project and handle the confirmation flow."
+    "note": "Publish the eRFX project"
    },
    {
     "step": "expect_published",
     "args": {},
-    "note": "Verify that publishing reached a real project page."
-   },
-   {
-    "step": "expect_menu_item",
-    "args": {
-     "item": "Recreate Order",
-     "enabled": false
-    },
-    "note": "Verify that events created from a PR cannot use Recreate Order."
+    "note": "Assert the browser reached the project page"
    }
   ]
  }

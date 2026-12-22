@@ -1,0 +1,79 @@
+{
+ "meta": {
+  "caseId": "SBT-076",
+  "title": "Savings figures unchanged",
+  "sig": "070527f116a3",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T09:54:10.385Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The fixed prepared event cannot reproduce the five specified vendors and their quotes of ₹1,000, ₹1,000, ₹1,100, ₹1,100 and ₹1,300 for Item A, 10 Nos.",
+   "The control-company savings comparison requires a control-company identity or baseline that is not supplied.",
+   "No catalog assertion compares savings cells in an awarding workbook with the control company's report."
+  ],
+  "warnings": [
+   "can only test part of this — no step for: The fixed prepared event cannot reproduce the five specified vendors and their quotes of ₹1,000, ₹1,000, ₹1,100, ₹1,100 and ₹1,300 for Item A, 10 Nos.; The control-company savings comparison requires a control-company identity or baseline that is not supplied.; No catalog assertion compares savings cells in an awarding workbook with the control company's report."
+  ],
+  "source": "llm",
+  "steps": 6,
+  "stepNames": [
+   "open_prepared",
+   "start_awarding",
+   "expect_navigated",
+   "capture_screen",
+   "ask_tester",
+   "expect_visible"
+  ],
+  "state": "closed",
+  "screen": "master_qcs",
+  "ms": 0
+ },
+ "plan": {
+  "title": "SBT-076 — Savings unchanged against control",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Open the supplied closed RFQ without replacing its fixed fixture."
+   },
+   {
+    "step": "start_awarding",
+    "args": {},
+    "note": "Enter awarding without allocating items or submitting a proposal."
+   },
+   {
+    "step": "expect_navigated",
+    "args": {
+     "path": "/awarding/"
+    },
+    "note": "Assert that Start Awarding reaches the awarding screen."
+   },
+   {
+    "step": "capture_screen",
+    "args": {
+     "label": "sbt-076-prepared-awarding"
+    },
+    "note": "Record the available screen while distinguishing it from the required five-quote fixture."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Verify the specified five-quote RFQ's awarding-screen and report savings against the control company's L1/default savings."
+    },
+    "note": "Request the missing comparison rather than treating the one-vendor screen as evidence of unchanged savings."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "role": "button",
+     "name": "Create Proposal"
+    },
+    "note": "Confirm the awarding screen remains available; this checks navigation only, not savings equivalence."
+   }
+  ]
+ }
+}

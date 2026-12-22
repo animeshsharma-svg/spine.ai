@@ -1,0 +1,130 @@
+{
+ "meta": {
+  "caseId": "IPA-REG-003",
+  "title": "Master QCS columns and actions unchanged",
+  "group": "IPA-REG",
+  "sheet": "in-principle-approval",
+  "compiledAt": "2026-11-18T12:27:36.678Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The fixed prepared event does not reproduce Project A's completed technical stage, exact product and tax/discount details, and both non-quoting vendors.",
+   "The prepared state does not establish that the specified Rohan Mehta–Anita Rao approval workflow exists with one day per step."
+  ],
+  "warnings": [
+   "moved open_prepared to the front — every later step acts on that screen",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "can only test part of this — no step for: The fixed prepared event does not reproduce Project A's completed technical stage, exact product and tax/discount details, and both non-quoting vendors.; The prepared state does not establish that the specified Rohan Mehta–Anita Rao approval workflow exists with one day per step."
+  ],
+  "source": "llm",
+  "steps": 12,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "expect_qcs_vendors",
+   "do_on_screen",
+   "expect_qcs_vendors",
+   "do_on_screen",
+   "expect_qcs_amounts",
+   "do_on_screen",
+   "expect_visible",
+   "click",
+   "expect_visible",
+   "expect_report_matches_qcs"
+  ],
+  "state": "closed_two_bids",
+  "screen": "master_qcs",
+  "ms": 0
+ },
+ "plan": {
+  "title": "IPA-REG-003 Master QCS control regression",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Use the prepared closed, unawarded RFQ as the already authenticated event owner."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "in_principle_approval_price_recovery",
+     "value": "On"
+    },
+    "note": "Enable the feature whose introduction must not break existing QCS controls."
+   },
+   {
+    "step": "expect_qcs_vendors",
+    "args": {
+     "count": 2,
+     "realNames": true
+    },
+    "note": "Check that both bidding vendor columns render before exercising controls."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On Master QCS, use Hide fields to hide a currently visible bid-detail field, verify that it disappears from the grid, then restore it and verify that it reappears; finish with the field picker closed."
+    },
+    "note": "Exercise visibility changes rather than merely checking that Hide fields is clickable."
+   },
+   {
+    "step": "expect_qcs_vendors",
+    "args": {
+     "count": 2
+    },
+    "note": "Verify that the restored grid retains both vendor columns."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On Master QCS, exercise each available layout toggle, verify that each changes the grid arrangement while preserving both vendors and their bid details, then restore the original layout."
+    },
+    "note": "Discover the actual QCS layout controls without assuming Responses-screen labels."
+   },
+   {
+    "step": "expect_qcs_amounts",
+    "args": {},
+    "note": "Check that the restored layout still displays consistent line amounts and totals."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On Master QCS, open the comparison grid's Fullscreen action and verify the grid expands into fullscreen; stop with Exit Fullscreen visible."
+    },
+    "note": "Exercise fullscreen through the grid's own controls."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "role": "button",
+     "name": "Exit Fullscreen"
+    },
+    "note": "Assert that fullscreen mode was entered."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Exit Fullscreen"
+    },
+    "note": "Return to the normal QCS layout."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "role": "button",
+     "name": "Exit Fullscreen",
+     "visible": false
+    },
+    "note": "Assert that fullscreen mode was exited."
+   },
+   {
+    "step": "expect_report_matches_qcs",
+    "args": {},
+    "note": "Download the report and compare its contents with the QCS grid, proving more than file creation alone."
+   }
+  ]
+ }
+}

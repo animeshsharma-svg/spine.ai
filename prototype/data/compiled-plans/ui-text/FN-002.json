@@ -1,0 +1,56 @@
+{
+ "meta": {
+  "caseId": "FN-002",
+  "title": "The next ordinary Flexi PO has a greater running number",
+  "sig": "46b4a3c52d8a",
+  "group": "FN",
+  "sheet": "flexi-po-numbering-v1",
+  "compiledAt": "2026-12-01T12:19:12.740Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [],
+  "source": "llm",
+  "steps": 4,
+  "stepNames": [
+   "open_event",
+   "do_on_screen",
+   "expect_text",
+   "expect_text"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "FN-002 — Flexi PO running number increases",
+  "steps": [
+   {
+    "step": "open_event",
+    "args": {
+     "title": "Flexi PO numbering test"
+    },
+    "note": "Open the existing event as its buyer; do not create another event or award."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Before generating anything, inspect Purchase Orders and read the latest existing isolated Flexi PO number for PROCOL DEMO with prefix ABC and year 2026, retaining the full number as the comparison baseline. Return to Flexi PO numbering test and open its second isolated approved award for QA_Platform Vendor 2 1790821112465, checking that it contains test product refill, 10 packs for INR 180. Open the Flexi PO form, fill its required fields, and click Generate once. Open Purchase Orders and locate the newly generated Flexi PO for this award. Read its full PO number, verify the ABC prefix and 2026 year, and compare the numeric running component with the baseline: it must be strictly greater, not necessarily greater by exactly one. Stop on the new PO's detail screen showing its number and vendor; do not report success unless the comparison is proven."
+    },
+    "note": "Exercise the custom Flexi PO workflow and directly verify the numbering outcome using an existing number read before generation."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "QA_Platform Vendor 2 1790821112465"
+    },
+    "note": "Confirm the resulting PO belongs to the specified awarded vendor."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "test product refill"
+    },
+    "note": "Confirm the final PO screen contains the awarded product, anchoring the numbering comparison to the intended PO."
+   }
+  ]
+ }
+}

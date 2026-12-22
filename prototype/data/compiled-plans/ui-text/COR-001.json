@@ -1,0 +1,82 @@
+{
+ "meta": {
+  "caseId": "COR-001",
+  "title": "A counter offer sent after the deadline is refused",
+  "sig": "d1464fb7e551",
+  "group": "COR",
+  "sheet": "counter-offers-on-an-rfq-v4",
+  "compiledAt": "2026-12-01T11:12:05.154Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The fixed closed state cannot supply a Counter Offer form opened before the deadline and retained across its expiry; a disabled control after closure does not prove late submission is refused.",
+   "The prepared fixture does not establish the named event, Vendor 1's 800-total bid, or the historical unextended deadline."
+  ],
+  "warnings": [
+   "moved open_prepared to the front — every later step acts on that screen",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "can only test part of this — no step for: The fixed closed state cannot supply a Counter Offer form opened before the deadline and retained across its expiry; a disabled control after closure does not prove late submission is refused.; The prepared fixture does not establish the named event, Vendor 1's 800-total bid, or the historical unextended deadline."
+  ],
+  "source": "llm",
+  "steps": 6,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "open_master_qcs",
+   "attempt",
+   "ask_tester",
+   "expect_message"
+  ],
+  "state": "closed",
+  "screen": "responses",
+  "ms": 0
+ },
+ "plan": {
+  "title": "COR-001 Late counter-offer refusal",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "responses"
+    },
+    "note": "Open the prepared closed RFQ rather than creating or closing another event."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "phrase": "RFQ counter offers",
+     "value": "On"
+    },
+    "note": "Apply the required configuration before interacting with the event."
+   },
+   {
+    "step": "open_master_qcs",
+    "args": {},
+    "note": "Reach the vendor-column Counter Offer control."
+   },
+   {
+    "step": "attempt",
+    "args": {
+     "step": "place_counter_offer",
+     "args": {},
+     "expect": "refused"
+    },
+    "note": "Check the related closed-state restriction only; this is not evidence of refusal from an already-open form."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Provide the specified buyer's Counter Offer form retained across the unextended deadline and submit Vendor 1's counter offer of 720 total."
+    },
+    "note": "The prepared closed fixture cannot reproduce the required pre-deadline open-form state."
+   },
+   {
+    "step": "expect_message",
+    "args": {
+     "kind": "error"
+    },
+    "note": "Require a visible refusal message after the late submission; no exact wording was specified."
+   }
+  ]
+ }
+}

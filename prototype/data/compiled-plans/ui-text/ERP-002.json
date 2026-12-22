@@ -1,0 +1,64 @@
+{
+ "meta": {
+  "caseId": "ERP-002",
+  "title": "Price Trends does not draw raw box and kilogram prices on one line",
+  "sig": "eebd3cad5e51",
+  "group": "ERP",
+  "sheet": "event-responses-page-and-price-trends-v1",
+  "compiledAt": "2026-12-01T11:02:38.854Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [],
+  "source": "llm",
+  "steps": 5,
+  "stepNames": [
+   "open_event",
+   "go_to",
+   "go_to",
+   "do_on_screen",
+   "expect_text"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "ERP-002 — Price Trends uses comparable units",
+  "steps": [
+   {
+    "step": "open_event",
+    "args": {
+     "title": "QA Responses RFQ"
+    },
+    "note": "Open the existing event with saved Round 1 and Round 2 quotes without replacing its test data."
+   },
+   {
+    "step": "go_to",
+    "args": {
+     "screen": "responses"
+    },
+    "note": "Reach the buyer's Responses view."
+   },
+   {
+    "step": "go_to",
+    "args": {
+     "screen": "price_trends"
+    },
+    "note": "Open the chart screen under test."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Select the Fine product chart in Price Trends and inspect Vendor 1 and Vendor 3 price points across the saved rounds, using point tooltips, unit labels and series legends as needed. Verify that Vendor 1's 90 per kg and Vendor 3's 200 per box of 2 kg are either plotted in the same unit with Vendor 3 converted to 100 per kg using the approved conversion, or visibly plotted separately by unit. Verify that no line connects raw 200 per box and 90 per kg points and that every chart uses consistent units. Pass only when the chart visibly proves these conditions; missing points or missing unit evidence must not count as success. Stop on the Fine Price Trends chart."
+    },
+    "note": "Check the actual plotted values and unit separation, not merely that the Price Trends tab loads."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Fine"
+    },
+    "note": "Confirm the inspected product chart remains on screen; normalization is checked in the preceding screen task."
+   }
+  ]
+ }
+}

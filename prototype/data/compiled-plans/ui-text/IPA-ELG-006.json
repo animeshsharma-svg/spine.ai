@@ -1,0 +1,82 @@
+{
+ "meta": {
+  "caseId": "IPA-ELG-006",
+  "title": "User without award rights cannot raise it",
+  "group": "IPA-ELG",
+  "sheet": "in-principle-approval",
+  "compiledAt": "2026-11-18T12:06:50.068Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The fixed prepared event does not include the requested completed Technical stage or the fourth invited, non-quoting vendor."
+  ],
+  "warnings": [
+   "moved open_prepared to the front — every later step acts on that screen",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "can only test part of this — no step for: The fixed prepared event does not include the requested completed Technical stage or the fourth invited, non-quoting vendor."
+  ],
+  "source": "llm",
+  "steps": 6,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "act_as",
+   "expect_navigated",
+   "expect_disabled",
+   "expect_message"
+  ],
+  "state": "closed_two_bids",
+  "screen": "master_qcs",
+  "ms": 0
+ },
+ "plan": {
+  "title": "IPA-ELG-006 — View-only user cannot raise approval",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Open the prepared closed RFQ with two quotes and no submitted award."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "in_principle_approval_price_recovery",
+     "value": "On"
+    },
+    "note": "Enable In-Principle Approval before testing permission gating."
+   },
+   {
+    "step": "act_as",
+    "args": {
+     "who": "Neha"
+    },
+    "note": "Inspect the same project as the view-only user without award rights."
+   },
+   {
+    "step": "expect_navigated",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Confirm Neha is viewing Master QCS."
+   },
+   {
+    "step": "expect_disabled",
+    "args": {
+     "control": "In-Principle Approval"
+    },
+    "note": "Assert the approval trigger is present but disabled."
+   },
+   {
+    "step": "expect_message",
+    "args": {
+     "kind": "tooltip",
+     "on": "In-Principle Approval",
+     "text": "You don't have permission to raise this approval"
+    },
+    "note": "Hover the disabled trigger and verify the exact permission explanation."
+   }
+  ]
+ }
+}

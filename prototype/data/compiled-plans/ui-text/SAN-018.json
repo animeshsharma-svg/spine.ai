@@ -1,0 +1,64 @@
+{
+ "meta": {
+  "caseId": "SAN-018",
+  "title": "Convert eligible remaining quantity",
+  "sig": "9fa4ec6668ba",
+  "group": "SAN",
+  "sheet": "session-s-mx5qj3vk1xlj",
+  "compiledAt": "2026-12-03T07:41:33.677Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The referenced PRD is not supplied, so its additional eligibility rules and exact completion criteria cannot be verified."
+  ],
+  "warnings": [
+   "starts from the PR one step at a time (Purchase Requisitions → Open → tick a PR → Purchase Items → Start New Project → the stages the tester picks); dropped 2 step(s) that would open a blank event or replace the PR's items",
+   "starts from the PR one step at a time (Purchase Requisitions → Open → tick a PR → Purchase Items → Start New Project → the stages the tester picks); dropped 2 step(s) that would open a blank event or replace the PR's items",
+   "can only test part of this — no step for: The referenced PRD is not supplied, so its additional eligibility rules and exact completion criteria cannot be verified."
+  ],
+  "source": "llm",
+  "steps": 7,
+  "stepNames": [
+   "open_purchase_requisitions",
+   "pr_tab",
+   "select_pr",
+   "purchase_items",
+   "choose_stages",
+   "expect_pr_items",
+   "expect_screen_clean"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "SAN-018 Direct PO for eligible remaining PR quantity",
+  "steps": [
+   {
+    "step": "open_purchase_requisitions"
+   },
+   {
+    "step": "pr_tab",
+    "args": {
+     "tab": "Open"
+    }
+   },
+   {
+    "step": "select_pr"
+   },
+   {
+    "step": "purchase_items"
+   },
+   {
+    "step": "choose_stages",
+    "args": {}
+   },
+   {
+    "step": "expect_pr_items"
+   },
+   {
+    "step": "expect_screen_clean",
+    "args": {},
+    "note": "Check that the completed flow leaves a clean screen without a server error, crash or malformed displayed values."
+   }
+  ]
+ }
+}

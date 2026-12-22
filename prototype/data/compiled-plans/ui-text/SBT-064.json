@@ -1,0 +1,55 @@
+{
+ "meta": {
+  "caseId": "SBT-064",
+  "title": "Approval email / NFA report ranks",
+  "sig": "098d19bc5c9a",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T08:57:43.162Z",
+  "tier": "fast",
+  "coverage": "none",
+  "gaps": [
+   "The fixed prepared event cannot supply the required five quotes: Demo1 and Demo2 at ₹1,000, Demo3 and Demo4 at ₹1,100, and Demo6 at ₹1,300 for 10 Nos of Item A.",
+   "Awarding all quantities to Demo2 and submitting that proposal cannot be performed on the prepared event, which does not contain the required Demo2 bid.",
+   "Opening the resulting approval email in Mailpit or a sent-mail log and verifying Demo1 L1, Demo2 L1, Demo3 L2, Demo4 L2, and Demo6 L3 is not covered.",
+   "Verifying those same five vendor ranks in the resulting NFA / awarding proposal report is not covered; the required proposal and report are unavailable in this prepared state."
+  ],
+  "warnings": [
+   "cannot test this case yet — no step can observe: The fixed prepared event cannot supply the required five quotes: Demo1 and Demo2 at ₹1,000, Demo3 and Demo4 at ₹1,100, and Demo6 at ₹1,300 for 10 Nos of Item A.; Awarding all quantities to Demo2 and submitting that proposal cannot be performed on the prepared event, which does not contain the required Demo2 bid.; Opening the resulting approval email in Mailpit or a sent-mail log and verifying Demo1 L1, Demo2 L1, Demo3 L2, Demo4 L2, and Demo6 L3 is not covered.; Verifying those same five vendor ranks in the resulting NFA / awarding proposal report is not covered; the required proposal and report are unavailable in this prepared state."
+  ],
+  "source": "llm",
+  "steps": 3,
+  "stepNames": [
+   "open_prepared",
+   "start_awarding",
+   "expect_navigated"
+  ],
+  "state": "closed",
+  "screen": "master_qcs",
+  "ms": 0
+ },
+ "plan": {
+  "title": "SBT-064 Approval email and NFA tie ranks",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Open the supplied closed RFQ without replacing its fixed data."
+   },
+   {
+    "step": "start_awarding",
+    "args": {},
+    "note": "Perform the case's first action; do not substitute the available vendor for Demo2."
+   },
+   {
+    "step": "expect_navigated",
+    "args": {
+     "path": "/awarding/"
+    },
+    "note": "Verify entry to awarding only; this does not establish approval email or report ranking correctness."
+   }
+  ]
+ }
+}

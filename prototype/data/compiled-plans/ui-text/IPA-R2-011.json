@@ -1,0 +1,96 @@
+{
+ "meta": {
+  "caseId": "IPA-R2-011",
+  "title": "Each vendor's RFQ 1 quote becomes their starting RFQ 2 quote",
+  "group": "IPA-R2",
+  "sheet": "in-principle-approval",
+  "compiledAt": "2026-11-18T12:01:41.032Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [
+   "dropped expect_published — the API built this case's event; open_prepared opens its screen",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "dropped expect_published — the API built this case's event; open_prepared opens its screen",
+   "moved open_prepared to the front — every later step acts on that screen"
+  ],
+  "source": "llm",
+  "steps": 8,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "set_schedule",
+   "publish",
+   "open_master_qcs",
+   "expect_qcs_vendors",
+   "expect_qcs_cell",
+   "expect_qcs_cell"
+  ],
+  "state": "ipa_approved",
+  "screen": "rfq2_draft",
+  "ms": 0
+ },
+ "plan": {
+  "title": "RFQ 2 inherits each vendor's starting quote",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "rfq2_draft"
+    },
+    "note": "Open the RFQ 2 draft already created by the approved workflow."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "in_principle_approval_price_recovery",
+     "value": "On"
+    },
+    "note": "Enable the case's required In-Principle Approval feature."
+   },
+   {
+    "step": "set_schedule",
+    "args": {
+     "minutes": 20
+    },
+    "note": "Commit the prepared RFQ 2 bidding window."
+   },
+   {
+    "step": "publish",
+    "args": {},
+    "note": "Publish RFQ 2 with its inherited participants and quotes."
+   },
+   {
+    "step": "open_master_qcs",
+    "args": {},
+    "note": "Open the buyer's comparison grid without any vendor action."
+   },
+   {
+    "step": "expect_qcs_vendors",
+    "args": {
+     "count": 2,
+     "realNames": true
+    },
+    "note": "Confirm both quoting vendors have comparison columns."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "RFQ 2 Rate",
+     "vendor": 1,
+     "number": 500
+    },
+    "note": "Check asd's mapped QA vendor has a current RFQ 2 unit rate of ₹500, not merely its RFQ 1 rate or discounted net rate."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "RFQ 2 Rate",
+     "vendor": 2,
+     "number": 600
+    },
+    "note": "Check demo123's mapped QA vendor has a current RFQ 2 unit rate of ₹600 before any new bid or revision."
+   }
+  ]
+ }
+}

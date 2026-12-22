@@ -1,0 +1,131 @@
+{
+ "meta": {
+  "caseId": "COR-002",
+  "title": "Only the supplied test approver completes a required approval",
+  "sig": "973653535ab6",
+  "group": "COR",
+  "sheet": "counter-offers-on-an-rfq-v2",
+  "compiledAt": "2026-12-01T10:12:25.485Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [],
+  "source": "llm",
+  "steps": 13,
+  "stepNames": [
+   "open_event",
+   "act_as",
+   "click",
+   "do_on_screen",
+   "expect_text",
+   "act_as",
+   "click",
+   "click",
+   "click",
+   "fill",
+   "click",
+   "do_on_screen",
+   "expect_text"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "COR-002 Required approval restricted to supplied approver",
+  "steps": [
+   {
+    "step": "open_event",
+    "args": {
+     "title": "QA Counter Offer RFQ"
+    },
+    "note": "Use the existing QA event with its required approval already pending."
+   },
+   {
+    "step": "act_as",
+    "args": {
+     "who": "buyer without award rights"
+    },
+    "note": "Perform the unauthorized attempts as the buyer, not as the supplied approver."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Approvals"
+    },
+    "note": "Open Approvals in this user's session."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the pending approval for QA Counter Offer RFQ, try to tick its approval row and use Add Response, and verify from the screen that this buyer cannot complete the required approval; stop with the request still pending and do not approve any other request."
+    },
+    "note": "Check the actual authorization boundary whether it is enforced at row selection, Add Response, or the approval action."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "QA Counter Offer RFQ"
+    },
+    "note": "Confirm the unauthorized check concerned the intended request."
+   },
+   {
+    "step": "act_as",
+    "args": {
+     "who": "supplied test approver (step 1)"
+    },
+    "note": "Switch to the supplied approver's separate authenticated session."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Approvals"
+    },
+    "note": "Open Approvals as the assigned approver."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "checkbox",
+     "within": "QA Counter Offer RFQ"
+    },
+    "note": "Select only the required QA approval row."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Add Response"
+    },
+    "note": "Open the selected request's approval response."
+   },
+   {
+    "step": "fill",
+    "args": {
+     "label": "Approval Remarks",
+     "value": "Test approval"
+    },
+    "note": "Supply the specified approval remark."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Approve"
+    },
+    "note": "Complete the required approval as the supplied test approver."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the approval record for QA Counter Offer RFQ and verify that the required step is completed by the supplied test approver, not the buyer without award rights, with the remark Test approval; stop on the approval record showing that remark."
+    },
+    "note": "Verify the saved approval outcome and actor rather than treating the click as proof."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Test approval"
+    },
+    "note": "Assert the saved approval record displays the supplied remark."
+   }
+  ]
+ }
+}

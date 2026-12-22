@@ -1,0 +1,81 @@
+{
+ "meta": {
+  "caseId": "IPA-PND-010",
+  "title": "Changing weights / FX rates on RFQ 1 is blocked",
+  "group": "IPA-PND",
+  "sheet": "in-principle-approval",
+  "compiledAt": "2026-11-18T12:50:27.134Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The fixed prepared fixture does not establish Project A's completed technical stage or its fourth invited, nonquoting vendor asdf."
+  ],
+  "warnings": [
+   "moved open_prepared to the front — every later step acts on that screen",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "can only test part of this — no step for: The fixed prepared fixture does not establish Project A's completed technical stage or its fourth invited, nonquoting vendor asdf."
+  ],
+  "source": "llm",
+  "steps": 6,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "go_to",
+   "expect_text",
+   "do_on_screen",
+   "expect_text"
+  ],
+  "state": "ipa_pending",
+  "screen": "summary",
+  "ms": 0
+ },
+ "plan": {
+  "title": "IPA-PND-010 — Pending approval freezes RFQ weights and FX",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "summary"
+    },
+    "note": "Open the existing pending-approval project as its already signed-in owner."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "in_principle_approval_price_recovery",
+     "value": "On"
+    },
+    "note": "Ensure the required company feature is enabled before browser actions."
+   },
+   {
+    "step": "go_to",
+    "args": {
+     "screen": "stage",
+     "stage": "rfq"
+    },
+    "note": "Inspect the frozen RFQ rather than the project summary."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Locked"
+    },
+    "note": "Assert the RFQ displays its lock status."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On RFQ 1, verify that its Locked tag is orange and record the current technical weightage and exchange-rate values; inspect both editing paths and attempt a change wherever enabled, verifying each is hidden, disabled, or refused with 'This RFQ is locked because of in-principle approval'; re-read the values to prove neither changed, and finish on the RFQ tab showing Locked."
+    },
+    "note": "Check both actual editing restrictions and unchanged values; a lock tag alone does not prove editing is blocked."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Locked"
+    },
+    "note": "Confirm RFQ 1 remains visibly locked after both editing checks."
+   }
+  ]
+ }
+}

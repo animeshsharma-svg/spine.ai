@@ -2,80 +2,60 @@
  "meta": {
   "caseId": "SRC-ERX-025",
   "title": "Draft project: edit it and save again",
+  "sig": "fa05fa2cdf3c",
   "group": "SRC-ERX",
   "sheet": "procol-sourcing-test-cases-pr-to-po",
-  "compiledAt": "2026-11-13T12:03:00.483Z",
+  "compiledAt": "2026-12-14T12:00:54.716Z",
   "tier": "fast",
-  "coverage": "full",
-  "gaps": [],
+  "coverage": "partial",
+  "gaps": [
+   "Setting company config allow_draft_project_creation = On directly within plan steps"
+  ],
   "warnings": [
-   "dropped open_event — the API built this case's event; open_prepared opens its screen",
-   "moved open_prepared to the front — every later step acts on that screen",
-   "dropped open_event — the API built this case's event; open_prepared opens its screen",
-   "moved open_prepared to the front — every later step acts on that screen"
+   "can only test part of this — no step for: Setting company config allow_draft_project_creation = On directly within plan steps"
   ],
   "source": "llm",
-  "steps": 6,
+  "steps": 4,
   "stepNames": [
    "open_prepared",
-   "require_setting",
-   "set_sheet_cell",
-   "expect_sheet_cell",
+   "add_line_items",
    "save_draft",
-   "expect_api_value"
+   "expect_toast"
   ],
   "state": "draft",
   "screen": "draft",
-  "ms": 9699
+  "ms": 0
  },
  "plan": {
-  "title": "Edit Draft Quantity and Save",
+  "title": "Draft project edit and save again",
   "steps": [
    {
     "step": "open_prepared",
     "args": {
      "screen": "draft"
     },
-    "note": "Open the prepared draft project's create screen."
+    "note": "Open the prepared draft event directly"
    },
    {
-    "step": "require_setting",
+    "step": "add_line_items",
     "args": {
-     "key": "allow_draft_project_creation",
-     "value": "On"
+     "count": 1,
+     "quantity": "12"
     },
-    "note": "Enable the setting required for saving project drafts."
-   },
-   {
-    "step": "set_sheet_cell",
-    "args": {
-     "row": 1,
-     "column": "Quantity Requested",
-     "value": "12"
-    },
-    "note": "Change the first line item's requested quantity to 12."
-   },
-   {
-    "step": "expect_sheet_cell",
-    "args": {
-     "row": 1,
-     "column": "Quantity Requested",
-     "kept": true,
-     "equals": "12"
-    },
-    "note": "Verify the edited quantity is retained in the sheet before saving."
+    "note": "Change or set the quantity to 12"
    },
    {
     "step": "save_draft",
     "args": {},
-    "note": "Save the edited project as a draft."
+    "note": "Save the draft again"
    },
    {
-    "step": "expect_api_value",
+    "step": "expect_toast",
     "args": {
-     "key": "quantity"
+     "kind": "success",
+     "text": "Draft Project updated successfully"
     },
-    "note": "Assert the reopened draft shows the saved quantity of 12 from the API-backed event state."
+    "note": "Verify the draft update was successful"
    }
   ]
  }

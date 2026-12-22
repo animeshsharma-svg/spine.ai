@@ -1,0 +1,54 @@
+{
+ "meta": {
+  "caseId": "CAO-004",
+  "title": "The PO amount uses the ordered quantity and contract price",
+  "sig": "8c6d401d679b",
+  "group": "CAO",
+  "sheet": "contracts-and-ordering-from-a-contract-v1",
+  "compiledAt": "2026-12-01T13:00:55.518Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [],
+  "source": "llm",
+  "steps": 4,
+  "stepNames": [
+   "open_purchase_requisitions",
+   "pr_tab",
+   "do_on_screen",
+   "expect_text"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "CAO-004 Contract PO uses ordered quantity",
+  "steps": [
+   {
+    "step": "open_purchase_requisitions",
+    "args": {},
+    "note": "Open the buyer's requisitions without creating a sourcing event."
+   },
+   {
+    "step": "pr_tab",
+    "args": {
+     "tab": "Open"
+    },
+    "note": "Reach the open requisition line supplied by the test setup."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the run-owned test-product PR line assigned to the buyer with Product Variant Standard, unit Each and open quantity 10. Choose Purchase via contract and select the active QA_Platform Vendor 1 1790820862139 contract effective on 18 August 2026, confirming its unit price is 90, contract quantity is 20 and whole value is 1,800. Enter order quantity 6 and raise the PO, then open Purchase Orders and open that newly raised PO. Verify its ordered quantity is 6 Each, its contract unit price is 90 and its PO amount is 540, not 1,800; stop on the PO detail screen showing the amount."
+    },
+    "note": "Execute the contract-purchasing workflow and require screen evidence that the PO uses ordered quantity rather than the full contract quantity."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "540"
+    },
+    "note": "Assert the expected amount is visible on the newly raised PO."
+   }
+  ]
+ }
+}

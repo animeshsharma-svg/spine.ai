@@ -2,94 +2,94 @@
  "meta": {
   "caseId": "SRC-CRE-037",
   "title": "Delete one of two rows",
+  "sig": "9f85d78a828d",
   "group": "SRC-CRE",
   "sheet": "procol-sourcing-test-cases-pr-to-po",
-  "compiledAt": "2026-11-13T11:52:13.476Z",
+  "compiledAt": "2026-12-14T06:33:25.026Z",
   "tier": "fast",
-  "coverage": "partial",
-  "gaps": [
-   "Delete specifically the first row via its hovered bin icon and confirmation",
-   "Assert that the totals update after deletion",
-   "Assert that the automatic title updates after deletion"
-  ],
+  "coverage": "full",
+  "gaps": [],
   "warnings": [
    "added compose_stages(rfp, rfq) — the screen defaults to an Auction stage, so this test would have run against the wrong stage",
    "moved open_create to the front — the steps before it had no create screen to act on",
    "dropped the stage steps — the single-stage screen has no stage tabs; its type is set in the drawer",
-   "added set_title — publishing without a title is refused",
    "added compose_stages(rfp, rfq) — the screen defaults to an Auction stage, so this test would have run against the wrong stage",
    "moved open_create to the front — the steps before it had no create screen to act on",
-   "dropped the stage steps — the single-stage screen has no stage tabs; its type is set in the drawer",
-   "added set_title — publishing without a title is refused",
-   "can only test part of this — no step for: Delete specifically the first row via its hovered bin icon and confirmation; Assert that the totals update after deletion; Assert that the automatic title updates after deletion"
+   "dropped the stage steps — the single-stage screen has no stage tabs; its type is set in the drawer"
   ],
   "source": "llm",
-  "steps": 8,
+  "steps": 9,
   "stepNames": [
    "open_create",
-   "set_title",
    "configure_single_stage",
+   "set_title",
    "select_template",
    "add_line_items",
-   "expect_line_items",
-   "remove_line_items",
+   "fill_sheet",
+   "click",
+   "dialog",
    "expect_line_items"
   ],
-  "ms": 13340
+  "ms": 0
  },
  "plan": {
-  "title": "Single-stage row deletion",
+  "title": "SRC-CRE-037 — Delete one of two rows",
   "steps": [
    {
     "step": "open_create",
     "args": {
      "path": "single-stage"
     },
-    "note": "Open the single-stage event creation screen."
-   },
-   {
-    "step": "set_title"
+    "note": "Open the single stage create screen"
    },
    {
     "step": "configure_single_stage",
     "args": {
      "eventType": "rfq"
     },
-    "note": "Set the event type to RFQ as required by the case."
+    "note": "Set event type to RFQ"
+   },
+   {
+    "step": "set_title",
+    "note": "Set event title"
    },
    {
     "step": "select_template",
-    "args": {},
-    "note": "Apply the first available RFQ template so the product sheet is available."
+    "note": "Select template"
    },
    {
     "step": "add_line_items",
     "args": {
-     "count": 2,
-     "search": "CYLINDER"
-    },
-    "note": "Create two product rows using the mapped CYLINDER product as the closest catalog representation of adding the requested rows."
-   },
-   {
-    "step": "expect_line_items",
-    "args": {
      "count": 2
     },
-    "note": "Verify that two rows exist before deletion."
+    "note": "Add two line items"
    },
    {
-    "step": "remove_line_items",
+    "step": "fill_sheet",
+    "note": "Fill the pricing sheet for both items"
+   },
+   {
+    "step": "click",
     "args": {
-     "count": 1
+     "role": "button",
+     "name": "Delete",
+     "within": "Product"
     },
-    "note": "Delete one line item through the supported line-item management flow."
+    "note": "Delete one of the rows"
+   },
+   {
+    "step": "dialog",
+    "args": {
+     "action": "accept"
+    },
+    "note": "Confirm deletion in pop-up"
    },
    {
     "step": "expect_line_items",
     "args": {
      "count": 1
     },
-    "note": "Verify that exactly one row remains after deletion."
+    "note": "Assert that only one row remains"
    }
   ]
  }

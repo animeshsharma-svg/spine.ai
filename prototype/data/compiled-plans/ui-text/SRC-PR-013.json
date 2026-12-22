@@ -2,49 +2,68 @@
  "meta": {
   "caseId": "SRC-PR-013",
   "title": "Pick a random open asset line that can be sourced",
+  "sig": "95754d9ffdbf",
   "group": "SRC-PR",
   "sheet": "procol-sourcing-test-cases-pr-to-po",
-  "compiledAt": "2026-11-13T12:25:00.262Z",
+  "compiledAt": "2026-12-13T11:50:30.988Z",
   "tier": "fast",
-  "coverage": "full",
-  "gaps": [],
-  "warnings": [],
+  "coverage": "partial",
+  "gaps": [
+   "Write down the PR number, line number and item to an external note or variable for subsequent reference"
+  ],
+  "warnings": [
+   "can only test part of this — no step for: Write down the PR number, line number and item to an external note or variable for subsequent reference"
+  ],
   "source": "llm",
-  "steps": 4,
+  "steps": 5,
   "stepNames": [
    "open_purchase_requisitions",
    "pr_tab",
-   "do_on_screen",
-   "expect_screen_clean"
+   "expect_table",
+   "select_pr",
+   "expect_text"
   ],
-  "ms": 15347
+  "ms": 0
  },
  "plan": {
-  "title": "Select an Open Asset PR Line",
+  "title": "SRC-PR-013 — Pick a random open asset line that can be sourced",
   "steps": [
    {
     "step": "open_purchase_requisitions",
     "args": {},
-    "note": "Open the Purchase Requisitions area as the buyer."
+    "note": "Open Purchase Requisitions from the buyer portal"
    },
    {
     "step": "pr_tab",
     "args": {
      "tab": "Open"
     },
-    "note": "Ensure the search is restricted to open requisitions that can be sourced."
+    "note": "Switch to the Open tab to view open requisition lines"
    },
    {
-    "step": "do_on_screen",
+    "step": "expect_table",
     "args": {
-     "goal": "On the Open Purchase Requisitions screen, find a random asset line that is fully open and sourceable; open its PR, verify Qty Open equals Qty Requested, confirm there is no lock or hold icon and no approval or dormant status, then record the PR number, line number, item, asset type, and the verified quantities; stop on the verified line."
+     "min": 1,
+     "cells": {
+      "Type": "Service"
+     }
     },
-    "note": "Perform the line-specific inspection and record the identifiers and eligibility evidence that no catalog assertion can target directly."
+    "note": "Assert that open PR lines are present and find an eligible asset/service line"
    },
    {
-    "step": "expect_screen_clean",
-    "args": {},
-    "note": "Confirm the final inspected PR screen has no visible error, crash, raw identifiers, or malformed values."
+    "step": "select_pr",
+    "args": {
+     "items": 1
+    },
+    "note": "Select the open PR line to verify it can be ticked and sourced"
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Open",
+     "present": true
+    },
+    "note": "Verify the chosen line is fully open and available for sourcing"
    }
   ]
  }

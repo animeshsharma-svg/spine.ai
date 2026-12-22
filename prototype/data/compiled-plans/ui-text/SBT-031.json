@@ -1,0 +1,104 @@
+{
+ "meta": {
+  "caseId": "SBT-031",
+  "title": "Screens update after Start Awarding / cancel without a manual reload",
+  "sig": "24039e3ebeef",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T06:25:55.353Z",
+  "tier": "fast",
+  "coverage": "none",
+  "gaps": [
+   "The fixed prepared event lacks Demo1, Demo2, Demo3, Demo4 and Demo6 with the five specified quotes; therefore the requested tied L1/L2 ranking transitions cannot be observed."
+  ],
+  "warnings": [
+   "cannot test this case yet — no step can observe: The fixed prepared event lacks Demo1, Demo2, Demo3, Demo4 and Demo6 with the five specified quotes; therefore the requested tied L1/L2 ranking transitions cannot be observed."
+  ],
+  "source": "llm",
+  "steps": 10,
+  "stepNames": [
+   "open_prepared",
+   "do_on_screen",
+   "start_awarding",
+   "expect_navigated",
+   "switch_tab",
+   "capture_screen",
+   "expect_screen_clean",
+   "do_on_screen",
+   "capture_screen",
+   "expect_screen_clean"
+  ],
+  "state": "closed",
+  "screen": "master_qcs",
+  "ms": 0
+ },
+ "plan": {
+  "title": "Cross-tab ranking refresh after awarding and cancellation",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Open the required prepared closed RFQ."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open this same event's Master QCS in a second browser tab, leave it open, and return to the original Master QCS tab without reloading either tab."
+    },
+    "note": "Establish two views of the same event before changing awarding state."
+   },
+   {
+    "step": "start_awarding",
+    "args": {},
+    "note": "Start awarding in tab 1 using the supported awarding flow."
+   },
+   {
+    "step": "expect_navigated",
+    "args": {
+     "path": "/awarding/"
+    },
+    "note": "Confirm tab 1 reached the awarding screen."
+   },
+   {
+    "step": "switch_tab",
+    "args": {
+     "url": "/master_qcs"
+    },
+    "note": "Inspect the already-open second tab without navigating or reloading it."
+   },
+   {
+    "step": "capture_screen",
+    "args": {
+     "label": "second-tab-after-start-awarding"
+    },
+    "note": "Record the second tab's state; this is evidence, not proof of the missing tied-rank transitions."
+   },
+   {
+    "step": "expect_screen_clean",
+    "args": {},
+    "note": "Check only that the second tab remains free of rendering errors."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Return to tab 1's awarding screen and cancel the awarding draft through the buyer controls, then switch back to the existing Master QCS tab 2 without manually reloading it; stop on tab 2."
+    },
+    "note": "Exercise cancellation and inspect its other-tab effect without guessing cancellation control labels."
+   },
+   {
+    "step": "capture_screen",
+    "args": {
+     "label": "second-tab-after-cancel-awarding"
+    },
+    "note": "Record the second tab after cancellation for comparison."
+   },
+   {
+    "step": "expect_screen_clean",
+    "args": {},
+    "note": "Check rendering after cancellation only; the requested five-vendor ranking refresh remains untested."
+   }
+  ]
+ }
+}

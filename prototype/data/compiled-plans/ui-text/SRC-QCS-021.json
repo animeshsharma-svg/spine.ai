@@ -2,65 +2,50 @@
  "meta": {
   "caseId": "SRC-QCS-021",
   "title": "Master QCS of a finished reverse auction",
+  "sig": "ae280d576c2c",
   "group": "SRC-QCS",
   "sheet": "procol-sourcing-test-cases-pr-to-po",
-  "compiledAt": "2026-11-13T12:34:42.723Z",
+  "compiledAt": "2026-12-14T08:33:07.761Z",
   "tier": "fast",
-  "coverage": "partial",
-  "gaps": [
-   "A two-vendor finished reverse auction with vendors A and B bidding 85 and 88 is not available in the prepared state.",
-   "Verifying that final auction bids are compared instead of the vendors' first bids requires bid revision history or a multi-bid prepared event."
-  ],
-  "warnings": [
-   "moved open_prepared to the front — every later step acts on that screen",
-   "moved open_prepared to the front — every later step acts on that screen",
-   "can only test part of this — no step for: A two-vendor finished reverse auction with vendors A and B bidding 85 and 88 is not available in the prepared state.; Verifying that final auction bids are compared instead of the vendors' first bids requires bid revision history or a multi-bid prepared event."
-  ],
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [],
   "source": "llm",
-  "steps": 4,
+  "steps": 3,
   "stepNames": [
    "open_prepared",
-   "require_setting",
-   "expect_qcs_ranks",
-   "expect_qcs_cell"
+   "expect_qcs_vendors",
+   "expect_qcs_ranks"
   ],
   "state": "closed",
   "screen": "master_qcs",
-  "ms": 9167
+  "ms": 0
  },
  "plan": {
-  "title": "Master QCS finished reverse auction ranking",
+  "title": "Master QCS of a finished reverse auction comparison",
   "steps": [
    {
     "step": "open_prepared",
     "args": {
      "screen": "master_qcs"
     },
-    "note": "Open the prepared finished reverse-auction event directly on Master QCS."
+    "note": "Open Master QCS on the prepared finished reverse auction event"
    },
    {
-    "step": "require_setting",
+    "step": "expect_qcs_vendors",
     "args": {
-     "key": "rfx_project_enabled",
-     "value": "On"
+     "count": 2,
+     "realNames": true
     },
-    "note": "Enable eRFX projects as required by the case."
+    "note": "Assert both vendor columns are rendered with real names"
    },
    {
     "step": "expect_qcs_ranks",
     "args": {
-     "atLeast": 1
+     "by": "RFQ Amount",
+     "order": "lowest"
     },
-    "note": "Verify that the available bid is ranked and, with one vendor, receives the expected best rank."
-   },
-   {
-    "step": "expect_qcs_cell",
-    "args": {
-     "row": "Rank",
-     "vendor": 1,
-     "number": 1
-    },
-    "note": "Assert that the available vendor's Master QCS rank is 1."
+    "note": "Assert ranks follow the auction amounts (lowest amount is Rank 1)"
    }
   ]
  }

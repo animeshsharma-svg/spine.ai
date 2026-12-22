@@ -1,0 +1,56 @@
+{
+ "meta": {
+  "caseId": "ERP-001",
+  "title": "Last Purchase Price does not show the savings value",
+  "sig": "becaeba38eb7",
+  "group": "ERP",
+  "sheet": "event-responses-page-and-price-trends-v1",
+  "compiledAt": "2026-12-01T10:57:02.986Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [],
+  "source": "llm",
+  "steps": 4,
+  "stepNames": [
+   "open_event",
+   "go_to",
+   "do_on_screen",
+   "expect_text"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "ERP-001: Last Purchase Price stays separate from savings",
+  "steps": [
+   {
+    "step": "open_event",
+    "args": {
+     "title": "private QA Responses RFQ"
+    },
+    "note": "Open the existing event as the buyer, preserving the supplied round-2 state."
+   },
+   {
+    "step": "go_to",
+    "args": {
+     "screen": "responses"
+    },
+    "note": "Inspect the stage's Responses rather than Master QCS or Overview."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On Responses, locate and scroll to the Fine line footer for Vendor 1 in round 2. Verify the line is 6 kg at Test delivery location North and Vendor 1's rate is 90 per kg. Assert that Last Purchase Price shows 120 per kg, while savings show 30 per kg, 180 for 6 kg and 25% in their savings fields; none of those savings values may replace the Last Purchase Price. Do not edit anything, and finish with the Fine footer and its Last Purchase Price and savings fields visible."
+    },
+    "note": "Check the actual field-to-value associations, not merely whether the numbers occur somewhere on the page."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Last Purchase Price"
+    },
+    "note": "Confirm the inspected purchase-price field remains visible at the end of the check."
+   }
+  ]
+ }
+}

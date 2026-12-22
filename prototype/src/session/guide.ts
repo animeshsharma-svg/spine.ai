@@ -43,6 +43,7 @@ import { fileURLToPath } from "node:url";
 import { writeExploreAnswer } from "../ui/uiFlowRunner.js";
 import { restorePendingSettings } from "../checks/companySettings.js";
 import { waitMs } from "../checks/unattended.js";
+import { agentEngine } from "../claude/claudeCase.js";
 
 const GUIDE_SHEET_PY = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "test-cases", "guide_sheet.py");
 
@@ -221,7 +222,7 @@ export interface GuideView {
   name: string;
   at: GuideStep;
   busy: { action: string; since: string } | null;
-  where: null | { company: string; companyId: number; place: string; /** how many of the company's settings were read */ settings: number; vendors: number; vendorNames: string[]; checkedAt: string; canRun: boolean; error?: string };
+  where: null | { company: string; companyId: number; place: string; /** how many of the company's settings were read */ settings: number; vendors: number; vendorNames: string[]; checkedAt: string; canRun: boolean; /** Start testing goes straight to the test cases (no quick check of the flows) */ straight?: boolean; error?: string };
   what: null | { title: string; summary: string; file: string; extras: string[]; problems: string[]; /** no document was given: the sentence the tester typed, which the platform worked from */ brief?: string };
   plan: null | {
     modules: Array<{ id: string; name: string; what: string; off: boolean; flows: Array<{ id: string; name: string; who: string; steps: string[]; ends: string; on: boolean }> }>;
@@ -234,7 +235,7 @@ export interface GuideView {
   cases: null | { total: number; important: number; depth: string; how: Array<{ label: string; how: string; count: number }>; groups: Array<{ module: string; cases: PlainCase[] }>; frozen: boolean };
   run: null | {
     total: number; done: number; tally: Record<string, number>;
-    results: Array<{ id: string; title: string; module: string; status: string; why: string; /** the browser run (Watch again) */ run?: string }>;
+    results: Array<{ id: string; title: string; module: string; status: string; why: string; /** the browser run (Watch again) */ run?: string; /** the agent's step-by-step record */ agent?: unknown }>;
     bugs: Array<{ caseId: string; title: string; severity: string; happened: string; expected: string; shots: Array<{ src: string; caption: string }>; repeat: string; repeatWords: string }>;
     flaky: string[];
     report: string | null; workbook: string | null; bugsLink: string | null; waiting: number;
@@ -323,7 +324,7 @@ export function guideView(s0: Session, busy: { action: string; since: string } |
   const where: GuideView["where"] = env ? {
     company, place: env.kind === "uat" ? "UAT" : (() => { try { return new URL(env.url).hostname; } catch { return env.url; } })(),
     companyId: env.companyId ?? 0, settings: Math.max(env.snapshot?.settings?.flags ?? 0, (env.snapshot?.settings as any)?.catalogue ?? 0),
-    vendors: env.snapshot?.vendors?.count ?? 0, vendorNames: env.snapshot?.vendors?.names ?? [], checkedAt: env.snapshot?.at ?? "", canRun: env.kind === "uat",
+    vendors: env.snapshot?.vendors?.count ?? 0, vendorNames: env.snapshot?.vendors?.names ?? [], checkedAt: env.snapshot?.at ?? "", canRun: env.kind === "uat", straight: agentEngine().ok && process.env.SPINE_QUICK_CHECK !== "on",
     ...(env.error && !envOk ? { error: plainEnvError(env.error, company) } : {}),
   } : null;
 
@@ -390,7 +391,7 @@ export function guideView(s0: Session, busy: { action: string; since: string } |
     const frozen = rep.sheet ? sheetCases(rep.sheet) : [];
     const genRows = sheetCases(genSheet(s));
     const moduleOf = (title: string) => { const gc = genRows.find((x) => sameTitle(x.title, title)); const f = gc ? fromOf(card, `${gc.source ?? ""} ${gc.scenario ?? ""}`).feature : ""; return plain(card?.features.find((x) => x.id === f)?.name ?? ""); };
-    const results = frozen.map((c) => { const v = rep.latest[c.id]; return { id: c.id, title: caseTitle(c.title), module: moduleOf(c.title), status: v ? STATUS[v.status] ?? v.status : "Not run yet", why: v ? plainWhy(v.status, v.why) : "", ...(v?.planRunId ? { run: v.planRunId } : {}) }; });
+    const results = frozen.map((c) => { const v = rep.latest[c.id]; return { id: c.id, title: caseTitle(c.title), module: moduleOf(c.title), status: v ? STATUS[v.status] ?? v.status : "Not run yet", why: v ? plainWhy(v.status, v.why) : "", ...(v?.planRunId ? { run: v.planRunId } : {}), ...(v?.agent ? { agent: v.agent } : {}) }; });
     const tally: Record<string, number> = {};
     for (const r of results) tally[r.status] = (tally[r.status] ?? 0) + 1;
     const bugs = rep.bugs.map((b) => {
@@ -727,9 +728,12 @@ export async function runAuto(s: Session, b: { flowIds?: string[]; depth?: Depth
   // A TYPED PROMPT SKIPS IT (17 Dec 2026, KFIN PO demo: "make a PO … submit … release" became 4 flows, each tried in a
   // browser of its own — sign-in and click-planning four times before a single test case). The Run step does the
   // journey end to end; the try-out stays for documents, where flows are separate.
+  // With the agent running the cases it is skipped too: each case is then run step by step, live, in Run
+  // (16 Dec — the quick check tried every flow in a browser first and took minutes per flow). SPINE_QUICK_CHECK=on keeps it.
   const fromPrompt = !!((loadSession(s.id) ?? s).guide as any)?.fromPrompt;
-  if (fromPrompt && !b.skipCheck && canRun) say({ type: "note", text: "Your prompt is one journey, so I skip trying each part on its own and go straight to the test cases. The run does it end to end." });
-  if (!b.skipCheck && canRun && !fromPrompt) {
+  const skipCheck = b.skipCheck ?? (fromPrompt || (agentEngine().ok && process.env.SPINE_QUICK_CHECK !== "on"));
+  if (skipCheck && !b.skipCheck && canRun) say({ type: "note", text: fromPrompt ? "Your prompt is one journey, so I skip trying each part on its own and go straight to the test cases. The run does it end to end." : "Going straight to the test cases — each one is run step by step, live, in the Run step." });
+  if (!skipCheck && canRun) {
     say({ type: "phase", phase: "check", text: `Trying ${kept.length === 1 ? "the flow" : `each of the ${kept.length} flows`} once` });
     let failed = "";
     await runSanity(s, [...want], (e: any) => {
@@ -862,7 +866,7 @@ async function drive(s: Session, say: Say, start: (emit: (e: any) => void) => Pr
   let failed = "";
   await start((e: any) => {
     if (e.type === "case-start") say({ type: "case-start", id: e.id, title: caseTitle(e.title), index: pos?.index ?? e.index, total: pos?.total ?? e.total });
-    else if (e.type === "case-done") { const r = e.result; say({ type: "case-done", id: r.id, title: caseTitle(r.title), status: STATUS[r.status] ?? r.status, why: plainWhy(r.status, r.why), bug: r.bug ? soften(r.bug.title) : "", ...(r.planRunId ? { run: r.planRunId } : {}) }); }
+    else if (e.type === "case-done") { const r = e.result; say({ type: "case-done", id: r.id, title: caseTitle(r.title), status: STATUS[r.status] ?? r.status, why: plainWhy(r.status, r.why), bug: r.bug ? soften(r.bug.title) : "", ...(r.planRunId ? { run: r.planRunId } : {}), ...(r.agent ? { agent: r.agent } : {}) }); }
     else if (e.type === "frame") say(e);
     // Watch live: the case's browser steps, each step's end, and the control each action lands on (no file paths)
     else if (e.type === "plan") say({ type: "plan", id: e.id, run: e.run, steps: e.steps });

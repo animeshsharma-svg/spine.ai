@@ -1,0 +1,80 @@
+{
+ "meta": {
+  "caseId": "SBT-023",
+  "title": "Quotes list matches Master QCS during awarding",
+  "sig": "db9cea90826a",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T06:21:24.556Z",
+  "tier": "fast",
+  "coverage": "none",
+  "gaps": [
+   "The fixed prepared event cannot supply the required five bids from Demo1, Demo2, Demo3, Demo4 and Demo6 at ₹1,000, ₹1,000, ₹1,100, ₹1,100 and ₹1,300 for Item A, 10 Nos.",
+   "Cannot verify the five quotes show L1, L1, L2, L2, L3 and match Master QCS using the single-bid prepared event.",
+   "The prepared state guarantees bidding has ended, but does not establish that evaluation was ended with End Evaluation Time."
+  ],
+  "warnings": [
+   "cannot test this case yet — no step can observe: The fixed prepared event cannot supply the required five bids from Demo1, Demo2, Demo3, Demo4 and Demo6 at ₹1,000, ₹1,000, ₹1,100, ₹1,100 and ₹1,300 for Item A, 10 Nos.; Cannot verify the five quotes show L1, L1, L2, L2, L3 and match Master QCS using the single-bid prepared event.; The prepared state guarantees bidding has ended, but does not establish that evaluation was ended with End Evaluation Time."
+  ],
+  "source": "llm",
+  "steps": 6,
+  "stepNames": [
+   "open_prepared",
+   "start_awarding",
+   "expect_navigated",
+   "go_to",
+   "go_to",
+   "expect_responses"
+  ],
+  "state": "closed",
+  "screen": "master_qcs",
+  "ms": 0
+ },
+ "plan": {
+  "title": "SBT-023 — Tied quote ranks during awarding",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Open the mandated prepared closed RFQ; it is not the required five-quote fixture."
+   },
+   {
+    "step": "start_awarding",
+    "args": {},
+    "note": "Perform the case's Start Awarding action without allocating or submitting an award."
+   },
+   {
+    "step": "expect_navigated",
+    "args": {
+     "path": "/awarding/"
+    },
+    "note": "Assert that Start Awarding opens the awarding screen."
+   },
+   {
+    "step": "go_to",
+    "args": {
+     "screen": "back"
+    },
+    "note": "Return to the project to inspect its RFQ."
+   },
+   {
+    "step": "go_to",
+    "args": {
+     "screen": "stage",
+     "stage": "rfq"
+    },
+    "note": "Open the RFQ stage after entering awarding."
+   },
+   {
+    "step": "expect_responses",
+    "args": {
+     "stage": "rfq",
+     "count": 1
+    },
+    "note": "Assert visibility of the prepared event's sole response; this does not verify the requested five-vendor ranks."
+   }
+  ]
+ }
+}

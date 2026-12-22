@@ -21,6 +21,7 @@ import { existsSync, realpathSync } from "node:fs";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { diagnosisFor, type Diagnosis } from "./diagnoses.js";
 
 export type Family = "browser" | "api" | "api-check" | "po" | "sheet";
 
@@ -50,6 +51,8 @@ export interface Outcome {
   okSteps?: string[];
   /** The record it came from, for evidence. Set by readAll. */
   file?: string;
+  /** The triage's diagnosis of an agent-run sheet case (triage.ts): whose problem + the root-cause key. Set by readAll. */
+  diag?: Diagnosis;
 }
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -313,7 +316,11 @@ export async function readAll(dirs = historyDirs()): Promise<{ outcomes: Outcome
           if (read % 25 === 0) await new Promise((r) => setImmediate(r));
         }
         // The same run copied into two checkouts counts once (the first checkout wins).
-        for (const o of hit.outcomes) if (!byKey.has(o.key)) byKey.set(o.key, o.file ? o : Object.assign(o, { file }));
+        for (const o of hit.outcomes) {
+          // looked up on every read (not kept in the per-file cache): the triage writes diagnoses after the run's file is read
+          if (o.family === "sheet" && !o.passed) o.diag = diagnosisFor(o.runId, o.key.slice(`sheet:${o.runId}:`.length));
+          if (!byKey.has(o.key)) byKey.set(o.key, o.file ? o : Object.assign(o, { file }));
+        }
       }
     }
   }

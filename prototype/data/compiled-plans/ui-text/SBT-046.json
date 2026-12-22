@@ -1,0 +1,94 @@
+{
+ "meta": {
+  "caseId": "SBT-046",
+  "title": "Reject one of three tied L1 bids",
+  "sig": "8e02e7781c1f",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T07:15:14.177Z",
+  "tier": "fast",
+  "coverage": "none",
+  "gaps": [
+   "The fixed prepared state cannot provide the live DLF Hospitality RFQ with Item A, five named vendors, their specified bids, and a 10-minute evaluation period.",
+   "Cannot establish the three-way ₹1,000 tie by changing Demo3's initial ₹1,100 quote, or reject Demo3's bid, because that vendor and bid are absent from the fixed state.",
+   "Cannot exercise End Submission Time followed by End Evaluation Time on the already-closed fixed event.",
+   "Cannot verify before-awarding ranks Demo1/Demo2 L2, Demo4 L3, Demo6 L4 or during-awarding ranks Demo1/Demo2 L1, Demo4 L2, Demo6 L3 in both Rank and Overall Ranking.",
+   "Cannot verify that the rejected Demo3 bid has no rank anywhere."
+  ],
+  "warnings": [
+   "cannot test this case yet — no step can observe: The fixed prepared state cannot provide the live DLF Hospitality RFQ with Item A, five named vendors, their specified bids, and a 10-minute evaluation period.; Cannot establish the three-way ₹1,000 tie by changing Demo3's initial ₹1,100 quote, or reject Demo3's bid, because that vendor and bid are absent from the fixed state.; Cannot exercise End Submission Time followed by End Evaluation Time on the already-closed fixed event.; Cannot verify before-awarding ranks Demo1/Demo2 L2, Demo4 L3, Demo6 L4 or during-awarding ranks Demo1/Demo2 L1, Demo4 L2, Demo6 L3 in both Rank and Overall Ranking.; Cannot verify that the rejected Demo3 bid has no rank anywhere."
+  ],
+  "source": "llm",
+  "steps": 8,
+  "stepNames": [
+   "open_prepared",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "start_awarding",
+   "expect_navigated",
+   "open_master_qcs",
+   "expect_qcs_cell",
+   "expect_qcs_cell"
+  ],
+  "state": "closed",
+  "screen": "master_qcs",
+  "ms": 0
+ },
+ "plan": {
+  "title": "SBT-046: Rejected tied bid and award-time reranking",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Open the required fixed event; it does not contain the case's tied bids."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank"
+    },
+    "note": "Check only that the available bid has a displayed rank before awarding, not the requested tie ranks."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Overall Ranking"
+    },
+    "note": "Read the available overall-ranking cell without claiming the five-vendor outcome is covered."
+   },
+   {
+    "step": "start_awarding",
+    "args": {},
+    "note": "Enter the awarding flow on the closed prepared event."
+   },
+   {
+    "step": "expect_navigated",
+    "args": {
+     "path": "/awarding/"
+    },
+    "note": "Assert that Start Awarding reached the awarding screen."
+   },
+   {
+    "step": "open_master_qcs",
+    "args": {},
+    "note": "Return to Master QCS as requested and assert the comparison grid renders."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank"
+    },
+    "note": "Check the available rank after entering awarding; this cannot establish tie reranking."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Overall Ranking"
+    },
+    "note": "Check the available overall-ranking cell; the requested multi-vendor values and rejected-bid exclusion remain untested."
+   }
+  ]
+ }
+}

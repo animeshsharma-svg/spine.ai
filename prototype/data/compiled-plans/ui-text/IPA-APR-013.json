@@ -1,0 +1,81 @@
+{
+ "meta": {
+  "caseId": "IPA-APR-013",
+  "title": "Note for Approval shows the initiator's remarks",
+  "group": "IPA-APR",
+  "sheet": "in-principle-approval",
+  "compiledAt": "2026-11-18T13:09:12.012Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Verify the exact match against Procol Support's original remarks: their text is not supplied and no catalog key retrieves the initiating remarks."
+  ],
+  "warnings": [
+   "moved open_prepared to the front — every later step acts on that screen",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "can only test part of this — no step for: Verify the exact match against Procol Support's original remarks: their text is not supplied and no catalog key retrieves the initiating remarks."
+  ],
+  "source": "llm",
+  "steps": 6,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "act_as",
+   "go_to",
+   "ask_tester",
+   "expect_visible"
+  ],
+  "state": "ipa_pending",
+  "screen": "summary",
+  "ms": 0
+ },
+ "plan": {
+  "title": "IPA note matches initiator remarks",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "summary"
+    },
+    "note": "Open the prepared project with its existing pending approval."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "in_principle_approval_price_recovery",
+     "value": "On"
+    },
+    "note": "Ensure In-Principle Approval is enabled."
+   },
+   {
+    "step": "act_as",
+    "args": {
+     "who": "Rohan Mehta"
+    },
+    "note": "Inspect the request as the pending Step 1 approver."
+   },
+   {
+    "step": "go_to",
+    "args": {
+     "screen": "path",
+     "path": "{ipaApprovalPath}"
+    },
+    "note": "Open this pending approval directly without raising another request."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Verify that Note for Approval exactly matches the original remarks Procol Support typed."
+    },
+    "note": "The exact original text is needed to establish the requested match."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "text": "Note for Approval"
+    },
+    "note": "Assert the note section is visible to Rohan; this does not independently verify its contents."
+   }
+  ]
+ }
+}

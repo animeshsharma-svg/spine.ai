@@ -653,7 +653,20 @@ match: test|priority|severity|bug|regression|uat|test data
 - yn | Should spine test on a phone-size screen too?
 - multi | Which browsers must be tested? | Chrome; Edge; Safari; Firefox
 
-## PRM · Roles and permissions
+## PRM V2 · Action keys (from 15 Dec 2026)
+Answered by the dev guide of 15 Dec, the backend branch of 16 Dec and spine's checks of 18 Dec on Jindal UAT. See product/sourcing-roles.md (V2 part).
+- one | On a company with role-based permissions, what decides a sourcing action? | => The action key (group.action) the user's roles grant — direct roles plus roles of their active teams
+- one | What does a blocked action answer? | => "You are not authorized to perform this action" (455) or 101; unlocking sealed bids answers 10; nothing changes
+- one | Who skips the key checks? | => Only the company super admin; vendors are never checked; Procol staff: blocked per the guide (the 16 Dec code still lets them through — open question)
+- one | Who can change roles on the Roles screen? | => Only the company super admin; nobody can change their own roles
+- one | Can a role get a key of a module the company does not have? | => No — refused (422); removing a key always works
+- one | Does ending submission early need only Event Update? | => No — every edit needs each key it touches: End Submission Time needs event.force_close, publish event.publish, withdraw event.withdraw
+- one | Why are the home page, award form or approvals missing for a user? | => Their roles lack workspace.access (by seed only role_super_admin has it)
+- one | Does a key replace visibility, ownership or the PR-assignee rule? | => No — a key adds a requirement; owner-only events, another plant, someone else's draft award and unassigned PRs stay blocked
+- one | Is a button that shows but fails a bug on Jindal UAT? | => Not yet — button hiding is not deployed on UAT; the server decides
+- one | Does Clara (AI assistant) follow the keys? | => No — it keeps its old behaviour (not a bug per the guide)
+
+## PRM · Roles and permissions (10 Dec model — history)
 Answered by the Jindal UAT run of 10 Dec 2026 (sourcing roles, PR #18808). See product/sourcing-roles.md.
 - one | Admin role has Bid Create/Update but no Event Read — can an Admin user place a surrogate bid? | => Through the API yes; on the screen no (the event does not open); bid Excel and unlock refused
 - one | Who decides sourcing on a roles-on company: roles or Member/Manager/Admin? | => Roles only; the user type makes no difference

@@ -1,0 +1,67 @@
+{
+ "meta": {
+  "caseId": "SBT-068",
+  "title": "Awarding proposal / NFA report (PDF) during awarding",
+  "sig": "896f900b8264",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T09:11:48.779Z",
+  "tier": "fast",
+  "coverage": "none",
+  "gaps": [
+   "The fixed prepared RFQ lacks Item A with five named vendors and quotes of ₹1,000, ₹1,000, ₹1,100, ₹1,100 and ₹1,300; the required tied-bid setup cannot be built in this prepared state.",
+   "Award all 10 units specifically to V2 (Demo2), who is not available in the prepared event.",
+   "Verify both the PDF ranking table and comparison headers show Demo1 L1, Demo2 L1, Demo3 L2, Demo4 L2 and Demo6 L3; the prepared event cannot produce these five vendor entries.",
+   "Establish that evaluation was ended using End Evaluation Time; the prepared state guarantees only that bidding has closed."
+  ],
+  "warnings": [
+   "cannot test this case yet — no step can observe: The fixed prepared RFQ lacks Item A with five named vendors and quotes of ₹1,000, ₹1,000, ₹1,100, ₹1,100 and ₹1,300; the required tied-bid setup cannot be built in this prepared state.; Award all 10 units specifically to V2 (Demo2), who is not available in the prepared event.; Verify both the PDF ranking table and comparison headers show Demo1 L1, Demo2 L1, Demo3 L2, Demo4 L2 and Demo6 L3; the prepared event cannot produce these five vendor entries.; Establish that evaluation was ended using End Evaluation Time; the prepared state guarantees only that bidding has closed."
+  ],
+  "source": "llm",
+  "steps": 5,
+  "stepNames": [
+   "open_prepared",
+   "award_event",
+   "expect_awarded",
+   "do_on_screen",
+   "expect_download"
+  ],
+  "state": "closed",
+  "screen": "master_qcs",
+  "ms": 0
+ },
+ "plan": {
+  "title": "SBT-068 — NFA PDF tied vendor rankings",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Open the required prepared closed RFQ without creating or changing its bidding state."
+   },
+   {
+    "step": "award_event",
+    "args": {},
+    "note": "Exercise allocation and proposal submission with the sole available vendor; this is not the requested award to Demo2."
+   },
+   {
+    "step": "expect_awarded",
+    "args": {},
+    "note": "Confirm the available award proposal was created and submitted."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On the submitted proposal page, download the Awarding proposal / NFA report as a PDF using the report controls; finish on the proposal page."
+    },
+    "note": "Reach the proposal PDF rather than substituting the Master QCS spreadsheet report."
+   },
+   {
+    "step": "expect_download",
+    "args": {},
+    "note": "Confirm a report downloaded; this does not verify tied ranks or the requested five-vendor PDF contents."
+   }
+  ]
+ }
+}

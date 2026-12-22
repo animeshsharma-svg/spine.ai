@@ -1,0 +1,108 @@
+{
+ "meta": {
+  "caseId": "SSR-013",
+  "title": "Publish with no vendor is refused",
+  "group": "SSR",
+  "sheet": "single-stage-rfq-create-invite-one-vendo-v4",
+  "compiledAt": "2026-11-20T06:00:01.919Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [
+   "added compose_stages(rfq) — the screen defaults to an Auction stage, so this test would have run against the wrong stage",
+   "moved open_create to the front — the steps before it had no create screen to act on",
+   "dropped configure_single_stage — the case never asks for the single-stage screen, a strategy or an awarding rule",
+   "switched open_create to the eRFX screen — the plan composes stages, which only that screen has",
+   "added compose_stages(rfq) — the screen defaults to an Auction stage, so this test would have run against the wrong stage",
+   "moved open_create to the front — the steps before it had no create screen to act on",
+   "dropped configure_single_stage — the case never asks for the single-stage screen, a strategy or an awarding rule",
+   "switched open_create to the eRFX screen — the plan composes stages, which only that screen has"
+  ],
+  "source": "llm",
+  "steps": 10,
+  "stepNames": [
+   "open_create",
+   "compose_stages",
+   "set_title",
+   "select_template",
+   "add_line_items",
+   "fill_sheet",
+   "set_schedule",
+   "fill_required",
+   "skip",
+   "expect_publish_blocked"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "SSR-013 — RFQ publish requires a vendor",
+  "steps": [
+   {
+    "step": "open_create",
+    "args": {
+     "path": "erfx"
+    },
+    "note": "Open the single-stage event creation flow."
+   },
+   {
+    "step": "compose_stages",
+    "args": {
+     "stages": [
+      "rfq"
+     ]
+    }
+   },
+   {
+    "step": "set_title",
+    "args": {},
+    "note": "Provide a valid title to avoid an unrelated refusal."
+   },
+   {
+    "step": "select_template",
+    "args": {},
+    "note": "Apply an available RFQ pricing template."
+   },
+   {
+    "step": "add_line_items",
+    "args": {
+     "count": 1,
+     "search": "AAC Block",
+     "quantity": "1"
+    },
+    "note": "Add the specified product with quantity one."
+   },
+   {
+    "step": "fill_sheet",
+    "args": {},
+    "note": "Complete the pricing row so an incomplete sheet does not cause the refusal."
+   },
+   {
+    "step": "set_schedule",
+    "args": {
+     "minutes": 30
+    },
+    "note": "Commit the requested 30-minute bidding window."
+   },
+   {
+    "step": "fill_required",
+    "args": {},
+    "note": "Complete other mandatory fields before isolating the missing-vendor requirement."
+   },
+   {
+    "step": "skip",
+    "args": {
+     "step": "invite_vendor",
+     "reason": "The case deliberately publishes without inviting any vendor."
+    },
+    "note": "Prevent vendor invitation from being repaired into the negative test."
+   },
+   {
+    "step": "expect_publish_blocked",
+    "args": {
+     "because": "Please add participants to proceed!"
+    },
+    "note": "Press Publish and verify the event remains unpublished with the missing-participants refusal."
+   }
+  ]
+ }
+}

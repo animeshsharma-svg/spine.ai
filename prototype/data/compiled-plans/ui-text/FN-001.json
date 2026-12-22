@@ -1,0 +1,90 @@
+{
+ "meta": {
+  "caseId": "FN-001",
+  "title": "Simultaneous POs for different vendors receive different numbers",
+  "sig": "864ac7b3c69e",
+  "group": "FN",
+  "sheet": "flexi-po-numbering-v1",
+  "compiledAt": "2026-12-01T12:18:44.265Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Select Generate simultaneously in both buyer sessions; no catalog step synchronizes actions across sessions."
+  ],
+  "warnings": [
+   "can only test part of this — no step for: Select Generate simultaneously in both buyer sessions; no catalog step synchronizes actions across sessions."
+  ],
+  "source": "llm",
+  "steps": 8,
+  "stepNames": [
+   "open_event",
+   "do_on_screen",
+   "act_as",
+   "do_on_screen",
+   "ask_tester",
+   "act_as",
+   "do_on_screen",
+   "expect_screen_clean"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "Concurrent Flexi PO number uniqueness",
+  "steps": [
+   {
+    "step": "open_event",
+    "args": {
+     "title": "Flexi PO numbering test"
+    },
+    "note": "Open the existing event as the event owner; do not recreate the approved awards."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the isolated approved award for Vendor 1, verify it is for 6 pieces at INR 90, open its Flexi PO form and fill its required fields using the supplied test data; stop with Generate ready without generating."
+    },
+    "note": "Prepare the first PO using the existing approved award and custom PO form."
+   },
+   {
+    "step": "act_as",
+    "args": {
+     "who": "second test buyer"
+    },
+    "note": "Use a separate authenticated buyer session."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the isolated approved award for Vendor 2 associated with Flexi PO numbering test, verify it is for 10 packs at INR 18, open its Flexi PO form and fill its required fields using the supplied test data; stop with Generate ready without generating."
+    },
+    "note": "Prepare the second PO without consuming a number before the concurrent action."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Select Generate simultaneously in the event owner's and second test buyer's prepared PO forms."
+    },
+    "note": "Concurrent submission cannot be replaced by two sequential clicks."
+   },
+   {
+    "step": "act_as",
+    "args": {
+     "who": "buyer"
+    },
+    "note": "Return to the event owner's session to inspect the generated orders."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open Purchase Orders and locate both Flexi POs just generated from the two isolated awards; open each, verify its vendor and awarded quantity and rate, record its company PO number, and assert that both numbers are nonempty and different from each other; stop on Purchase Orders."
+    },
+    "note": "Check the actual company PO numbers, not internal IDs or merely successful generation messages."
+   },
+   {
+    "step": "expect_screen_clean",
+    "args": {},
+    "note": "Confirm the final purchase-order screen has no crash, server error or malformed displayed values; uniqueness is checked in the preceding screen task."
+   }
+  ]
+ }
+}

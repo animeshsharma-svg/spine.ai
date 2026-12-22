@@ -1,0 +1,186 @@
+{
+ "meta": {
+  "caseId": "IPA-SET-003",
+  "title": "Prepare the users needed for the tests",
+  "group": "IPA-SET",
+  "sheet": "in-principle-approval",
+  "compiledAt": "2026-11-18T13:00:26.106Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Select and confirm Amity University on UAT: no QA company ID is supplied for switch_company."
+  ],
+  "warnings": [
+   "moved open_events_list to the front — the steps before it had no list on screen",
+   "moved open_events_list to the front — the steps before it had no list on screen",
+   "can only test part of this — no step for: Select and confirm Amity University on UAT: no QA company ID is supplied for switch_company."
+  ],
+  "source": "llm",
+  "steps": 22,
+  "stepNames": [
+   "open_events_list",
+   "require_setting",
+   "ask_tester",
+   "do_on_screen",
+   "expect_text",
+   "act_as",
+   "expect_screen_clean",
+   "act_as",
+   "expect_screen_clean",
+   "act_as",
+   "expect_screen_clean",
+   "act_as",
+   "expect_screen_clean",
+   "act_as",
+   "expect_events_list",
+   "act_as",
+   "open_events_list",
+   "expect_events_list",
+   "act_as",
+   "expect_screen_clean",
+   "act_as",
+   "expect_screen_clean"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "IPA-SET-003 — Prepare QA users and permissions",
+  "steps": [
+   {
+    "step": "open_events_list",
+    "args": {},
+    "note": "Exercise sourcing-list access as this buyer."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "in_principle_approval_price_recovery",
+     "value": "On"
+    },
+    "note": "Enable the required In-Principle Approval feature."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Identify and confirm the approved Amity University UAT company for this user-setup test."
+    },
+    "note": "Do not provision users in an unidentified tenant."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "In the company admin's user-management screen, create or verify dedicated QA users with test email addresses for Procol Support (event owner), Rohan Mehta, Anita Rao and Vikram Shah (approvers), Karan Joshi and Karthik Iyer (purchase buyers with sourcing and create-event rights), Neha (view-only with no award rights), Sunil (no sourcing rights), and Deepa (deactivated); never reuse old placeholder users. Verify the saved active states and permissions, record each person's actual QA email address, and verify the existing In-Principle Approval workflow identifies the QA Rohan Mehta at Step 1 and QA Anita Rao at Step 2 with one day per step. Stop on the user-management screen after reading back the saved records."
+    },
+    "note": "Provisioning and permission read-back have no dedicated domain step; this screen-driven task must prove the saved setup rather than merely enter it."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Deepa"
+    },
+    "note": "Confirm the deactivated user's record remains visible after setup."
+   },
+   {
+    "step": "act_as",
+    "args": {
+     "who": "Procol Support"
+    },
+    "note": "Verify login access for the newly prepared QA event owner, not a legacy placeholder."
+   },
+   {
+    "step": "expect_screen_clean",
+    "args": {},
+    "note": "Check the authenticated session renders without errors."
+   },
+   {
+    "step": "act_as",
+    "args": {
+     "who": "Rohan Mehta"
+    },
+    "note": "Verify login access for the QA first-step approver."
+   },
+   {
+    "step": "expect_screen_clean",
+    "args": {},
+    "note": "Check the approver session renders without errors."
+   },
+   {
+    "step": "act_as",
+    "args": {
+     "who": "Anita Rao"
+    },
+    "note": "Verify login access for the QA second-step approver."
+   },
+   {
+    "step": "expect_screen_clean",
+    "args": {},
+    "note": "Check the approver session renders without errors."
+   },
+   {
+    "step": "act_as",
+    "args": {
+     "who": "Vikram Shah"
+    },
+    "note": "Verify login access for the additional QA approver."
+   },
+   {
+    "step": "expect_screen_clean",
+    "args": {},
+    "note": "Check the approver session renders without errors."
+   },
+   {
+    "step": "act_as",
+    "args": {
+     "who": "Karan Joshi"
+    },
+    "note": "Verify login access for the QA purchase buyer."
+   },
+   {
+    "step": "expect_events_list",
+    "args": {},
+    "note": "Verify the sourcing list and Create Event control render."
+   },
+   {
+    "step": "act_as",
+    "args": {
+     "who": "Karthik Iyer"
+    },
+    "note": "Verify login access for the other QA purchase buyer."
+   },
+   {
+    "step": "open_events_list",
+    "args": {},
+    "note": "Exercise sourcing-list access as this buyer."
+   },
+   {
+    "step": "expect_events_list",
+    "args": {},
+    "note": "Verify the sourcing list and Create Event control render."
+   },
+   {
+    "step": "act_as",
+    "args": {
+     "who": "Neha"
+    },
+    "note": "Verify login availability independently of the view-only permissions read back during setup."
+   },
+   {
+    "step": "expect_screen_clean",
+    "args": {},
+    "note": "Check the view-only user's session renders without errors."
+   },
+   {
+    "step": "act_as",
+    "args": {
+     "who": "Sunil"
+    },
+    "note": "Verify that lacking sourcing rights does not prevent an active QA user from signing in."
+   },
+   {
+    "step": "expect_screen_clean",
+    "args": {},
+    "note": "Check the session renders without errors; sourcing permissions were verified in user management."
+   }
+  ]
+ }
+}

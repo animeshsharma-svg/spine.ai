@@ -11,11 +11,12 @@ import { resolveCompanyLogin } from "../../src/db/multiClient.js";
 import { CONFIG } from "../../src/config.js";
 
 const [companyArg, userArg, outArg] = process.argv.slice(2);
-const companyId = Number(companyArg), userId = Number(userArg);
-if (!companyId || !userId) { console.log("usage: browser-session.ts <company id> <user id> [out]"); process.exit(1); }
+const companyId = Number(companyArg), auto = userArg === "auto", userId = auto ? 0 : Number(userArg);
+if (!companyId || (!userId && !auto)) { console.log("usage: browser-session.ts <company id> <user id | auto> [out]"); process.exit(1); }
 const out = resolve(outArg ?? ".auth/browser-session.json");
-const login = await resolveCompanyLogin(companyId, userId);
-if (!login || login.userId !== userId) { console.log(`user ${userId} has no live console session on company ${companyId} — ask Animesh to sign in once`); process.exit(1); }
+// "auto" = the company's own automation buyer (the user spine's runs sign in as), whoever that is
+const login = await resolveCompanyLogin(companyId, auto ? undefined : userId);
+if (!login || (!auto && login.userId !== userId)) { console.log(`user ${userId} has no live console session on company ${companyId} — ask Animesh to sign in once`); process.exit(1); }
 const device = Buffer.from(JSON.stringify({ "device-type": "web-console", uuid: Math.random().toString(36).slice(2, 12) })).toString("base64");
 const api = await pwRequest.newContext({ baseURL: CONFIG.apiUrl.replace(/\/$/, "") + "/", extraHTTPHeaders: { "access-token": login.accessToken, "lightspeed-token": device, "app-version": String(login.appVersion ?? "") } });
 const res = await api.get("v1/dashboard_configuration");

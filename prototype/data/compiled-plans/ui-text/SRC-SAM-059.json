@@ -2,37 +2,42 @@
  "meta": {
   "caseId": "SRC-SAM-059",
   "title": "Send Bulk Counter Offer is not offered on an RFQ that has been awarded",
+  "sig": "fba64f9b3b19",
   "group": "SRC-SAM",
   "sheet": "procol-sourcing-test-cases-pr-to-po",
-  "compiledAt": "2026-11-13T12:49:48.002Z",
+  "compiledAt": "2026-12-14T11:07:03.526Z",
   "tier": "fast",
-  "coverage": "full",
-  "gaps": [],
+  "coverage": "partial",
+  "gaps": [
+   "Set-up case SRC-SET-011 (the awarded event with PO) must be preconfigured externally"
+  ],
   "warnings": [
    "moved open_prepared to the front — every later step acts on that screen",
-   "moved open_prepared to the front — every later step acts on that screen"
+   "moved open_prepared to the front — every later step acts on that screen",
+   "can only test part of this — no step for: Set-up case SRC-SET-011 (the awarded event with PO) must be preconfigured externally"
   ],
   "source": "llm",
-  "steps": 4,
+  "steps": 5,
   "stepNames": [
    "open_prepared",
    "require_setting",
    "require_setting",
+   "open_event_settings",
    "expect_menu_item"
   ],
   "state": "awarded",
   "screen": "responses",
-  "ms": 7454
+  "ms": 0
  },
  "plan": {
-  "title": "Bulk Counter Offer absent on awarded RFQ",
+  "title": "Send Bulk Counter Offer absent on awarded RFQ",
   "steps": [
    {
     "step": "open_prepared",
     "args": {
      "screen": "responses"
     },
-    "note": "Open the prepared awarded RFQ event on the buyer's Responses screen."
+    "note": "Open the prepared event"
    },
    {
     "step": "require_setting",
@@ -40,7 +45,7 @@
      "key": "rfx_project_enabled",
      "value": "On"
     },
-    "note": "Enable eRFX projects as required by the case."
+    "note": "Ensure eRFX projects are enabled"
    },
    {
     "step": "require_setting",
@@ -48,16 +53,20 @@
      "key": "hide_counter_offer_rfq",
      "value": "Off"
     },
-    "note": "Ensure RFQ counter-offer actions are not hidden by tenant configuration."
+    "note": "Ensure counter offers on RFQs are allowed by setting"
+   },
+   {
+    "step": "open_event_settings",
+    "args": {},
+    "note": "Open the stage settings menu"
    },
    {
     "step": "expect_menu_item",
     "args": {
      "item": "Send Bulk Counter Offer",
-     "stage": "rfq",
      "present": false
     },
-    "note": "Assert the RFQ Settings menu does not offer Send Bulk Counter Offer after award."
+    "note": "Assert Send Bulk Counter Offer is absent on an awarded event"
    }
   ]
  }

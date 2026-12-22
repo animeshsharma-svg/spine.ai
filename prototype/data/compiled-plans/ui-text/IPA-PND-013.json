@@ -1,0 +1,80 @@
+{
+ "meta": {
+  "caseId": "IPA-PND-013",
+  "title": "Cannot raise a second approval while one is pending",
+  "group": "IPA-PND",
+  "sheet": "in-principle-approval",
+  "compiledAt": "2026-11-18T12:12:16.835Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [
+   "moved open_prepared to the front — every later step acts on that screen",
+   "moved open_prepared to the front — every later step acts on that screen"
+  ],
+  "source": "llm",
+  "steps": 6,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "expect_text",
+   "click",
+   "expect_navigated",
+   "expect_visible"
+  ],
+  "state": "ipa_pending",
+  "screen": "master_qcs",
+  "ms": 0
+ },
+ "plan": {
+  "title": "Pending IPA opens existing approval",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Open the prepared project's Master QCS as the already signed-in event owner."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "in_principle_approval_price_recovery",
+     "value": "On"
+    },
+    "note": "Ensure the required company feature is enabled."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Pending"
+    },
+    "note": "Verify that the existing approval is shown as pending."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "In-Principle Approval"
+    },
+    "note": "Click the approval control while its request is pending."
+   },
+   {
+    "step": "expect_navigated",
+    "args": {
+     "path": "{ipaApprovalPath}"
+    },
+    "note": "Verify navigation to this existing approval request rather than a new submission flow."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "role": "dialog",
+     "name": "Submit for In-Principle Approval",
+     "visible": false
+    },
+    "note": "Verify that no new approval submission pop-up opens."
+   }
+  ]
+ }
+}

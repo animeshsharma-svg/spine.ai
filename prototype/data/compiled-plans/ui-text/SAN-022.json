@@ -1,0 +1,71 @@
+{
+ "meta": {
+  "caseId": "SAN-022",
+  "title": "Approve a direct PO",
+  "sig": "ce71cfcfa092",
+  "group": "SAN",
+  "sheet": "session-s-mx5qj3vk1xlj",
+  "compiledAt": "2026-12-03T07:51:57.755Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [
+   "starts from the PR one step at a time (Purchase Requisitions → Open → tick a PR → Purchase Items → Start New Project → the stages the tester picks); dropped 1 step(s) that would open a blank event or replace the PR's items",
+   "starts from the PR one step at a time (Purchase Requisitions → Open → tick a PR → Purchase Items → Start New Project → the stages the tester picks); dropped 1 step(s) that would open a blank event or replace the PR's items"
+  ],
+  "source": "llm",
+  "steps": 8,
+  "stepNames": [
+   "open_purchase_requisitions",
+   "pr_tab",
+   "select_pr",
+   "purchase_items",
+   "choose_stages",
+   "expect_pr_items",
+   "do_on_screen",
+   "expect_message"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "SAN-022 — Approve a pending direct PO",
+  "steps": [
+   {
+    "step": "open_purchase_requisitions"
+   },
+   {
+    "step": "pr_tab",
+    "args": {
+     "tab": "Open"
+    }
+   },
+   {
+    "step": "select_pr"
+   },
+   {
+    "step": "purchase_items"
+   },
+   {
+    "step": "choose_stages",
+    "args": {}
+   },
+   {
+    "step": "expect_pr_items"
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Approve the pending direct PO using its existing workflow, completing any required remarks and confirmation; stop when the screen confirms this buyer's approval was recorded."
+    },
+    "note": "Exercise the approve branch without assuming this approval completes every workflow stage."
+   },
+   {
+    "step": "expect_message",
+    "args": {
+     "kind": "success"
+    },
+    "note": "Assert that the application confirms the approval succeeded."
+   }
+  ]
+ }
+}

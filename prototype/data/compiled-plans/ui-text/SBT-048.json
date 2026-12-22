@@ -1,0 +1,54 @@
+{
+ "meta": {
+  "caseId": "SBT-048",
+  "title": "Reject a tied L1 bid while the awarding draft is open",
+  "sig": "ca46fce7d5b7",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T07:16:26.121Z",
+  "tier": "fast",
+  "coverage": "none",
+  "gaps": [
+   "The fixed prepared event lacks Demo1, Demo2, Demo3, Demo4 and Demo6 with the five specified quotes; the required tied rankings cannot be established.",
+   "Cannot create the required draft allocating 5 Nos each to Demo1 and Demo2, then test whether rejecting Demo2 is blocked or removes its allocation or produces a clear warning.",
+   "Cannot verify the post-rejection Rank and Overall Ranking rows show Demo1 L1, Demo3 and Demo4 L2, and Demo6 L3, or that Demo2 is never awarded without a rank."
+  ],
+  "warnings": [
+   "cannot test this case yet — no step can observe: The fixed prepared event lacks Demo1, Demo2, Demo3, Demo4 and Demo6 with the five specified quotes; the required tied rankings cannot be established.; Cannot create the required draft allocating 5 Nos each to Demo1 and Demo2, then test whether rejecting Demo2 is blocked or removes its allocation or produces a clear warning.; Cannot verify the post-rejection Rank and Overall Ranking rows show Demo1 L1, Demo3 and Demo4 L2, and Demo6 L3, or that Demo2 is never awarded without a rank."
+  ],
+  "source": "llm",
+  "steps": 3,
+  "stepNames": [
+   "open_prepared",
+   "start_awarding",
+   "expect_navigated"
+  ],
+  "state": "closed",
+  "screen": "master_qcs",
+  "ms": 0
+ },
+ "plan": {
+  "title": "SBT-048 — Reject tied L1 during draft awarding",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Open the fixed closed RFQ; it does not contain the five-vendor tie scenario."
+   },
+   {
+    "step": "start_awarding",
+    "args": {},
+    "note": "Exercise the supported first action without substituting the sole prepared vendor for either tied vendor."
+   },
+   {
+    "step": "expect_navigated",
+    "args": {
+     "path": "/awarding/"
+    },
+    "note": "Assert entry into awarding only; this does not establish rejection, reranking or draft consistency."
+   }
+  ]
+ }
+}

@@ -2,24 +2,21 @@
  "meta": {
   "caseId": "SRC-PR-049",
   "title": "Source two material lines of two different PRs in one event",
+  "sig": "c0ad2e140d57",
   "group": "SRC-PR",
   "sheet": "procol-sourcing-test-cases-pr-to-po",
-  "compiledAt": "2026-11-13T12:28:54.895Z",
+  "compiledAt": "2026-12-14T05:29:56.915Z",
   "tier": "fast",
-  "coverage": "none",
-  "gaps": [
-   "Select material lines from two different open purchase requisitions and merge them into one event.",
-   "Verify that both originating PR numbers show the same published event number on their lines."
-  ],
+  "coverage": "full",
+  "gaps": [],
   "warnings": [
    "added compose_stages(rfq) — the screen defaults to an Auction stage, so this test would have run against the wrong stage",
    "starts from the PR one step at a time (Purchase Requisitions → Open → tick a PR → Purchase Items → Start New Project → rfq); dropped 8 step(s) that would open a blank event or replace the PR's items",
    "added compose_stages(rfq) — the screen defaults to an Auction stage, so this test would have run against the wrong stage",
-   "starts from the PR one step at a time (Purchase Requisitions → Open → tick a PR → Purchase Items → Start New Project → rfq); dropped 8 step(s) that would open a blank event or replace the PR's items",
-   "cannot test this case yet — no step can observe: Select material lines from two different open purchase requisitions and merge them into one event.; Verify that both originating PR numbers show the same published event number on their lines."
+   "starts from the PR one step at a time (Purchase Requisitions → Open → tick a PR → Purchase Items → Start New Project → rfq); dropped 8 step(s) that would open a blank event or replace the PR's items"
   ],
   "source": "llm",
-  "steps": 15,
+  "steps": 12,
   "stepNames": [
    "open_purchase_requisitions",
    "pr_tab",
@@ -29,18 +26,15 @@
    "expect_pr_items",
    "select_template",
    "fill_sheet",
-   "require_setting",
-   "require_setting",
-   "set_title",
-   "set_schedule",
    "invite_vendor",
+   "set_schedule",
    "publish",
    "expect_published"
   ],
-  "ms": 21934
+  "ms": 0
  },
  "plan": {
-  "title": "Two PR lines in one RFQ",
+  "title": "Source two material lines of two different PRs in one event",
   "steps": [
    {
     "step": "open_purchase_requisitions"
@@ -52,7 +46,10 @@
     }
    },
    {
-    "step": "select_pr"
+    "step": "select_pr",
+    "args": {
+     "items": 2
+    }
    },
    {
     "step": "purchase_items"
@@ -75,51 +72,26 @@
     "step": "fill_sheet"
    },
    {
-    "step": "require_setting",
-    "args": {
-     "key": "rfx_project_enabled",
-     "value": "On"
-    },
-    "note": "Enable eRFX project creation as required by the case."
-   },
-   {
-    "step": "require_setting",
-    "args": {
-     "key": "lock_vendors_addition_in_event_creation",
-     "value": "Off"
-    },
-    "note": "Allow vendors to be added during event creation and publishing."
-   },
-   {
-    "step": "set_title",
+    "step": "invite_vendor",
     "args": {},
-    "note": "Set the required event title so the event can be published and identified."
+    "note": "Invite a vendor from the product audience"
    },
    {
     "step": "set_schedule",
     "args": {
      "minutes": 30
     },
-    "note": "Commit the requested 30-minute schedule."
-   },
-   {
-    "step": "invite_vendor",
-    "args": {
-     "vendors": [
-      "Vendor A"
-     ]
-    },
-    "note": "Add the vendor named in the test case."
+    "note": "Set schedule to 30 mins"
    },
    {
     "step": "publish",
     "args": {},
-    "note": "Publish the completed RFQ event."
+    "note": "Publish the event"
    },
    {
     "step": "expect_published",
     "args": {},
-    "note": "Assert that publishing reached a real project page."
+    "note": "Assert project page reached successfully"
    }
   ]
  }

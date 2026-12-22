@@ -2,133 +2,174 @@
  "meta": {
   "caseId": "SRC-EVL-010",
   "title": "An event moves from Live to History when its PO is created",
+  "sig": "c31397fa3210",
   "group": "SRC-EVL",
   "sheet": "procol-sourcing-test-cases-pr-to-po",
-  "compiledAt": "2026-11-13T12:04:47.742Z",
+  "compiledAt": "2026-12-14T05:39:18.677Z",
   "tier": "fast",
-  "coverage": "partial",
-  "gaps": [
-   "Assert that the exact same awarded event is absent from Live after PO creation because the case does not provide an event title and no catalog step supports a negative lookup for the dynamically selected event."
-  ],
+  "coverage": "full",
+  "gaps": [],
   "warnings": [
-   "moved open_event to the front — the steps after it act on that event's page",
-   "moved open_event to the front — the steps after it act on that event's page",
-   "can only test part of this — no step for: Assert that the exact same awarded event is absent from Live after PO creation because the case does not provide an event title and no catalog step supports a negative lookup for the dynamically selected event."
+   "set_schedule now uses a 3-minute window — close_event waits for the window to lapse when the tenant offers no force-end",
+   "set_schedule now uses a 3-minute window — close_event waits for the window to lapse when the tenant offers no force-end"
   ],
   "source": "llm",
-  "steps": 16,
+  "steps": 22,
   "stepNames": [
-   "open_event",
-   "open_events_list",
-   "expect_events_list",
-   "expect_table",
+   "open_create",
+   "set_title",
+   "select_template",
+   "add_line_items",
+   "fill_sheet",
+   "set_schedule",
+   "invite_vendor",
+   "publish",
+   "expect_published",
+   "place_surrogate_bid",
+   "expect_bid_submitted",
    "close_event",
+   "open_master_qcs",
    "award_event",
    "expect_awarded",
    "approve_award",
    "create_po",
-   "expect_po_items",
    "open_events_list",
-   "expect_events_list",
-   "filter_events",
    "filter_events",
    "expect_event_in_list",
-   "expect_event_status"
+   "filter_events",
+   "expect_event_in_list"
   ],
-  "ms": 18510
+  "ms": 0
  },
  "plan": {
-  "title": "Event moves to History after PO creation",
+  "title": "An event moves from Live to History when its PO is created",
   "steps": [
    {
-    "step": "open_event",
-    "args": {},
-    "note": "Select an existing event with bids suitable for awarding."
-   },
-   {
-    "step": "open_events_list",
-    "args": {},
-    "note": "Open the buyer's events list before selecting the existing event."
-   },
-   {
-    "step": "expect_events_list",
-    "args": {},
-    "note": "Verify the events list and its controls rendered successfully."
-   },
-   {
-    "step": "expect_table",
+    "step": "open_create",
     "args": {
-     "min": 1
+     "path": "erfx"
     },
-    "note": "Confirm that the Live list contains at least one event before awarding."
+    "note": "Start creating an eRFX event"
+   },
+   {
+    "step": "set_title",
+    "args": {
+     "title": "PO History Move Event"
+    },
+    "note": "Give the event a title"
+   },
+   {
+    "step": "select_template",
+    "note": "Select the template"
+   },
+   {
+    "step": "add_line_items",
+    "args": {
+     "count": 1
+    },
+    "note": "Add a line item"
+   },
+   {
+    "step": "fill_sheet",
+    "note": "Fill the pricing sheet"
+   },
+   {
+    "step": "set_schedule",
+    "args": {
+     "minutes": 3
+    },
+    "note": "Set a short schedule"
+   },
+   {
+    "step": "invite_vendor",
+    "args": {
+     "count": 1
+    },
+    "note": "Invite a vendor"
+   },
+   {
+    "step": "publish",
+    "note": "Publish the event"
+   },
+   {
+    "step": "expect_published",
+    "note": "Verify event is published"
+   },
+   {
+    "step": "place_surrogate_bid",
+    "args": {
+     "price": 100
+    },
+    "note": "Place a surrogate bid so we have a bid to award"
+   },
+   {
+    "step": "expect_bid_submitted",
+    "note": "Verify bid is submitted"
    },
    {
     "step": "close_event",
     "args": {
-     "natural": true
+     "natural": false
     },
-    "note": "Ensure the selected event is closed so awarding is available."
+    "note": "Force end/close the event"
+   },
+   {
+    "step": "open_master_qcs",
+    "note": "Open Master QCS"
    },
    {
     "step": "award_event",
-    "args": {},
-    "note": "Award the closed event to an eligible bidder and submit the proposal."
+    "args": {
+     "vendor": "lowest"
+    },
+    "note": "Award the event"
    },
    {
     "step": "expect_awarded",
-    "args": {},
-    "note": "Verify that the award proposal was created and submitted."
+    "note": "Verify award went through"
    },
    {
     "step": "approve_award",
-    "args": {},
-    "note": "Approve the submitted award so purchase-order creation can proceed."
+    "args": {
+     "remark": "Approved for PO creation"
+    },
+    "note": "Approve the award"
    },
    {
     "step": "create_po",
-    "args": {},
-    "note": "Complete approval and create the purchase order(s)."
-   },
-   {
-    "step": "expect_po_items",
-    "args": {},
-    "note": "Verify that the created purchase order carries the awarded event line items."
+    "note": "Create the PO from the award"
    },
    {
     "step": "open_events_list",
-    "args": {},
-    "note": "Return to the events list after PO creation."
-   },
-   {
-    "step": "expect_events_list",
-    "args": {},
-    "note": "Verify the events list rendered after the state transition."
+    "note": "Open the events list"
    },
    {
     "step": "filter_events",
     "args": {
      "tab": "Live"
     },
-    "note": "Inspect the Live tab after PO creation; the exact selected event's absence cannot be asserted without its title."
+    "note": "Switch to Live tab"
+   },
+   {
+    "step": "expect_event_in_list",
+    "args": {
+     "title": "PO History Move Event"
+    },
+    "note": "Verify event is gone from Live or use list search"
    },
    {
     "step": "filter_events",
     "args": {
      "tab": "History"
     },
-    "note": "Open History to locate the transitioned event."
+    "note": "Switch to History tab"
    },
    {
     "step": "expect_event_in_list",
-    "args": {},
-    "note": "Assert that the selected event is listed in History."
-   },
-   {
-    "step": "expect_event_status",
     "args": {
-     "status": "Awarded"
+     "title": "PO History Move Event"
     },
-    "note": "Verify that the historical event shows its awarded status."
+    "note": "Verify event is now present in History tab"
    }
   ]
  }

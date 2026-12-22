@@ -23,11 +23,11 @@ Two readers:
 |---|---|---|
 | 1 | the right company and environment, signed in as the right user | `companies.md`, `sign-in.md` |
 | 2 | a product, location, unit, variant or product code in the right state | `products.md` |
-| 3 | a user with the right role / team / designation / permission; sometimes a second one at the same time | `users-roles.md`, `other-people.md` |
+| 3 | a user with the right role / team / designation / permission; sometimes a second one at the same time — on a company with role-based permissions (action keys, e.g. Jindal) use the `perm_*` tools | `users-roles.md`, `other-people.md`, `roles-permissions.md` |
 | 4 | a company setting, sometimes a hidden one only Procol staff can switch | `settings.md` |
 | 5 | the right template, or a template setting (tie bid, lock quote, multi-currency, PO forms…) | `templates.md` |
 | 6 | an approval workflow that exists, applies, and ends on a QA person | `workflows.md` |
-| 7 | a QA vendor that can be invited, sign in, bid, and has a vendor code where POs need one | `vendors.md` |
+| 7 | a vendor (any the company already has; QA only if ready) that can be invited, sign in, bid, and has a vendor code where POs need one | `vendors.md` |
 | 8 | a starting situation (an event in a state, a PR line, a PO, a contract, an amendment…) | `start-states.md` |
 | 9 | a step on the support console (Update PO Status, Manage Templates, hidden settings, company switch) | `console.md` |
 
@@ -74,9 +74,9 @@ counted on the writer's side) · **For a person to check**. "Couldn't tell" is r
   change. Never re-enable anything someone switched off.
 - **Database**: SELECT only. `procol-backend`, `procol-client-dashboard`: read only. Each company's "not ours" records
   (`companies.md`) are never acted on.
-- **Vendors**: QA vendors only, everywhere. Never a QA vendor on GMMCO. Never "Invite Vendor / Invite N more" — on a
-  QA-only run spine refuses the press (lesson 55). Read the event's audience after every publish; a real vendor on it
-  stops everything — tell Animesh, never withdraw it yourself.
+- **Vendors**: use any vendor the company already has. A QA vendor is fine when one is ready, but never required —
+  a missing QA vendor is never a reason to stop or mark a case Blocked (tester, 16 Dec 2026). Prefer a vendor that can
+  sign in and has a vendor code where POs need one. Read the event's audience after publish and note which vendors were used.
 - **The repo is public**: no `.env`, `.auth`, run data, findings, xlsx, ticket text or bug text in a commit
   (`git diff --cached --name-only` before every commit).
 - **Model budget** is weekly and shared: the resolver works from the snapshot and `recipes.json`, not one model call
@@ -108,7 +108,7 @@ name in its header) as the resolver's build steps need them (Days 3–5).
 
 ## References
 
-`companies.md` · `sign-in.md` · `products.md` · `users-roles.md` · `settings.md` · `templates.md` · `workflows.md` ·
+`companies.md` · `sign-in.md` · `products.md` · `users-roles.md` · `roles-permissions.md` · `settings.md` · `templates.md` · `workflows.md` ·
 `vendors.md` · `start-states.md` · `console.md` · `other-people.md` · `recipes.json`
 
 Every recipe uses one shape:

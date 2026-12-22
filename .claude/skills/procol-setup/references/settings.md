@@ -112,3 +112,16 @@ Needs a yes?            —
 Put back                —
 Traps                   a missing control for a setting the case did not mention is "Set-up did not work", not Fail
 Code                    knowledge on the learn branch (not in this repo); none yet in the runner
+
+## Offline PO closure ("Add PO & Close") settings (learned 18 Dec 2026, Epsilon Carbon run)
+- Both settings are hidden (staff route only): "Enable Offline Purchase Request Closure" (`offline_pr_closure_enabled`, default Off) and "Offline PR Closure PO Attachment Mandatory" (`offline_pr_closure_attachment_mandatory`).
+- "Offline PR Closure PO Attachment Mandatory" defaults to On; with it On the drawer label reads "Upload PO*" and Submit stays greyed out without a file.
+- The "Offline PO Number" column (Completed tab, PR details completed section) and the export columns need at least one existing offline closure in the company before they show (M3M NOIDA: On but no closures, no column).
+- DLF Hospitality (43386) is a control with offline closure Off: "Add PO & Close" is still listed under Actions but greyed out.
+
+## Vendor onboarding "Category + country routing" (learned 21 Dec 2026, Amity University UAT run)
+- Key `vendor_onboarding_category_country_routing`: hidden (staff route only), default Off, works only when the company's `vendor_onboarding_version` is v2 (no effect on v3). The page-load configuration (`v1/dashboard_configuration`) returns it to the screen.
+- Amity University (55379) has it On (company override set before 21 Dec). PROCOL DEMO (198678) is a v2 control with it Off.
+- With it On, only members of the vendor's team(s) and super admins start, act and get the mails. Details updates ("Update Vendor"), assessment / CAPA / site visit and plain RFIs keep today's rules. Amity has no assessment/CAPA/site-visit templates and Update Vendor is off there.
+- Trap (21 Dec): on UAT the start check calls `BuyerSellerCompanyMapping.onboarding_audience_statuses`, which main-uat-test lacks (#18763 not on UAT) → every non-super-admin start answers 500 while the setting is On (bug VTR-B01). With the setting Off that code is skipped.
+- Amity's onboarding approval flows A–D list only the team "Vendor_management" as initiator: QA team members see "No Approval Workflow Found" and Continue accepts the vendor directly.

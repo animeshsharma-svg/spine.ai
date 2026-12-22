@@ -2,9 +2,10 @@
  "meta": {
   "caseId": "SRC-ERX-006",
   "title": "Make an RFQ-only project",
+  "sig": "cb10c6e98638",
   "group": "SRC-ERX",
   "sheet": "procol-sourcing-test-cases-pr-to-po",
-  "compiledAt": "2026-11-13T12:01:37.540Z",
+  "compiledAt": "2026-12-14T06:34:57.595Z",
   "tier": "fast",
   "coverage": "full",
   "gaps": [],
@@ -15,38 +16,35 @@
    "moved open_create to the front — the steps before it had no create screen to act on"
   ],
   "source": "llm",
-  "steps": 18,
+  "steps": 15,
   "stepNames": [
    "open_create",
    "compose_stages",
    "require_setting",
+   "open_events_list",
+   "expect_events_list",
    "set_title",
    "open_add_stage_menu",
-   "expect_add_stage_options",
    "click",
    "open_stage_menu",
    "click",
-   "click",
-   "expect_stages",
    "open_add_stage_menu",
-   "expect_add_stage_options",
    "click",
    "open_stage_menu",
-   "click",
    "click",
    "expect_stages"
   ],
-  "ms": 17821
+  "ms": 0
  },
  "plan": {
-  "title": "Make an RFQ-only eRFX project",
+  "title": "Make an RFQ-only project via stage composition dance",
   "steps": [
    {
     "step": "open_create",
     "args": {
      "path": "erfx"
     },
-    "note": "Open the eRFX project creation screen."
+    "note": "Open eRFX create screen (starts with Auction stage)"
    },
    {
     "step": "compose_stages",
@@ -63,31 +61,27 @@
      "key": "rfx_project_enabled",
      "value": "On"
     },
-    "note": "Enable eRFX project creation as required by the case."
+    "note": "Ensure eRFX project creation is enabled"
+   },
+   {
+    "step": "open_events_list",
+    "args": {},
+    "note": "Open the events list"
+   },
+   {
+    "step": "expect_events_list",
+    "args": {},
+    "note": "Assert events list rendered"
    },
    {
     "step": "set_title",
-    "args": {
-     "title": "SRC-ERX-006 RFQ-only project"
-    },
-    "note": "Provide the mandatory create-screen title without affecting the stage-composition subject."
+    "args": {},
+    "note": "Set a title for the project"
    },
    {
     "step": "open_add_stage_menu",
     "args": {},
-    "note": "Open the Add Stages menu to add the required Technical Stage."
-   },
-   {
-    "step": "expect_add_stage_options",
-    "args": {
-     "offers": [
-      "Technical Stage"
-     ],
-     "absent": [
-      "RFQ"
-     ]
-    },
-    "note": "Verify the initial stage menu allows Technical Stage and does not offer RFQ while Auction remains."
+    "note": "Open Add Stages menu"
    },
    {
     "step": "click",
@@ -95,14 +89,14 @@
      "role": "menuitem",
      "name": "Technical Stage"
     },
-    "note": "Add the Technical Stage, creating the required intermediate two-stage state."
+    "note": "Add Technical Stage"
    },
    {
     "step": "open_stage_menu",
     "args": {
      "stage": "auction"
     },
-    "note": "Open Auction's overflow menu so it can be removed."
+    "note": "Open Auction stage menu"
    },
    {
     "step": "click",
@@ -110,39 +104,12 @@
      "role": "menuitem",
      "name": "Delete"
     },
-    "note": "Choose deletion of the Auction stage."
-   },
-   {
-    "step": "click",
-    "args": {
-     "role": "button",
-     "name": "Delete",
-     "within": "dialog"
-    },
-    "note": "Confirm removing Auction, leaving Technical Stage as the only stage."
-   },
-   {
-    "step": "expect_stages",
-    "args": {
-     "stages": [
-      "rfp"
-     ]
-    },
-    "note": "Verify the intermediate state contains only the Technical Stage."
+    "note": "Delete Auction stage"
    },
    {
     "step": "open_add_stage_menu",
     "args": {},
-    "note": "Reopen Add Stages after Auction is removed."
-   },
-   {
-    "step": "expect_add_stage_options",
-    "args": {
-     "offers": [
-      "RFQ"
-     ]
-    },
-    "note": "Verify RFQ is now available to add."
+    "note": "Open Add Stages menu"
    },
    {
     "step": "click",
@@ -150,14 +117,14 @@
      "role": "menuitem",
      "name": "RFQ"
     },
-    "note": "Add the RFQ stage."
+    "note": "Add RFQ stage"
    },
    {
     "step": "open_stage_menu",
     "args": {
      "stage": "rfp"
     },
-    "note": "Open the Technical Stage overflow menu so it can be removed."
+    "note": "Open Technical Stage menu"
    },
    {
     "step": "click",
@@ -165,16 +132,7 @@
      "role": "menuitem",
      "name": "Delete"
     },
-    "note": "Choose deletion of Technical Stage."
-   },
-   {
-    "step": "click",
-    "args": {
-     "role": "button",
-     "name": "Delete",
-     "within": "dialog"
-    },
-    "note": "Confirm removing Technical Stage."
+    "note": "Delete Technical Stage"
    },
    {
     "step": "expect_stages",
@@ -183,7 +141,7 @@
       "rfq"
      ]
     },
-    "note": "Assert the final project has exactly one stage tab: RFQ."
+    "note": "Assert only RFQ stage remains"
    }
   ]
  }

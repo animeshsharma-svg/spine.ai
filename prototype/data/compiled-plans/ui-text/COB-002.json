@@ -1,0 +1,118 @@
+{
+ "meta": {
+  "caseId": "COB-002",
+  "title": "Counter Price higher than the current price is refused",
+  "sig": "8b6bf788a188",
+  "group": "COB",
+  "sheet": "counter-offer-buyer-and-vendor-v1",
+  "compiledAt": "2026-12-01T10:38:39.490Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Configure the fixed prepared bid to have Line 1 current price INR 100 and quantity 6; these prerequisites can only be checked."
+  ],
+  "warnings": [
+   "can only test part of this — no step for: Configure the fixed prepared bid to have Line 1 current price INR 100 and quantity 6; these prerequisites can only be checked."
+  ],
+  "source": "llm",
+  "steps": 10,
+  "stepNames": [
+   "open_prepared",
+   "open_master_qcs",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "go_to",
+   "click",
+   "do_on_screen",
+   "attempt",
+   "do_on_screen",
+   "expect_field_error"
+  ],
+  "state": "bid",
+  "screen": "responses",
+  "ms": 0
+ },
+ "plan": {
+  "title": "Reject counter price above current bid",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "responses"
+    },
+    "note": "Open the prepared live RFQ's Responses as the buyer."
+   },
+   {
+    "step": "open_master_qcs",
+    "args": {},
+    "note": "Reach the comparison grid to verify the bid prerequisites precisely."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "RFQ Rate",
+     "vendor": 1,
+     "number": 100
+    },
+    "note": "Require the current price to be 100 so that 101 is genuinely a higher counter price."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Qty Offer",
+     "vendor": 1,
+     "number": 6
+    },
+    "note": "Verify the case's starting quantity."
+   },
+   {
+    "step": "go_to",
+    "args": {
+     "screen": "responses"
+    },
+    "note": "Return to the case's counter-offer entry point."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Counter Offer"
+    },
+    "note": "Open the sole responding vendor's counter-offer drawer."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "In the counter-offer drawer, select Line 1, enter Counter Price 101, leave Counter Quantity blank, and enter remark Test counter offer; stop with these values visible without sending."
+    },
+    "note": "Set the exact inputs, including the blank counter quantity that the domain counter-offer step cannot specify."
+   },
+   {
+    "step": "attempt",
+    "args": {
+     "step": "click",
+     "args": {
+      "role": "button",
+      "name": "Send"
+     },
+     "expect": "refused"
+    },
+    "note": "Assert that sending is refused rather than creating a counter offer."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Verify that the counter-offer refusal identifies Counter Price exceeding the vendor's current price as the reason, rather than blank Counter Quantity or another missing field; leave the refusal visible."
+    },
+    "note": "Check the specific reason without inventing error wording."
+   },
+   {
+    "step": "expect_field_error",
+    "args": {
+     "field": "Counter Price"
+    },
+    "note": "Assert that the visible refusal identifies the counter-price field."
+   }
+  ]
+ }
+}

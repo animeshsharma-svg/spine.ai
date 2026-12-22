@@ -1,0 +1,104 @@
+{
+ "meta": {
+  "caseId": "SAN-030",
+  "title": "Verify Direct PO eligibility indicators on the PR list",
+  "sig": "557c9953c794",
+  "group": "SAN",
+  "sheet": "session-s-mx5qj3vk1xlj",
+  "compiledAt": "2026-12-03T08:06:40.160Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [
+   "starts from the PR one step at a time (Purchase Requisitions → Open → tick a PR → Purchase Items → Start New Project → the stages the tester picks); dropped 6 step(s) that would open a blank event or replace the PR's items",
+   "starts from the PR one step at a time (Purchase Requisitions → Open → tick a PR → Purchase Items → Start New Project → the stages the tester picks); dropped 6 step(s) that would open a blank event or replace the PR's items"
+  ],
+  "source": "llm",
+  "steps": 12,
+  "stepNames": [
+   "open_purchase_requisitions",
+   "pr_tab",
+   "select_pr",
+   "purchase_items",
+   "choose_stages",
+   "expect_pr_items",
+   "require_setting",
+   "switch_company",
+   "expect_enabled",
+   "expect_disabled",
+   "expect_enabled",
+   "expect_disabled"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "SAN-030 Direct PO eligibility on PR lines",
+  "steps": [
+   {
+    "step": "open_purchase_requisitions"
+   },
+   {
+    "step": "pr_tab",
+    "args": {
+     "tab": "Open"
+    }
+   },
+   {
+    "step": "select_pr"
+   },
+   {
+    "step": "purchase_items"
+   },
+   {
+    "step": "choose_stages",
+    "args": {}
+   },
+   {
+    "step": "expect_pr_items"
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "phrase": "Direct PO Eligibility Check",
+     "value": "On"
+    },
+    "note": "Ensure the required eligibility check is enabled."
+   },
+   {
+    "step": "switch_company",
+    "args": {
+     "companyId": 47053
+    },
+    "note": "Run in the specified GMMCO company."
+   },
+   {
+    "step": "expect_enabled",
+    "args": {
+     "control": "Create PO"
+    },
+    "note": "Eligible-only selections must allow PO creation."
+   },
+   {
+    "step": "expect_disabled",
+    "args": {
+     "control": "Create PO"
+    },
+    "note": "Create PO must be greyed out for a mixed selection."
+   },
+   {
+    "step": "expect_enabled",
+    "args": {
+     "control": "Create PO"
+    },
+    "note": "Removing ineligible lines must restore the action."
+   },
+   {
+    "step": "expect_disabled",
+    "args": {
+     "control": "Create PO"
+    },
+    "note": "PO creation must not be enabled when no lines are selected."
+   }
+  ]
+ }
+}

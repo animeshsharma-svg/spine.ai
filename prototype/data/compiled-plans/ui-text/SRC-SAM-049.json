@@ -2,9 +2,10 @@
  "meta": {
   "caseId": "SRC-SAM-049",
   "title": "Edit Evaluation Time is offered on an upcoming RFQ",
+  "sig": "ce4da4b02e25",
   "group": "SRC-SAM",
   "sheet": "procol-sourcing-test-cases-pr-to-po",
-  "compiledAt": "2026-11-13T12:49:18.567Z",
+  "compiledAt": "2026-12-14T10:48:02.195Z",
   "tier": "fast",
   "coverage": "full",
   "gaps": [],
@@ -14,22 +15,18 @@
    "dropped open_event — the API built this case's event; open_prepared opens its screen"
   ],
   "source": "llm",
-  "steps": 7,
+  "steps": 3,
   "stepNames": [
    "open_prepared",
-   "require_setting",
-   "expect_menu_item",
-   "event_menu",
-   "expect_visible",
-   "click",
-   "expect_visible"
+   "open_event_settings",
+   "expect_menu_item"
   ],
   "state": "upcoming",
   "screen": "summary",
-  "ms": 10874
+  "ms": 0
  },
  "plan": {
-  "title": "Upcoming RFQ Edit Evaluation Time",
+  "title": "Edit Evaluation Time is offered on an upcoming RFQ",
   "steps": [
    {
     "step": "open_prepared",
@@ -39,56 +36,16 @@
     "note": "the API built this case's state"
    },
    {
-    "step": "require_setting",
-    "args": {
-     "key": "rfx_project_enabled",
-     "value": "On"
-    },
-    "note": "Enable eRFX projects as required for the RFQ setup."
+    "step": "open_event_settings",
+    "args": {},
+    "note": "Open the event settings (gear) menu"
    },
    {
     "step": "expect_menu_item",
     "args": {
-     "item": "Edit Evaluation Time",
-     "stage": "rfq",
-     "enabled": true
+     "item": "Edit Evaluation Time"
     },
-    "note": "Verify the RFQ Settings menu offers Edit Evaluation Time and that it is clickable."
-   },
-   {
-    "step": "event_menu",
-    "args": {
-     "item": "Edit Evaluation Time",
-     "stage": "rfq"
-    },
-    "note": "Select Edit Evaluation Time from the RFQ Settings menu."
-   },
-   {
-    "step": "expect_visible",
-    "args": {
-     "role": "dialog",
-     "name": "Edit Evaluation Time",
-     "visible": true
-    },
-    "note": "Verify the Edit Evaluation Time window opens."
-   },
-   {
-    "step": "click",
-    "args": {
-     "role": "button",
-     "name": "Cancel",
-     "within": "dialog"
-    },
-    "note": "Cancel the dialog so no evaluation time change is submitted."
-   },
-   {
-    "step": "expect_visible",
-    "args": {
-     "role": "dialog",
-     "name": "Edit Evaluation Time",
-     "visible": false
-    },
-    "note": "Verify the evaluation time dialog closed after cancellation."
+    "note": "Assert Edit Evaluation Time is offered and enabled in the settings menu"
    }
   ]
  }

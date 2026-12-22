@@ -1,0 +1,115 @@
+{
+ "meta": {
+  "caseId": "EST-001",
+  "title": "Extension confirmation is refused after awarding starts",
+  "sig": "c5cd59383fff",
+  "group": "EST",
+  "sheet": "extend-submission-time-v1",
+  "compiledAt": "2026-12-01T10:48:04.062Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Start with a live RFQ: the fixed prepared event is already closed with a draft award proposal.",
+   "Submit the prepared award proposal in a separate session for the same buyer while preserving the original session's open extension drawer.",
+   "Ensure Vendor 1's total is 2,000: the prepared bid value is fixed."
+  ],
+  "warnings": [
+   "can only test part of this — no step for: Start with a live RFQ: the fixed prepared event is already closed with a draft award proposal.; Submit the prepared award proposal in a separate session for the same buyer while preserving the original session's open extension drawer.; Ensure Vendor 1's total is 2,000: the prepared bid value is fixed."
+  ],
+  "source": "llm",
+  "steps": 10,
+  "stepNames": [
+   "open_prepared",
+   "go_to",
+   "event_menu",
+   "expect_visible",
+   "ask_tester",
+   "click",
+   "click",
+   "expect_message",
+   "do_on_screen",
+   "expect_message"
+  ],
+  "state": "proposal",
+  "screen": "summary",
+  "ms": 0
+ },
+ "plan": {
+  "title": "Refuse stale extension confirmation after awarding starts",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "summary"
+    },
+    "note": "Open the supplied event without creating or searching for another event."
+   },
+   {
+    "step": "go_to",
+    "args": {
+     "screen": "stage",
+     "stage": "rfq"
+    },
+    "note": "Reach the RFQ stage's actions."
+   },
+   {
+    "step": "event_menu",
+    "args": {
+     "item": "Extend Submission Time",
+     "stage": "rfq"
+    },
+    "note": "Open the extension drawer before the draft award proposal is submitted."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "text": "Increase Event Time"
+    },
+    "note": "Verify that the extension window is open before the concurrent action."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "In a separate session as the same buyer, open this event and submit its prepared award proposal while leaving the original extension drawer open."
+    },
+    "note": "The catalog cannot open an independent second session for the same buyer."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "15 minutes"
+    },
+    "note": "Choose the requested extension in the original, still-open window."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Ok"
+    },
+    "note": "Confirm through the actual extension-window control, without reopening Settings."
+   },
+   {
+    "step": "expect_message",
+    "args": {
+     "kind": "error"
+    },
+    "note": "Assert that confirmation produces an explicit refusal."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Inspect the extension refusal and verify that it explains in plain words that awarding has already started or an award proposal has been submitted, rather than giving an unrelated auction reason; leave the refusal visible."
+    },
+    "note": "Check the actual reason without inventing exact message wording."
+   },
+   {
+    "step": "expect_message",
+    "args": {
+     "kind": "error"
+    },
+    "note": "Finish with an assertion that the refusal remains observable."
+   }
+  ]
+ }
+}

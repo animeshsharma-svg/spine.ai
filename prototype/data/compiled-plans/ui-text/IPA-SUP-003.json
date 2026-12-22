@@ -1,0 +1,101 @@
+{
+ "meta": {
+  "caseId": "IPA-SUP-003",
+  "title": "Vendor cannot see the other vendor's price",
+  "group": "IPA-SUP",
+  "sheet": "in-principle-approval",
+  "compiledAt": "2026-11-18T12:28:55.710Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "unconfirmed label \"600\" in an absence check (expect_text) — a name the product does not use is always absent, so this proves nothing until the label is confirmed"
+  ],
+  "warnings": [
+   "dropped expect_published — the API built this case's event; open_prepared opens its screen",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "dropped expect_published — the API built this case's event; open_prepared opens its screen",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "coverage partial: unconfirmed label \"600\" in an absence check (expect_text) — a name the product does not use is always absent, so this proves nothing until the label is confirmed",
+   "can only test part of this — a generic step relies on a label not yet confirmed from the app"
+  ],
+  "source": "llm",
+  "steps": 8,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "set_schedule",
+   "publish",
+   "switch_portal",
+   "vendor_open_event",
+   "expect_sheet_cell",
+   "expect_text"
+  ],
+  "state": "ipa_approved",
+  "screen": "rfq2_draft",
+  "ms": 0
+ },
+ "plan": {
+  "title": "IPA-SUP-003: RFQ 2 vendor price isolation",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "rfq2_draft"
+    },
+    "note": "Open the RFQ 2 draft already created by the approved workflow."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "in_principle_approval_price_recovery",
+     "value": "On"
+    },
+    "note": "Enable the required In-Principle Approval feature."
+   },
+   {
+    "step": "set_schedule",
+    "args": {
+     "minutes": 20
+    },
+    "note": "Commit RFQ 2's live bidding window."
+   },
+   {
+    "step": "publish",
+    "args": {},
+    "note": "Publish RFQ 2 with its existing invited vendors."
+   },
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "vendor",
+     "vendor": 1
+    },
+    "note": "Sign into the prepared QA vendor session playing asd."
+   },
+   {
+    "step": "vendor_open_event",
+    "args": {
+     "stage": "pricing"
+    },
+    "note": "Open RFQ 2's pricing sheet as asd."
+   },
+   {
+    "step": "expect_sheet_cell",
+    "args": {
+     "row": 1,
+     "column": "Price",
+     "equals": "500"
+    },
+    "note": "Assert asd sees their own base price, not the discounted net rate."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "600",
+     "present": false
+    },
+    "note": "Assert demo123's base price is not displayed anywhere on this vendor screen."
+   }
+  ]
+ }
+}

@@ -1,0 +1,101 @@
+{
+ "meta": {
+  "caseId": "SSR-011",
+  "title": "Create Event from Events opens the single-stage screen with company default event type RFI",
+  "group": "SSR",
+  "sheet": "single-stage-rfq-create-invite-one-vendo-v6",
+  "compiledAt": "2026-11-20T09:18:05.543Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The case requires both the company default RFI and RFQ to be selected without specifying a type change; the intended RFQ expectation needs clarification."
+  ],
+  "warnings": [
+   "moved open_events_list to the front — the steps before it had no list on screen",
+   "moved open_events_list to the front — the steps before it had no list on screen",
+   "can only test part of this — no step for: The case requires both the company default RFI and RFQ to be selected without specifying a type change; the intended RFQ expectation needs clarification."
+  ],
+  "source": "llm",
+  "steps": 9,
+  "stepNames": [
+   "open_events_list",
+   "require_setting",
+   "require_setting",
+   "expect_events_list",
+   "click",
+   "expect_navigated",
+   "expect_visible",
+   "do_on_screen",
+   "expect_value"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "SSR-011: Single-stage entry uses company default RFI",
+  "steps": [
+   {
+    "step": "open_events_list",
+    "args": {},
+    "note": "Start on Events in the buyer portal."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "default_event_type",
+     "value": "rfi"
+    },
+    "note": "Establish the company default being tested."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "lock_vendors_addition_in_event_creation",
+     "value": "Off"
+    },
+    "note": "Apply the case's other required company setting."
+   },
+   {
+    "step": "expect_events_list",
+    "args": {},
+    "note": "Confirm Events rendered and Create Event is available."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Create Event"
+    },
+    "note": "Exercise the actual entry control rather than bypassing it with open_create."
+   },
+   {
+    "step": "expect_navigated",
+    "args": {
+     "screen": "create"
+    },
+    "note": "Check that Create Event opens creation directly."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "placeholder": "Enter the title of this event"
+    },
+    "note": "Check the single-stage title control rather than the eRFX project title."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the single-stage event configuration without changing its event type; stop with the current Event Type selection visible."
+    },
+    "note": "Expose the default selection without configuring a replacement value."
+   },
+   {
+    "step": "expect_value",
+    "args": {
+     "label": "Event Type",
+     "value": "RFI"
+    },
+    "note": "Assert the company default is selected, without silently substituting RFP or RFQ."
+   }
+  ]
+ }
+}

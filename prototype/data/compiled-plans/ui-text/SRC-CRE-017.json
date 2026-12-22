@@ -2,9 +2,10 @@
  "meta": {
   "caseId": "SRC-CRE-017",
   "title": "Reverse auction: Quantity Requested = 0",
+  "sig": "800175f760b8",
   "group": "SRC-CRE",
   "sheet": "procol-sourcing-test-cases-pr-to-po",
-  "compiledAt": "2026-11-13T11:50:13.372Z",
+  "compiledAt": "2026-12-14T06:00:58.618Z",
   "tier": "fast",
   "coverage": "full",
   "gaps": [],
@@ -12,12 +13,14 @@
    "added compose_stages(rfp, rfq) — the screen defaults to an Auction stage, so this test would have run against the wrong stage",
    "moved open_create to the front — the steps before it had no create screen to act on",
    "dropped the stage steps — the single-stage screen has no stage tabs; its type is set in the drawer",
+   "added fill_sheet — a pricing stage will not publish with an unfilled sheet",
    "added compose_stages(rfp, rfq) — the screen defaults to an Auction stage, so this test would have run against the wrong stage",
    "moved open_create to the front — the steps before it had no create screen to act on",
-   "dropped the stage steps — the single-stage screen has no stage tabs; its type is set in the drawer"
+   "dropped the stage steps — the single-stage screen has no stage tabs; its type is set in the drawer",
+   "added fill_sheet — a pricing stage will not publish with an unfilled sheet"
   ],
   "source": "llm",
-  "steps": 10,
+  "steps": 12,
   "stepNames": [
    "open_create",
    "require_setting",
@@ -25,22 +28,24 @@
    "set_title",
    "select_template",
    "add_line_items",
-   "set_sheet_cell",
-   "set_sheet_cell",
+   "fill_sheet",
    "expect_sheet_cell",
+   "invite_vendor",
+   "set_schedule",
+   "publish",
    "expect_error"
   ],
-  "ms": 24763
+  "ms": 0
  },
  "plan": {
-  "title": "Reverse Auction Rejects Zero Quantity",
+  "title": "Reverse auction quantity zero validation",
   "steps": [
    {
     "step": "open_create",
     "args": {
      "path": "single-stage"
     },
-    "note": "Opens the single-stage event creation screen."
+    "note": "Open single-stage create screen"
    },
    {
     "step": "require_setting",
@@ -48,54 +53,36 @@
      "key": "lock_vendors_addition_in_event_creation",
      "value": "Off"
     },
-    "note": "Ensures vendors can be added during event creation as required by the case."
+    "note": "Ensure vendors can be added during creation per test setup"
    },
    {
     "step": "configure_single_stage",
     "args": {
-     "eventType": "auction",
-     "auctionSubtype": "price",
-     "awarding": "lot"
+     "eventType": "auction"
     },
-    "note": "Configures a reverse buy auction; the price-based strategy represents the reverse auction type."
+    "note": "Set event type to Auction"
    },
    {
     "step": "set_title",
-    "args": {
-     "title": "SRC-CRE-017 Reverse Auction Quantity Zero"
-    },
-    "note": "Provides the mandatory event title for a create test."
+    "args": {},
+    "note": "Set a unique event title"
    },
    {
     "step": "select_template",
     "args": {},
-    "note": "Applies the first available auction pricing template so the product sheet can be populated."
+    "note": "Select a reverse auction template"
    },
    {
     "step": "add_line_items",
     "args": {
      "count": 1,
-     "search": "CYLINDER WITH KEY & KNOB"
+     "search": "CYLINDER WITH KEY & KNOB",
+     "quantity": "0"
     },
-    "note": "Adds the specified product as the first line item."
+    "note": "Add item with quantity 0"
    },
    {
-    "step": "set_sheet_cell",
-    "args": {
-     "row": 1,
-     "column": "Delivery location",
-     "value": "Plant Name (LOC-0001)"
-    },
-    "note": "Sets the requested delivery location in the first row."
-   },
-   {
-    "step": "set_sheet_cell",
-    "args": {
-     "row": 1,
-     "column": "Quantity Requested",
-     "value": "0"
-    },
-    "note": "Enters the invalid zero quantity and triggers the sheet's inline validation."
+    "step": "fill_sheet"
    },
    {
     "step": "expect_sheet_cell",
@@ -104,14 +91,29 @@
      "column": "Quantity Requested",
      "refused": true
     },
-    "note": "Verifies that the zero value is not retained and the cell is marked as invalid."
+    "note": "Assert quantity 0 is refused"
+   },
+   {
+    "step": "invite_vendor",
+    "args": {},
+    "note": "Add test vendor"
+   },
+   {
+    "step": "set_schedule",
+    "args": {},
+    "note": "Set default schedule"
+   },
+   {
+    "step": "publish",
+    "args": {},
+    "note": "Attempt to publish event"
    },
    {
     "step": "expect_error",
     "args": {
      "contains": "Quantity must be greater than zero"
     },
-    "note": "Checks the required validation message and ends the negative test at the point of refusal."
+    "note": "Assert error message for invalid quantity"
    }
   ]
  }

@@ -1,0 +1,243 @@
+{
+ "meta": {
+  "caseId": "SBT-079",
+  "title": "Auto awarding still stops on a tie (if used)",
+  "sig": "4637bd00d5d8",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T09:55:57.908Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [
+   "moved open_create to the front — the steps before it had no create screen to act on",
+   "invite_vendor now names Demo1, Demo2, Demo3, Demo4, Demo6 — a later step expects that vendor on the event",
+   "set_schedule now uses a 3-minute window — close_event waits for the window to lapse when the tenant offers no force-end",
+   "moved open_create to the front — the steps before it had no create screen to act on",
+   "invite_vendor now names Demo1, Demo2, Demo3, Demo4, Demo6 — a later step expects that vendor on the event",
+   "set_schedule now uses a 3-minute window — close_event waits for the window to lapse when the tenant offers no force-end"
+  ],
+  "source": "llm",
+  "steps": 26,
+  "stepNames": [
+   "open_create",
+   "require_setting",
+   "compose_stages",
+   "set_title",
+   "select_template",
+   "add_line_items",
+   "fill_sheet",
+   "do_on_screen",
+   "set_schedule",
+   "invite_vendor",
+   "publish",
+   "expect_published",
+   "expect_text",
+   "place_bid",
+   "expect_bid_submitted",
+   "place_bid",
+   "expect_bid_submitted",
+   "place_bid",
+   "expect_bid_submitted",
+   "place_bid",
+   "expect_bid_submitted",
+   "place_bid",
+   "expect_bid_submitted",
+   "close_event",
+   "do_on_screen",
+   "expect_text"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "SBT-079 Auto awarding stops on an L1 tie",
+  "steps": [
+   {
+    "step": "open_create",
+    "args": {
+     "path": "erfx"
+    },
+    "note": "Start a fresh event in the logged-in DLF QA buyer session."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "phrase": "auto awarding with the tie check",
+     "value": "On"
+    },
+    "note": "Require the supported configuration on the approved DLF QA company; report Blocked if unavailable."
+   },
+   {
+    "step": "compose_stages",
+    "args": {
+     "stages": [
+      "rfq"
+     ]
+    },
+    "note": "Use one pricing round for the tied quotes."
+   },
+   {
+    "step": "set_title",
+    "args": {},
+    "note": "Give the test event a unique title."
+   },
+   {
+    "step": "select_template",
+    "args": {},
+    "note": "Apply the pricing template before adding the item."
+   },
+   {
+    "step": "add_line_items",
+    "args": {
+     "count": 1,
+     "search": "Item A",
+     "quantity": "10"
+    },
+    "note": "Add the specified item and quantity without substituting another product."
+   },
+   {
+    "step": "fill_sheet",
+    "args": {},
+    "note": "Complete required buyer fields."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On the RFQ create screen, verify Item A has quantity 10 and unit Nos, and configure auto awarding with its L1 tie check using the available controls; report Blocked if this setup is unavailable, and otherwise stop on the configured create screen."
+    },
+    "note": "Configure the event-specific automation without inventing control labels or bypassing the conditional prerequisite."
+   },
+   {
+    "step": "set_schedule",
+    "args": {
+     "minutes": 3
+    },
+    "note": "Commit a bidding window that can expire naturally."
+   },
+   {
+    "step": "invite_vendor",
+    "args": {
+     "vendors": [
+      "Demo1",
+      "Demo2",
+      "Demo3",
+      "Demo4",
+      "Demo6"
+     ],
+     "count": 5,
+     "names": [
+      "Demo1",
+      "Demo2",
+      "Demo3",
+      "Demo4",
+      "Demo6"
+     ]
+    },
+    "note": "Invite exactly the specified DLF test vendors."
+   },
+   {
+    "step": "publish",
+    "args": {},
+    "note": "Publish the configured event."
+   },
+   {
+    "step": "expect_published",
+    "args": {},
+    "note": "Verify publication succeeded."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Auto Awarding Enabled"
+    },
+    "note": "Confirm the test actually exercises auto awarding."
+   },
+   {
+    "step": "place_bid",
+    "args": {
+     "vendor": "Demo1",
+     "price": 1000
+    },
+    "note": "Submit the first lowest quote."
+   },
+   {
+    "step": "expect_bid_submitted",
+    "args": {},
+    "note": "Confirm Demo1's quote was accepted."
+   },
+   {
+    "step": "place_bid",
+    "args": {
+     "vendor": "Demo2",
+     "price": 1000
+    },
+    "note": "Create the tie at the lowest price."
+   },
+   {
+    "step": "expect_bid_submitted",
+    "args": {},
+    "note": "Confirm Demo2's tied quote was accepted."
+   },
+   {
+    "step": "place_bid",
+    "args": {
+     "vendor": "Demo3",
+     "price": 1100
+    },
+    "note": "Submit the third vendor's specified quote."
+   },
+   {
+    "step": "expect_bid_submitted",
+    "args": {},
+    "note": "Confirm Demo3's quote was accepted."
+   },
+   {
+    "step": "place_bid",
+    "args": {
+     "vendor": "Demo4",
+     "price": 1100
+    },
+    "note": "Submit the second equal higher quote."
+   },
+   {
+    "step": "expect_bid_submitted",
+    "args": {},
+    "note": "Confirm Demo4's quote was accepted."
+   },
+   {
+    "step": "place_bid",
+    "args": {
+     "vendor": "Demo6",
+     "price": 1300
+    },
+    "note": "Submit the highest specified quote."
+   },
+   {
+    "step": "expect_bid_submitted",
+    "args": {},
+    "note": "Confirm Demo6's quote was accepted."
+   },
+   {
+    "step": "close_event",
+    "args": {
+     "natural": true
+    },
+    "note": "Let bidding expire naturally so the scheduled auto-awarding process runs."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Inspect this event's auto-awarding result after expiry, wait for processing to finish, and verify it stopped without selecting either tied vendor or creating an automatic award; stop on the result showing the tie refusal."
+    },
+    "note": "Check the absence of an automatic winner, not merely the presence of tied bids."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Tie bid on L1 vendor"
+    },
+    "note": "Assert the exact expected reason auto awarding stopped."
+   }
+  ]
+ }
+}

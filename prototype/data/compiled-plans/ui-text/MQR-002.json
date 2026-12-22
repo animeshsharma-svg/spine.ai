@@ -1,0 +1,84 @@
+{
+ "meta": {
+  "caseId": "MQR-002",
+  "title": "Awarded download includes award details",
+  "sig": "2ff5c457e6dc",
+  "group": "MQR",
+  "sheet": "master-qcs-report-download-v1",
+  "compiledAt": "2026-12-01T12:09:02.440Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The fixed prepared event does not establish completed approval processing for the awarded copy of \"Master QCS download test\".",
+   "The prepared event has one vendor and one line requesting 2 units, so it cannot reproduce the two-line allocations across Vendors 1, 2 and 3 or verify their specified awarded amounts, proposal values and INR 1,340 total.",
+   "Vendor 4 is absent from the prepared event, so the behavior of its unallocated award cells in the downloaded workbook cannot be recorded."
+  ],
+  "warnings": [
+   "can only test part of this — no step for: The fixed prepared event does not establish completed approval processing for the awarded copy of \"Master QCS download test\".; The prepared event has one vendor and one line requesting 2 units, so it cannot reproduce the two-line allocations across Vendors 1, 2 and 3 or verify their specified awarded amounts, proposal values and INR 1,340 total.; Vendor 4 is absent from the prepared event, so the behavior of its unallocated award cells in the downloaded workbook cannot be recorded."
+  ],
+  "source": "llm",
+  "steps": 6,
+  "stepNames": [
+   "open_prepared",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "expect_qcs_amounts",
+   "expect_report_matches_qcs"
+  ],
+  "state": "awarded",
+  "screen": "master_qcs",
+  "ms": 0
+ },
+ "plan": {
+  "title": "MQR-002 — Award details in Master QCS download",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Open Master QCS on the fixed awarded event."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Qty Awarded",
+     "vendor": 1
+    },
+    "note": "Require an awarded-quantity value for the available vendor before comparing the export."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Awarded Amount",
+     "vendor": 1
+    },
+    "note": "Require an awarded-amount value rather than checking only the original quote."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Proposal Value",
+     "vendor": 1
+    },
+    "note": "Require the available vendor's proposal value on the comparison grid."
+   },
+   {
+    "step": "expect_qcs_amounts",
+    "args": {
+     "vendor": 1,
+     "qty": "Qty Awarded",
+     "amount": "Awarded Amount",
+     "total": false
+    },
+    "note": "Check that the awarded amount uses awarded quantity multiplied by the vendor's rate."
+   },
+   {
+    "step": "expect_report_matches_qcs",
+    "args": {},
+    "note": "Download and read the workbook, asserting that its vendor-by-vendor rows match the displayed grid, including the award fields checked above."
+   }
+  ]
+ }
+}

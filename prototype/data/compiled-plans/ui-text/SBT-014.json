@@ -1,0 +1,57 @@
+{
+ "meta": {
+  "caseId": "SBT-014",
+  "title": "Master QCS while bidding is live",
+  "sig": "39a1c08485c3",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T06:10:00.518Z",
+  "tier": "fast",
+  "coverage": "none",
+  "gaps": [
+   "Observe Master QCS during live bidding: the prepared event is already closed and its state cannot be changed.",
+   "Use DLF Hospitality's specified event and vendors: the prepared event has one QA vendor, and no DLF tenant ID is supplied.",
+   "Establish Item A, 10 Nos, a 10-minute evaluation window, and the five specified bids of ₹1,000, ₹1,000, ₹1,100, ₹1,100 and ₹1,300 in the fixed prepared state.",
+   "Assert both ranking rows show Demo1 L2, Demo2 L2, Demo3 L3, Demo4 L3 and Demo6 L4; those five vendor columns and tied bids are unavailable."
+  ],
+  "warnings": [
+   "cannot test this case yet — no step can observe: Observe Master QCS during live bidding: the prepared event is already closed and its state cannot be changed.; Use DLF Hospitality's specified event and vendors: the prepared event has one QA vendor, and no DLF tenant ID is supplied.; Establish Item A, 10 Nos, a 10-minute evaluation window, and the five specified bids of ₹1,000, ₹1,000, ₹1,100, ₹1,100 and ₹1,300 in the fixed prepared state.; Assert both ranking rows show Demo1 L2, Demo2 L2, Demo3 L3, Demo4 L3 and Demo6 L4; those five vendor columns and tied bids are unavailable."
+  ],
+  "source": "llm",
+  "steps": 3,
+  "stepNames": [
+   "open_prepared",
+   "expect_qcs_cell",
+   "expect_qcs_cell"
+  ],
+  "state": "closed",
+  "screen": "master_qcs",
+  "ms": 0
+ },
+ "plan": {
+  "title": "SBT-014 — Live Master QCS tie rankings",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Open the required prepared Master QCS; this is a closed, single-vendor event rather than the requested live tie scenario."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank"
+    },
+    "note": "Check that the available vendor's Rank cell is populated; this does not verify the requested tied ranks."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Overall Ranking"
+    },
+    "note": "Inspect the available Overall Ranking cell for a populated value; this cannot establish the five-vendor expected outcome."
+   }
+  ]
+ }
+}

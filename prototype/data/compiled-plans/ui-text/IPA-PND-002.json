@@ -1,0 +1,98 @@
+{
+ "meta": {
+  "caseId": "IPA-PND-002",
+  "title": "Extending RFQ 1 bidding time is blocked",
+  "group": "IPA-PND",
+  "sheet": "in-principle-approval",
+  "compiledAt": "2026-11-18T12:19:06.815Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The fixed prepared event does not reproduce the complete requested project history and audience: a completed Technical stage and the additional non-quoting vendor asdf."
+  ],
+  "warnings": [
+   "moved open_prepared to the front — every later step acts on that screen",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "can only test part of this — no step for: The fixed prepared event does not reproduce the complete requested project history and audience: a completed Technical stage and the additional non-quoting vendor asdf."
+  ],
+  "source": "llm",
+  "steps": 8,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "go_to",
+   "expect_text",
+   "note_end_time",
+   "extend_time",
+   "do_on_screen",
+   "expect_text"
+  ],
+  "state": "ipa_pending",
+  "screen": "summary",
+  "ms": 0
+ },
+ "plan": {
+  "title": "IPA pending blocks RFQ bidding extension",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "summary"
+    },
+    "note": "Open the existing pending-approval project as its already-signed-in owner."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "in_principle_approval_price_recovery",
+     "value": "On"
+    },
+    "note": "Enable the feature required by the case."
+   },
+   {
+    "step": "go_to",
+    "args": {
+     "screen": "stage",
+     "stage": "rfq"
+    },
+    "note": "Inspect the RFQ whose bidding must remain frozen."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Locked"
+    },
+    "note": "Assert the RFQ displays its pending-approval lock."
+   },
+   {
+    "step": "note_end_time",
+    "args": {},
+    "note": "Record the current bidding end before attempting the prohibited change."
+   },
+   {
+    "step": "extend_time",
+    "args": {
+     "which": "submission",
+     "option": "preset",
+     "preset": "15 minutes",
+     "expect": "refused"
+    },
+    "note": "Assert extension is unavailable, disabled with an explanation, or refused; the case permits these alternative outcomes."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Verify RFQ 1's bidding end still equals the baseline recorded before the extension attempt and its Locked tag is orange; finish on the RFQ stage showing the Locked tag."
+    },
+    "note": "Check the unchanged deadline and visual lock color, which the extension-refusal assertion alone does not establish."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Locked"
+    },
+    "note": "Confirm the RFQ remains visibly locked after the attempted extension."
+   }
+  ]
+ }
+}

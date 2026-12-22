@@ -1,0 +1,59 @@
+{
+ "meta": {
+  "caseId": "SBT-049",
+  "title": "Rejected vendor bids again while live",
+  "sig": "aed2aa92d72a",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T07:16:48.410Z",
+  "tier": "fast",
+  "coverage": "none",
+  "gaps": [
+   "Reach the required live RFQ on DLF Hospitality: the fixed prepared event is closed, and no target company ID is supplied.",
+   "Establish Item A with 10 Nos, a 10-minute evaluation period, and submitted bids from Demo1, Demo2, Demo3, Demo4 and Demo6 at the specified prices in this fixed prepared state.",
+   "Reject Demo2's bid while live and attempt its ₹1,000 resubmission; the prepared event has no Demo2 bid and its bidding window cannot be reopened by the available plan.",
+   "If the resubmission is accepted, verify the resulting ranks Demo1 L2, Demo2 L2, Demo3 L3, Demo4 L3 and Demo6 L4; the prepared event contains only one vendor."
+  ],
+  "warnings": [
+   "cannot test this case yet — no step can observe: Reach the required live RFQ on DLF Hospitality: the fixed prepared event is closed, and no target company ID is supplied.; Establish Item A with 10 Nos, a 10-minute evaluation period, and submitted bids from Demo1, Demo2, Demo3, Demo4 and Demo6 at the specified prices in this fixed prepared state.; Reject Demo2's bid while live and attempt its ₹1,000 resubmission; the prepared event has no Demo2 bid and its bidding window cannot be reopened by the available plan.; If the resubmission is accepted, verify the resulting ranks Demo1 L2, Demo2 L2, Demo3 L3, Demo4 L3 and Demo6 L4; the prepared event contains only one vendor."
+  ],
+  "source": "llm",
+  "steps": 3,
+  "stepNames": [
+   "open_prepared",
+   "go_to",
+   "expect_responses"
+  ],
+  "state": "closed",
+  "screen": "summary",
+  "ms": 0
+ },
+ "plan": {
+  "title": "SBT-049 — Rejected vendor rejoins live ranking",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "summary"
+    },
+    "note": "Open the mandatory prepared event without substituting a newly created fixture."
+   },
+   {
+    "step": "go_to",
+    "args": {
+     "screen": "responses",
+     "stage": "rfq"
+    },
+    "note": "Reach the buyer's RFQ bids view, the closest available screen to the requested ranking check."
+   },
+   {
+    "step": "expect_responses",
+    "args": {
+     "count": 1,
+     "stage": "rfq"
+    },
+    "note": "Verify only the prepared event's existing response is displayed; this does not establish the rejected vendor's return or the five-vendor ranking."
+   }
+  ]
+ }
+}

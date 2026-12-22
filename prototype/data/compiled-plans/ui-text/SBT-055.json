@@ -1,0 +1,617 @@
+{
+ "meta": {
+  "caseId": "SBT-055",
+  "title": "Reverse auction with the Rank strategy",
+  "sig": "5cb7d4c6602b",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T07:43:10.825Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [
+   "added compose_stages(rfq) — the screen defaults to an Auction stage, so this test would have run against the wrong stage",
+   "moved open_create to the front — the steps before it had no create screen to act on",
+   "dropped configure_single_stage — the case never asks for the single-stage screen, a strategy or an awarding rule",
+   "invite_vendor now names Demo1, Demo2, Demo3, Demo4, Demo6 — a later step expects that vendor on the event",
+   "set_schedule now uses a 3-minute window — close_event waits for the window to lapse when the tenant offers no force-end",
+   "switched open_create to the eRFX screen — the plan composes stages, which only that screen has",
+   "added compose_stages(rfq) — the screen defaults to an Auction stage, so this test would have run against the wrong stage",
+   "moved open_create to the front — the steps before it had no create screen to act on",
+   "dropped configure_single_stage — the case never asks for the single-stage screen, a strategy or an awarding rule",
+   "invite_vendor now names Demo1, Demo2, Demo3, Demo4, Demo6 — a later step expects that vendor on the event",
+   "set_schedule now uses a 3-minute window — close_event waits for the window to lapse when the tenant offers no force-end",
+   "switched open_create to the eRFX screen — the plan composes stages, which only that screen has"
+  ],
+  "source": "llm",
+  "steps": 67,
+  "stepNames": [
+   "open_create",
+   "compose_stages",
+   "set_title",
+   "select_template",
+   "add_line_items",
+   "expect_line_items",
+   "fill_sheet",
+   "do_on_screen",
+   "expect_sheet_cell",
+   "set_schedule",
+   "invite_vendor",
+   "publish",
+   "expect_published",
+   "place_bid",
+   "expect_bid_submitted",
+   "place_bid",
+   "expect_bid_submitted",
+   "place_bid",
+   "expect_bid_submitted",
+   "place_bid",
+   "expect_bid_submitted",
+   "place_bid",
+   "expect_bid_submitted",
+   "expect_responses",
+   "do_on_screen",
+   "expect_text",
+   "switch_portal",
+   "vendor_open_event",
+   "expect_text",
+   "switch_portal",
+   "vendor_open_event",
+   "expect_text",
+   "switch_portal",
+   "vendor_open_event",
+   "expect_text",
+   "switch_portal",
+   "vendor_open_event",
+   "expect_text",
+   "switch_portal",
+   "vendor_open_event",
+   "expect_text",
+   "switch_portal",
+   "close_event",
+   "do_on_screen",
+   "open_master_qcs",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "start_awarding",
+   "open_master_qcs",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "expect_qcs_cell"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "SBT-055: Rank auction ties before and during awarding",
+  "steps": [
+   {
+    "step": "open_create",
+    "args": {
+     "path": "erfx"
+    },
+    "note": "Begin in the configured DLF QA buyer session; Rank strategy is configured on the single-stage screen."
+   },
+   {
+    "step": "compose_stages",
+    "args": {
+     "stages": [
+      "rfq"
+     ]
+    }
+   },
+   {
+    "step": "set_title",
+    "args": {},
+    "note": "Give this test event a unique searchable title."
+   },
+   {
+    "step": "select_template",
+    "args": {
+     "name": "Buy"
+    },
+    "note": "Use a buy template for the reverse auction."
+   },
+   {
+    "step": "add_line_items",
+    "args": {
+     "count": 1,
+     "search": "Item A",
+     "quantity": "10"
+    },
+    "note": "Add the specified item and requested quantity."
+   },
+   {
+    "step": "expect_line_items",
+    "args": {
+     "count": 1
+    },
+    "note": "Confirm exactly one item was added."
+   },
+   {
+    "step": "fill_sheet",
+    "args": {},
+    "note": "Complete the pricing sheet's required buyer fields."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Verify Item A has quantity 10 and unit Nos, selecting Nos if necessary; stop on the create screen with that line item visible."
+    },
+    "note": "Preserve the case's specified unit rather than assuming the product default."
+   },
+   {
+    "step": "expect_sheet_cell",
+    "args": {
+     "column": "Quantity Requested",
+     "equals": "10"
+    },
+    "note": "Confirm the requested quantity remains 10."
+   },
+   {
+    "step": "set_schedule",
+    "args": {
+     "minutes": 3
+    },
+    "note": "Commit a live bidding window."
+   },
+   {
+    "step": "invite_vendor",
+    "args": {
+     "vendors": [
+      "Demo1",
+      "Demo2",
+      "Demo3",
+      "Demo4",
+      "Demo6"
+     ],
+     "count": 5,
+     "names": [
+      "Demo1",
+      "Demo2",
+      "Demo3",
+      "Demo4",
+      "Demo6"
+     ]
+    },
+    "note": "Invite exactly the five test vendors."
+   },
+   {
+    "step": "publish",
+    "args": {},
+    "note": "Publish the configured Rank auction."
+   },
+   {
+    "step": "expect_published",
+    "args": {},
+    "note": "Confirm publication reached a real event page."
+   },
+   {
+    "step": "place_bid",
+    "args": {
+     "vendor": "Demo1",
+     "price": 1000
+    },
+    "note": "Submit V1's bid from its vendor account."
+   },
+   {
+    "step": "expect_bid_submitted",
+    "args": {},
+    "note": "Confirm V1's bid was accepted."
+   },
+   {
+    "step": "place_bid",
+    "args": {
+     "vendor": "Demo2",
+     "price": 1000
+    },
+    "note": "Create the tie at the lowest price."
+   },
+   {
+    "step": "expect_bid_submitted",
+    "args": {},
+    "note": "Confirm V2's bid was accepted."
+   },
+   {
+    "step": "place_bid",
+    "args": {
+     "vendor": "Demo3",
+     "price": 1100
+    },
+    "note": "Submit V3's second-tier price."
+   },
+   {
+    "step": "expect_bid_submitted",
+    "args": {},
+    "note": "Confirm V3's bid was accepted."
+   },
+   {
+    "step": "place_bid",
+    "args": {
+     "vendor": "Demo4",
+     "price": 1100
+    },
+    "note": "Create the second tied price tier."
+   },
+   {
+    "step": "expect_bid_submitted",
+    "args": {},
+    "note": "Confirm V4's bid was accepted."
+   },
+   {
+    "step": "place_bid",
+    "args": {
+     "vendor": "Demo6",
+     "price": 1300
+    },
+    "note": "Submit V5's highest price."
+   },
+   {
+    "step": "expect_bid_submitted",
+    "args": {},
+    "note": "Confirm V5's bid was accepted."
+   },
+   {
+    "step": "expect_responses",
+    "args": {
+     "count": 5,
+     "direct": 5,
+     "vendors": [
+      "Demo1",
+      "Demo2",
+      "Demo3",
+      "Demo4",
+      "Demo6"
+     ],
+     "participation": "5/5"
+    },
+    "note": "Confirm the buyer sees all five direct bids."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On the live auction's buyer Responses quotes grid, read each vendor's Rank and verify Demo1 and Demo2 are L2, Demo3 and Demo4 are L3, and Demo6 is L4; stop with the Rank row visible."
+    },
+    "note": "Check live tie ranking on the actual auction round, not a nonexistent RFQ stage."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Rank"
+    },
+    "note": "Confirm the live ranking row is visible."
+   },
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "vendor",
+     "vendor": "Demo1"
+    },
+    "note": "Inspect V1's own live view."
+   },
+   {
+    "step": "vendor_open_event",
+    "args": {},
+    "note": "Open this event's pricing round."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "2",
+     "within": "Rank"
+    },
+    "note": "Verify V1 sees its current rank of 2."
+   },
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "vendor",
+     "vendor": "Demo2"
+    },
+    "note": "Inspect V2's own live view."
+   },
+   {
+    "step": "vendor_open_event",
+    "args": {},
+    "note": "Open the same event as V2."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "2",
+     "within": "Rank"
+    },
+    "note": "Verify V2 also sees rank 2."
+   },
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "vendor",
+     "vendor": "Demo3"
+    },
+    "note": "Inspect V3's own live view."
+   },
+   {
+    "step": "vendor_open_event",
+    "args": {},
+    "note": "Open the same event as V3."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "3",
+     "within": "Rank"
+    },
+    "note": "Verify V3 sees rank 3."
+   },
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "vendor",
+     "vendor": "Demo4"
+    },
+    "note": "Inspect V4's own live view."
+   },
+   {
+    "step": "vendor_open_event",
+    "args": {},
+    "note": "Open the same event as V4."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "3",
+     "within": "Rank"
+    },
+    "note": "Verify V4 also sees rank 3."
+   },
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "vendor",
+     "vendor": "Demo6"
+    },
+    "note": "Inspect V5's own live view."
+   },
+   {
+    "step": "vendor_open_event",
+    "args": {},
+    "note": "Open the same event as V5."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "4",
+     "within": "Rank"
+    },
+    "note": "Verify V5 sees rank 4."
+   },
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "buyer"
+    },
+    "note": "Return to the buyer to end the event phases."
+   },
+   {
+    "step": "close_event",
+    "args": {},
+    "note": "End submission using the supported force-end flow and confirmation."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the auction's Settings, choose End Evaluation Time and confirm; stop on the event page after evaluation has ended."
+    },
+    "note": "End evaluation explicitly, as required by the case."
+   },
+   {
+    "step": "open_master_qcs",
+    "args": {
+     "vendors": [
+      "Demo1",
+      "Demo2",
+      "Demo3",
+      "Demo4",
+      "Demo6"
+     ]
+    },
+    "note": "Read the comparison grid before starting awarding."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank",
+     "vendor": "Demo1"
+    },
+    "note": "Record V1's pre-awarding Rank."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank",
+     "vendor": "Demo2"
+    },
+    "note": "Record V2's pre-awarding Rank."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank",
+     "vendor": "Demo3"
+    },
+    "note": "Record V3's pre-awarding Rank."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank",
+     "vendor": "Demo4"
+    },
+    "note": "Record V4's pre-awarding Rank."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank",
+     "vendor": "Demo6"
+    },
+    "note": "Record V5's pre-awarding Rank."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Overall Ranking",
+     "vendor": "Demo1"
+    },
+    "note": "Record V1's pre-awarding overall ranking."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Overall Ranking",
+     "vendor": "Demo2"
+    },
+    "note": "Record V2's pre-awarding overall ranking."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Overall Ranking",
+     "vendor": "Demo3"
+    },
+    "note": "Record V3's pre-awarding overall ranking."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Overall Ranking",
+     "vendor": "Demo4"
+    },
+    "note": "Record V4's pre-awarding overall ranking."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Overall Ranking",
+     "vendor": "Demo6"
+    },
+    "note": "Record V5's pre-awarding overall ranking."
+   },
+   {
+    "step": "start_awarding",
+    "args": {},
+    "note": "Enter awarding without allocating or submitting an award."
+   },
+   {
+    "step": "open_master_qcs",
+    "args": {},
+    "note": "Return to Master QCS after awarding has been initiated."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank",
+     "vendor": "Demo1",
+     "number": 1
+    },
+    "note": "Verify the first lowest-price vendor is L1 during awarding."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank",
+     "vendor": "Demo2",
+     "number": 1
+    },
+    "note": "Verify the tied lowest-price vendor is also L1."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank",
+     "vendor": "Demo3",
+     "number": 2
+    },
+    "note": "Verify V3 is L2 during awarding."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank",
+     "vendor": "Demo4",
+     "number": 2
+    },
+    "note": "Verify the second-tier tie shares L2."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank",
+     "vendor": "Demo6",
+     "number": 3
+    },
+    "note": "Verify V5 is L3 during awarding."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Overall Ranking",
+     "vendor": "Demo1",
+     "number": 1
+    },
+    "note": "Verify V1's overall ranking is L1."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Overall Ranking",
+     "vendor": "Demo2",
+     "number": 1
+    },
+    "note": "Verify V2's overall ranking preserves the L1 tie."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Overall Ranking",
+     "vendor": "Demo3",
+     "number": 2
+    },
+    "note": "Verify V3's overall ranking is L2."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Overall Ranking",
+     "vendor": "Demo4",
+     "number": 2
+    },
+    "note": "Verify V4's overall ranking preserves the L2 tie."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Overall Ranking",
+     "vendor": "Demo6",
+     "number": 3
+    },
+    "note": "Verify V5's overall ranking is L3."
+   }
+  ]
+ }
+}

@@ -1,0 +1,88 @@
+{
+ "meta": {
+  "caseId": "SBT-029",
+  "title": "Ranks after the PO is created",
+  "sig": "265f518a7228",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T06:24:44.567Z",
+  "tier": "fast",
+  "coverage": "none",
+  "gaps": [
+   "The fixed prepared event cannot supply the required five quotes: Demo1 and Demo2 at ₹1,000, Demo3 and Demo4 at ₹1,100, and Demo6 at ₹1,300 for Item A, 10 Nos.",
+   "Cannot verify the five-vendor post-PO Rank and Overall Ranking sequence L1, L1, L2, L2, L3 or reproduce and report the tied vendors reverting to L2 with their proposal status."
+  ],
+  "warnings": [
+   "cannot test this case yet — no step can observe: The fixed prepared event cannot supply the required five quotes: Demo1 and Demo2 at ₹1,000, Demo3 and Demo4 at ₹1,100, and Demo6 at ₹1,300 for Item A, 10 Nos.; Cannot verify the five-vendor post-PO Rank and Overall Ranking sequence L1, L1, L2, L2, L3 or reproduce and report the tied vendors reverting to L2 with their proposal status."
+  ],
+  "source": "llm",
+  "steps": 8,
+  "stepNames": [
+   "open_prepared",
+   "award_event",
+   "expect_awarded",
+   "create_po",
+   "expect_po_items",
+   "open_master_qcs",
+   "expect_qcs_ranks",
+   "expect_qcs_cell"
+  ],
+  "state": "closed",
+  "screen": "master_qcs",
+  "ms": 0
+ },
+ "plan": {
+  "title": "SBT-029 — Ranks after PO creation",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Open the fixed closed RFQ; do not replace it with a newly created event."
+   },
+   {
+    "step": "award_event",
+    "args": {},
+    "note": "Start awarding, allocate the available line to the sole bidder, and submit the proposal."
+   },
+   {
+    "step": "expect_awarded",
+    "args": {},
+    "note": "Verify that the award proposal was created and submitted."
+   },
+   {
+    "step": "create_po",
+    "args": {},
+    "note": "Approve the proposal to completion and create and read back the resulting PO."
+   },
+   {
+    "step": "expect_po_items",
+    "args": {
+     "count": 1,
+     "quantity": 10
+    },
+    "note": "Verify the PO contains the prepared line and its requested quantity."
+   },
+   {
+    "step": "open_master_qcs",
+    "args": {},
+    "note": "Return to Master QCS after PO creation and verify the grid renders."
+   },
+   {
+    "step": "expect_qcs_ranks",
+    "args": {},
+    "note": "Check the sole available vendor remains Rank 1; this does not exercise tied ranks."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Overall Ranking",
+     "vendor": 1,
+     "number": 1
+    },
+    "note": "Check the available vendor's overall rank after PO creation, not the unavailable five-vendor sequence."
+   }
+  ]
+ }
+}

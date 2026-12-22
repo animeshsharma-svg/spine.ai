@@ -1,0 +1,77 @@
+{
+ "meta": {
+  "caseId": "COB-001",
+  "title": "Accepting an expired counter offer is refused",
+  "sig": "b3915cba8892",
+  "group": "COB",
+  "sheet": "counter-offer-buyer-and-vendor-v2",
+  "compiledAt": "2026-12-01T11:21:27.467Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The fixed prepared state does not provide the pending counter offer for Product 1 at ₹90 × 6 with remark 'Please review the test price.' or the specified RFQ end time of 19 July 2026 at 12:00 IST; no catalog step can establish that complete fixture on this closed RFQ."
+  ],
+  "warnings": [
+   "can only test part of this — no step for: The fixed prepared state does not provide the pending counter offer for Product 1 at ₹90 × 6 with remark 'Please review the test price.' or the specified RFQ end time of 19 July 2026 at 12:00 IST; no catalog step can establish that complete fixture on this closed RFQ."
+  ],
+  "source": "llm",
+  "steps": 5,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "ask_tester",
+   "attempt",
+   "expect_message"
+  ],
+  "state": "closed",
+  "screen": "responses",
+  "ms": 0
+ },
+ "plan": {
+  "title": "COB-001 Expired counter-offer acceptance",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "responses"
+    },
+    "note": "Open the fixed closed RFQ as required by the prepared-state override."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "phrase": "Counter offers",
+     "value": "On"
+    },
+    "note": "Require the case's company setting through the runner-managed configuration mechanism."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Arrange the prepared closed RFQ's pending counter offer for QA_Platform Vendor 1 1790820862139 with Product 1 at ₹90 × 6, remark 'Please review the test price.', and RFQ end time 19 July 2026 at 12:00 IST."
+    },
+    "note": "The closed prepared event alone does not establish an expired pending counter offer; do not mistake a missing offer for refused acceptance."
+   },
+   {
+    "step": "attempt",
+    "args": {
+     "step": "accept_counter_offer",
+     "args": {
+      "vendor": "QA_Platform Vendor 1 1790820862139"
+     },
+     "expect": "refused",
+     "because": "The RFQ has ended, this counter offer can no longer be accepted"
+    },
+    "note": "Sign into the vendor portal, open the event's pending counter offer, and require positive evidence that acceptance is refused."
+   },
+   {
+    "step": "expect_message",
+    "args": {
+     "kind": "any",
+     "text": "The RFQ has ended, this counter offer can no longer be accepted"
+    },
+    "note": "Verify the refusal clearly explains that the RFQ has ended, rather than merely leaving acceptance unavailable."
+   }
+  ]
+ }
+}

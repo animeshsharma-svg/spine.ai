@@ -1,0 +1,71 @@
+{
+ "meta": {
+  "caseId": "SBT-047",
+  "title": "Reject the only L1 so two tied vendors become the best",
+  "sig": "87bf66dff788",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T07:16:05.491Z",
+  "tier": "fast",
+  "coverage": "none",
+  "gaps": [
+   "Establish the required live DLF Hospitality RFQ with Item A, five named vendors, their specified quotes and revisions, and a 10-minute evaluation period: the prepared event is fixed, closed, and has only one bidder.",
+   "Verify the five-vendor pre-rejection ranks and reject Demo1 while retaining the four competing bids; those vendors and bids are not present.",
+   "End submission and then evaluation as separate transitions from the required live state; the prepared bidding window has already ended.",
+   "Verify both Rank and Overall Ranking show Demo2 and Demo3 as L2 after rejection, then L1 during awarding, with the corresponding rank shifts for Demo4 and Demo6."
+  ],
+  "warnings": [
+   "cannot test this case yet — no step can observe: Establish the required live DLF Hospitality RFQ with Item A, five named vendors, their specified quotes and revisions, and a 10-minute evaluation period: the prepared event is fixed, closed, and has only one bidder.; Verify the five-vendor pre-rejection ranks and reject Demo1 while retaining the four competing bids; those vendors and bids are not present.; End submission and then evaluation as separate transitions from the required live state; the prepared bidding window has already ended.; Verify both Rank and Overall Ranking show Demo2 and Demo3 as L2 after rejection, then L1 during awarding, with the corresponding rank shifts for Demo4 and Demo6."
+  ],
+  "source": "llm",
+  "steps": 5,
+  "stepNames": [
+   "open_prepared",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "start_awarding",
+   "expect_navigated"
+  ],
+  "state": "closed",
+  "screen": "master_qcs",
+  "ms": 0
+ },
+ "plan": {
+  "title": "SBT-047 — Tie ranks after rejecting the sole L1",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Open the mandatory prepared event without replacing it with a newly created scenario."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank"
+    },
+    "note": "Check that the available bidder's Rank cell is populated; this does not establish the requested tie ranks."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Overall Ranking"
+    },
+    "note": "Inspect the other requested ranking row for the available bidder, without claiming the missing multi-vendor comparison."
+   },
+   {
+    "step": "start_awarding",
+    "args": {},
+    "note": "Exercise the available transition into awarding on the closed prepared event."
+   },
+   {
+    "step": "expect_navigated",
+    "args": {
+     "path": "/awarding/"
+    },
+    "note": "Assert that awarding opened; navigation alone does not verify the requested ranking changes."
+   }
+  ]
+ }
+}

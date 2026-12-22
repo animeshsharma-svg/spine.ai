@@ -1,0 +1,82 @@
+{
+ "meta": {
+  "caseId": "IPA-LCK-002",
+  "title": "Award from RFQ 1 is blocked",
+  "group": "IPA-LCK",
+  "sheet": "in-principle-approval",
+  "compiledAt": "2026-11-18T14:29:04.638Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The prepared IPA project includes three invited vendors, not the four specified; reproducing asdf's original invitation before approval is unavailable in this fixed state."
+  ],
+  "warnings": [
+   "moved open_prepared to the front — every later step acts on that screen",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "can only test part of this — no step for: The prepared IPA project includes three invited vendors, not the four specified; reproducing asdf's original invitation before approval is unavailable in this fixed state."
+  ],
+  "source": "llm",
+  "steps": 6,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "expect_api_value",
+   "go_to",
+   "do_on_screen",
+   "expect_visible"
+  ],
+  "state": "ipa_approved",
+  "screen": "summary",
+  "ms": 0
+ },
+ "plan": {
+  "title": "IPA-LCK-002 RFQ 1 award lock",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "summary"
+    },
+    "note": "Open the already-approved project as its signed-in owner without recreating the approval."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "in_principle_approval_price_recovery",
+     "value": "On"
+    },
+    "note": "Ensure the required company feature is enabled before browser actions."
+   },
+   {
+    "step": "expect_api_value",
+    "args": {
+     "key": "rfq2Ref"
+    },
+    "note": "Confirm the RFQ 2 created by the approved request is present."
+   },
+   {
+    "step": "go_to",
+    "args": {
+     "screen": "stage",
+     "stage": "rfq"
+    },
+    "note": "Enter the original RFQ stage rather than draft RFQ 2."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On RFQ 1, verify its tab has a lock icon and record its current status and quotes, then inspect its award/proposal action and try it if enabled; verify awarding is unavailable because the action is hidden or greyed out or the app says 'This RFQ is locked because of in-principle approval', and verify RFQ 1's status and quotes remain unchanged with no new award proposal; stop on RFQ 1."
+    },
+    "note": "Check the RFQ-specific lock and unchanged state using the actual controls, without substituting the project-wide Master QCS awarding gate."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "role": "tab",
+     "name": "RFQ"
+    },
+    "note": "Confirm the original RFQ remains accessible after checking the blocked award action."
+   }
+  ]
+ }
+}

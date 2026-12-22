@@ -1,0 +1,59 @@
+{
+ "meta": {
+  "caseId": "SBT-019",
+  "title": "After End Evaluation Time, before awarding: still L2, L2",
+  "sig": "62e0ac5493c2",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T06:12:03.637Z",
+  "tier": "fast",
+  "coverage": "none",
+  "gaps": [
+   "Use DLF Hospitality: no approved QA company ID is supplied for switching tenants.",
+   "Reproduce Item A, 10 Nos, with Demo1 and Demo2 bidding ₹1,000, Demo3 and Demo4 bidding ₹1,100, and Demo6 bidding ₹1,300; the fixed prepared event has only one vendor and one bid.",
+   "Start with a live RFQ having a 10-minute evaluation period, then confirm End Submission Time and End Evaluation Time; the prepared event is already closed and its state is fixed.",
+   "Verify both Rank and Overall Ranking show V1 L2, V2 L2, V3 L3, V4 L3 and V5 L4 after evaluation ends and before awarding starts."
+  ],
+  "warnings": [
+   "cannot test this case yet — no step can observe: Use DLF Hospitality: no approved QA company ID is supplied for switching tenants.; Reproduce Item A, 10 Nos, with Demo1 and Demo2 bidding ₹1,000, Demo3 and Demo4 bidding ₹1,100, and Demo6 bidding ₹1,300; the fixed prepared event has only one vendor and one bid.; Start with a live RFQ having a 10-minute evaluation period, then confirm End Submission Time and End Evaluation Time; the prepared event is already closed and its state is fixed.; Verify both Rank and Overall Ranking show V1 L2, V2 L2, V3 L3, V4 L3 and V5 L4 after evaluation ends and before awarding starts."
+  ],
+  "source": "llm",
+  "steps": 3,
+  "stepNames": [
+   "open_prepared",
+   "expect_qcs_cell",
+   "expect_qcs_cell"
+  ],
+  "state": "closed",
+  "screen": "master_qcs",
+  "ms": 0
+ },
+ "plan": {
+  "title": "SBT-019 — Tie ranks after evaluation ends",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Open the supplied closed RFQ without starting awarding."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank",
+     "vendor": 1
+    },
+    "note": "Check only that the available vendor’s Rank cell is populated; this does not test tied ranks."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Overall Ranking",
+     "vendor": 1
+    },
+    "note": "Check only that the available vendor’s Overall Ranking cell is populated; the requested five-vendor outcome remains untested."
+   }
+  ]
+ }
+}

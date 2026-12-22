@@ -1,0 +1,85 @@
+{
+ "meta": {
+  "caseId": "CCO-001",
+  "title": "Competing whole-quantity purchases do not exceed the requested quantity",
+  "sig": "e67bf3c7e1fb",
+  "group": "CCO",
+  "sheet": "contracts-creating-one-and-raising-a-po--v1",
+  "compiledAt": "2026-12-01T13:08:14.720Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The fixed pr_rfq fixture does not supply two prepared Purchase Contract purchases for the same fresh material PR line with 10 each requested and 10 open; no catalog step provisions that setup."
+  ],
+  "warnings": [
+   "can only test part of this — no step for: The fixed pr_rfq fixture does not supply two prepared Purchase Contract purchases for the same fresh material PR line with 10 each requested and 10 open; no catalog step provisions that setup."
+  ],
+  "source": "llm",
+  "steps": 7,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "ask_tester",
+   "do_on_screen",
+   "act_as",
+   "do_on_screen",
+   "expect_screen_clean"
+  ],
+  "state": "pr_rfq",
+  "screen": "summary",
+  "ms": 0
+ },
+ "plan": {
+  "title": "Competing contract purchases respect PR open quantity",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "summary"
+    },
+    "note": "Open the supplied fixture as required; its RFQ summary does not establish the contract-purchase prerequisites."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "lock_vendors_addition_in_event_creation",
+     "value": "Off"
+    },
+    "note": "Apply the case's required company configuration before purchase actions."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Provide both buyers' prepared Purchase Contract purchases linked to the same fresh material PR line with 10 each requested and 10 open."
+    },
+    "note": "The remaining workflow is contingent on this missing setup; the supplied event alone cannot test the subject."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "As the event owner, open the supplied first Purchase Contract purchase, verify it references the fresh PR line with 10 each requested and 10 open and QA_Platform Vendor 1 1790820862139 at INR 90 per each, enter purchase quantity 10, and click Create PO; stop on screen evidence that the first PO was created for 10 each."
+    },
+    "note": "Exercise the first contract purchase, not the unrelated RFQ award-to-PO flow."
+   },
+   {
+    "step": "act_as",
+    "args": {
+     "who": "second buyer"
+    },
+    "note": "Use the second buyer's separate authenticated session."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the supplied second Purchase Contract purchase for the same PR line and vendor at INR 90 per each, enter purchase quantity 10, and attempt Create PO, recording the application's response; then open the originating PR line details and verify that Quantity Requested remains 10 each and ordered quantity is no greater than 10 each, with no additional 10-unit purchase accepted beyond the open quantity; stop on those PR line details."
+    },
+    "note": "Check the competing attempt and the actual PR quantity outcome, rather than treating a refusal message alone as proof."
+   },
+   {
+    "step": "expect_screen_clean",
+    "args": {},
+    "note": "Check the final PR screen for rendering errors; this supplementary assertion does not replace the quantity verification or resolve the missing fixture."
+   }
+  ]
+ }
+}

@@ -1,0 +1,50 @@
+{
+ "meta": {
+  "caseId": "SBT-011",
+  "title": "Know who approves before sending an award",
+  "sig": "be5b7f553fa6",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T05:59:52.933Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Select DLF's approved QA tenant: no company ID is supplied for switch_company."
+  ],
+  "warnings": [
+   "can only test part of this — no step for: Select DLF's approved QA tenant: no company ID is supplied for switch_company."
+  ],
+  "source": "llm",
+  "steps": 3,
+  "stepNames": [
+   "ask_tester",
+   "do_on_screen",
+   "expect_screen_clean"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "SBT-011 — Check DLF award approvers before submission",
+  "steps": [
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Provide access to DLF's approved QA tenant for inspecting its Bid Proposal approval workflows."
+    },
+    "note": "Do not substitute another company or create an award to discover its approvers."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open DLF's Bid Proposal approval workflows in the buyer portal, inspect the routing conditions to identify which workflow would apply, and inspect every approver in that workflow. Verify that all approvers are identifiable QA users; if any approver is a real DLF person or cannot be confirmed as QA, stop and ask Animesh before proceeding. Do not submit an award or change a workflow; end on the workflow details showing its routing and approvers."
+    },
+    "note": "Checks the workflow and identities before any proposal is sent; do not infer QA status without evidence."
+   },
+   {
+    "step": "expect_screen_clean",
+    "args": {},
+    "note": "Check that the inspected workflow screen rendered without errors; this is supplementary, not proof that the approvers are QA users."
+   }
+  ]
+ }
+}

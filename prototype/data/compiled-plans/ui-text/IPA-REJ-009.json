@@ -1,0 +1,95 @@
+{
+ "meta": {
+  "caseId": "IPA-REJ-009",
+  "title": "\"View approval\" link opens the rejected approval",
+  "group": "IPA-REJ",
+  "sheet": "in-principle-approval",
+  "compiledAt": "2026-11-18T14:02:13.873Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [
+   "moved open_prepared to the front — every later step acts on that screen",
+   "moved open_prepared to the front — every later step acts on that screen"
+  ],
+  "source": "llm",
+  "steps": 8,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "expect_visible",
+   "click",
+   "expect_navigated",
+   "expect_text",
+   "do_on_screen",
+   "expect_api_value"
+  ],
+  "state": "ipa_rejected",
+  "screen": "master_qcs",
+  "ms": 0
+ },
+ "plan": {
+  "title": "IPA-REJ-009 — View rejected approval",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Open the prepared project's Master QCS as the already signed-in event owner."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "in_principle_approval_price_recovery",
+     "value": "On"
+    },
+    "note": "Ensure the required company feature is enabled."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "role": "link",
+     "name": "View approval"
+    },
+    "note": "Verify the rejected approval banner offers its navigation link."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "link",
+     "name": "View approval"
+    },
+    "note": "Follow the link under test rather than navigating directly to the request."
+   },
+   {
+    "step": "expect_navigated",
+    "args": {
+     "path": "{ipaApprovalPath}"
+    },
+    "note": "Verify the link opened this prepared approval request."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Anita Rao"
+    },
+    "note": "Check that the rejecting approver is shown."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On the approval page, verify that Anita Rao's rejection entry shows a readable rejection date and time; leave that entry visible."
+    },
+    "note": "Check the rejection timestamp without inventing a field label or expected timestamp."
+   },
+   {
+    "step": "expect_api_value",
+    "args": {
+     "key": "ipaRejectReason"
+    },
+    "note": "Verify the displayed reason matches the prepared rejection: Budget frozen for this quarter."
+   }
+  ]
+ }
+}

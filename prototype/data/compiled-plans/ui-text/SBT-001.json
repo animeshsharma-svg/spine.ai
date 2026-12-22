@@ -1,0 +1,99 @@
+{
+ "meta": {
+  "caseId": "SBT-001",
+  "title": "Stage-based ranks change only after awarding starts",
+  "sig": "5e68008131eb",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T05:39:44.286Z",
+  "tier": "fast",
+  "coverage": "none",
+  "gaps": [
+   "Select and verify DLF Hospitality as the company: no QA company ID is supplied.",
+   "Observe tied best-price bids from Vendor A and Vendor B alongside other ranked vendors: the fixed prepared event has only one vendor and one bid.",
+   "Compare Rank and Overall Ranking across live bidding, evaluation, awarding, cancellation and reopening: the prepared event is already closed and its lifecycle state is fixed.",
+   "Verify tied vendors retain old ranks outside awarding, become L1 after awarding starts, and other vendors move up without skipped ranks."
+  ],
+  "warnings": [
+   "moved open_prepared to the front — every later step acts on that screen",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "cannot test this case yet — no step can observe: Select and verify DLF Hospitality as the company: no QA company ID is supplied.; Observe tied best-price bids from Vendor A and Vendor B alongside other ranked vendors: the fixed prepared event has only one vendor and one bid.; Compare Rank and Overall Ranking across live bidding, evaluation, awarding, cancellation and reopening: the prepared event is already closed and its lifecycle state is fixed.; Verify tied vendors retain old ranks outside awarding, become L1 after awarding starts, and other vendors move up without skipped ranks."
+  ],
+  "source": "llm",
+  "steps": 8,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "open_master_qcs",
+   "expect_qcs_vendors",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "start_awarding",
+   "expect_navigated"
+  ],
+  "state": "closed",
+  "screen": "summary",
+  "ms": 0
+ },
+ "plan": {
+  "title": "SBT-001 Stage-based tie ranking",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "summary"
+    },
+    "note": "Open the supplied closed event rather than creating or searching for another event."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "use_stage_based_tie_ranking",
+     "value": "On"
+    },
+    "note": "Apply the requested configuration; this does not supply the missing tied bids."
+   },
+   {
+    "step": "open_master_qcs",
+    "args": {},
+    "note": "Assert that the available comparison grid renders."
+   },
+   {
+    "step": "expect_qcs_vendors",
+    "args": {
+     "count": 1,
+     "realNames": true
+    },
+    "note": "Confirm the actual single-vendor scope; this is not a tie-ranking check."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank",
+     "vendor": 1
+    },
+    "note": "Check that the available vendor's Rank cell is populated, without claiming a tied-rank outcome."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Overall Ranking",
+     "vendor": 1
+    },
+    "note": "Check the requested Overall Ranking row for the sole available vendor."
+   },
+   {
+    "step": "start_awarding",
+    "args": {},
+    "note": "Exercise the supported transition into the awarding screen on the closed event."
+   },
+   {
+    "step": "expect_navigated",
+    "args": {
+     "path": "/awarding/"
+    },
+    "note": "Verify awarding opens; this navigation assertion does not establish tied-vendor rank promotion."
+   }
+  ]
+ }
+}

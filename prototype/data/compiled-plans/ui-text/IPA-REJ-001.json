@@ -1,0 +1,83 @@
+{
+ "meta": {
+  "caseId": "IPA-REJ-001",
+  "title": "Rejection does not create RFQ 2 and the project stays active",
+  "group": "IPA-REJ",
+  "sheet": "in-principle-approval",
+  "compiledAt": "2026-11-18T13:49:10.165Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The fixed prepared fixture does not include the completed Technical stage or the fourth invited nonresponding vendor, asdf."
+  ],
+  "warnings": [
+   "moved open_prepared to the front — every later step acts on that screen",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "can only test part of this — no step for: The fixed prepared fixture does not include the completed Technical stage or the fourth invited nonresponding vendor, asdf."
+  ],
+  "source": "llm",
+  "steps": 6,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "do_on_screen",
+   "expect_table",
+   "expect_enabled",
+   "expect_menu_item"
+  ],
+  "state": "ipa_rejected",
+  "screen": "summary",
+  "ms": 0
+ },
+ "plan": {
+  "title": "IPA rejection keeps project active without RFQ 2",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "summary"
+    },
+    "note": "Open the already-rejected approval's project as its signed-in owner."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "in_principle_approval_price_recovery",
+     "value": "On"
+    },
+    "note": "Ensure the required IPA feature is enabled."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Inspect the project status, stages and Published Stages table; verify the project remains active rather than rejected or closed and that no second RFQ stage was created, distinguishing the ended RFQ bidding status from the project status; finish on the project summary."
+    },
+    "note": "Check the actual project-level outcome rather than treating an ended bidding round as a closed project."
+   },
+   {
+    "step": "expect_table",
+    "args": {
+     "within": "Published Stages",
+     "row": "RFQ 2",
+     "present": false
+    },
+    "note": "Assert the published stages contain no RFQ 2."
+   },
+   {
+    "step": "expect_enabled",
+    "args": {
+     "control": "Create New Version"
+    },
+    "note": "Verify a usual active-project action remains enabled without changing the project."
+   },
+   {
+    "step": "expect_menu_item",
+    "args": {
+     "item": "Withdraw Project",
+     "enabled": true
+    },
+    "note": "Verify the project still offers an enabled project-level action after the approval rejection."
+   }
+  ]
+ }
+}

@@ -1,123 +1,64 @@
 {
  "meta": {
   "caseId": "SAN-003",
-  "title": "Prepare exactly two participants",
-  "sig": "5a8018fa2f0a",
+  "title": "Change Unit Name after selecting a Legal Entity",
+  "sig": "cb9fbe045e70",
   "group": "SAN",
-  "sheet": "session-s-mxoltd1uym0i",
-  "compiledAt": "2026-12-15T11:26:41.259Z",
+  "sheet": "session-s-mxoeuam075f1",
+  "compiledAt": "2026-12-15T09:21:59.658Z",
   "tier": "fast",
   "coverage": "full",
   "gaps": [],
-  "warnings": [
-   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
-   "moved open_create to the front — the steps before it had no create screen to act on",
-   "inserted configure_single_stage{eventType:rfq} — the single-stage screen opens as RFP, whose templates have no price sheet",
-   "moved open_create to the front — the steps before it had no create screen to act on",
-   "inserted configure_single_stage{eventType:rfq} — the single-stage screen opens as RFP, whose templates have no price sheet"
-  ],
+  "warnings": [],
   "source": "llm",
-  "steps": 12,
+  "steps": 5,
   "stepNames": [
-   "open_create",
-   "require_setting",
-   "set_title",
+   "select",
    "do_on_screen",
-   "configure_single_stage",
-   "select_template",
-   "add_line_items",
+   "expect_disabled",
    "do_on_screen",
-   "expect_line_items",
-   "invite_vendor",
-   "do_on_screen",
-   "expect_visible"
+   "expect_enabled"
   ],
   "ms": 0
  },
  "plan": {
-  "title": "SAN-003 — Exactly two participants before publication",
+  "title": "SAN-003 — Reset Legal Entity when Unit changes",
   "steps": [
    {
-    "step": "open_create",
+    "step": "select",
     "args": {
-     "path": "single-stage"
+     "label": "Unit Name",
+     "option": "The Lodhi"
     },
-    "note": "Enter standalone event creation in the already authenticated buyer session."
-   },
-   {
-    "step": "require_setting",
-    "args": {
-     "key": "lock_vendors_addition_in_event_creation",
-     "value": "Off"
-    },
-    "note": "Enable vendor invitation on the create screen."
-   },
-   {
-    "step": "set_title",
-    "args": {},
-    "note": "Give the event a unique title without publishing it."
+    "note": "Choose the example unit with a mapped Legal Entity."
    },
    {
     "step": "do_on_screen",
     "args": {
-     "goal": "Review the current single-stage event type and pricing template fields without changing the agreed event type; stop on the create screen."
+     "goal": "On the current PO form, select a Legal Entity mapped to The Lodhi, then change Unit Name to a different unit that does not map to that entity; verify that Legal Entity is empty and helper text explains its disabled state, and stop on that form."
     },
-    "note": "The case supplies no event-type value to select."
+    "note": "Exercise the dependency using actual available mappings and verify the invalid value is cleared with explanatory helper text."
    },
    {
-    "step": "configure_single_stage",
+    "step": "expect_disabled",
     "args": {
-     "eventType": "rfq"
+     "control": "Legal Entity"
     },
-    "note": "a priced single-stage event needs its type set before a template (the screen opens as RFP)"
-   },
-   {
-    "step": "select_template",
-    "args": {},
-    "note": "Choose an offered template because no particular template is named."
-   },
-   {
-    "step": "add_line_items",
-    "args": {
-     "count": 2
-    },
-    "note": "Add two products through Manage Line Items with valid default quantities."
+    "note": "Assert the dependent field is disabled after its previous selection becomes invalid."
    },
    {
     "step": "do_on_screen",
     "args": {
-     "goal": "Choose a valid offered Delivery location for each of the two product lines and verify both lines show their product, Quantity Requested and Delivery location; stop on the create screen showing the completed lines."
+     "goal": "On the current PO form, follow the dependent dropdown's helper guidance to select a valid Legal Entity for the new Unit Name; verify that only entities mapped to the new unit are selectable, the previous invalid entity is not selectable, and the new selection is retained."
     },
-    "note": "Use locations offered by the app rather than inventing unspecified test data."
+    "note": "Check option eligibility and complete the replacement selection without assuming unnamed legal entities."
    },
    {
-    "step": "expect_line_items",
+    "step": "expect_enabled",
     "args": {
-     "count": 2
+     "control": "Legal Entity"
     },
-    "note": "Confirm exactly two line items were prepared."
-   },
-   {
-    "step": "invite_vendor",
-    "args": {
-     "count": 2,
-     "all": true
-    },
-    "note": "Use Invite Vendor for the product-mapped audience and obtain two intended test participants."
-   },
-   {
-    "step": "do_on_screen",
-    "args": {
-     "goal": "Open the create screen's Participants selection, review the two intended vendors chosen during invitation, and ensure exactly those two are selected by removing any extra mapped vendors and adding either intended vendor by its actual name if missing; verify both identities and the exact selected count of two, then stop with Participants open without publishing."
-    },
-    "note": "Check the actual prepublication selection, not merely that invitation succeeded."
-   },
-   {
-    "step": "expect_visible",
-    "args": {
-     "text": "Participants"
-    },
-    "note": "Confirm the plan ends on the prepublication Participants view after the exact audience check."
+    "note": "Assert the Legal Entity control is enabled for the valid replacement selection."
    }
   ]
  }

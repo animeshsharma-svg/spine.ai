@@ -1,0 +1,143 @@
+{
+ "meta": {
+  "caseId": "IPA-MQ-002",
+  "title": "RFQ 2 price higher than approved value",
+  "group": "IPA-MQ",
+  "sheet": "in-principle-approval",
+  "compiledAt": "2026-11-18T13:26:23.317Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Product confirmation of the intended negative-recovery display format."
+  ],
+  "warnings": [
+   "dropped expect_published — the API built this case's event; open_prepared opens its screen",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "dropped expect_published — the API built this case's event; open_prepared opens its screen",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "can only test part of this — no step for: Product confirmation of the intended negative-recovery display format."
+  ],
+  "source": "llm",
+  "steps": 14,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "set_schedule",
+   "publish",
+   "switch_portal",
+   "vendor_open_event",
+   "set_sheet_cell",
+   "expect_sheet_cell",
+   "vendor_bid",
+   "expect_bid_submitted",
+   "switch_portal",
+   "open_master_qcs",
+   "ask_tester",
+   "expect_qcs_cell"
+  ],
+  "state": "ipa_approved",
+  "screen": "rfq2_draft",
+  "ms": 0
+ },
+ "plan": {
+  "title": "RFQ 2 negative price recovery",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "rfq2_draft"
+    },
+    "note": "Open RFQ 2 already created by the approved workflow."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "in_principle_approval_price_recovery",
+     "value": "On"
+    },
+    "note": "Enable the required In-Principle Approval feature."
+   },
+   {
+    "step": "set_schedule",
+    "args": {
+     "minutes": 20
+    },
+    "note": "Commit RFQ 2's bidding window."
+   },
+   {
+    "step": "publish",
+    "args": {},
+    "note": "Publish RFQ 2 with its inherited quoting vendors."
+   },
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "vendor",
+     "vendor": 1
+    },
+    "note": "Use the prepared QA vendor representing asd."
+   },
+   {
+    "step": "vendor_open_event",
+    "args": {},
+    "note": "Open this vendor's RFQ 2 pricing sheet."
+   },
+   {
+    "step": "set_sheet_cell",
+    "args": {
+     "column": "Discount",
+     "value": "20"
+    },
+    "note": "Enter the required discount; this column label needs confirmation and must not be substituted with a percentage field."
+   },
+   {
+    "step": "expect_sheet_cell",
+    "args": {
+     "column": "Discount",
+     "kept": true
+    },
+    "note": "Check that the discount was retained without a cell error."
+   },
+   {
+    "step": "vendor_bid",
+    "args": {
+     "price": 550
+    },
+    "note": "Submit only asd's higher RFQ 2 quote."
+   },
+   {
+    "step": "expect_bid_submitted",
+    "args": {},
+    "note": "Verify the quote was accepted."
+   },
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "buyer"
+    },
+    "note": "Return to the already authenticated event owner."
+   },
+   {
+    "step": "open_master_qcs",
+    "args": {},
+    "note": "Open the comparison grid on the same project."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Confirm with product how a negative price recovery should be displayed."
+    },
+    "note": "Resolve the explicitly requested presentation guidance without treating an unspecified format as confirmed."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Price recovered",
+     "vendor": 1,
+     "equals": "−₹575 (−10.42%)"
+    },
+    "note": "Check the case's stated negative amount and percentage, rather than accepting a positive saving; the exact presentation remains provisional pending product confirmation."
+   }
+  ]
+ }
+}

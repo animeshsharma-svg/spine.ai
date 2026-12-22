@@ -71,12 +71,18 @@ export const tools = {
     out.report = out.done?.report ? `${SPINE}${out.done.report}` : undefined;
     return out;
   },
-  /** Tell spine what it lacked (a label, a step, a start state) so the lead can close it; goes into prototype/data/vocabulary-gaps.json. */
-  spine_record_gap: async ({ case_id, needs }: { case_id: string; needs: string[] | string }) => {
-    const { recordVocabularyGaps } = await import("../../prototype/src/agents/vocabularyGaps.js");
+  /** Tell spine what it lacked (a label, a step, a start state) so the lead can close it; goes into prototype/data/vocabulary-gaps.json.
+   *  ADDS to the case's earlier gaps (one call per gap is fine). replace:true makes `needs` the case's whole list — the
+   *  case leaves every gap not named, and gaps nobody else asked for are deleted (18 Dec: that default lost 6 gaps). */
+  spine_record_gap: async ({ case_id, needs, replace }: { case_id: string; needs: string[] | string; replace?: boolean }) => {
+    const { recordVocabularyGaps, addVocabularyGaps, readVocabularyGaps } = await import("../../prototype/src/agents/vocabularyGaps.js");
     const list = Array.isArray(needs) ? needs : [needs];
-    recordVocabularyGaps(case_id, list);
-    return { recorded: list.length, case_id };
+    if (replace) {
+      recordVocabularyGaps(case_id, list);
+      return { recorded: list.length, case_id, mode: "replaced", case_gaps: readVocabularyGaps().filter((g) => g.askedBy.includes(case_id)).length };
+    }
+    const { added, caseGaps } = addVocabularyGaps(case_id, list);
+    return { recorded: list.length, new_for_case: added, case_id, mode: "added", case_gaps: caseGaps };
   },
   /** Build a start state with spine's builder (QA vendors only, approved companies only). state: draft | upcoming | live | bid | closed | proposal | awarded | converted | two_invited | two_bids | closed_two_bids | uninvited | withdrawn | amended | amendment | dutch | knockout | forward | masked | pr_rfq | ipa_*. Returns the ids made. */
   spine_build_state: async ({ run, company, state, title, shape, technical, auction, short }: { run: string; company: number; state: string; title: string; shape?: Record<string, unknown>; technical?: boolean; auction?: boolean; short?: boolean }) => {

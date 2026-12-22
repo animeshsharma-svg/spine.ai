@@ -1,0 +1,119 @@
+{
+ "meta": {
+  "caseId": "IPA-APR-016",
+  "title": "Right panel shows progress and time left",
+  "group": "IPA-APR",
+  "sheet": "in-principle-approval",
+  "compiledAt": "2026-11-18T13:21:18.295Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The fixed prepared fixture does not establish the case's completed technical stage, exact DAB Hi-Media Make line item, or fourth non-quoting invitee asdf."
+  ],
+  "warnings": [
+   "moved open_prepared to the front — every later step acts on that screen",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "can only test part of this — no step for: The fixed prepared fixture does not establish the case's completed technical stage, exact DAB Hi-Media Make line item, or fourth non-quoting invitee asdf."
+  ],
+  "source": "llm",
+  "steps": 10,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "act_as",
+   "go_to",
+   "expect_visible",
+   "expect_text",
+   "do_on_screen",
+   "expect_visible",
+   "expect_visible",
+   "expect_text"
+  ],
+  "state": "ipa_pending",
+  "screen": "summary",
+  "ms": 0
+ },
+ "plan": {
+  "title": "IPA-APR-016 — Approval progress and time left",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "summary"
+    },
+    "note": "Use the already-raised pending approval without creating another request."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "in_principle_approval_price_recovery",
+     "value": "On"
+    },
+    "note": "Ensure the required IPA feature is enabled."
+   },
+   {
+    "step": "act_as",
+    "args": {
+     "who": "Rohan Mehta"
+    },
+    "note": "Inspect the request as its current approver."
+   },
+   {
+    "step": "go_to",
+    "args": {
+     "screen": "path",
+     "path": "{ipaApprovalPath}"
+    },
+    "note": "Open this request's approval page directly."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "text": "Approvals"
+    },
+    "note": "Confirm the approvals panel is visible."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "In-Principle Approval",
+     "within": "Approvals"
+    },
+    "note": "Verify the panel identifies the approval type."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Inspect the right-hand Approvals panel and verify Rohan Mehta is the current pending approver with a visible, positive time-left countdown consistent with a fresh one-day step, Anita Rao is waiting next, and an editable comment box is available; leave the request pending with the panel visible."
+    },
+    "note": "Check the timeline semantics and countdown without guessing their field labels or changing the request."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "role": "button",
+     "name": "Approve",
+     "within": "Approvals"
+    },
+    "note": "Verify the current approver is offered approval."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "role": "button",
+     "name": "Reject",
+     "within": "Approvals"
+    },
+    "note": "Verify rejection is offered without triggering it."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Rejecting will reject the entire sourcing project.",
+     "within": "Approvals"
+    },
+    "note": "Check the warning identified by the case; this does not assert that rejection actually withdraws the project."
+   }
+  ]
+ }
+}

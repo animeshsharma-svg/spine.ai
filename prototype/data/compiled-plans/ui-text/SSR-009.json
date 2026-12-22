@@ -1,0 +1,99 @@
+{
+ "meta": {
+  "caseId": "SSR-009",
+  "title": "Publishing is checked when the line item's quantity is empty",
+  "sig": "6e775800c39b",
+  "group": "SSR",
+  "sheet": "single-stage-rfq-create-invite-one-vendo-v9",
+  "compiledAt": "2026-11-26T11:10:57.221Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [
+   "added open_prepared(draft) — the API built this case's state",
+   "dropped open_create — the API built this case's event; open_prepared opens its screen",
+   "dropped set_title — the API built this case's event; open_prepared opens its screen",
+   "dropped open_create — the API built this case's event; open_prepared opens its screen",
+   "dropped set_title — the API built this case's event; open_prepared opens its screen"
+  ],
+  "source": "llm",
+  "steps": 11,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "require_setting",
+   "select_template",
+   "add_line_items",
+   "set_sheet_cell",
+   "expect_sheet_cell",
+   "set_schedule",
+   "invite_vendor",
+   "publish",
+   "expect_publish_blocked"
+  ],
+  "state": "draft",
+  "screen": "draft",
+  "ms": 0
+ },
+ "plan": {
+  "title": "Publishing check with empty line item quantity",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "draft"
+    },
+    "note": "the API built this case's state"
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "lock_vendors_addition_in_event_creation",
+     "value": "Off"
+    },
+    "note": "Ensure adding vendors is allowed"
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "default_event_type",
+     "value": "rfq"
+    },
+    "note": "Default to RFQ event type"
+   },
+   {
+    "step": "select_template"
+   },
+   {
+    "step": "add_line_items",
+    "count": 1
+   },
+   {
+    "step": "set_sheet_cell",
+    "column": "Quantity Requested",
+    "row": 1,
+    "value": ""
+   },
+   {
+    "step": "expect_sheet_cell",
+    "column": "Quantity Requested",
+    "empty": true,
+    "row": 1
+   },
+   {
+    "step": "set_schedule",
+    "minutes": 60
+   },
+   {
+    "step": "invite_vendor"
+   },
+   {
+    "step": "publish"
+   },
+   {
+    "step": "expect_publish_blocked",
+    "because": "Please fill valid quantity on every line item"
+   }
+  ]
+ }
+}

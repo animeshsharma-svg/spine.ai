@@ -1,0 +1,54 @@
+{
+ "meta": {
+  "caseId": "SBT-009",
+  "title": "A sixth vendor that may be deleted",
+  "sig": "354678a06f9e",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T05:50:57.775Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Obtain Animesh's approval through an external conversation; tester assistance is required.",
+   "Access the Mailpit invitation and complete the new vendor's signup.",
+   "Verify that the signed-up V6 account belongs exclusively to this test."
+  ],
+  "warnings": [
+   "can only test part of this — no step for: Obtain Animesh's approval through an external conversation; tester assistance is required.; Access the Mailpit invitation and complete the new vendor's signup.; Verify that the signed-up V6 account belongs exclusively to this test."
+  ],
+  "source": "llm",
+  "steps": 3,
+  "stepNames": [
+   "ask_tester",
+   "do_on_screen",
+   "expect_text"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "SBT-009 — Dedicated disposable V6 vendor",
+  "steps": [
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Obtain Animesh's explicit approval before inviting the disposable V6 test vendor."
+    },
+    "note": "Do not proceed with vendor creation unless approval is granted."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On the buyer portal, open vendor management and invite one new test-only V6 vendor using qa_tie_v6@example.com; if that address already exists, stop without modifying it rather than reusing a potentially shared account. Stop on the buyer-side confirmation or vendor list showing the invited address, without deleting any vendor or modifying Demo1–Demo11."
+    },
+    "note": "Create only the approved test invitation; inviting a participant to an event would not perform this vendor-management setup."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "qa_tie_v6@example.com"
+    },
+    "note": "Check the invited address on the buyer portal only; this does not prove Mailpit signup, activation, or exclusive ownership, and does not authorize deletion."
+   }
+  ]
+ }
+}

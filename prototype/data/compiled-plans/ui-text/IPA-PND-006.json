@@ -1,0 +1,97 @@
+{
+ "meta": {
+  "caseId": "IPA-PND-006",
+  "title": "Rejecting a vendor's bid on RFQ 1 is blocked",
+  "group": "IPA-PND",
+  "sheet": "in-principle-approval",
+  "compiledAt": "2026-11-18T12:38:46.504Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The prepared fixture does not establish the completed technical stage or the fourth invited, non-quoting vendor asdf."
+  ],
+  "warnings": [
+   "moved open_prepared to the front — every later step acts on that screen",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "can only test part of this — no step for: The prepared fixture does not establish the completed technical stage or the fourth invited, non-quoting vendor asdf."
+  ],
+  "source": "llm",
+  "steps": 8,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "expect_text",
+   "do_on_screen",
+   "expect_responses",
+   "expect_api_value",
+   "expect_api_value",
+   "expect_text"
+  ],
+  "state": "ipa_pending",
+  "screen": "responses",
+  "ms": 0
+ },
+ "plan": {
+  "title": "IPA pending blocks RFQ bid rejection",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "responses"
+    },
+    "note": "Open the prepared RFQ as its owner without raising another approval."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "in_principle_approval_price_recovery",
+     "value": "On"
+    },
+    "note": "Ensure the required feature is enabled."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Locked"
+    },
+    "note": "Assert that the pending approval visibly locks RFQ 1."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On RFQ 1 Responses, verify the Locked tag is orange and inspect the Reject action for QA Vendor 2, which represents demo123 in this fixture. Verify the action is absent or disabled; if enabled, try rejecting that bid and require the refusal 'This RFQ is locked because of in-principle approval'. Fail if rejection succeeds, and return to Responses."
+    },
+    "note": "Check the actual vendor-specific rejection restriction without guessing its menu or targeting the literal fixture alias."
+   },
+   {
+    "step": "expect_responses",
+    "args": {
+     "count": 2,
+     "direct": 2
+    },
+    "note": "Verify both original vendor responses remain after the rejection attempt."
+   },
+   {
+    "step": "expect_api_value",
+    "args": {
+     "key": "bidTotal"
+    },
+    "note": "Verify the first vendor's quote total remains unchanged."
+   },
+   {
+    "step": "expect_api_value",
+    "args": {
+     "key": "bidTotal2"
+    },
+    "note": "Verify the targeted second vendor's quote total remains unchanged."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Locked"
+    },
+    "note": "Confirm RFQ 1 remains locked after the blocked action."
+   }
+  ]
+ }
+}

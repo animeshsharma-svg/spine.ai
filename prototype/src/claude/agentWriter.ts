@@ -12,6 +12,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { addSheetCases } from "../checks/sheetCases.js";
+import { claudeEnv, effortArgs } from "./account.js";
 import type { Session } from "../session/store.js";
 
 const PROTO = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -19,7 +20,7 @@ const RCA = resolve(PROTO, "..");
 const BRAIN = join(RCA, ".claude", "skills", "prd-brain");
 const read = (p: string, max = 50_000) => { try { return readFileSync(p, "utf8").slice(0, max); } catch { return ""; } };
 const clean = (v: unknown) => String(v ?? "").replace(/\s+/g, " ").trim();
-const TARGET: Record<string, number> = { quick: 15, standard: 30, deep: 50 };
+const TARGET: Record<string, number> = { quick: 20, standard: 40, deep: 60 };
 
 const SCHEMA = {
   type: "object", required: ["modules"],
@@ -51,7 +52,7 @@ const SCHEMA = {
 };
 
 export async function runAgentModuleGeneration(
-  s: Session, card: any, prd: string, depth: string, emit: (e: any) => void, fix?: (row: any) => void,
+  s: Session, card: any, prd: string, depth: string, emit: (e: any) => void, fix?: (row: any) => void, codeFrom = 0,
 ): Promise<{ total: number; modules: Array<{ name: string; code: string; count: number }>; asked: number; notes: string[] } | null> {
   const env: any = (s as any).env ?? {};
   const target = TARGET[depth] ?? 30;
@@ -75,11 +76,10 @@ Your final answer is ONLY the JSON object of the schema.`;
   // the tester's review of the last write of this feature (learn/caseFeedback.ts; generation.ts puts it on the card)
   const review = typeof card.reviewFeedback === "string" && card.reviewFeedback ? `\n\n${card.reviewFeedback}` : "";
   const prompt = `Write the test cases for "${card.title ?? "this requirement"}".\n\nFLOWS FOUND IN IT:\n${flows}\n\nRULES FOUND IN IT:\n${rules}${review}\n\nTHE DOCUMENT:\n${prd.slice(0, 100_000)}`;
-  const args = ["-p", prompt, "--output-format", "stream-json", "--verbose", "--json-schema", JSON.stringify(SCHEMA), "--model", process.env.SPINE_AGENT_MODEL ?? "claude-opus-5-5",
+  const args = ["-p", prompt, "--output-format", "stream-json", "--verbose", "--json-schema", JSON.stringify(SCHEMA), "--model", process.env.SPINE_AGENT_MODEL ?? "claude-opus-5-5", ...effortArgs("write"),
     "--max-turns", "20", "--permission-mode", "dontAsk", "--allowedTools", "Read", "Grep", "Glob", "--disallowedTools", "Bash", "Write", "Edit", "NotebookEdit", "WebFetch", "WebSearch",
     "--strict-mcp-config", "--append-system-prompt", system, "--add-dir", join(PROTO, "knowledge"), "--add-dir", BRAIN];
-  const pe = { ...process.env };
-  delete pe.ANTHROPIC_API_KEY; delete pe.ANTHROPIC_AUTH_TOKEN; // the Claude plan, never API billing
+  const pe = claudeEnv(); // the Claude plan, the active account (claude/account.ts)
   emit({ type: "line", line: "» Reading the document and the flows to plan the test cases." });
   const last: any = await new Promise((res) => {
     const child = spawn("claude", args, { cwd: RCA, env: pe, stdio: ["ignore", "pipe", "pipe"] });
@@ -110,7 +110,7 @@ Your final answer is ONLY the JSON object of the schema.`;
   const seen = new Set<string>();
   for (const [mi, m] of mods.entries()) {
     const name = clean(m.name) || `${mi + 1}. Module`;
-    const code = String(mi + 1).padStart(2, "0");
+    const code = String(codeFrom + mi + 1).padStart(2, "0");
     const cases = (Array.isArray(m.cases) ? m.cases : []);
     emit({ type: "section-start", kind: "module", basis: name, planned: cases.length, label: name.replace(/^\d+\.\s*/, ""), how: "" });
     const written: any[] = [];

@@ -1,0 +1,72 @@
+{
+ "meta": {
+  "caseId": "DRV-LI-006",
+  "title": "A line item without a purchase requisition item is refused without closing the event",
+  "group": "DRV-LI",
+  "sheet": "derived-the-event-must-validate-line-item-produc",
+  "compiledAt": "2026-11-24T13:26:31.663Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [],
+  "source": "llm",
+  "steps": 6,
+  "stepNames": [
+   "open_event",
+   "do_on_screen",
+   "attempt",
+   "expect_message",
+   "do_on_screen",
+   "expect_screen_clean"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "Refuse closing an event with an unlinked PR item",
+  "steps": [
+   {
+    "step": "open_event",
+    "args": {},
+    "note": "Open an existing QA sourcing event as the buyer; do not create a replacement event."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Verify this is the required open QA sourcing event with the associated purchase order and line item 0010 showing QA Test Product, quantity 10, UOM EA, and no linked purchase requisition item; record the current purchase-order association and stop on the event screen offering Add PO and Close."
+    },
+    "note": "Establish the missing-link precondition and baseline association state; do not proceed with an unrelated event or silently change the fixture."
+   },
+   {
+    "step": "attempt",
+    "args": {
+     "step": "click",
+     "args": {
+      "role": "button",
+      "name": "Add PO and Close"
+     },
+     "expect": "refused"
+    },
+    "note": "Require positive evidence that the action is refused rather than successfully closing the event."
+   },
+   {
+    "step": "expect_message",
+    "args": {
+     "kind": "any"
+    },
+    "note": "Require a visible validation or refusal message without guessing its wording."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Record the exact validation or refusal message from Add PO and Close, verify that the event remains open and the attempted purchase-order association did not occur, and stop on the event details screen; distinguish any pre-existing association from the attempted association."
+    },
+    "note": "Check the requested state invariants and preserve the exact refusal wording, accounting for the case's pre-existing purchase-order association."
+   },
+   {
+    "step": "expect_screen_clean",
+    "args": {},
+    "note": "Assert that the refusal left a working screen without a server error or page crash."
+   }
+  ]
+ }
+}

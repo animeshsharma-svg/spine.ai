@@ -2,62 +2,47 @@
  "meta": {
   "caseId": "SRC-NEG-025",
   "title": "Bulk counter offer with only one bid",
+  "sig": "82ac4dfbaf05",
   "group": "SRC-NEG",
   "sheet": "procol-sourcing-test-cases-pr-to-po",
-  "compiledAt": "2026-11-13T12:18:57.998Z",
+  "compiledAt": "2026-12-14T08:20:35.679Z",
   "tier": "fast",
   "coverage": "full",
   "gaps": [],
-  "warnings": [
-   "moved open_prepared to the front — every later step acts on that screen",
-   "moved open_prepared to the front — every later step acts on that screen"
-  ],
+  "warnings": [],
   "source": "llm",
-  "steps": 4,
+  "steps": 3,
   "stepNames": [
    "open_prepared",
-   "require_setting",
-   "require_setting",
+   "open_event_settings",
    "expect_menu_item"
   ],
   "state": "bid",
   "screen": "responses",
-  "ms": 6494
+  "ms": 0
  },
  "plan": {
-  "title": "Bulk counter offer disabled with one bid",
+  "title": "Bulk counter offer greyed out with only one bid",
   "steps": [
    {
     "step": "open_prepared",
     "args": {
      "screen": "responses"
     },
-    "note": "Open the prepared live RFQ Responses screen with exactly one vendor bid."
+    "note": "Open the prepared responses screen for the single-bid RFQ event"
    },
    {
-    "step": "require_setting",
-    "args": {
-     "key": "hide_counter_offer_rfq",
-     "value": "Off"
-    },
-    "note": "Ensure counter offers are shown on RFQ rounds."
-   },
-   {
-    "step": "require_setting",
-    "args": {
-     "key": "rfx_project_enabled",
-     "value": "On"
-    },
-    "note": "Enable the eRFX project flow required by the case."
+    "step": "open_event_settings",
+    "args": {},
+    "note": "Open the event/stage settings menu"
    },
    {
     "step": "expect_menu_item",
     "args": {
      "item": "Send Bulk Counter Offer",
-     "stage": "rfq",
      "enabled": false
     },
-    "note": "Assert the bulk counter offer option is present but greyed out because one bid is insufficient, including the product's tooltip explanation."
+    "note": "Assert that Send Bulk Counter Offer is greyed out because there is only one bid"
    }
   ]
  }

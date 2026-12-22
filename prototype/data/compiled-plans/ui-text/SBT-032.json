@@ -1,0 +1,61 @@
+{
+ "meta": {
+  "caseId": "SBT-032",
+  "title": "A vendor beats the tie while reopened",
+  "sig": "c98060c3bea4",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T06:26:23.432Z",
+  "tier": "fast",
+  "coverage": "none",
+  "gaps": [
+   "The prepared event lacks the five named vendors and their specified starting quotes on Item A, 10 Nos.",
+   "The prepared closed state does not establish that both submission and evaluation were explicitly ended using the specified actions.",
+   "The fixed prepared state cannot reproduce reopening submission for 15 minutes followed by Demo2 revising its quote to ₹990.",
+   "Cannot verify the requested live RFQ ranks: Demo2 L1, Demo1 L2, Demo3 L3, Demo4 L3 and Demo6 L4."
+  ],
+  "warnings": [
+   "cannot test this case yet — no step can observe: The prepared event lacks the five named vendors and their specified starting quotes on Item A, 10 Nos.; The prepared closed state does not establish that both submission and evaluation were explicitly ended using the specified actions.; The fixed prepared state cannot reproduce reopening submission for 15 minutes followed by Demo2 revising its quote to ₹990.; Cannot verify the requested live RFQ ranks: Demo2 L1, Demo1 L2, Demo3 L3, Demo4 L3 and Demo6 L4."
+  ],
+  "source": "llm",
+  "steps": 4,
+  "stepNames": [
+   "open_prepared",
+   "open_master_qcs",
+   "start_awarding",
+   "expect_navigated"
+  ],
+  "state": "closed",
+  "screen": "summary",
+  "ms": 0
+ },
+ "plan": {
+  "title": "SBT-032 — Break a tie after reopening",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "summary"
+    },
+    "note": "Open the required prepared closed RFQ without creating or substituting another event."
+   },
+   {
+    "step": "open_master_qcs",
+    "args": {},
+    "note": "Reach the comparison grid and the Start Awarding control."
+   },
+   {
+    "step": "start_awarding",
+    "args": {},
+    "note": "Perform the case's first action without allocating or submitting an award."
+   },
+   {
+    "step": "expect_navigated",
+    "args": {
+     "path": "/awarding/"
+    },
+    "note": "Verify entry into awarding only; this does not establish reopened bidding or the five-vendor ranking result."
+   }
+  ]
+ }
+}

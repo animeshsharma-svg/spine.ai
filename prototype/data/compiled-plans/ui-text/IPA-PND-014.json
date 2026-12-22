@@ -1,0 +1,89 @@
+{
+ "meta": {
+  "caseId": "IPA-PND-014",
+  "title": "Only the person who raised it can recall",
+  "group": "IPA-PND",
+  "sheet": "in-principle-approval",
+  "compiledAt": "2026-11-18T13:06:54.687Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The fixed prepared project does not include the specified completed technical stage or the fourth invited, non-quoting vendor asdf."
+  ],
+  "warnings": [
+   "moved open_prepared to the front — every later step acts on that screen",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "can only test part of this — no step for: The fixed prepared project does not include the specified completed technical stage or the fourth invited, non-quoting vendor asdf."
+  ],
+  "source": "llm",
+  "steps": 7,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "act_as",
+   "open_master_qcs",
+   "go_to",
+   "expect_navigated",
+   "expect_visible"
+  ],
+  "state": "ipa_pending",
+  "screen": "summary",
+  "ms": 0
+ },
+ "plan": {
+  "title": "IPA recall hidden from collaborator",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "summary"
+    },
+    "note": "Open the prepared project with its existing pending approval."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "in_principle_approval_price_recovery",
+     "value": "On"
+    },
+    "note": "Enable the required company feature."
+   },
+   {
+    "step": "act_as",
+    "args": {
+     "who": "Karthik Iyer"
+    },
+    "note": "Check access as the collaborator, not the request initiator."
+   },
+   {
+    "step": "open_master_qcs",
+    "args": {},
+    "note": "Open the project's comparison screen as Karthik."
+   },
+   {
+    "step": "go_to",
+    "args": {
+     "screen": "path",
+     "path": "{ipaApprovalPath}"
+    },
+    "note": "Open this project's existing pending approval."
+   },
+   {
+    "step": "expect_navigated",
+    "args": {
+     "path": "{ipaApprovalPath}"
+    },
+    "note": "Confirm the approval page is ready before checking absence."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "role": "link",
+     "name": "Withdraw Approval",
+     "visible": false
+    },
+    "note": "Assert the non-initiating collaborator cannot see the recall link."
+   }
+  ]
+ }
+}

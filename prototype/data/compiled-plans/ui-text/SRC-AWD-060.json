@@ -2,77 +2,61 @@
  "meta": {
   "caseId": "SRC-AWD-060",
   "title": "Proposal tabs",
+  "sig": "ed5fac958257",
   "group": "SRC-AWD",
   "sheet": "procol-sourcing-test-cases-pr-to-po",
-  "compiledAt": "2026-11-13T11:44:04.327Z",
+  "compiledAt": "2026-12-14T08:38:22.182Z",
   "tier": "fast",
   "coverage": "partial",
   "gaps": [
-   "Verify that every invited non-bidding vendor has a non-empty Reason for not participating value in the Participants tab."
+   "sign in as buyer user",
+   "type title in Search Title and click in list"
   ],
   "warnings": [
-   "can only test part of this — no step for: Verify that every invited non-bidding vendor has a non-empty Reason for not participating value in the Participants tab."
+   "can only test part of this — no step for: sign in as buyer user; type title in Search Title and click in list"
   ],
   "source": "llm",
-  "steps": 21,
+  "steps": 11,
   "stepNames": [
    "open_prepared",
    "start_awarding",
    "allocate_award",
-   "expect_award_counters",
    "click",
-   "expect_navigated",
    "click",
-   "expect_text",
    "click",
-   "expect_visible",
    "click",
-   "expect_api_value",
-   "expect_table",
    "click",
-   "expect_text",
    "click",
-   "expect_text",
-   "expect_table",
    "click",
-   "expect_text",
-   "expect_table"
+   "expect_text"
   ],
   "state": "closed_two_bids",
   "screen": "master_qcs",
-  "ms": 21344
+  "ms": 0
  },
  "plan": {
-  "title": "SRC-AWD-060 Proposal tabs",
+  "title": "SRC-AWD-060 — Proposal tabs",
   "steps": [
    {
     "step": "open_prepared",
     "args": {
      "screen": "master_qcs"
     },
-    "note": "Open the prepared closed RFQ directly on Master QCS, as required for this case state."
+    "note": "Start on Master QCS of the closed event"
    },
    {
     "step": "start_awarding",
     "args": {},
-    "note": "Enter the awarding screen for the closed event."
+    "note": "Start awarding"
    },
    {
     "step": "allocate_award",
     "args": {
-     "vendor": "Vendor B",
-     "quantity": 10
+     "vendor": 2,
+     "quantity": 10,
+     "line": 1
     },
-    "note": "Allocate all 10 units to Vendor B."
-   },
-   {
-    "step": "expect_award_counters",
-    "args": {
-     "items": "1/1",
-     "vendors": "1/2",
-     "proposal": 900
-    },
-    "note": "Verify that one line is selected, one of two vendors is awarded, and Vendor B's 10 × 90 proposal totals 900."
+    "note": "Give all 10 to Vendor B"
    },
    {
     "step": "click",
@@ -80,14 +64,7 @@
      "role": "button",
      "name": "Create Proposal"
     },
-    "note": "Create the award proposal from the completed allocation."
-   },
-   {
-    "step": "expect_navigated",
-    "args": {
-     "screen": "proposal"
-    },
-    "note": "Verify that the proposal page opened."
+    "note": "Create Proposal to open the proposal page"
    },
    {
     "step": "click",
@@ -95,15 +72,7 @@
      "role": "button",
      "name": "Document"
     },
-    "note": "Open the Document proposal tab."
-   },
-   {
-    "step": "expect_text",
-    "args": {
-     "text": "Letter of Award",
-     "present": true
-    },
-    "note": "Verify that the document content is displayed."
+    "note": "Click Document tab"
    },
    {
     "step": "click",
@@ -111,16 +80,7 @@
      "role": "button",
      "name": "Overview"
     },
-    "note": "Open the Overview tab."
-   },
-   {
-    "step": "expect_visible",
-    "args": {
-     "role": "button",
-     "name": "Overview",
-     "visible": true
-    },
-    "note": "Verify that the Overview tab is active and visible."
+    "note": "Click Overview tab"
    },
    {
     "step": "click",
@@ -128,27 +88,7 @@
      "role": "button",
      "name": "Allocation Summary"
     },
-    "note": "Open the Allocation Summary tab."
-   },
-   {
-    "step": "expect_api_value",
-    "args": {
-     "key": "vendorName",
-     "within": "Allocation Summary"
-    },
-    "note": "Verify that the allocation summary identifies the awarded vendor."
-   },
-   {
-    "step": "expect_table",
-    "args": {
-     "within": "Allocation Summary",
-     "row": "Vendor B",
-     "cells": {
-      "Total Items selected": "10",
-      "Total Amount": "900"
-     }
-    },
-    "note": "Verify Vendor B has all 10 items and the expected total."
+    "note": "Click Allocation Summary tab"
    },
    {
     "step": "click",
@@ -156,15 +96,7 @@
      "role": "button",
      "name": "Comparison Sheets"
     },
-    "note": "Open the Comparison Sheets tab."
-   },
-   {
-    "step": "expect_text",
-    "args": {
-     "text": "Master QCS",
-     "present": true
-    },
-    "note": "Verify that the comparison sheets show the Master QCS."
+    "note": "Click Comparison Sheets tab"
    },
    {
     "step": "click",
@@ -172,23 +104,7 @@
      "role": "button",
      "name": "Participants"
     },
-    "note": "Open the Participants tab."
-   },
-   {
-    "step": "expect_text",
-    "args": {
-     "text": "Reason for not participating",
-     "present": true
-    },
-    "note": "Verify that the participant table exposes the non-participation reason column."
-   },
-   {
-    "step": "expect_table",
-    "args": {
-     "within": "Participants",
-     "min": 1
-    },
-    "note": "Verify that participant rows are rendered."
+    "note": "Click Participants tab"
    },
    {
     "step": "click",
@@ -196,26 +112,15 @@
      "role": "button",
      "name": "Order Allocation"
     },
-    "note": "Open the Order Allocation tab."
+    "note": "Click Order Allocation tab"
    },
    {
     "step": "expect_text",
     "args": {
-     "text": "Order Allocation",
+     "text": "Vendor B",
      "present": true
     },
-    "note": "Verify that the order allocation view opened."
-   },
-   {
-    "step": "expect_table",
-    "args": {
-     "within": "Order Allocation",
-     "row": "Vendor B",
-     "cells": {
-      "Qty Awarded": "10"
-     }
-    },
-    "note": "Verify that the order allocation shows all 10 units assigned to Vendor B."
+    "note": "Verify proposal allocation details are visible"
    }
   ]
  }

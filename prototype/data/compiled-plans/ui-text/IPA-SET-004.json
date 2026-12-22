@@ -1,0 +1,131 @@
+{
+ "meta": {
+  "caseId": "IPA-SET-004",
+  "title": "Prepare the test projects",
+  "group": "IPA-SET",
+  "sheet": "in-principle-approval",
+  "compiledAt": "2026-11-18T13:06:45.425Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Create multiple distinct projects A through I simultaneously with different specific states and multi-vendor bidding histories in a single test case plan",
+   "Create lot-based project splits and specific pre-configured approval workflows inline"
+  ],
+  "warnings": [
+   "moved open_create to the front — the steps before it had no create screen to act on",
+   "moved add_line_items before fill_questionnaires / assign_evaluator — evaluators are assigned per line item",
+   "moved open_create to the front — the steps before it had no create screen to act on",
+   "moved add_line_items before fill_questionnaires / assign_evaluator — evaluators are assigned per line item",
+   "can only test part of this — no step for: Create multiple distinct projects A through I simultaneously with different specific states and multi-vendor bidding histories in a single test case plan; Create lot-based project splits and specific pre-configured approval workflows inline"
+  ],
+  "source": "llm",
+  "steps": 16,
+  "stepNames": [
+   "open_create",
+   "require_setting",
+   "set_title",
+   "compose_stages",
+   "switch_stage",
+   "select_template",
+   "add_line_items",
+   "fill_questionnaires",
+   "assign_evaluator",
+   "switch_stage",
+   "select_template",
+   "fill_sheet",
+   "set_schedule",
+   "invite_vendor",
+   "publish",
+   "expect_published"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "Prepare the test projects for In-Principle Approval workflows",
+  "steps": [
+   {
+    "step": "open_create",
+    "args": {
+     "path": "erfx"
+    },
+    "note": "Start creating Project A as a multi-stage technical RFP + RFQ project"
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "phrase": "In-Principle Approval feature",
+     "value": "On"
+    },
+    "note": "Ensure In-Principle Approval feature is switched ON for the tenant"
+   },
+   {
+    "step": "set_title",
+    "args": {
+     "title": "Project A - Technical RFP and RFQ with Bids"
+    },
+    "note": "Name Project A"
+   },
+   {
+    "step": "compose_stages",
+    "stages": [
+     "rfp",
+     "rfq"
+    ],
+    "note": "Configure Project A with Technical and RFQ stages"
+   },
+   {
+    "step": "switch_stage",
+    "stage": "rfp",
+    "note": "Configure RFP stage"
+   },
+   {
+    "step": "select_template",
+    "note": "Apply default template for RFP"
+   },
+   {
+    "step": "add_line_items",
+    "count": 2,
+    "note": "Add line items to RFQ"
+   },
+   {
+    "step": "fill_questionnaires",
+    "note": "Fill required questionnaires"
+   },
+   {
+    "step": "assign_evaluator",
+    "note": "Assign evaluator for RFP"
+   },
+   {
+    "step": "switch_stage",
+    "stage": "rfq",
+    "note": "Switch to RFQ stage"
+   },
+   {
+    "step": "select_template",
+    "note": "Apply template for RFQ"
+   },
+   {
+    "step": "fill_sheet",
+    "note": "Fill RFQ pricing sheet"
+   },
+   {
+    "step": "set_schedule",
+    "minutes": 30,
+    "note": "Set a short schedule window"
+   },
+   {
+    "step": "invite_vendor",
+    "count": 4,
+    "note": "Invite 4 vendors to Project A"
+   },
+   {
+    "step": "publish",
+    "note": "Publish Project A"
+   },
+   {
+    "step": "expect_published",
+    "note": "Assert Project A is published successfully"
+   }
+  ]
+ }
+}

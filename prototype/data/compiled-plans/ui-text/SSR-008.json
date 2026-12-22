@@ -1,0 +1,134 @@
+{
+ "meta": {
+  "caseId": "SSR-008",
+  "title": "Publishing is refused when no vendor is invited",
+  "sig": "16744e5a6198",
+  "group": "SSR",
+  "sheet": "single-stage-rfq-create-invite-one-vendo-v9",
+  "compiledAt": "2026-11-26T10:38:10.459Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [
+   "added compose_stages(rfq) — the screen defaults to an Auction stage, so this test would have run against the wrong stage",
+   "moved open_create to the front — the steps before it had no create screen to act on",
+   "dropped the stage steps — the single-stage screen has no stage tabs, its event type is set in a drawer",
+   "inserted configure_single_stage{eventType:rfq} — the single-stage screen opens as RFP, whose templates have no price sheet",
+   "added compose_stages(rfq) — the screen defaults to an Auction stage, so this test would have run against the wrong stage",
+   "moved open_create to the front — the steps before it had no create screen to act on",
+   "dropped the stage steps — the single-stage screen has no stage tabs, its event type is set in a drawer",
+   "inserted configure_single_stage{eventType:rfq} — the single-stage screen opens as RFP, whose templates have no price sheet"
+  ],
+  "source": "llm",
+  "steps": 13,
+  "stepNames": [
+   "open_create",
+   "require_setting",
+   "require_setting",
+   "expect_visible",
+   "set_title",
+   "configure_single_stage",
+   "select_template",
+   "add_line_items",
+   "fill_sheet",
+   "set_schedule",
+   "fill_required",
+   "skip",
+   "expect_publish_blocked"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "SSR-008: RFQ publishing requires a vendor",
+  "steps": [
+   {
+    "step": "open_create",
+    "args": {
+     "path": "single-stage"
+    },
+    "note": "Open the specified single-stage creation path as the buyer."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "lock_vendors_addition_in_event_creation",
+     "value": "Off"
+    },
+    "note": "Prevent the tenant setting from disabling Publish independently of vendor validation."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "default_event_type",
+     "value": "rfq"
+    },
+    "note": "Make RFQ the default without changing the type during creation."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "role": "button",
+     "name": "RFQ"
+    },
+    "note": "Verify the screen opened with RFQ selected."
+   },
+   {
+    "step": "set_title",
+    "args": {},
+    "note": "Supply a title so missing-title validation cannot mask the intended refusal."
+   },
+   {
+    "step": "configure_single_stage",
+    "args": {
+     "eventType": "rfq"
+    },
+    "note": "a priced single-stage event needs its type set before a template (the screen opens as RFP)"
+   },
+   {
+    "step": "select_template",
+    "args": {},
+    "note": "Apply the pricing template before adding the product."
+   },
+   {
+    "step": "add_line_items",
+    "args": {
+     "count": 1,
+     "quantity": "1"
+    },
+    "note": "Add one available test product with quantity one."
+   },
+   {
+    "step": "fill_sheet",
+    "args": {},
+    "note": "Complete the required buyer-side pricing-sheet inputs."
+   },
+   {
+    "step": "set_schedule",
+    "args": {
+     "minutes": 60
+    },
+    "note": "Commit the requested one-hour bidding window."
+   },
+   {
+    "step": "fill_required",
+    "args": {},
+    "note": "Complete other mandatory inputs to isolate missing-vendor validation."
+   },
+   {
+    "step": "skip",
+    "args": {
+     "step": "invite_vendor",
+     "reason": "The case deliberately requires zero invited vendors."
+    },
+    "note": "Keep the audience empty and prevent automatic invitation repair."
+   },
+   {
+    "step": "expect_publish_blocked",
+    "args": {
+     "because": "Please add participants to proceed!"
+    },
+    "note": "Attempt publishing and verify the app's specific missing-participants refusal, rather than an unrelated block."
+   }
+  ]
+ }
+}

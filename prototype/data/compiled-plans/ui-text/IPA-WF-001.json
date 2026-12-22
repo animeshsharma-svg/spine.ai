@@ -1,0 +1,57 @@
+{
+ "meta": {
+  "caseId": "IPA-WF-001",
+  "title": "Workflow cannot be saved without any approver step",
+  "group": "IPA-WF",
+  "sheet": "in-principle-approval",
+  "compiledAt": "2026-11-18T13:17:20.828Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [],
+  "source": "llm",
+  "steps": 4,
+  "stepNames": [
+   "require_setting",
+   "act_as",
+   "do_on_screen",
+   "expect_message"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "IPA workflow requires an approver step",
+  "steps": [
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "in_principle_approval_price_recovery",
+     "value": "On"
+    },
+    "note": "Enable In-Principle Approval on the configured test company."
+   },
+   {
+    "step": "act_as",
+    "args": {
+     "who": "company admin"
+    },
+    "note": "Perform workflow setup with the role specified by the case."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open Approval Workflows from the left menu and create a new workflow using + Create and + Add Trigger Settings. Choose Approval Type In-Principle Approval, select an available team and initiators, and save the trigger settings. Leave the workflow with zero approver steps, attempt to publish or save it, and verify it remains unsaved with a clear message requiring at least one approver; stop with that validation visible."
+    },
+    "note": "Exercise the workflow editor without modifying the existing two-step workflow or filling the deliberately missing approvers."
+   },
+   {
+    "step": "expect_message",
+    "args": {
+     "kind": "any",
+     "text": "approver"
+    },
+    "note": "Assert that the refusal explicitly identifies the missing approver requirement."
+   }
+  ]
+ }
+}

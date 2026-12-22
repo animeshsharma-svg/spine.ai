@@ -1,0 +1,344 @@
+{
+ "meta": {
+  "caseId": "IPA-MQ-004",
+  "title": "RFQ 1, approved value and RFQ 2 side by side",
+  "group": "IPA-MQ",
+  "sheet": "in-principle-approval",
+  "compiledAt": "2026-11-18T13:19:46.479Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [
+   "dropped expect_published — the API built this case's event; open_prepared opens its screen",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "dropped expect_published — the API built this case's event; open_prepared opens its screen",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "the model was unsure of 1 label(s) that are known from the app — coverage full"
+  ],
+  "source": "llm",
+  "steps": 36,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "set_schedule",
+   "publish",
+   "switch_portal",
+   "vendor_open_event",
+   "set_sheet_cell",
+   "expect_sheet_cell",
+   "vendor_bid",
+   "expect_bid_submitted",
+   "switch_portal",
+   "vendor_open_event",
+   "set_sheet_cell",
+   "expect_sheet_cell",
+   "vendor_bid",
+   "expect_bid_submitted",
+   "switch_portal",
+   "open_master_qcs",
+   "expect_qcs_vendors",
+   "expect_text",
+   "expect_text",
+   "expect_api_value",
+   "expect_text",
+   "expect_text",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "expect_qcs_cell"
+  ],
+  "state": "ipa_approved",
+  "screen": "rfq2_draft",
+  "ms": 0
+ },
+ "plan": {
+  "title": "RFQ 1 approval and RFQ 2 recovery comparison",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "rfq2_draft"
+    },
+    "note": "Open the RFQ 2 draft created by the completed approval."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "in_principle_approval_price_recovery",
+     "value": "On"
+    },
+    "note": "Enable the required approval and price-recovery feature."
+   },
+   {
+    "step": "set_schedule",
+    "args": {
+     "minutes": 20
+    },
+    "note": "Commit RFQ 2's bidding window as required by the prepared-state instructions."
+   },
+   {
+    "step": "publish",
+    "args": {},
+    "note": "Establish the case's published RFQ 2 starting condition."
+   },
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "vendor",
+     "vendor": 1
+    },
+    "note": "Use the prepared QA vendor representing asd."
+   },
+   {
+    "step": "vendor_open_event",
+    "args": {},
+    "note": "Open this vendor's RFQ 2 bid sheet."
+   },
+   {
+    "step": "set_sheet_cell",
+    "args": {
+     "column": "Discount",
+     "value": "20"
+    },
+    "note": "Set the required discount; the exact column label needs confirmation."
+   },
+   {
+    "step": "expect_sheet_cell",
+    "args": {
+     "column": "Discount",
+     "kept": true
+    },
+    "note": "Check that the discount was accepted before submitting."
+   },
+   {
+    "step": "vendor_bid",
+    "args": {
+     "price": 470
+    },
+    "note": "Submit asd's RFQ 2 price."
+   },
+   {
+    "step": "expect_bid_submitted",
+    "args": {},
+    "note": "Verify the first RFQ 2 quote was accepted."
+   },
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "vendor",
+     "vendor": 2
+    },
+    "note": "Use the prepared QA vendor representing demo123."
+   },
+   {
+    "step": "vendor_open_event",
+    "args": {},
+    "note": "Open the second vendor's RFQ 2 bid sheet."
+   },
+   {
+    "step": "set_sheet_cell",
+    "args": {
+     "column": "Discount",
+     "value": "10"
+    },
+    "note": "Set demo123's required discount using the unconfirmed header."
+   },
+   {
+    "step": "expect_sheet_cell",
+    "args": {
+     "column": "Discount",
+     "kept": true
+    },
+    "note": "Verify the discount is retained."
+   },
+   {
+    "step": "vendor_bid",
+    "args": {
+     "price": 560
+    },
+    "note": "Submit demo123's RFQ 2 price."
+   },
+   {
+    "step": "expect_bid_submitted",
+    "args": {},
+    "note": "Verify the second RFQ 2 quote was accepted."
+   },
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "buyer"
+    },
+    "note": "Return to the event owner's existing project session."
+   },
+   {
+    "step": "open_master_qcs",
+    "args": {},
+    "note": "Open the comparison without searching for or creating another project."
+   },
+   {
+    "step": "expect_qcs_vendors",
+    "args": {
+     "count": 2,
+     "realNames": true
+    },
+    "note": "Verify both prepared bidding vendors have real-name columns."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "₹5,520",
+     "within": "Approved value (RFQ 1 L1)"
+    },
+    "note": "Check the approved-value card retains RFQ 1's L1 total."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "₹5,175",
+     "within": "Best RFQ 2 value"
+    },
+    "note": "Check the best RFQ 2 value card."
+   },
+   {
+    "step": "expect_api_value",
+    "args": {
+     "key": "vendorName",
+     "within": "Best RFQ 2 value"
+    },
+    "note": "Verify the best-value card identifies the prepared vendor representing asd."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "₹345",
+     "within": "Price recovered so far"
+    },
+    "note": "Check recovery against the approved value."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "6.3%",
+     "within": "Price recovered so far"
+    },
+    "note": "Check the documented screen rounding of 6.25% to one decimal."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "RFQ 1 Price (locked)",
+     "vendor": 1,
+     "number": 500
+    },
+    "note": "Verify asd's original price remains in the historical column."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "RFQ 1 Price (locked)",
+     "vendor": 2,
+     "number": 600
+    },
+    "note": "Verify demo123's original price remains unchanged."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "RFQ 1 Total (incl. tax)",
+     "vendor": 1,
+     "number": 5520
+    },
+    "note": "Check asd's historical tax-inclusive total."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "RFQ 1 Total (incl. tax)",
+     "vendor": 2,
+     "number": 6785
+    },
+    "note": "Check demo123's historical tax-inclusive total."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "RFQ 2 Total (incl. tax)",
+     "vendor": 1,
+     "number": 5175
+    },
+    "note": "Check asd's revised total including discount and tax."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "RFQ 2 Total (incl. tax)",
+     "vendor": 2,
+     "number": 6325
+    },
+    "note": "Check demo123's revised total including discount and tax."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Price recovered",
+     "vendor": 1,
+     "number": 345
+    },
+    "note": "Verify asd's recovery equals 5,520 minus 5,175."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Price recovered",
+     "vendor": 2,
+     "number": 460
+    },
+    "note": "Verify demo123's recovery equals 6,785 minus 6,325."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "RFQ 2 Price",
+     "vendor": 1,
+     "number": 470
+    },
+    "note": "Verify the separate current-price column shows asd's revision."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "RFQ 2 Price",
+     "vendor": 2,
+     "number": 560
+    },
+    "note": "Verify the current-price column shows demo123's revision."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank (RFQ 2)",
+     "vendor": 1,
+     "number": 1
+    },
+    "note": "Verify asd remains RFQ 2 L1."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank (RFQ 2)",
+     "vendor": 2,
+     "number": 2
+    },
+    "note": "Verify demo123 is RFQ 2 L2."
+   }
+  ]
+ }
+}

@@ -1,151 +1,90 @@
 {
  "meta": {
   "caseId": "SAN-001",
-  "title": "Journey: Create the Purchase Order and fill the header → Fill two PO Line Items → Submit the completed Purchase Order → Release the submitted Purchase Order",
-  "sig": "b2cc3d0940e7",
+  "title": "Fill PO Form General Details and Submit for Approval",
+  "sig": "0da3dcadb3a4",
   "group": "SAN",
-  "sheet": "session-s-mxr9i2iimvca",
-  "compiledAt": "2026-12-17T07:57:45.106Z",
+  "sheet": "session-s-mxoeuam075f1",
+  "compiledAt": "2026-12-15T09:08:56.153Z",
   "tier": "fast",
-  "coverage": "full",
-  "gaps": [],
+  "coverage": "partial",
+  "gaps": [
+   "Start from an awarded proposal: the fixed prepared state contains a draft award proposal, and cannot be replaced with an awarded starting state."
+  ],
   "warnings": [
-   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
-   "dropped the question \"Select GP PARSIK SAHAKARI BANK LIMITED as the vendor on the new Purchase Order h\" — the browser is already signed in as the company's QA buyer and test values are the run's to make up",
-   "dropped the question \"Select GP PARSIK SAHAKARI BANK LIMITED as the vendor on the new Purchase Order h\" — the browser is already signed in as the company's QA buyer and test values are the run's to make up"
+   "moved open_prepared to the front — every later step acts on that screen",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "can only test part of this — no step for: Start from an awarded proposal: the fixed prepared state contains a draft award proposal, and cannot be replaced with an awarded starting state."
   ],
   "source": "llm",
-  "steps": 15,
+  "steps": 7,
   "stepNames": [
-   "go_to",
-   "click",
-   "fill_required",
-   "click",
-   "fill_required",
+   "open_prepared",
+   "require_setting",
    "do_on_screen",
    "expect_visible",
-   "fill_record_lines",
-   "do_on_screen",
-   "expect_table",
    "click",
-   "expect_text",
-   "go_to",
    "do_on_screen",
    "expect_text"
   ],
+  "state": "proposal",
+  "screen": "proposal",
   "ms": 0
  },
  "plan": {
-  "title": "SAN-001 Create, submit and release PO",
+  "title": "SAN-001 PO General Details and Approval Submission",
   "steps": [
    {
-    "step": "go_to",
+    "step": "open_prepared",
     "args": {
-     "screen": "path",
-     "path": "/purchase-orders"
+     "screen": "proposal"
     },
-    "note": "Open Purchase Orders in the already signed-in buyer session."
+    "note": "Open the existing prepared award proposal without creating an event or changing identity."
    },
    {
-    "step": "click",
+    "step": "require_setting",
     "args": {
-     "role": "button",
-     "name": "New"
+     "key": "lock_vendors_addition_in_event_creation",
+     "value": "Off"
     },
-    "note": "Create a new Purchase Order."
-   },
-   {
-    "step": "fill_required",
-    "args": {},
-    "note": "Fill all visible mandatory header fields, including Company Code and Purchasing Organization, using offered valid values."
-   },
-   {
-    "step": "click",
-    "args": {
-     "role": "button",
-     "name": "Show More (19)"
-    },
-    "note": "Expose the remaining header fields."
-   },
-   {
-    "step": "fill_required",
-    "args": {},
-    "note": "Complete Payment Terms and every other mandatory header field without replacing existing valid selections."
+    "note": "Apply the required company configuration before testing."
    },
    {
     "step": "do_on_screen",
     "args": {
-     "goal": "With the mandatory Purchase Order header complete and no line items, try Submit PO and verify that submission is refused; record the application's actual no-lines validation message and remain on the unsubmitted Purchase Order."
+     "goal": "Open the custom PO form through Create PO from the existing proposal; verify Form Type is auto-filled and non-editable, verify Unit Name comes from the PR line item's location or offers only allowed units, select Legal Entity from its dependent dropdown, select Department and Nature of Expense, enter optional Sanction Note and Comments, and verify the previewed approval workflow matches these selections; stop on the completed form ready for Submit Proposal."
     },
-    "note": "Check the explicitly requested no-lines validation before adding lines."
+    "note": "The custom PO form has no dedicated domain step; check the actual fields and routing preview rather than substituting ordinary award or PO creation."
    },
    {
     "step": "expect_visible",
     "args": {
      "role": "button",
-     "name": "Submit PO",
-     "visible": true
+     "name": "Submit Proposal"
     },
-    "note": "Confirm the Purchase Order remains on its submission form after the refused no-lines attempt."
-   },
-   {
-    "step": "fill_record_lines",
-    "args": {
-     "count": 2,
-     "tab": "PO Line Item"
-    },
-    "note": "Create exactly two lines and fill every required cell, including off-screen delivery, accounting and tax dropdown columns, with valid values."
-   },
-   {
-    "step": "do_on_screen",
-    "args": {
-     "goal": "On both PO Line Items, review all required cells including Item Name, Item Description, Item Category, quantity, unit price, Delivery Date, Plant, Delivery Address, GL Account and Tax Code; select Tax Code by its displayed description. Inspect and exercise the form's quantity, unit-price and delivery-date constraints, recording the limits and actual invalid-value messages it exposes without assuming unspecified business limits, then restore both lines to complete valid values and review the completed mandatory header."
-    },
-    "note": "Cover the requested validation discovery and final review while leaving the PO ready for successful submission."
-   },
-   {
-    "step": "expect_table",
-    "args": {
-     "rows": 2
-    },
-    "note": "Verify that the reviewed PO Line Item grid contains exactly two data rows."
+    "note": "Assert the completed form exposes the requested submission action."
    },
    {
     "step": "click",
     "args": {
      "role": "button",
-     "name": "Submit PO"
+     "name": "Submit Proposal"
     },
-    "note": "Submit the completed Purchase Order."
-   },
-   {
-    "step": "expect_text",
-    "args": {
-     "text": "Submitted"
-    },
-    "note": "Assert successful submission before attempting release."
-   },
-   {
-    "step": "go_to",
-    "args": {
-     "screen": "path",
-     "path": "/purchase-orders"
-    },
-    "note": "Return to Purchase Orders as requested."
+    "note": "Submit the completed PO proposal for approval."
    },
    {
     "step": "do_on_screen",
     "args": {
-     "goal": "Open the submitted Purchase Order created in this run, verify its identity against this run's submission, and press Release; stop on that Purchase Order showing its resulting status."
+     "goal": "Complete any submission confirmation using the matching workflow previewed on the PO form, then verify the PO proposal was submitted and that the attached approval workflow matches that preview; stop on the submitted proposal showing its pending approval status."
     },
-    "note": "Release this run's PO, not an unrelated existing order, using the current screen's controls."
+    "note": "Check successful submission and workflow attachment, including any approval-flow confirmation."
    },
    {
     "step": "expect_text",
     "args": {
-     "text": "Released"
+     "text": "Approval in Progress"
     },
-    "note": "Assert the journey's expected final Purchase Order status."
+    "note": "Assert the submitted proposal is pending approval."
    }
   ]
  }

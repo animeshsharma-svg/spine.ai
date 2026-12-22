@@ -1,0 +1,174 @@
+{
+ "meta": {
+  "caseId": "IPA-SUB-004",
+  "title": "Submitting from an old browser tab after the state changed",
+  "group": "IPA-SUB",
+  "sheet": "in-principle-approval",
+  "compiledAt": "2026-11-18T13:13:09.584Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The fixed prepared RFQ does not reproduce the completed technical stage, specified DAB Hi-Media Make item, and both named non-quoting invitees.",
+   "unconfirmed label \"QA_Platform IPA 2-step\" (click) — not among the labels known from the app nor in the case"
+  ],
+  "warnings": [
+   "moved open_prepared to the front — every later step acts on that screen",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "coverage partial: unconfirmed label \"QA_Platform IPA 2-step\" (click) — not among the labels known from the app nor in the case",
+   "can only test part of this — no step for: The fixed prepared RFQ does not reproduce the completed technical stage, specified DAB Hi-Media Make item, and both named non-quoting invitees."
+  ],
+  "source": "llm",
+  "steps": 16,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "do_on_screen",
+   "click",
+   "click",
+   "click",
+   "do_on_screen",
+   "do_on_screen",
+   "click",
+   "click",
+   "click",
+   "do_on_screen",
+   "attempt",
+   "expect_message",
+   "do_on_screen",
+   "expect_table"
+  ],
+  "state": "closed_two_bids",
+  "screen": "master_qcs",
+  "ms": 0
+ },
+ "plan": {
+  "title": "IPA-SUB-004 — Reject stale-tab duplicate approval",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Open the prepared closed RFQ as its event owner."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "in_principle_approval_price_recovery",
+     "value": "On"
+    },
+    "note": "Enable the required feature before interacting with the prepared event."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open this event's Master QCS in a second browser tab, keeping the original tab loaded and unrefreshed; leave the second tab active for the first approval submission."
+    },
+    "note": "Keep a genuinely stale copy rather than reopening the event after submission."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "In-Principle Approval"
+    },
+    "note": "Raise the first approval in the active tab."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "QA_Platform IPA 2-step"
+    },
+    "note": "Select the workflow assigned to Rohan Mehta and Anita Rao."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Next"
+    },
+    "note": "Reach the submission page of the two-page pop-up."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Complete any required fields in the In-Principle Approval submission pop-up and submit once; stop when the screen confirms the approval was raised and is pending."
+    },
+    "note": "Establish the pending state that must invalidate the stale tab."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Switch back to the original Master QCS browser tab without refreshing or navigating it."
+    },
+    "note": "Retain the old page state for the duplicate-submission attempt."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "In-Principle Approval"
+    },
+    "note": "Open the submission flow from the stale control."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "QA_Platform IPA 2-step"
+    },
+    "note": "Use the same workflow for the attempted duplicate."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Next"
+    },
+    "note": "Reach the stale flow's final submission page."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Complete any required fields in the stale In-Principle Approval pop-up without submitting; leave its final Submit control ready."
+    },
+    "note": "Avoid an unrelated missing-field refusal."
+   },
+   {
+    "step": "attempt",
+    "args": {
+     "step": "click",
+     "args": {
+      "role": "button",
+      "name": "Submit",
+      "within": "dialog"
+     },
+     "expect": "refused",
+     "because": "In-principle approval is not allowed:"
+    },
+    "note": "Require positive evidence that the stale submission is refused."
+   },
+   {
+    "step": "expect_message",
+    "args": {
+     "kind": "error",
+     "text": "pending"
+    },
+    "note": "Verify that an already-pending approval is the reason, not another validation failure."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the buyer's Approvals list and isolate all In-Principle Approval records for this exact event, including any duplicate; stop with those records displayed in the list."
+    },
+    "note": "Independently inspect the saved approvals after the refused attempt."
+   },
+   {
+    "step": "expect_table",
+    "args": {
+     "rows": 1
+    },
+    "note": "Assert that exactly one approval exists and no second approval was created."
+   }
+  ]
+ }
+}

@@ -1,64 +1,140 @@
 {
  "meta": {
   "caseId": "SAN-006",
-  "title": "Buyer checks both quotes",
-  "sig": "3b5b59be32be",
+  "title": "Bulk upload eligibility",
+  "sig": "a12abd3cd100",
   "group": "SAN",
-  "sheet": "session-s-mxlss86eppv5",
-  "compiledAt": "2026-12-13T12:45:50.831Z",
+  "sheet": "session-s-mx5qj3vk1xlj",
+  "compiledAt": "2026-12-03T06:52:09.859Z",
   "tier": "fast",
-  "coverage": "full",
-  "gaps": [],
+  "coverage": "partial",
+  "gaps": [
+   "Prepare a valid product-upload workbook containing Yes, No and blank eligibility values, and verify the downloaded workbook and any spreadsheet error sheet at cell level."
+  ],
   "warnings": [
-   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
-   "open_event → open_prepared(responses) — the case starts from an awarded event, which the run's pick never finds among live events; the API builds it",
-   "open_event → open_prepared(responses) — the case starts from an awarded event, which the run's pick never finds among live events; the API builds it"
+   "starts from the PR one step at a time (Purchase Requisitions → Open → tick a PR → Purchase Items → Start New Project → the stages the tester picks); dropped 9 step(s) that would open a blank event or replace the PR's items",
+   "starts from the PR one step at a time (Purchase Requisitions → Open → tick a PR → Purchase Items → Start New Project → the stages the tester picks); dropped 9 step(s) that would open a blank event or replace the PR's items",
+   "can only test part of this — no step for: Prepare a valid product-upload workbook containing Yes, No and blank eligibility values, and verify the downloaded workbook and any spreadsheet error sheet at cell level."
   ],
   "source": "llm",
-  "steps": 4,
+  "steps": 16,
   "stepNames": [
-   "open_prepared",
-   "go_to",
-   "do_on_screen",
-   "expect_responses"
+   "open_purchase_requisitions",
+   "pr_tab",
+   "select_pr",
+   "purchase_items",
+   "choose_stages",
+   "expect_pr_items",
+   "require_setting",
+   "act_as",
+   "expect_options",
+   "act_as",
+   "act_as",
+   "act_as",
+   "act_as",
+   "expect_visible",
+   "expect_download",
+   "expect_visible"
   ],
   "ms": 0
  },
  "plan": {
-  "title": "SAN-006 — Buyer checks both RFQ quotes",
+  "title": "SAN-006 — Product Direct PO eligibility and bulk upload",
   "steps": [
    {
-    "step": "open_prepared",
-    "args": {
-     "screen": "responses"
-    },
-    "note": "the API builds the awarded event this case starts from"
+    "step": "open_purchase_requisitions"
    },
    {
-    "step": "go_to",
+    "step": "pr_tab",
     "args": {
-     "screen": "responses"
-    },
-    "note": "Open the buyer’s Responses view."
+     "tab": "Open"
+    }
    },
    {
-    "step": "do_on_screen",
-    "args": {
-     "goal": "In the buyer's RFQ Responses grid, verify both PR lines are shown and each line shows a quote of 100 from QA_Platform Vendor 1 and 90 from QA_Platform Vendor 2; stop on Responses with those values visible."
-    },
-    "note": "Check each line’s vendor quote, without confusing unit quotes with calculated totals."
+    "step": "select_pr"
    },
    {
-    "step": "expect_responses",
+    "step": "purchase_items"
+   },
+   {
+    "step": "choose_stages",
+    "args": {}
+   },
+   {
+    "step": "expect_pr_items"
+   },
+   {
+    "step": "require_setting",
     "args": {
-     "count": 2,
-     "vendors": [
-      "QA_Platform Vendor 1",
-      "QA_Platform Vendor 2"
-     ],
-     "stage": "rfq"
+     "phrase": "Allowed for Direct PO",
+     "value": "On"
     },
-    "note": "Assert the RFQ Responses view contains both submitted vendor response columns."
+    "note": "Establish the company configuration required by the case."
+   },
+   {
+    "step": "act_as",
+    "args": {
+     "who": "Product admin (GMMCO user who can add / edit products)"
+    },
+    "note": "Perform product changes as the specified authorized buyer-side user."
+   },
+   {
+    "step": "expect_options",
+    "args": {
+     "label": "Allowed for Direct PO",
+     "options": [
+      "Yes",
+      "No"
+     ]
+    },
+    "note": "Assert the eligibility dropdown offers both specified values."
+   },
+   {
+    "step": "act_as",
+    "args": {
+     "who": "Product approver (GMMCO)"
+    },
+    "note": "Review and approve using the designated approval role."
+   },
+   {
+    "step": "act_as",
+    "args": {
+     "who": "Product admin (GMMCO user who can add / edit products)"
+    },
+    "note": "Return to the product administrator for editing."
+   },
+   {
+    "step": "act_as",
+    "args": {
+     "who": "Product approver (GMMCO)"
+    },
+    "note": "Review the pending update as the product approver."
+   },
+   {
+    "step": "act_as",
+    "args": {
+     "who": "Product admin (GMMCO user who can add / edit products)"
+    },
+    "note": "Return to the administrator to test clearing and withdrawal."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "text": "Allowed for Direct PO"
+    },
+    "note": "Assert that the retained eligibility field is visible on product details."
+   },
+   {
+    "step": "expect_download",
+    "args": {},
+    "note": "Assert that the template download occurred; this does not verify workbook cells."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "text": "Allowed for Direct PO"
+    },
+    "note": "End with an assertion on the imported product's eligibility field."
    }
   ]
  }

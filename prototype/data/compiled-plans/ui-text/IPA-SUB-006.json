@@ -1,0 +1,142 @@
+{
+ "meta": {
+  "caseId": "IPA-SUB-006",
+  "title": "Submitting without Closing Remarks",
+  "group": "IPA-SUB",
+  "sheet": "in-principle-approval",
+  "compiledAt": "2026-11-18T12:01:25.682Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The prepared fixture does not reproduce the completed technical stage, exact named product and vendors, or both invited non-quoting vendors specified in Project A.",
+   "Confirm with product whether optional Closing Remarks is the intended requirement.",
+   "unconfirmed label \"QA_Platform IPA 2-step\" (click) — not among the labels known from the app nor in the case",
+   "unconfirmed label \"QA_Platform IPA 2-step\" (expect_text) — not among the labels known from the app nor in the case"
+  ],
+  "warnings": [
+   "moved open_prepared to the front — every later step acts on that screen",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "coverage partial: unconfirmed label \"QA_Platform IPA 2-step\" (click) — not among the labels known from the app nor in the case",
+   "coverage partial: unconfirmed label \"QA_Platform IPA 2-step\" (expect_text) — not among the labels known from the app nor in the case",
+   "can only test part of this — no step for: The prepared fixture does not reproduce the completed technical stage, exact named product and vendors, or both invited non-quoting vendors specified in Project A.; Confirm with product whether optional Closing Remarks is the intended requirement."
+  ],
+  "source": "llm",
+  "steps": 12,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "click",
+   "expect_visible",
+   "click",
+   "click",
+   "fill",
+   "expect_enabled",
+   "click",
+   "do_on_screen",
+   "ask_tester",
+   "expect_text"
+  ],
+  "state": "closed_two_bids",
+  "screen": "master_qcs",
+  "ms": 0
+ },
+ "plan": {
+  "title": "IPA submission without closing remarks",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Use the existing closed RFQ as the already signed-in event owner."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "in_principle_approval_price_recovery",
+     "value": "On"
+    },
+    "note": "Enable the required company feature before testing."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "In-Principle Approval"
+    },
+    "note": "Open the approval submission pop-up."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "text": "Select Approval Workflow",
+     "within": "dialog"
+    },
+    "note": "Confirm the workflow-selection page opened."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "QA_Platform IPA 2-step",
+     "within": "dialog"
+    },
+    "note": "Select the workflow representing Rohan Mehta followed by Anita Rao."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Next",
+     "within": "dialog"
+    },
+    "note": "Reach the second page containing Closing Remarks and Submit."
+   },
+   {
+    "step": "fill",
+    "args": {
+     "label": "Closing Remarks",
+     "value": "",
+     "within": "dialog"
+    },
+    "note": "Ensure the remark is genuinely empty, not whitespace."
+   },
+   {
+    "step": "expect_enabled",
+    "args": {
+     "control": "Submit"
+    },
+    "note": "Check that an empty remark does not disable submission."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Submit",
+     "within": "dialog"
+    },
+    "note": "Attempt to raise the approval without a note."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open this project's newly raised In-Principle Approval from its link or the Approvals list, verify that it was submitted under QA_Platform IPA 2-step and that its approval page contains no closing note, and stop on that approval page."
+    },
+    "note": "Inspect the saved approval rather than treating a dismissed pop-up as proof of submission."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Confirm with product whether optional Closing Remarks is intended."
+    },
+    "note": "Product intent cannot be established from the application's behavior."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "QA_Platform IPA 2-step"
+    },
+    "note": "Confirm the final approval page identifies the selected workflow."
+   }
+  ]
+ }
+}

@@ -1,0 +1,89 @@
+{
+ "meta": {
+  "caseId": "IPA-SUP-004",
+  "title": "Vendor who did not quote in RFQ 1 does not see RFQ 2",
+  "group": "IPA-SUP",
+  "sheet": "in-principle-approval",
+  "compiledAt": "2026-11-18T12:36:35.751Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [],
+  "warnings": [
+   "dropped expect_published — the API built this case's event; open_prepared opens its screen",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "dropped expect_published — the API built this case's event; open_prepared opens its screen",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "resolved: “Locate this project's RFQ 1 in ads's supplier portal and verify that the corresponding RFQ 2 is absent; no catalog step ” — switch_portal / vendor_open_event open the supplier portal as the invited QA vendor in a second browser",
+   "the model judged coverage none, but every gap it named is done by a step in this plan — read as partial",
+   "can only test part of this — a generic step relies on a label not yet confirmed from the app"
+  ],
+  "source": "llm",
+  "steps": 7,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "set_schedule",
+   "publish",
+   "switch_portal",
+   "ask_tester",
+   "expect_text"
+  ],
+  "state": "ipa_approved",
+  "screen": "rfq2_draft",
+  "ms": 0
+ },
+ "plan": {
+  "title": "IPA-SUP-004: Non-quoting vendor cannot see RFQ 2",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "rfq2_draft"
+    },
+    "note": "Open the RFQ 2 draft already created by the approved workflow."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "in_principle_approval_price_recovery",
+     "value": "On"
+    },
+    "note": "Ensure the required In-Principle Approval feature is enabled."
+   },
+   {
+    "step": "set_schedule",
+    "args": {
+     "minutes": 20
+    },
+    "note": "Commit RFQ 2's bidding window before publishing."
+   },
+   {
+    "step": "publish",
+    "args": {},
+    "note": "Establish the required published RFQ 2 state."
+   },
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "vendor",
+     "vendor": "ads"
+    },
+    "note": "Inspect the non-quoting vendor's own supplier session."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Locate this project's RFQ 1 in ads's portal, verify the corresponding RFQ 2 is absent, and leave RFQ 1's closed status visible."
+    },
+    "note": "Check the actual vendor-facing absence without substituting a buyer-side participant check."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Closed"
+    },
+    "note": "Check RFQ 1's closed status after assisted navigation; this alone does not prove RFQ 2 is hidden."
+   }
+  ]
+ }
+}

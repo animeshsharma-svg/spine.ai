@@ -1,0 +1,60 @@
+{
+ "meta": {
+  "caseId": "SBT-067",
+  "title": "Same rule on the control company",
+  "sig": "799f75f8de0e",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T09:05:07.736Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Access PROCOL DEMO: no control-company QA tenant ID is provided.",
+   "Reproduce the five specified vendor quotes on Item A, 10 Nos, with bidding and evaluation ended and awarding not started; the fixed prepared event has only one vendor.",
+   "Verify that awarding a tied rank-2 vendor triggers the same approval rule; the rule configuration and its observable approval outcome are not specified."
+  ],
+  "warnings": [
+   "can only test part of this — no step for: Access PROCOL DEMO: no control-company QA tenant ID is provided.; Reproduce the five specified vendor quotes on Item A, 10 Nos, with bidding and evaluation ended and awarding not started; the fixed prepared event has only one vendor.; Verify that awarding a tied rank-2 vendor triggers the same approval rule; the rule configuration and its observable approval outcome are not specified."
+  ],
+  "source": "llm",
+  "steps": 4,
+  "stepNames": [
+   "open_prepared",
+   "open_master_qcs",
+   "ask_tester",
+   "expect_awarded"
+  ],
+  "state": "closed",
+  "screen": "summary",
+  "ms": 0
+ },
+ "plan": {
+  "title": "SBT-067: Control-company tie approval rule",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "summary"
+    },
+    "note": "Open the required prepared event without creating or modifying its fixed bidding state."
+   },
+   {
+    "step": "open_master_qcs",
+    "args": {},
+    "note": "Expose the available comparison grid; this alone does not test tie ranking or the approval rule."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Repeat the test on PROCOL DEMO with the specified five quotes and the same approval rule, verify the tied vendor is rank 2, and award that vendor to confirm the rule triggers."
+    },
+    "note": "Request the missing control-company scenario and rule verification rather than awarding an unrelated single bidder."
+   },
+   {
+    "step": "expect_awarded",
+    "args": {},
+    "note": "After the tester-assisted scenario, verify that the award proposal was submitted; this assertion does not establish that the approval rule triggered."
+   }
+  ]
+ }
+}

@@ -1,0 +1,77 @@
+{
+ "meta": {
+  "caseId": "SBT-033",
+  "title": "End the reopened bidding again with the old draft still there",
+  "sig": "f4df30aacaf8",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T06:26:55.101Z",
+  "tier": "fast",
+  "coverage": "none",
+  "gaps": [
+   "The prepared event lacks Demo1, Demo2, Demo3, Demo4 and Demo6 with the five specified quotes, so the expected Rank and Overall Ranking sequences cannot be tested.",
+   "The prepared state is fixed and cannot execute the required reopen, Demo2 revision to ₹990, End Submission Time and End Evaluation Time sequence.",
+   "An award draft surviving those transitions is unavailable, so whether its vendor choice is refreshed or flagged cannot be verified."
+  ],
+  "warnings": [
+   "cannot test this case yet — no step can observe: The prepared event lacks Demo1, Demo2, Demo3, Demo4 and Demo6 with the five specified quotes, so the expected Rank and Overall Ranking sequences cannot be tested.; The prepared state is fixed and cannot execute the required reopen, Demo2 revision to ₹990, End Submission Time and End Evaluation Time sequence.; An award draft surviving those transitions is unavailable, so whether its vendor choice is refreshed or flagged cannot be verified."
+  ],
+  "source": "llm",
+  "steps": 6,
+  "stepNames": [
+   "open_prepared",
+   "open_master_qcs",
+   "start_awarding",
+   "expect_navigated",
+   "capture_screen",
+   "expect_visible"
+  ],
+  "state": "closed",
+  "screen": "summary",
+  "ms": 0
+ },
+ "plan": {
+  "title": "SBT-033 Reclosed bidding with an old award draft",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "summary"
+    },
+    "note": "Open the required prepared event without replacing its fixed setup."
+   },
+   {
+    "step": "open_master_qcs",
+    "args": {},
+    "note": "Reach the available comparison grid; this does not establish the requested five-vendor rankings."
+   },
+   {
+    "step": "start_awarding",
+    "args": {},
+    "note": "Execute the case's initial awarding action on the available closed event."
+   },
+   {
+    "step": "expect_navigated",
+    "args": {
+     "path": "/awarding/"
+    },
+    "note": "Verify that Start Awarding opens the awarding screen."
+   },
+   {
+    "step": "capture_screen",
+    "args": {
+     "label": "awarding-before-unavailable-reopening"
+    },
+    "note": "Record the available awarding screen, not evidence of draft refresh after reopening."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "role": "button",
+     "name": "Create Proposal"
+    },
+    "note": "Confirm the awarding screen offers its known proposal control; the requested post-reclosure behavior remains untested."
+   }
+  ]
+ }
+}

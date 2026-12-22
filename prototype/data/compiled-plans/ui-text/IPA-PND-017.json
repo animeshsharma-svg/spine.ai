@@ -1,0 +1,136 @@
+{
+ "meta": {
+  "caseId": "IPA-PND-017",
+  "title": "Changes after raising do not change what approvers see",
+  "group": "IPA-PND",
+  "sheet": "in-principle-approval",
+  "compiledAt": "2026-11-18T13:06:33.366Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [
+   "moved open_prepared to the front — every later step acts on that screen",
+   "moved open_prepared to the front — every later step acts on that screen"
+  ],
+  "source": "llm",
+  "steps": 13,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "go_to",
+   "expect_api_value",
+   "expect_text",
+   "expect_api_value",
+   "do_on_screen",
+   "go_to",
+   "do_on_screen",
+   "act_as",
+   "go_to",
+   "do_on_screen",
+   "expect_text"
+  ],
+  "state": "ipa_pending",
+  "screen": "technical",
+  "ms": 0
+ },
+ "plan": {
+  "title": "IPA pending approval preserves its snapshot",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "technical"
+    },
+    "note": "Open the prepared event with its existing pending approval."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "in_principle_approval_price_recovery",
+     "value": "On"
+    },
+    "note": "Enable the required IPA feature."
+   },
+   {
+    "step": "go_to",
+    "args": {
+     "screen": "path",
+     "path": "{ipaApprovalPath}"
+    },
+    "note": "Read the already-raised approval request."
+   },
+   {
+    "step": "expect_api_value",
+    "args": {
+     "key": "ipaRequestStatus"
+    },
+    "note": "Confirm the request is still pending."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "₹5,520"
+    },
+    "note": "Check the original approval value."
+   },
+   {
+    "step": "expect_api_value",
+    "args": {
+     "key": "ipaL1Vendor"
+    },
+    "note": "Check the prepared vendor representing asd."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On this approval page, record the approval values and vendor-rank associations, confirming the prepared vendor representing asd is L1 and the vendor representing demo123 is L2; stop on the approval page."
+    },
+    "note": "Capture the vendor associations rather than merely checking that rank labels exist."
+   },
+   {
+    "step": "go_to",
+    "args": {
+     "screen": "stage",
+     "stage": "rfp"
+    },
+    "note": "Return to the event as its owner."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "As the event owner, change a technical score if permitted, otherwise another editable event value represented in the recorded approval snapshot, save it and verify the event shows the changed value; do not alter or replace the pending approval request."
+    },
+    "note": "Require a real saved change relevant to the snapshot; an unsuccessful edit alone cannot prove immutability."
+   },
+   {
+    "step": "act_as",
+    "args": {
+     "who": "Rohan Mehta"
+    },
+    "note": "Inspect the request in the pending approver's own session."
+   },
+   {
+    "step": "go_to",
+    "args": {
+     "screen": "path",
+     "path": "{ipaApprovalPath}"
+    },
+    "note": "Reopen the same approval request after the event change."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Compare this approval page with the recorded pre-change snapshot and verify its values remain unchanged, including the original value of the edited field and the prepared vendors representing asd at L1 and demo123 at L2; stop on this approval page."
+    },
+    "note": "Check snapshot preservation and both vendor-rank associations as Rohan."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "₹5,520"
+    },
+    "note": "Assert Rohan still sees the approval value from when the request was raised."
+   }
+  ]
+ }
+}

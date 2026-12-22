@@ -1,0 +1,129 @@
+{
+ "meta": {
+  "caseId": "CAO-003",
+  "title": "Two orders cannot consume more than the PR line open quantity",
+  "sig": "cfd019a6bfba",
+  "group": "CAO",
+  "sheet": "contracts-and-ordering-from-a-contract-v1",
+  "compiledAt": "2026-12-01T13:00:34.511Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The prepared RFQ does not establish the specified assigned PR line with 10 open units or the contract active on 18 August 2026 with variant Standard, unit Each, remaining quantity 20 and price 90.",
+   "Synchronize the two buyer sessions' PO submissions to exercise concurrent consumption of the same PR line."
+  ],
+  "warnings": [
+   "can only test part of this — no step for: The prepared RFQ does not establish the specified assigned PR line with 10 open units or the contract active on 18 August 2026 with variant Standard, unit Each, remaining quantity 20 and price 90.; Synchronize the two buyer sessions' PO submissions to exercise concurrent consumption of the same PR line."
+  ],
+  "source": "llm",
+  "steps": 13,
+  "stepNames": [
+   "open_prepared",
+   "open_purchase_requisitions",
+   "pr_tab",
+   "do_on_screen",
+   "act_as",
+   "open_purchase_requisitions",
+   "pr_tab",
+   "do_on_screen",
+   "ask_tester",
+   "do_on_screen",
+   "act_as",
+   "do_on_screen",
+   "expect_screen_clean"
+  ],
+  "state": "pr_rfq",
+  "screen": "summary",
+  "ms": 0
+ },
+ "plan": {
+  "title": "Concurrent contract POs respect PR open quantity",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "summary"
+    },
+    "note": "Open the mandatory prepared entry point; this RFQ is not evidence of the contract-order scenario."
+   },
+   {
+    "step": "open_purchase_requisitions",
+    "args": {},
+    "note": "Navigate to the actual subject's starting screen."
+   },
+   {
+    "step": "pr_tab",
+    "args": {
+     "tab": "Open"
+    },
+    "note": "Locate an open requisition rather than creating another sourcing event."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Locate the test product PR line assigned to the event owner and verify its open quantity is 10; record its PR and line identifiers. Verify contract QA_Platform Vendor 1 1790820862139 is Active on 18 August 2026, matches Product Variant Standard and unit Each, has remaining quantity 20 and Contract Price 90; stop if these prerequisites cannot be established. Select the PR line, use Purchase via contract, select that contract and enter quantity 6; stop with the order ready to raise without submitting."
+    },
+    "note": "Prepare the owner's request using the contract flow, without substituting the prepared RFQ or assuming its prerequisites."
+   },
+   {
+    "step": "act_as",
+    "args": {
+     "who": "second test buyer"
+    },
+    "note": "Keep the owner's pending request intact while opening the second buyer's separate session."
+   },
+   {
+    "step": "open_purchase_requisitions",
+    "args": {},
+    "note": "Reach requisitions as the second buyer."
+   },
+   {
+    "step": "pr_tab",
+    "args": {
+     "tab": "Open"
+    },
+    "note": "Find the same open PR."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the exact PR and line recorded in the owner's session, select Purchase via contract and contract QA_Platform Vendor 1 1790820862139, and enter quantity 6 at Contract Price 90 per Each; stop with the second order ready to raise without submitting."
+    },
+    "note": "Ensure both pending requests target the identical PR line and contract."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Submit the two pending contract orders concurrently from the two ready buyer sessions."
+    },
+    "note": "Sequential catalog actions cannot establish the requested concurrent submission."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Inspect the second buyer's submission outcome and record any created PO identifier and its quantity, or the refusal or quantity restriction shown; verify that any refusal or restriction concerns the PR line's available quantity rather than an unrelated error."
+    },
+    "note": "Capture the second request's actual outcome, not merely whether a success screen appeared."
+   },
+   {
+    "step": "act_as",
+    "args": {
+     "who": "buyer"
+    },
+    "note": "Return to the owner's original session to reconcile both outcomes."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Inspect the owner's submission outcome and the resulting POs linked to the recorded PR line. Verify one order consumes 6 units and the other request for 6 is refused or limited to at most 4, the two orders together consume no more than 10, and the PR balance equals 10 minus their actual combined ordered quantity; a sole successful order of 6 must leave 4 open units."
+    },
+    "note": "Assert the cross-order quantity invariant and resulting PR balance directly from the relevant records."
+   },
+   {
+    "step": "expect_screen_clean",
+    "args": {},
+    "note": "Check the final reconciliation screen for rendering errors; this supplementary check does not replace the quantity assertions."
+   }
+  ]
+ }
+}

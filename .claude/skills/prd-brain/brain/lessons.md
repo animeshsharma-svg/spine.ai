@@ -101,3 +101,21 @@ Why: a case ran the snapshot `--reset`, which would wipe every snapshot on share
 
 **L-30 · When the PRD offers the same check through something the tester can change on screen and something only a developer can change, use the tester's one (the PRD's named login tells you which).**
 Why: cases renamed the vendor (developer-only) where the tester renames a cost center. Seen in: PRD 3 (brain 5). Added 12 Dec, Aanya.
+
+## Permission features (18 Dec 2026, from the execution side)
+
+**L-31 · For a permission feature, every role gets at least one allowed and one blocked case, each checked on the screen AND through the API, and every blocked case also checks that nothing was saved.**
+Why: a hidden button is not a block and a shown one is not permission; refusals were counted without reading the record. Seen in: sourcing roles run (306 cases, Dec). Added 18 Dec, Animesh.
+
+**L-32 · Write one case per permission on its own (only that permission held) plus one for a sibling permission of the same group that must stay blocked.**
+Why: role-level cases hid which permission actually opened an action. Seen in: sourcing roles V2 test plan. Added 18 Dec, Animesh.
+
+**L-33 · A permission never replaces another rule: write cases where the user HOLDS the permission and must still be blocked (not visible, not the owner, someone else's draft, not assigned).**
+Why: a permission check can be added in place of a visibility or ownership check by mistake. Seen in: sourcing roles V2 test plan. Added 18 Dec, Animesh.
+
+**L-34 · For every blocked action, try each other way in: the API directly, the mobile app, an Excel upload, and another record's id.**
+Why: a block on one path left the same action open on another. Seen in: sourcing roles V2 test plan. Added 18 Dec, Animesh.
+
+**L-35 · The expected result of a permission case comes from the requirement or the client's matrix, never from what a role holds today; a difference is an open question.**
+Why: roles on the test company drifted from the client's matrix. Seen in: sourcing roles run. Added 18 Dec, Animesh.
+

@@ -1,0 +1,64 @@
+{
+ "meta": {
+  "caseId": "SBT-018",
+  "title": "Start Awarding during evaluation time keeps L2, L2",
+  "sig": "803fbed7c4e7",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T06:11:43.903Z",
+  "tier": "fast",
+  "coverage": "none",
+  "gaps": [
+   "The fixed prepared event does not provide DLF Hospitality, Item A with unit Nos, or Demo1, Demo2, Demo3, Demo4 and Demo6 with the five specified bids.",
+   "End Submission Time and its confirmation cannot be exercised because the prepared event is already closed and its state is fixed.",
+   "The prepared state does not establish an active 10-minute evaluation window, so awarding availability specifically during evaluation cannot be verified.",
+   "Cannot verify both Rank and Overall Ranking preserve L2, L2, L3, L3, L4 during evaluation and automatically become L1, L1, L2, L2, L3 afterward without another click on this one-vendor prepared event."
+  ],
+  "warnings": [
+   "cannot test this case yet — no step can observe: The fixed prepared event does not provide DLF Hospitality, Item A with unit Nos, or Demo1, Demo2, Demo3, Demo4 and Demo6 with the five specified bids.; End Submission Time and its confirmation cannot be exercised because the prepared event is already closed and its state is fixed.; The prepared state does not establish an active 10-minute evaluation window, so awarding availability specifically during evaluation cannot be verified.; Cannot verify both Rank and Overall Ranking preserve L2, L2, L3, L3, L4 during evaluation and automatically become L1, L1, L2, L2, L3 afterward without another click on this one-vendor prepared event."
+  ],
+  "source": "llm",
+  "steps": 4,
+  "stepNames": [
+   "open_prepared",
+   "do_on_screen",
+   "open_master_qcs",
+   "expect_qcs_cell"
+  ],
+  "state": "closed",
+  "screen": "master_qcs",
+  "ms": 0
+ },
+ "plan": {
+  "title": "SBT-018 — Evaluation-time tie ranks during awarding",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Open the required prepared closed RFQ; it does not reproduce the five-vendor evaluation scenario."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Try Start Awarding on the prepared closed RFQ; verify that the awarding screen opens or that the app visibly explains why starting is blocked."
+    },
+    "note": "Inspect the allowed-or-explained outcome without assuming awarding must succeed; this is not an evaluation-time check."
+   },
+   {
+    "step": "open_master_qcs",
+    "args": {},
+    "note": "Return to the available comparison grid after checking awarding availability."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank",
+     "vendor": 1
+    },
+    "note": "Assert the available vendor's Rank cell is populated, without treating it as evidence of tied ranks or their timed transition."
+   }
+  ]
+ }
+}

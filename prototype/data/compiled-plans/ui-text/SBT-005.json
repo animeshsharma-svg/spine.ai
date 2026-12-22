@@ -1,0 +1,100 @@
+{
+ "meta": {
+  "caseId": "SBT-005",
+  "title": "The control company keeps the old ranking and event behavior",
+  "sig": "f2d62f0f1717",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T05:42:13.156Z",
+  "tier": "fast",
+  "coverage": "none",
+  "gaps": [
+   "Verify legacy ranking for tied best bids: the fixed prepared auction has only one vendor and one bid.",
+   "End bidding and inspect Start Awarding: the prepared event remains live and closing it is unavailable.",
+   "Compare control-company ranks with the DLF result: no DLF result or comparison fixture is supplied.",
+   "Verify unchanged alternate-bidding leaderboard and project or event-group list behavior: the required fixtures and baseline are unavailable.",
+   "Verify unchanged traffic-light colours, savings and bid-history ranks: the prepared state does not supply the required configuration, history or baseline.",
+   "Prove event-list and auction-extension behavior is unchanged rather than merely functional: no prior-behavior baseline is supplied."
+  ],
+  "warnings": [
+   "dropped open_events_list — the API built this case's event; open_prepared opens its screen",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "dropped open_events_list — the API built this case's event; open_prepared opens its screen",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "cannot test this case yet — no step can observe: Verify legacy ranking for tied best bids: the fixed prepared auction has only one vendor and one bid.; End bidding and inspect Start Awarding: the prepared event remains live and closing it is unavailable.; Compare control-company ranks with the DLF result: no DLF result or comparison fixture is supplied.; Verify unchanged alternate-bidding leaderboard and project or event-group list behavior: the required fixtures and baseline are unavailable.; Verify unchanged traffic-light colours, savings and bid-history ranks: the prepared state does not supply the required configuration, history or baseline.; Prove event-list and auction-extension behavior is unchanged rather than merely functional: no prior-behavior baseline is supplied."
+  ],
+  "source": "llm",
+  "steps": 7,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "expect_qcs_vendors",
+   "expect_qcs_cell",
+   "expect_responses",
+   "extend_time",
+   "expect_events_list"
+  ],
+  "state": "bid",
+  "screen": "master_qcs",
+  "ms": 0
+ },
+ "plan": {
+  "title": "SBT-005 Control-company legacy ranking regression",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Open the supplied auction directly without creating or searching for another event."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "use_stage_based_tie_ranking",
+     "value": "Off"
+    },
+    "note": "Establish the required control configuration before inspecting the prepared event."
+   },
+   {
+    "step": "expect_qcs_vendors",
+    "args": {
+     "count": 1,
+     "realNames": true
+    },
+    "note": "Check the vendor column available in this fixture; this does not exercise ties."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank"
+    },
+    "note": "Check that the available bid has a displayed rank, without claiming legacy tie-ranking correctness."
+   },
+   {
+    "step": "expect_responses",
+    "args": {
+     "count": 1,
+     "direct": 1,
+     "stage": "auction"
+    },
+    "note": "Check the buyer's quotes view for the single submitted bid."
+   },
+   {
+    "step": "extend_time",
+    "args": {
+     "which": "submission",
+     "option": "preset",
+     "preset": "15 minutes",
+     "expect": "saved"
+    },
+    "note": "Exercise auction extension and verify the end-time change; historical equivalence remains untested."
+   },
+   {
+    "step": "expect_events_list",
+    "args": {},
+    "note": "Verify the list renders without error, not that all its behavior matches a prior baseline."
+   }
+  ]
+ }
+}

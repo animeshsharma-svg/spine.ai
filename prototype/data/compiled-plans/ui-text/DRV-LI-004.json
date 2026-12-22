@@ -1,82 +1,136 @@
 {
  "meta": {
   "caseId": "DRV-LI-004",
-  "title": "Delete line item with trailing space in title works and returns to PR pool",
+  "title": "Add PO and Close rejects an incomplete product, quantity or UOM",
   "group": "DRV-LI",
-  "sheet": "derived-buyer-can-delete-a-line-item-from-an-eve",
-  "compiledAt": "2026-11-13T13:37:59.762Z",
+  "sheet": "derived-the-event-must-validate-line-item-produc",
+  "compiledAt": "2026-11-24T13:25:23.213Z",
   "tier": "fast",
-  "coverage": "partial",
-  "gaps": [
-   "The catalog has no dedicated assertion that the deleted live-event line item was removed from the RFQ's Overview line-item table beyond the on-screen deletion flow itself.",
-   "The exact PR pool table structure and column labels are not confirmed by the catalog, so the trimmed title and quantity check may be unobservable if the table uses different labels."
-  ],
-  "warnings": [
-   "moved open_prepared to the front — every later step acts on that screen",
-   "moved open_prepared to the front — every later step acts on that screen",
-   "can only test part of this — no step for: The catalog has no dedicated assertion that the deleted live-event line item was removed from the RFQ's Overview line-item table beyond the on-screen deletion flow itself.; The exact PR pool table structure and column labels are not confirmed by the catalog, so the trimmed title and quantity check may be unobservable if the table uses different labels."
-  ],
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [],
   "source": "llm",
-  "steps": 6,
+  "steps": 12,
   "stepNames": [
-   "open_prepared",
-   "require_setting",
+   "open_event",
    "do_on_screen",
-   "expect_toast",
-   "open_purchase_requisitions",
-   "expect_table"
+   "do_on_screen",
+   "attempt",
+   "do_on_screen",
+   "attempt",
+   "do_on_screen",
+   "attempt",
+   "do_on_screen",
+   "attempt",
+   "do_on_screen",
+   "expect_text"
   ],
-  "state": "live",
-  "screen": "overview",
-  "ms": 12090
+  "ms": 0
  },
  "plan": {
-  "title": "Delete trailing-space line item and return quantity to PR pool",
+  "title": "DRV-LI-004 — Reject incomplete line items before PO closure",
   "steps": [
    {
-    "step": "open_prepared",
-    "args": {
-     "screen": "overview"
-    },
-    "note": "Open the prepared live RFQ directly on its Overview tab."
-   },
-   {
-    "step": "require_setting",
-    "args": {
-     "key": "pr_deletion_enabled",
-     "value": "On"
-    },
-    "note": "Enable the required PR deletion behavior before accessing the prepared event."
+    "step": "open_event",
+    "args": {},
+    "note": "Open an existing QA sourcing event rather than create a replacement."
    },
    {
     "step": "do_on_screen",
     "args": {
-     "goal": "On the live RFQ Overview tab, delete the line item titled \"QA_Platform Item A \" using the normal buyer deletion flow; stop when the deletion completes and the screen shows the deletion result."
+     "goal": "Verify this is an open QA sourcing event with an associated purchase requisition and purchase order and line item 0010, and that this buyer has Add PO and Close permission; record its current PO associations, event status, and saved line-item values, then open line item 0010 details."
     },
-    "note": "No catalog domain step performs deletion of a live RFQ line item, so execute the buyer-side flow directly on the Overview screen."
+    "note": "Establish the required starting state and baselines; do not proceed on an unrelated event."
    },
    {
-    "step": "expect_toast",
+    "step": "do_on_screen",
     "args": {
-     "kind": "success",
-     "text": "Line item deleted successfully"
+     "goal": "In line item 0010 details, clear the product, set quantity to 10 and UOM to EA, and leave the editor open without saving."
     },
-    "note": "Verify the required deletion success toast."
+    "note": "Isolate the missing-product combination."
    },
    {
-    "step": "open_purchase_requisitions",
-    "args": {},
-    "note": "Navigate to the Purchase Requisitions area to inspect the returned PR item."
-   },
-   {
-    "step": "expect_table",
+    "step": "attempt",
     "args": {
-     "row": "QA_Platform Item A",
-     "cells": {
-      "Quantity": "10"
-     }
+     "step": "click",
+     "args": {
+      "role": "button",
+      "name": "Save"
+     },
+     "expect": "refused"
     },
-    "note": "Verify the returned item is shown with its trailing space trimmed and quantity 10 available."
+    "note": "Assert that saving the incomplete product is refused."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Verify a clear validation message identifies the missing product and that the incomplete line item was not saved; reopen line item 0010 details, set product to QA Test Product and UOM to EA, and clear quantity without saving."
+    },
+    "note": "Check the first refusal and independently prepare the missing-quantity combination."
+   },
+   {
+    "step": "attempt",
+    "args": {
+     "step": "click",
+     "args": {
+      "role": "button",
+      "name": "Save"
+     },
+     "expect": "refused"
+    },
+    "note": "Assert that saving the empty quantity is refused."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Verify a clear validation message identifies the missing quantity and that the incomplete line item was not saved; reopen line item 0010 details, set product to QA Test Product and quantity to 10, and clear UOM without saving."
+    },
+    "note": "Check the second refusal and independently prepare the missing-UOM combination."
+   },
+   {
+    "step": "attempt",
+    "args": {
+     "step": "click",
+     "args": {
+      "role": "button",
+      "name": "Save"
+     },
+     "expect": "refused"
+    },
+    "note": "Assert that saving the empty UOM is refused."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Verify a clear validation message identifies the missing UOM and that the incomplete line item was not saved; retain the incomplete-UOM combination and expose the Add PO and Close control without repairing or saving the line."
+    },
+    "note": "Ensure the final action is tested against the incomplete data, not silently repaired values."
+   },
+   {
+    "step": "attempt",
+    "args": {
+     "step": "click",
+     "args": {
+      "role": "button",
+      "name": "Add PO and Close"
+     },
+     "expect": "refused"
+    },
+    "note": "Assert that incomplete line-item data blocks PO association and closure."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Verify the Add PO and Close refusal clearly identifies incomplete line-item data, then re-read persisted event details to prove no attempted incomplete combination was saved, no PO association was added or changed from the baseline, and the event remains open; finish with line item 0010 visible."
+    },
+    "note": "Check persistence and business consequences, distinguishing existing PO associations from the blocked operation."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "0010"
+    },
+    "note": "Confirm the final inspection remains on the required line item."
    }
   ]
  }

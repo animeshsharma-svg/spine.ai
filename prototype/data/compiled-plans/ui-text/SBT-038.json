@@ -1,0 +1,63 @@
+{
+ "meta": {
+  "caseId": "SBT-038",
+  "title": "Counter offer accepted that creates a three-way tie at the top",
+  "sig": "50f0dde287e5",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T06:57:16.175Z",
+  "tier": "fast",
+  "coverage": "none",
+  "gaps": [
+   "The required DLF Hospitality fixture with Demo1, Demo2, Demo3, Demo4 and Demo6 bidding ₹1,000, ₹1,000, ₹1,100, ₹1,100 and ₹1,300 respectively is unavailable in the fixed one-vendor prepared state.",
+   "Sending Demo3 a ₹1,000 counter offer and accepting it as Demo3 cannot be exercised on this fixture.",
+   "The prepared state does not establish the specified active 10-minute evaluation window.",
+   "Cannot verify evaluation ranks L2/L2/L2/L3/L4 or the transition to L1/L1/L1/L2/L3 in Rank and Overall Ranking after ending evaluation and starting awarding without the required five-vendor fixture."
+  ],
+  "warnings": [
+   "cannot test this case yet — no step can observe: The required DLF Hospitality fixture with Demo1, Demo2, Demo3, Demo4 and Demo6 bidding ₹1,000, ₹1,000, ₹1,100, ₹1,100 and ₹1,300 respectively is unavailable in the fixed one-vendor prepared state.; Sending Demo3 a ₹1,000 counter offer and accepting it as Demo3 cannot be exercised on this fixture.; The prepared state does not establish the specified active 10-minute evaluation window.; Cannot verify evaluation ranks L2/L2/L2/L3/L4 or the transition to L1/L1/L1/L2/L3 in Rank and Overall Ranking after ending evaluation and starting awarding without the required five-vendor fixture."
+  ],
+  "source": "llm",
+  "steps": 4,
+  "stepNames": [
+   "open_prepared",
+   "open_master_qcs",
+   "expect_qcs_cell",
+   "expect_qcs_cell"
+  ],
+  "state": "closed",
+  "screen": "responses",
+  "ms": 0
+ },
+ "plan": {
+  "title": "SBT-038: Counter-offer three-way tie rankings",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "responses"
+    },
+    "note": "Open the required prepared RFQ; its single bid cannot establish the requested three-way tie."
+   },
+   {
+    "step": "open_master_qcs",
+    "args": {},
+    "note": "Reach the comparison screen named in the case and assert its grid renders."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank"
+    },
+    "note": "Check that the available vendor has a populated Rank cell, without claiming this verifies tie ranking."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Overall Ranking"
+    },
+    "note": "Inspect the requested overall-ranking row for the available vendor; no five-vendor expected ranking can be asserted on this fixture."
+   }
+  ]
+ }
+}

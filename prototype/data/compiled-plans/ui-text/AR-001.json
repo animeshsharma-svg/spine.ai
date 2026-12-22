@@ -1,0 +1,99 @@
+{
+ "meta": {
+  "caseId": "AR-001",
+  "title": "Pressing Submit again shows no error",
+  "sig": "bfc415e3ce2c",
+  "group": "AR",
+  "sheet": "approval-requests-v1",
+  "compiledAt": "2026-12-01T11:55:06.525Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The fixed prepared proposal has one line item, not the specified two-product allocation of 10 pieces and 6 boxes totaling 1,800 to QA_Platform Vendor 1 1790820862139.",
+   "The prepared state does not guarantee the named event's baseline proposal and matching dedicated-team workflow.",
+   "Assert that exactly one submission request and one backend decision occur; expect_request cannot count requests or decisions."
+  ],
+  "warnings": [
+   "moved open_prepared to the front — every later step acts on that screen",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "can only test part of this — no step for: The fixed prepared proposal has one line item, not the specified two-product allocation of 10 pieces and 6 boxes totaling 1,800 to QA_Platform Vendor 1 1790820862139.; The prepared state does not guarantee the named event's baseline proposal and matching dedicated-team workflow.; Assert that exactly one submission request and one backend decision occur; expect_request cannot count requests or decisions."
+  ],
+  "source": "llm",
+  "steps": 8,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "require_setting",
+   "open_prepared",
+   "expect_visible",
+   "do_on_screen",
+   "expect_navigated",
+   "expect_no_error"
+  ],
+  "state": "proposal",
+  "screen": "summary",
+  "ms": 0
+ },
+ "plan": {
+  "title": "AR-001 Repeated proposal submission",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "summary"
+    },
+    "note": "Start on the fixed prepared event without rebuilding it."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "lock_vendors_addition_in_event_creation",
+     "value": "Off"
+    },
+    "note": "Apply the case's required company setting."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "default_event_type",
+     "value": "rfq"
+    },
+    "note": "Apply the required default event type."
+   },
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "proposal"
+    },
+    "note": "Open the prepared draft award proposal."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "role": "button",
+     "name": "Submit Proposal"
+    },
+    "note": "Verify that the draft exposes the submission control."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On the draft proposal, press Submit Proposal and attempt a second press while the first submission is still processing; verify that the second press is ignored or the control is disabled, and observe only one visible submission outcome with no error. Stop on the resulting proposal screen; if processing finishes before the second attempt, report the in-flight repeat as not tested."
+    },
+    "note": "Exercise the processing-time repeat rather than submitting again after completion."
+   },
+   {
+    "step": "expect_navigated",
+    "args": {
+     "screen": "proposal"
+    },
+    "note": "Confirm the submission result remains on a ready proposal screen."
+   },
+   {
+    "step": "expect_no_error",
+    "args": {},
+    "note": "Assert the repeated submission attempt produced no application error."
+   }
+  ]
+ }
+}

@@ -267,6 +267,7 @@
           .join("")}${full.checks ? `<li>Checks: ${esc(full.checks.slice(0, 30).join(", "))}${full.checks.length > 30 ? " …" : ""}</li>` : ""}</ul>`
       : `<div class="ag-said">Loading runs…</div>`;
     return `<div class="ag-detail" data-stop>
+      ${i.need ? `<div class="ag-said"><b>Root cause:</b> ${esc(i.need)}</div>` : ""}
       <div class="ag-said">${esc(i.sample)}</div>
       <div class="ag-meta">${i.placedBy.startsWith("you") ? `You placed it here${i.placedBy === "you" ? "" : " (same words)"}.` : `Why it's here: ${esc(i.placedBy)}.`}</div>
       ${answerBlock(i, "Whose problem is it?")}
@@ -309,6 +310,7 @@
           (i) => `<div class="ag-card">
         ${pills(i)}
         <h3>${esc(i.title)}</h3>
+        ${i.need ? `<div class="ag-said"><b>Root cause:</b> ${esc(i.need)}</div>` : ""}
         <div class="ag-said">${esc(i.sample)}</div>
         ${issueMeta(i)}
         ${answerBlock(i, i.alike > 1 ? `${i.alike} issues fail with these words. Whose problem is it?` : `This failed ${i.runs} runs. Whose problem is it?`)}

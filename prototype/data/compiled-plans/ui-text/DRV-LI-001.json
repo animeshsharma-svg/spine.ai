@@ -1,131 +1,66 @@
 {
  "meta": {
   "caseId": "DRV-LI-001",
-  "title": "Buyer deletes a line item from a live RFQ with multiple active items",
+  "title": "Add PO and Close accepts valid line item 0010",
   "group": "DRV-LI",
-  "sheet": "derived-buyer-can-delete-a-line-item-from-an-eve",
-  "compiledAt": "2026-11-13T13:37:50.976Z",
+  "sheet": "derived-the-event-must-validate-line-item-produc",
+  "compiledAt": "2026-11-24T13:24:45.100Z",
   "tier": "fast",
-  "coverage": "partial",
-  "gaps": [
-   "Guaranteeing that the selected live RFQ starts with exactly the two named active line items, quantities 10 and 5, and no award proposal.",
-   "A dedicated assertion that the deleted item is returned to the linked Open PR with its original quantity available for reuse; the generic PR table can only check visible row and cell values.",
-   "unconfirmed label \"QA_Platform Item A\" in an absence check (expect_text) — a name the product does not use is always absent, so this proves nothing until the label is confirmed"
-  ],
-  "warnings": [
-   "added open_prepared(summary) — the API built this case's state",
-   "dropped open_event — the API built this case's event; open_prepared opens its screen",
-   "dropped open_event — the API built this case's event; open_prepared opens its screen",
-   "coverage partial: unconfirmed label \"QA_Platform Item A\" in an absence check (expect_text) — a name the product does not use is always absent, so this proves nothing until the label is confirmed",
-   "can only test part of this — no step for: Guaranteeing that the selected live RFQ starts with exactly the two named active line items, quantities 10 and 5, and no award proposal.; A dedicated assertion that the deleted item is returned to the linked Open PR with its original quantity available for reuse; the generic PR table can only check visible row and cell values."
-  ],
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [],
   "source": "llm",
-  "steps": 11,
+  "steps": 6,
   "stepNames": [
-   "open_prepared",
-   "require_setting",
-   "go_to",
-   "expect_text",
+   "open_event",
+   "do_on_screen",
    "expect_text",
    "do_on_screen",
-   "expect_toast",
-   "expect_text",
-   "expect_text",
-   "go_to",
-   "expect_table"
+   "expect_no_error",
+   "expect_text"
   ],
-  "state": "proposal",
-  "screen": "summary",
-  "ms": 26497
+  "ms": 0
  },
  "plan": {
-  "title": "Delete live RFQ line item",
+  "title": "DRV-LI-001 — Add PO and Close valid line 0010",
   "steps": [
    {
-    "step": "open_prepared",
-    "args": {
-     "screen": "summary"
-    },
-    "note": "the API built this case's state"
-   },
-   {
-    "step": "require_setting",
-    "args": {
-     "key": "pr_deletion_enabled",
-     "value": "On"
-    },
-    "note": "Enable the required tenant behavior for deleting line items from PR-linked events."
-   },
-   {
-    "step": "go_to",
-    "args": {
-     "screen": "overview"
-    },
-    "note": "Open the RFQ stage's Overview tab where the line-items table is shown."
-   },
-   {
-    "step": "expect_text",
-    "args": {
-     "text": "QA_Platform Item A"
-    },
-    "note": "Confirm the target line item is present before attempting deletion."
-   },
-   {
-    "step": "expect_text",
-    "args": {
-     "text": "QA_Platform Item B"
-    },
-    "note": "Confirm the second active line item is also visible before deletion."
+    "step": "open_event",
+    "args": {},
+    "note": "Open the existing QA sourcing event; do not create a replacement."
    },
    {
     "step": "do_on_screen",
     "args": {
-     "goal": "On the RFQ Overview line-items table, open the three-dot row menu for QA_Platform Item A, choose Delete, confirm the deletion, and stop on the Overview screen after the item has disappeared."
+     "goal": "Confirm this is an open QA sourcing event with an associated purchase requisition and purchase order and line item 0010; open that line's details and verify product QA Test Product, quantity 10 and UOM EA, stopping on the line-item details."
     },
-    "note": "Perform the deletion flow that no dedicated catalog step exposes, including the confirmation dialog and removal from the table."
-   },
-   {
-    "step": "expect_toast",
-    "args": {
-     "kind": "success",
-     "text": "Line item deleted successfully"
-    },
-    "note": "Verify the application reports the expected successful deletion."
+    "note": "Check the required fixture and all three validation inputs before closing anything; stop if the prerequisites do not match."
    },
    {
     "step": "expect_text",
     "args": {
-     "text": "QA_Platform Item A",
-     "present": false
+     "text": "QA Test Product"
     },
-    "note": "Verify the deleted line item no longer appears in the Overview table."
+    "note": "Assert the expected product is visible in the opened details."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Click Add PO and Close for the verified event, complete any required confirmation using its existing associated QA purchase order, and verify that this purchase order is now attached to the event; stop on the event page showing its resulting status."
+    },
+    "note": "Exercise the requested closure workflow and check the actual PO association, rather than substituting force-close or PO creation."
+   },
+   {
+    "step": "expect_no_error",
+    "args": {},
+    "note": "Assert that the valid line item caused no validation error."
    },
    {
     "step": "expect_text",
     "args": {
-     "text": "QA_Platform Item B",
-     "present": true
+     "text": "Closed"
     },
-    "note": "Verify the other line item remains visible after deletion."
-   },
-   {
-    "step": "go_to",
-    "args": {
-     "screen": "path",
-     "path": "/purchase-requisitions"
-    },
-    "note": "Navigate to the Purchase Requisitions area to inspect whether the deleted item is available for reuse."
-   },
-   {
-    "step": "expect_table",
-    "args": {
-     "row": "QA_Platform Item A",
-     "present": true,
-     "cells": {
-      "Quantity": "10"
-     }
-    },
-    "note": "Check the Open PR pool shows the deleted item and its original quantity, subject to the table exposing those labels."
+    "note": "Assert that the resulting event status is closed."
    }
   ]
  }

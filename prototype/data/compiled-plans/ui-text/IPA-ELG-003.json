@@ -1,0 +1,63 @@
+{
+ "meta": {
+  "caseId": "IPA-ELG-003",
+  "title": "Award already started",
+  "group": "IPA-ELG",
+  "sheet": "in-principle-approval",
+  "compiledAt": "2026-11-18T12:42:16.166Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [
+   "moved open_prepared to the front — every later step acts on that screen",
+   "moved open_prepared to the front — every later step acts on that screen"
+  ],
+  "source": "llm",
+  "steps": 4,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "expect_disabled",
+   "expect_message"
+  ],
+  "state": "proposal",
+  "screen": "master_qcs",
+  "ms": 0
+ },
+ "plan": {
+  "title": "IPA-ELG-003 — Award started blocks IPA",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Open Master QCS on the prepared event whose award proposal has already been started."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "in_principle_approval_price_recovery",
+     "value": "On"
+    },
+    "note": "Enable the required In-Principle Approval feature before inspecting the event."
+   },
+   {
+    "step": "expect_disabled",
+    "args": {
+     "control": "In-Principle Approval"
+    },
+    "note": "Assert that the event owner cannot click the approval button."
+   },
+   {
+    "step": "expect_message",
+    "args": {
+     "kind": "tooltip",
+     "on": "In-Principle Approval",
+     "text": "Event already awarded or award in progress"
+    },
+    "note": "Hover the disabled button and verify the specified eligibility explanation."
+   }
+  ]
+ }
+}

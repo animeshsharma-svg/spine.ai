@@ -1,0 +1,152 @@
+{
+ "meta": {
+  "caseId": "IPA-SET-002",
+  "title": "Create the In-Principle Approval workflow",
+  "group": "IPA-SET",
+  "sheet": "in-principle-approval",
+  "compiledAt": "2026-11-18T12:47:37.292Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Establish the Amity University UAT company session without a supplied approved QA company ID."
+  ],
+  "warnings": [
+   "can only test part of this — no step for: Establish the Amity University UAT company session without a supplied approved QA company ID."
+  ],
+  "source": "llm",
+  "steps": 15,
+  "stepNames": [
+   "require_setting",
+   "ask_tester",
+   "act_as",
+   "click",
+   "click",
+   "click",
+   "expect_visible",
+   "select",
+   "do_on_screen",
+   "expect_text",
+   "do_on_screen",
+   "expect_text",
+   "do_on_screen",
+   "expect_text",
+   "expect_order"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "IPA-SET-002 — Create two-step IPA workflow",
+  "steps": [
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "in_principle_approval_price_recovery",
+     "value": "On"
+    },
+    "note": "Enable the required IPA feature on the approved test company."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Establish the Amity University UAT company session using its approved QA company identity."
+    },
+    "note": "Do not silently run this tenant-specific setup against another company."
+   },
+   {
+    "step": "act_as",
+    "args": {
+     "who": "company admin"
+    },
+    "note": "Perform workflow administration as the specified actor."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "Approval Workflows"
+    },
+    "note": "Open workflow administration rather than event creation."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "+ Create"
+    },
+    "note": "Create a separate QA workflow without editing the developer workflows."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "+ Add Trigger Settings"
+    },
+    "note": "Open the trigger configuration."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "text": "Trigger Settings"
+    },
+    "note": "Verify the trigger panel opened."
+   },
+   {
+    "step": "select",
+    "args": {
+     "label": "Approval Type",
+     "option": "In-Principle Approval"
+    },
+    "note": "Select the approval type being tested."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "In Trigger Settings, inspect the trigger choices and verify that Every time is the only offered trigger; leave the panel open."
+    },
+    "note": "Inspect the actual trigger control without guessing its label."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Every time"
+    },
+    "note": "Confirm the required trigger is displayed."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Choose the team and initiators using the same selection flow as Bid Proposal, configure the value condition as at least ₹1 and strictly below ₹10 lakh, and save Trigger Settings; add Step 1 Rohan Mehta (Head of Procurement) with 1 day and Step 2 Anita Rao (CFO) with 1 day, name the workflow QA_Platform IPA 2-step, and publish or save it without changing In principle approval or InPrinciple Approval testing; stop on the workflow list."
+    },
+    "note": "Configure the workflow through the available admin controls without inventing field labels or team identities."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "QA_Platform IPA 2-step"
+    },
+    "note": "Assert the saved workflow is listed."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open QA_Platform IPA 2-step from the saved workflow list and verify its persisted type is In-Principle Approval, its only trigger is Every time, its value condition is ₹1 inclusive to ₹10 lakh exclusive, and it has exactly two steps in order: Rohan Mehta (Head of Procurement), 1 day, then Anita Rao (CFO), 1 day; leave the saved workflow details visible."
+    },
+    "note": "Read back the saved configuration so an unsaved editor state cannot pass the test."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "In-Principle Approval"
+    },
+    "note": "Assert the saved details display the required approval type."
+   },
+   {
+    "step": "expect_order",
+    "args": {
+     "items": [
+      "Rohan Mehta",
+      "Anita Rao"
+     ]
+    },
+    "note": "Assert the persisted approvers appear in the required sequence."
+   }
+  ]
+ }
+}

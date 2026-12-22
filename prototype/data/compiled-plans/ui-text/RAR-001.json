@@ -1,0 +1,133 @@
+{
+ "meta": {
+  "caseId": "RAR-001",
+  "title": "A first bid matching another vendor's line price is refused",
+  "sig": "273e1affbe4a",
+  "group": "RAR",
+  "sheet": "reverse-auction-rules-tie-bids-price-cap-v1",
+  "compiledAt": "2026-12-01T13:23:15.288Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The fixed prepared state cannot establish Vendor 1's live line 1 bid as exactly 100.00, add the required second line with a 250.00 price cap, or configure a 10.00 decrement on each line."
+  ],
+  "warnings": [
+   "can only test part of this — no step for: The fixed prepared state cannot establish Vendor 1's live line 1 bid as exactly 100.00, add the required second line with a 250.00 price cap, or configure a 10.00 decrement on each line."
+  ],
+  "source": "llm",
+  "steps": 12,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "open_participants",
+   "select_participant",
+   "expect_participant",
+   "add_price_cap",
+   "expect_price_cap",
+   "ask_tester",
+   "switch_portal",
+   "vendor_open_event",
+   "attempt",
+   "expect_text"
+  ],
+  "state": "bid",
+  "screen": "summary",
+  "ms": 0
+ },
+ "plan": {
+  "title": "RAR-001 First auction bid tying another vendor",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "summary"
+    },
+    "note": "Open the prepared auction as required; do not recreate it."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "allow_tie_bid",
+     "value": "No"
+    },
+    "note": "Require ties to be forbidden immediately after the mandatory prepared-state opening."
+   },
+   {
+    "step": "open_participants",
+    "args": {},
+    "note": "Reach the published auction's participant controls."
+   },
+   {
+    "step": "select_participant",
+    "args": {
+     "vendor": "QA_Platform Vendor 2"
+    },
+    "note": "Add the case's second vendor using the supported published-event flow."
+   },
+   {
+    "step": "expect_participant",
+    "args": {
+     "vendor": "QA_Platform Vendor 2",
+     "selected": true,
+     "addBid": true
+    },
+    "note": "Verify Vendor 2 is invited and eligible for a first bid."
+   },
+   {
+    "step": "add_price_cap",
+    "args": {
+     "vendor": "QA_Platform Vendor 2",
+     "price": 150
+    },
+    "note": "Set the required cap on the prepared event's sole line."
+   },
+   {
+    "step": "expect_price_cap",
+    "args": {
+     "vendor": "QA_Platform Vendor 2",
+     "price": 150
+    },
+    "note": "Verify the saved cap, rather than assuming it was applied."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Establish Vendor 1's live line 1 bid at 100.00, a second line capped at 250.00, and a 10.00 decrement on each line without giving Vendor 2 a live bid."
+    },
+    "note": "These fixture prerequisites cannot be established by the available steps on the fixed prepared state; skipping them leaves the tie scenario untested."
+   },
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "vendor",
+     "vendor": "QA_Platform Vendor 2"
+    },
+    "note": "Use Vendor 2's own supplier session."
+   },
+   {
+    "step": "vendor_open_event",
+    "args": {},
+    "note": "Open this auction's pricing round in the supplier portal."
+   },
+   {
+    "step": "attempt",
+    "args": {
+     "step": "vendor_bid",
+     "args": {
+      "price": 100
+     },
+     "expect": "refused"
+    },
+    "note": "Submit the matching price through the vendor bidding flow and require positive evidence of refusal."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Submitted",
+     "present": false
+    },
+    "note": "Verify the vendor's round is not marked as having a submitted live bid."
+   }
+  ]
+ }
+}

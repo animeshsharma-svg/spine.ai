@@ -1,0 +1,106 @@
+{
+ "meta": {
+  "caseId": "DRV-LI-023",
+  "title": "Zero and negative quantities are rejected by the line-item form",
+  "group": "DRV-LI",
+  "sheet": "derived-rfx-line-items-must-preserve-their-own-c",
+  "compiledAt": "2026-11-24T14:03:25.493Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Verify service behavior if a request bypasses the line-item form against R-EVG-006-4; the catalog cannot bypass the form and the rule's definition is not supplied."
+  ],
+  "warnings": [
+   "starts from the PR one step at a time (Purchase Requisitions → Open → tick a PR → Purchase Items → Start New Project → the stages the tester picks); dropped 7 step(s) that would open a blank event or replace the PR's items",
+   "starts from the PR one step at a time (Purchase Requisitions → Open → tick a PR → Purchase Items → Start New Project → the stages the tester picks); dropped 7 step(s) that would open a blank event or replace the PR's items",
+   "can only test part of this — no step for: Verify service behavior if a request bypasses the line-item form against R-EVG-006-4; the catalog cannot bypass the form and the rule's definition is not supplied."
+  ],
+  "source": "llm",
+  "steps": 12,
+  "stepNames": [
+   "open_purchase_requisitions",
+   "pr_tab",
+   "select_pr",
+   "purchase_items",
+   "choose_stages",
+   "expect_pr_items",
+   "set_title",
+   "expect_field_error",
+   "do_on_screen",
+   "expect_field_error",
+   "ask_tester",
+   "expect_field_error"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "DRV-LI-023 — Reject zero and negative line quantities",
+  "steps": [
+   {
+    "step": "open_purchase_requisitions"
+   },
+   {
+    "step": "pr_tab",
+    "args": {
+     "tab": "Open"
+    }
+   },
+   {
+    "step": "select_pr",
+    "args": {
+     "items": 1
+    }
+   },
+   {
+    "step": "purchase_items"
+   },
+   {
+    "step": "choose_stages",
+    "args": {}
+   },
+   {
+    "step": "expect_pr_items"
+   },
+   {
+    "step": "set_title",
+    "args": {},
+    "note": "Name the unprinted, unpublished RFX without changing the quantity being tested."
+   },
+   {
+    "step": "expect_field_error",
+    "args": {
+     "field": "Quantity"
+    },
+    "note": "Require quantity-specific feedback so an unrelated delivery-location error cannot pass."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "In the same RFX line-item form, retain description 'QA Stainless Steel Hex Bolt' and UOM 'Each', replace quantity with '-5', and click save; verify that no line is saved with quantity -5 and stop on the form showing its validation feedback."
+    },
+    "note": "Test the negative-number check separately from the zero-value check."
+   },
+   {
+    "step": "expect_field_error",
+    "args": {
+     "field": "Quantity"
+    },
+    "note": "Assert that the negative attempt produces quantity validation feedback."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "If a request bypasses the line-item form, verify and record whether the service follows R-EVG-006-4."
+    },
+    "note": "Keep the conditional service check explicit rather than inferring it from UI rejection."
+   },
+   {
+    "step": "expect_field_error",
+    "args": {
+     "field": "Quantity"
+    },
+    "note": "Finish by confirming the buyer form still reports the rejected negative quantity."
+   }
+  ]
+ }
+}

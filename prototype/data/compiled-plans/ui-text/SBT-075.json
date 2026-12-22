@@ -1,0 +1,54 @@
+{
+ "meta": {
+  "caseId": "SBT-075",
+  "title": "Rank-change emails / alerts to vendors",
+  "sig": "7245189b834a",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T09:48:04.736Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Establish the required live DLF Hospitality RFQ with Item A, 10 Nos, a 10-minute evaluation period, and Demo1, Demo2, Demo3, Demo4 and Demo6 bidding at the specified prices; the fixed prepared event is closed with one vendor.",
+   "Execute Demo3's live revision from ₹1,100 to ₹1,000 in the required five-vendor tie scenario on this fixed prepared state.",
+   "Inspect the emails or alerts received by Demo1, Demo2 and Demo3 and compare them with today's rule, whose expected recipients and alert contents are not specified."
+  ],
+  "warnings": [
+   "can only test part of this — no step for: Establish the required live DLF Hospitality RFQ with Item A, 10 Nos, a 10-minute evaluation period, and Demo1, Demo2, Demo3, Demo4 and Demo6 bidding at the specified prices; the fixed prepared event is closed with one vendor.; Execute Demo3's live revision from ₹1,100 to ₹1,000 in the required five-vendor tie scenario on this fixed prepared state.; Inspect the emails or alerts received by Demo1, Demo2 and Demo3 and compare them with today's rule, whose expected recipients and alert contents are not specified."
+  ],
+  "source": "llm",
+  "steps": 3,
+  "stepNames": [
+   "open_prepared",
+   "ask_tester",
+   "expect_screen_clean"
+  ],
+  "state": "closed",
+  "screen": "summary",
+  "ms": 0
+ },
+ "plan": {
+  "title": "SBT-075 — Vendor alerts after joining a price tie",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "summary"
+    },
+    "note": "Open the supplied event without recreating or changing its fixed state."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Provide the required live five-vendor scenario and verify Demo1, Demo2 and Demo3's alerts after Demo3 joins the ₹1,000 tie against the confirmed current notification rule."
+    },
+    "note": "Request the unsupported scenario and notification verification; this is not automated coverage of the alert outcome."
+   },
+   {
+    "step": "expect_screen_clean",
+    "args": {},
+    "note": "Check only that the accessible buyer screen renders cleanly; this does not prove that rank-change alerts were delivered correctly."
+   }
+  ]
+ }
+}

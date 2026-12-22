@@ -1,0 +1,275 @@
+{
+ "meta": {
+  "caseId": "SBT-044",
+  "title": "Vendor sees its surrogate-placed bid with today's rank",
+  "sig": "2abeecd5cc51",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T07:07:02.661Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [
+   "invite_vendor now names Demo1, Demo3, Demo4, Demo6, Demo2 — a later step expects that vendor on the event",
+   "set_schedule now uses a 3-minute window — close_event waits for the window to lapse when the tenant offers no force-end",
+   "invite_vendor now names Demo1, Demo3, Demo4, Demo6, Demo2 — a later step expects that vendor on the event",
+   "set_schedule now uses a 3-minute window — close_event waits for the window to lapse when the tenant offers no force-end"
+  ],
+  "source": "llm",
+  "steps": 27,
+  "stepNames": [
+   "open_create",
+   "set_title",
+   "compose_stages",
+   "select_template",
+   "add_line_items",
+   "do_on_screen",
+   "expect_line_items",
+   "fill_sheet",
+   "set_schedule",
+   "invite_vendor",
+   "publish",
+   "expect_published",
+   "place_surrogate_bid",
+   "place_surrogate_bid",
+   "place_surrogate_bid",
+   "place_surrogate_bid",
+   "place_surrogate_bid",
+   "expect_responses",
+   "close_event",
+   "do_on_screen",
+   "open_master_qcs",
+   "start_awarding",
+   "expect_visible",
+   "switch_portal",
+   "vendor_open_event",
+   "do_on_screen",
+   "expect_table"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "SBT-044: Vendor views surrogate bid and conditional tie rank",
+  "steps": [
+   {
+    "step": "open_create",
+    "args": {
+     "path": "erfx"
+    },
+    "note": "Start the new project in the buyer session."
+   },
+   {
+    "step": "set_title",
+    "args": {},
+    "note": "Give the test project a unique title."
+   },
+   {
+    "step": "compose_stages",
+    "args": {
+     "stages": [
+      "rfq"
+     ]
+    },
+    "note": "The case explicitly checks an RFQ, not an auction."
+   },
+   {
+    "step": "select_template",
+    "args": {},
+    "note": "Configure the RFQ pricing sheet before adding the item."
+   },
+   {
+    "step": "add_line_items",
+    "args": {
+     "count": 1,
+     "search": "Item A",
+     "quantity": "10"
+    },
+    "note": "Add the specified item and requested quantity."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Verify Item A has quantity 10 and unit Nos in the line-item details; stop on the RFQ create screen."
+    },
+    "note": "Check the specified unit without guessing a unit-picker label."
+   },
+   {
+    "step": "expect_line_items",
+    "args": {
+     "count": 1
+    },
+    "note": "Confirm the project contains exactly one line item."
+   },
+   {
+    "step": "fill_sheet",
+    "args": {},
+    "note": "Complete the buyer's required pricing-sheet fields."
+   },
+   {
+    "step": "set_schedule",
+    "args": {
+     "minutes": 3
+    },
+    "note": "Commit the bidding schedule."
+   },
+   {
+    "step": "invite_vendor",
+    "args": {
+     "vendors": [
+      "Demo1",
+      "Demo2",
+      "Demo3",
+      "Demo4",
+      "Demo6"
+     ],
+     "count": 5,
+     "names": [
+      "Demo1",
+      "Demo3",
+      "Demo4",
+      "Demo6",
+      "Demo2"
+     ]
+    },
+    "note": "Use the five DLF test vendors specified by the case."
+   },
+   {
+    "step": "publish",
+    "args": {},
+    "note": "Publish before entering surrogate bids."
+   },
+   {
+    "step": "expect_published",
+    "args": {},
+    "note": "Confirm the project was successfully published."
+   },
+   {
+    "step": "place_surrogate_bid",
+    "args": {
+     "vendor": "Demo1",
+     "price": 1000
+    },
+    "note": "Establish the competing lowest-price bid required for the tie."
+   },
+   {
+    "step": "place_surrogate_bid",
+    "args": {
+     "vendor": "Demo3",
+     "price": 1100
+    },
+    "note": "Establish the supplied third-vendor bid."
+   },
+   {
+    "step": "place_surrogate_bid",
+    "args": {
+     "vendor": "Demo4",
+     "price": 1100
+    },
+    "note": "Establish the supplied second price tie."
+   },
+   {
+    "step": "place_surrogate_bid",
+    "args": {
+     "vendor": "Demo6",
+     "price": 1300
+    },
+    "note": "Complete the remaining supplied bid context."
+   },
+   {
+    "step": "place_surrogate_bid",
+    "args": {
+     "vendor": "Demo2",
+     "price": 1000
+    },
+    "note": "Perform the surrogate submission under test."
+   },
+   {
+    "step": "expect_responses",
+    "args": {
+     "stage": "rfq",
+     "count": 5,
+     "surrogate": 5,
+     "vendors": [
+      "Demo1",
+      "Demo2",
+      "Demo3",
+      "Demo4",
+      "Demo6"
+     ],
+     "participation": "5/5"
+    },
+    "note": "Confirm the complete tie fixture, including Demo2's surrogate response, was accepted."
+   },
+   {
+    "step": "close_event",
+    "args": {},
+    "note": "End the published RFQ's submission window through the supported force-end flow."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On the RFQ stage, open Settings, choose End Evaluation Time and confirm; verify evaluation has ended and stop on the event page."
+    },
+    "note": "Perform the case's evaluation-ending action, which has no dedicated domain step."
+   },
+   {
+    "step": "open_master_qcs",
+    "args": {
+     "vendors": [
+      "Demo1",
+      "Demo2",
+      "Demo3",
+      "Demo4",
+      "Demo6"
+     ]
+    },
+    "note": "Reach the comparison screen from which awarding starts."
+   },
+   {
+    "step": "start_awarding",
+    "args": {},
+    "note": "Enter awarding without allocating or submitting an award."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "role": "button",
+     "name": "Create Proposal"
+    },
+    "note": "Confirm the awarding screen opened."
+   },
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "vendor",
+     "vendor": "Demo2"
+    },
+    "note": "Sign in as V2 in its own supplier session."
+   },
+   {
+    "step": "vendor_open_event",
+    "args": {
+     "stage": "pricing"
+    },
+    "note": "Open this project's RFQ as Demo2."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Inspect Demo2's current RFQ rank display without submitting or revising a bid; if vendor ranks are displayed, assert Demo2 shows Rank 2, otherwise record that ranks are hidden and the conditional rank check is not applicable; stop on Demo2's RFQ bid sheet."
+    },
+    "note": "Check the vendor-side rank condition without incorrectly requiring rank disclosure on an RFQ."
+   },
+   {
+    "step": "expect_table",
+    "args": {
+     "row": "Item A",
+     "cells": {
+      "Price": "1000"
+     }
+    },
+    "note": "Assert Demo2 can see the ₹1,000 unit price entered on its behalf."
+   }
+  ]
+ }
+}

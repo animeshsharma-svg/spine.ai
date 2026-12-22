@@ -1,0 +1,172 @@
+{
+ "meta": {
+  "caseId": "SBT-006",
+  "title": "Alerts and bid lifecycle behavior stay unchanged",
+  "sig": "6ced42fe8199",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T05:42:51.805Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The fixed prepared event has one vendor and one bid, not a tied best price; tied-ranking behavior and the explicitly changed buyer display cannot be verified.",
+   "Submitting or revising a permitted bid during evaluation cannot be tested because the prepared event remains live and cannot be transitioned to evaluation.",
+   "Safe vendor rank-notification delivery requires access to a notification capture or inbox not provided by catalog steps.",
+   "The case supplies no previous-behavior baseline or expected historical ranks against which to assert that alerts and bid-history ranks remain unchanged.",
+   "The prepared vendor is not identified as Vendor A; rejecting or removing another vendor would not test the requested QA-only Vendor A lifecycle."
+  ],
+  "warnings": [
+   "moved open_prepared to the front — every later step acts on that screen",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "can only test part of this — no step for: The fixed prepared event has one vendor and one bid, not a tied best price; tied-ranking behavior and the explicitly changed buyer display cannot be verified.; Submitting or revising a permitted bid during evaluation cannot be tested because the prepared event remains live and cannot be transitioned to evaluation.; Safe vendor rank-notification delivery requires access to a notification capture or inbox not provided by catalog steps.; The case supplies no previous-behavior baseline or expected historical ranks against which to assert that alerts and bid-history ranks remain unchanged.; The prepared vendor is not identified as Vendor A; rejecting or removing another vendor would not test the requested QA-only Vendor A lifecycle."
+  ],
+  "source": "llm",
+  "steps": 17,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "open_master_qcs",
+   "place_counter_offer",
+   "expect_counter_offer_sent",
+   "switch_portal",
+   "vendor_open_event",
+   "expect_text",
+   "expect_visible",
+   "ask_tester",
+   "switch_portal",
+   "go_to",
+   "do_on_screen",
+   "expect_count",
+   "switch_portal",
+   "vendor_open_event",
+   "expect_count"
+  ],
+  "state": "bid",
+  "screen": "summary",
+  "ms": 0
+ },
+ "plan": {
+  "title": "SBT-006 Counter-offer and bid lifecycle regression",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "summary"
+    },
+    "note": "Use the fixed prepared event without creating or changing its bidding state."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "use_stage_based_tie_ranking",
+     "value": "On"
+    },
+    "note": "Enable the case's required setting before accessing the event."
+   },
+   {
+    "step": "open_master_qcs",
+    "args": {},
+    "note": "Reach the existing vendor bid and its counter-offer control."
+   },
+   {
+    "step": "place_counter_offer",
+    "args": {},
+    "note": "Send a counter offer against the prepared vendor's direct bid using executor defaults."
+   },
+   {
+    "step": "expect_counter_offer_sent",
+    "args": {},
+    "note": "Assert that the buyer's comparison grid records the initiated counter offer."
+   },
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "vendor"
+    },
+    "note": "Inspect the invited vendor's own session rather than infer delivery from the buyer's screen."
+   },
+   {
+    "step": "vendor_open_event",
+    "args": {
+     "overview": true
+    },
+    "note": "Open the vendor's view of this event."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Counter Offer"
+    },
+    "note": "Assert that the pending counter offer is visible to the vendor."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "role": "button",
+     "name": "Accept Counter Offer"
+    },
+    "note": "Assert that the vendor is offered the expected acceptance action."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Inspect the QA notification capture for this vendor's rank alert without sending mail to a real person."
+    },
+    "note": "Request the unavailable notification evidence; this cannot establish evaluation-time or tied-rank behavior on the prepared event."
+   },
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "buyer"
+    },
+    "note": "Return to the buyer to exercise the case's revocation branch."
+   },
+   {
+    "step": "go_to",
+    "args": {
+     "screen": "responses"
+    },
+    "note": "Reach the Responses grid containing the pending counter offer."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Revoke the pending counter offer using Revoke Counter Offer, complete any confirmation, and stop on Responses only after the screen proves the offer is no longer pending."
+    },
+    "note": "Handle the revocation confirmation without inventing dialog labels."
+   },
+   {
+    "step": "expect_count",
+    "args": {
+     "role": "button",
+     "name": "Revoke Counter Offer",
+     "count": 0
+    },
+    "note": "Assert that the revoked offer no longer exposes the pending-offer revocation control."
+   },
+   {
+    "step": "switch_portal",
+    "args": {
+     "to": "vendor"
+    },
+    "note": "Check the revocation outcome in the vendor's session."
+   },
+   {
+    "step": "vendor_open_event",
+    "args": {
+     "overview": true
+    },
+    "note": "Reload the event through the vendor flow to avoid checking stale counter-offer controls."
+   },
+   {
+    "step": "expect_count",
+    "args": {
+     "role": "button",
+     "name": "Accept Counter Offer",
+     "count": 0
+    },
+    "note": "Assert that the vendor can no longer accept the revoked counter offer."
+   }
+  ]
+ }
+}

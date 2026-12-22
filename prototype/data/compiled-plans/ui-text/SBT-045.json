@@ -1,0 +1,60 @@
+{
+ "meta": {
+  "caseId": "SBT-045",
+  "title": "After that rejection, awarding shows the same ranks",
+  "sig": "87812a93d50e",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T07:14:48.488Z",
+  "tier": "fast",
+  "coverage": "none",
+  "gaps": [
+   "Establish the specified DLF Hospitality RFQ with Item A, five named vendors and their quoted prices; the fixed prepared event has only one vendor and one bid.",
+   "Reject Demo2's bid while live, then end submission and the 10-minute evaluation period in sequence; the prepared event is already closed and its lifecycle state cannot be changed.",
+   "Verify both Rank and Overall Ranking show Demo1 L1, Demo3 L2, Demo4 L2 and Demo6 L3 before and during awarding; those vendors and the required rejection history are absent."
+  ],
+  "warnings": [
+   "cannot test this case yet — no step can observe: Establish the specified DLF Hospitality RFQ with Item A, five named vendors and their quoted prices; the fixed prepared event has only one vendor and one bid.; Reject Demo2's bid while live, then end submission and the 10-minute evaluation period in sequence; the prepared event is already closed and its lifecycle state cannot be changed.; Verify both Rank and Overall Ranking show Demo1 L1, Demo3 L2, Demo4 L2 and Demo6 L3 before and during awarding; those vendors and the required rejection history are absent."
+  ],
+  "source": "llm",
+  "steps": 4,
+  "stepNames": [
+   "open_prepared",
+   "start_awarding",
+   "expect_navigated",
+   "open_master_qcs"
+  ],
+  "state": "closed",
+  "screen": "master_qcs",
+  "ms": 0
+ },
+ "plan": {
+  "title": "SBT-045 — Post-rejection ranks during awarding",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Open the fixed closed event, not a newly created replacement."
+   },
+   {
+    "step": "start_awarding",
+    "args": {},
+    "note": "Exercise the available awarding entry point; this does not establish the missing post-rejection scenario."
+   },
+   {
+    "step": "expect_navigated",
+    "args": {
+     "path": "/awarding/"
+    },
+    "note": "Assert that Start Awarding reaches the awarding screen."
+   },
+   {
+    "step": "open_master_qcs",
+    "args": {},
+    "note": "Return to Master QCS and assert its comparison grid renders; this is only a navigation check, not proof of the requested ranks."
+   }
+  ]
+ }
+}

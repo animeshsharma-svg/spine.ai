@@ -2,54 +2,102 @@
  "meta": {
   "caseId": "SRC-EVL-003",
   "title": "Find an upcoming event (starts later) — it is on the Live tab",
+  "sig": "fa03e1948911",
   "group": "SRC-EVL",
   "sheet": "procol-sourcing-test-cases-pr-to-po",
-  "compiledAt": "2026-11-13T12:04:03.678Z",
+  "compiledAt": "2026-12-13T11:33:14.328Z",
   "tier": "fast",
-  "coverage": "none",
-  "gaps": [
-   "Identify the specific existing event's title for the Search Title field.",
-   "Search for that event by title and assert the matching row is listed on the Live tab.",
-   "Verify the matching row shows a future start time and is not yet open for bids.",
-   "Verify the same event is absent from History, Drafts, and Recurring tabs."
-  ],
-  "warnings": [
-   "cannot test this case yet — no step can observe: Identify the specific existing event's title for the Search Title field.; Search for that event by title and assert the matching row is listed on the Live tab.; Verify the matching row shows a future start time and is not yet open for bids.; Verify the same event is absent from History, Drafts, and Recurring tabs."
-  ],
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [],
   "source": "llm",
-  "steps": 4,
+  "steps": 12,
   "stepNames": [
-   "open_event",
+   "open_create",
+   "set_title",
+   "select_template",
+   "add_line_items",
+   "fill_sheet",
+   "set_schedule",
+   "invite_vendor",
+   "publish",
+   "expect_published",
    "open_events_list",
-   "expect_events_list",
-   "filter_events"
+   "filter_events",
+   "expect_event_in_list"
   ],
-  "ms": 17374
+  "ms": 0
  },
  "plan": {
-  "title": "Find Upcoming Event on Live Tab",
+  "title": "SRC-EVL-003 — Find an upcoming event on the Live tab",
   "steps": [
    {
-    "step": "open_event",
+    "step": "open_create",
+    "args": {
+     "path": "erfx"
+    },
+    "note": "Start creating an event"
+   },
+   {
+    "step": "set_title",
     "args": {},
-    "note": "Open the best-fitting existing event before returning to the list, but the catalog cannot retain its unnamed title for a list search."
+    "note": "Give it a title"
+   },
+   {
+    "step": "select_template",
+    "args": {},
+    "note": "Choose a template"
+   },
+   {
+    "step": "add_line_items",
+    "args": {
+     "count": 1
+    },
+    "note": "Add a line item"
+   },
+   {
+    "step": "fill_sheet",
+    "args": {},
+    "note": "Fill sheet"
+   },
+   {
+    "step": "set_schedule",
+    "args": {
+     "minutes": 30
+    },
+    "note": "Set schedule"
+   },
+   {
+    "step": "invite_vendor",
+    "args": {},
+    "note": "Invite vendor"
+   },
+   {
+    "step": "publish",
+    "args": {},
+    "note": "Publish event"
+   },
+   {
+    "step": "expect_published",
+    "args": {},
+    "note": "Assert event is published"
    },
    {
     "step": "open_events_list",
     "args": {},
-    "note": "Return to the events list, the screen under test."
-   },
-   {
-    "step": "expect_events_list",
-    "args": {},
-    "note": "Confirm the events list rendered successfully."
+    "note": "Open the events list"
    },
    {
     "step": "filter_events",
     "args": {
      "tab": "Live"
     },
-    "note": "Open the Live tab, which is the required destination for the event."
+    "note": "Click Live tab"
+   },
+   {
+    "step": "expect_event_in_list",
+    "args": {},
+    "note": "Assert event is listed on Live"
    }
   ]
  }

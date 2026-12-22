@@ -1,0 +1,81 @@
+{
+ "meta": {
+  "caseId": "IR-001",
+  "title": "A request cannot be saved against another company's template",
+  "sig": "9efbde9857a7",
+  "group": "IR",
+  "sheet": "intake-requests-v1",
+  "compiledAt": "2026-12-01T12:25:08.191Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Access to the PROCOL DEMO test view exposing another company's intake template and the supplied delivery-location and product fixtures is not identified by a runnable route or QA company ID."
+  ],
+  "warnings": [
+   "can only test part of this — no step for: Access to the PROCOL DEMO test view exposing another company's intake template and the supplied delivery-location and product fixtures is not identified by a runnable route or QA company ID."
+  ],
+  "source": "llm",
+  "steps": 6,
+  "stepNames": [
+   "act_as",
+   "ask_tester",
+   "do_on_screen",
+   "attempt",
+   "do_on_screen",
+   "expect_message"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "IR-001 — Reject foreign intake template draft",
+  "steps": [
+   {
+    "step": "act_as",
+    "args": {
+     "who": "requester"
+    },
+    "note": "Perform the test as the requester rather than assuming the buyer is that user."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Provide the PROCOL DEMO foreign-intake-template test view and identify the supplied test delivery location and product."
+    },
+    "note": "The special test view and fixtures are necessary to exercise the cross-company save restriction."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On the supplied PROCOL DEMO test view, open New Request and select the identified intake template belonging to another company; verify that foreign template is selected, enter Request Date 6 July 2026 and Required Delivery Date 20 July 2026, select the supplied test delivery location, and add the supplied test product with unit Each and quantity 6; stop on the completed request form before Save as draft."
+    },
+    "note": "Prepare the specified intake request without substituting an event or a company-owned template."
+   },
+   {
+    "step": "attempt",
+    "args": {
+     "step": "click",
+     "args": {
+      "role": "button",
+      "name": "Save as draft"
+     },
+     "expect": "refused"
+    },
+    "note": "Require positive evidence that the draft save is refused."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Inspect the draft-save refusal and verify that its message identifies the foreign intake template or company ownership restriction, rather than a date, missing-field, or other unrelated validation failure; leave that refusal message visible."
+    },
+    "note": "An unrelated validation error must not count as proof of tenant isolation."
+   },
+   {
+    "step": "expect_message",
+    "args": {
+     "kind": "any"
+    },
+    "note": "Confirm the required refusal message is shown without inventing its wording."
+   }
+  ]
+ }
+}

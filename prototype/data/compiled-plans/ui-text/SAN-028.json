@@ -1,0 +1,72 @@
+{
+ "meta": {
+  "caseId": "SAN-028",
+  "title": "Inspect a PO coming from the ERP",
+  "sig": "c74da5190a78",
+  "group": "SAN",
+  "sheet": "session-s-mx5qj3vk1xlj",
+  "compiledAt": "2026-12-03T08:01:36.874Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Verify that the PO details and available actions conform to the referenced PRD: its expected fields, values, and action-eligibility rules were not supplied."
+  ],
+  "warnings": [
+   "starts from the PR one step at a time (Purchase Requisitions → Open → tick a PR → Purchase Items → Start New Project → the stages the tester picks); dropped 1 step(s) that would open a blank event or replace the PR's items",
+   "starts from the PR one step at a time (Purchase Requisitions → Open → tick a PR → Purchase Items → Start New Project → the stages the tester picks); dropped 1 step(s) that would open a blank event or replace the PR's items",
+   "can only test part of this — no step for: Verify that the PO details and available actions conform to the referenced PRD: its expected fields, values, and action-eligibility rules were not supplied."
+  ],
+  "source": "llm",
+  "steps": 8,
+  "stepNames": [
+   "open_purchase_requisitions",
+   "pr_tab",
+   "select_pr",
+   "purchase_items",
+   "choose_stages",
+   "expect_pr_items",
+   "capture_screen",
+   "expect_screen_clean"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "SAN-028 — Inspect an ERP-originated PO",
+  "steps": [
+   {
+    "step": "open_purchase_requisitions"
+   },
+   {
+    "step": "pr_tab",
+    "args": {
+     "tab": "Open"
+    }
+   },
+   {
+    "step": "select_pr"
+   },
+   {
+    "step": "purchase_items"
+   },
+   {
+    "step": "choose_stages",
+    "args": {}
+   },
+   {
+    "step": "expect_pr_items"
+   },
+   {
+    "step": "capture_screen",
+    "args": {
+     "label": "erp-po-details-and-actions"
+    },
+    "note": "Record the displayed PO details and controls for comparison against the missing PRD criteria."
+   },
+   {
+    "step": "expect_screen_clean",
+    "args": {},
+    "note": "Check for rendering errors or malformed displayed values; this does not establish PRD conformance."
+   }
+  ]
+ }
+}

@@ -1,0 +1,62 @@
+{
+ "meta": {
+  "caseId": "SBT-066",
+  "title": "Same rule triggers for a real L2",
+  "sig": "4263e4a5352d",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T09:04:40.215Z",
+  "tier": "fast",
+  "coverage": "none",
+  "gaps": [
+   "The fixed prepared event cannot supply the required five quotes from Demo1, Demo2, Demo3, Demo4 and Demo6 at ₹1,000, ₹1,000, ₹1,100, ₹1,100 and ₹1,300 respectively.",
+   "Cannot verify Demo3 is Rank 2 or award and submit its bid because Demo3's competing bid is not available in this prepared state.",
+   "The referenced 'QA rule above' is not specified, and this prepared state cannot demonstrate that an L2 award triggers that rule and routes approval to the QA approver.",
+   "The prepared state confirms bidding is closed but does not establish that evaluation was ended using End Evaluation Time."
+  ],
+  "warnings": [
+   "cannot test this case yet — no step can observe: The fixed prepared event cannot supply the required five quotes from Demo1, Demo2, Demo3, Demo4 and Demo6 at ₹1,000, ₹1,000, ₹1,100, ₹1,100 and ₹1,300 respectively.; Cannot verify Demo3 is Rank 2 or award and submit its bid because Demo3's competing bid is not available in this prepared state.; The referenced 'QA rule above' is not specified, and this prepared state cannot demonstrate that an L2 award triggers that rule and routes approval to the QA approver.; The prepared state confirms bidding is closed but does not establish that evaluation was ended using End Evaluation Time."
+  ],
+  "source": "llm",
+  "steps": 4,
+  "stepNames": [
+   "open_prepared",
+   "open_master_qcs",
+   "expect_qcs_vendors",
+   "expect_qcs_ranks"
+  ],
+  "state": "closed",
+  "screen": "summary",
+  "ms": 0
+ },
+ "plan": {
+  "title": "SBT-066 — Real L2 triggers QA approval",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "summary"
+    },
+    "note": "Open the required fixed event without creating or modifying its bidding state."
+   },
+   {
+    "step": "open_master_qcs",
+    "args": {},
+    "note": "Inspect the available comparison grid; this is prerequisite inspection, not an approval-routing test."
+   },
+   {
+    "step": "expect_qcs_vendors",
+    "args": {
+     "count": 1,
+     "realNames": true
+    },
+    "note": "Confirm the prepared fixture contains only one vendor rather than the five required quotes."
+   },
+   {
+    "step": "expect_qcs_ranks",
+    "args": {},
+    "note": "Check the available single vendor is Rank 1; this does not establish the required Rank 2 or QA approval outcome."
+   }
+  ]
+ }
+}

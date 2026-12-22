@@ -1,0 +1,91 @@
+{
+ "meta": {
+  "caseId": "IR-002",
+  "title": "Two requesters receive different IR numbers when creating requests at the same time",
+  "sig": "7a02b485171c",
+  "group": "IR",
+  "sheet": "intake-requests-v1",
+  "compiledAt": "2026-12-01T12:33:42.584Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Save the two prepared requests simultaneously in separate buyer sessions while unrelated request creation remains prevented."
+  ],
+  "warnings": [
+   "can only test part of this — no step for: Save the two prepared requests simultaneously in separate buyer sessions while unrelated request creation remains prevented."
+  ],
+  "source": "llm",
+  "steps": 8,
+  "stepNames": [
+   "require_setting",
+   "act_as",
+   "do_on_screen",
+   "act_as",
+   "do_on_screen",
+   "ask_tester",
+   "do_on_screen",
+   "expect_screen_clean"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "IR-002 Concurrent request number uniqueness",
+  "steps": [
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "lock_vendors_addition_in_event_creation",
+     "value": "Off"
+    },
+    "note": "Apply the required company configuration."
+   },
+   {
+    "step": "act_as",
+    "args": {
+     "who": "requester"
+    },
+    "note": "Use the first requester's separate buyer session."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open New Request and choose the first supplied template. Complete the required fields using request date 6 July 2026, required delivery date 20 July 2026, the supplied test delivery location and test product, unit Each, and quantity 6; stop on the completed request form without saving."
+    },
+    "note": "Prepare the first intake request without substituting the sourcing-event creation flow."
+   },
+   {
+    "step": "act_as",
+    "args": {
+     "who": "second requester"
+    },
+    "note": "Use a separate buyer session for the competing creation."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open New Request and choose the first supplied template. Complete the required fields using request date 6 July 2026, required delivery date 20 July 2026, the supplied test delivery location and test product, unit Each, and quantity 6; stop on the completed request form without saving."
+    },
+    "note": "Prepare the second request with the same test data."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Save both prepared requests simultaneously in their separate buyer sessions while unrelated request creation remains prevented."
+    },
+    "note": "Sequential catalog steps cannot generate the required concurrent saves."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open both just-saved requests from the buyer portal in this session and compare their displayed IR numbers. Verify that both requests exist, both IR numbers are populated, and the two numbers are different; stop with the saved request details available as evidence."
+    },
+    "note": "Observe the actual uniqueness outcome rather than merely confirming that saving succeeded."
+   },
+   {
+    "step": "expect_screen_clean",
+    "args": {},
+    "note": "Check that the resulting request screen contains no rendering errors or invalid placeholder values; this supplements, rather than replaces, the IR-number comparison."
+   }
+  ]
+ }
+}

@@ -138,3 +138,18 @@ With "Role based permission module" On and "Permission v1" Off, sourcing and PR 
 with the Buyer role answered identically as Member and as Admin type; an Admin with no role is refused everything in sourcing.
 Products, users and teams still follow the team (Member / Manager / Admin in a team). Super admins, Procol staff and vendors skip.
 Where: Jindal UAT, 10 Dec 2026.
+
+### Lesson: on a role-based-permission company, decide the expected answer from the guide, then check what the user holds
+The role a user holds today can differ from what the guide or the client's matrix says it should (10 Dec: 8 matrix
+differences; 18 Dec: role_buyer still carries old switches). Write expected allowed / blocked from the guide, read the
+user's keys (perm_whois) before the call, and report a difference between the two as a question — never let the role's
+current keys become the expected result.
+Where: Jindal UAT, 10 and 18 Dec 2026.
+
+### Lesson: a refusal is only a key refusal when the user lacks the key
+Jindal answers 101 / 455 for owner-only events, another plant, someone else's draft and unassigned PRs even when the user
+holds the key — and some endpoints check the input before the key. Before counting a refusal as "blocked by the role",
+check the user lacks the key; before counting an input error as "allowed", check the key was reached (a valid body on our
+own record). The perm_probe tool prints which one it was.
+Where: Jindal UAT, 10 Dec 2026 (EVT, AWD cases) and the V2 code of 16 Dec.
+

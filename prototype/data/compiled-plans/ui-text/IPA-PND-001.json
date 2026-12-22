@@ -1,0 +1,82 @@
+{
+ "meta": {
+  "caseId": "IPA-PND-001",
+  "title": "Re-open RFQ 1 is blocked",
+  "group": "IPA-PND",
+  "sheet": "in-principle-approval",
+  "compiledAt": "2026-11-18T12:16:13.296Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The fixed prepared project does not establish the completed Technical stage requested by the case.",
+   "The prepared IPA fixture has three invited vendors, not the four requested vendors including the second nonrespondent asdf."
+  ],
+  "warnings": [
+   "moved open_prepared to the front — every later step acts on that screen",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "can only test part of this — no step for: The fixed prepared project does not establish the completed Technical stage requested by the case.; The prepared IPA fixture has three invited vendors, not the four requested vendors including the second nonrespondent asdf."
+  ],
+  "source": "llm",
+  "steps": 6,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "go_to",
+   "expect_text",
+   "do_on_screen",
+   "expect_text"
+  ],
+  "state": "ipa_pending",
+  "screen": "summary",
+  "ms": 0
+ },
+ "plan": {
+  "title": "IPA pending blocks RFQ reopening",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "summary"
+    },
+    "note": "Open the existing pending-approval project as its already signed-in owner."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "in_principle_approval_price_recovery",
+     "value": "On"
+    },
+    "note": "Enable the required IPA feature before inspecting the prepared event."
+   },
+   {
+    "step": "go_to",
+    "args": {
+     "screen": "stage",
+     "stage": "rfq"
+    },
+    "note": "Inspect RFQ 1 rather than the project summary."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Locked"
+    },
+    "note": "Assert the RFQ displays its pending-approval lock."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On RFQ 1, verify that its Locked tag is orange and record its current status and bidding end time. Inspect the Settings and Actions menus for reopening the RFQ or Reopen Line Items: verify those actions are absent or disabled, or, if enabled, attempt reopening and require the refusal 'This RFQ is locked because of in-principle approval'. Verify that RFQ 1 remains closed with the same bidding end time and no reopened line items; stop on the RFQ stage with menus and dialogs closed."
+    },
+    "note": "Check the case's alternative blocking presentations and unchanged RFQ state without requiring one particular menu implementation."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Locked"
+    },
+    "note": "Confirm the lock remains visible after the reopening check."
+   }
+  ]
+ }
+}

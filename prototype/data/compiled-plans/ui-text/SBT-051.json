@@ -1,0 +1,386 @@
+{
+ "meta": {
+  "caseId": "SBT-051",
+  "title": "Spare vendor V6 is removed from the vendor list after tying at the top",
+  "sig": "7c1f7446a288",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T07:23:50.216Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Establish the DLF QA buyer session: the case supplies neither a QA company ID nor credentials."
+  ],
+  "warnings": [
+   "moved open_create to the front — the steps before it had no create screen to act on",
+   "invite_vendor now names Demo1, Demo2, Demo3, Demo4, Demo6 — a later step expects that vendor on the event",
+   "place_surrogate_bid now bids as Demo1 — the vendor the plan's assertions are about",
+   "set_schedule now uses a 3-minute window — close_event waits for the window to lapse when the tenant offers no force-end",
+   "moved open_create to the front — the steps before it had no create screen to act on",
+   "invite_vendor now names Demo1, Demo2, Demo3, Demo4, Demo6 — a later step expects that vendor on the event",
+   "place_surrogate_bid now bids as Demo1 — the vendor the plan's assertions are about",
+   "set_schedule now uses a 3-minute window — close_event waits for the window to lapse when the tenant offers no force-end",
+   "can only test part of this — no step for: Establish the DLF QA buyer session: the case supplies neither a QA company ID nor credentials."
+  ],
+  "source": "llm",
+  "steps": 39,
+  "stepNames": [
+   "open_create",
+   "ask_tester",
+   "compose_stages",
+   "set_title",
+   "select_template",
+   "add_line_items",
+   "fill_sheet",
+   "do_on_screen",
+   "expect_line_items",
+   "set_schedule",
+   "invite_vendor",
+   "publish",
+   "expect_published",
+   "place_surrogate_bid",
+   "place_surrogate_bid",
+   "place_surrogate_bid",
+   "place_surrogate_bid",
+   "place_surrogate_bid",
+   "place_surrogate_bid",
+   "expect_responses",
+   "do_on_screen",
+   "open_event",
+   "go_to",
+   "do_on_screen",
+   "expect_text",
+   "close_event",
+   "do_on_screen",
+   "open_master_qcs",
+   "do_on_screen",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "start_awarding",
+   "do_on_screen",
+   "expect_visible",
+   "open_event",
+   "open_master_qcs",
+   "do_on_screen",
+   "expect_qcs_cell",
+   "expect_qcs_cell"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "SBT-051: Removed tied vendor ranking consistency",
+  "steps": [
+   {
+    "step": "open_create",
+    "args": {
+     "path": "erfx"
+    },
+    "note": "Create a fresh project for the removal scenario."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Establish the buyer session as the DLF QA buyer."
+    },
+    "note": "Do not substitute another tenant for DLF."
+   },
+   {
+    "step": "compose_stages",
+    "args": {
+     "stages": [
+      "rfq"
+     ]
+    },
+    "note": "Use an RFQ rather than the default auction."
+   },
+   {
+    "step": "set_title",
+    "args": {},
+    "note": "Give this run a unique project title."
+   },
+   {
+    "step": "select_template",
+    "args": {},
+    "note": "Apply a pricing template before adding the item."
+   },
+   {
+    "step": "add_line_items",
+    "args": {
+     "count": 1,
+     "search": "Item A",
+     "quantity": "10"
+    },
+    "note": "Use the specified product and quantity."
+   },
+   {
+    "step": "fill_sheet",
+    "args": {},
+    "note": "Complete required buyer-side pricing-sheet fields."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Verify the RFQ contains exactly one Item A line with quantity 10 and unit Nos; if its unit is editable, select Nos, and stop on the create screen showing those values."
+    },
+    "note": "Do not silently substitute a different item or unit."
+   },
+   {
+    "step": "expect_line_items",
+    "args": {
+     "count": 1
+    },
+    "note": "Confirm the single-line setup."
+   },
+   {
+    "step": "set_schedule",
+    "args": {
+     "minutes": 3
+    },
+    "note": "Commit a valid submission window."
+   },
+   {
+    "step": "invite_vendor",
+    "args": {
+     "vendors": [
+      "Demo1",
+      "Demo2",
+      "Demo3",
+      "Demo4",
+      "Demo6"
+     ],
+     "count": 6,
+     "names": [
+      "Demo1",
+      "Demo2",
+      "Demo3",
+      "Demo4",
+      "Demo6"
+     ]
+    },
+    "note": "Invite the five named vendors and one spare QA vendor as V6; Demo6 is V5, not V6."
+   },
+   {
+    "step": "publish",
+    "args": {},
+    "note": "Make the RFQ available for quotes."
+   },
+   {
+    "step": "expect_published",
+    "args": {},
+    "note": "Confirm publication succeeded."
+   },
+   {
+    "step": "place_surrogate_bid",
+    "args": {
+     "vendor": "Demo1",
+     "price": 1000
+    },
+    "note": "Enter V1's quote from the buyer portal."
+   },
+   {
+    "step": "place_surrogate_bid",
+    "args": {
+     "vendor": "Demo2",
+     "price": 1000
+    },
+    "note": "Enter V2's tied-best quote."
+   },
+   {
+    "step": "place_surrogate_bid",
+    "args": {
+     "vendor": "Demo3",
+     "price": 1100
+    },
+    "note": "Enter V3's quote."
+   },
+   {
+    "step": "place_surrogate_bid",
+    "args": {
+     "vendor": "Demo4",
+     "price": 1100
+    },
+    "note": "Enter V4's quote."
+   },
+   {
+    "step": "place_surrogate_bid",
+    "args": {
+     "vendor": "Demo6",
+     "price": 1300
+    },
+    "note": "Enter V5's quote."
+   },
+   {
+    "step": "place_surrogate_bid",
+    "args": {
+     "price": 1000,
+     "vendor": "Demo1"
+    },
+    "note": "The remaining eligible invited vendor is spare V6; give it the third tied-best quote."
+   },
+   {
+    "step": "expect_responses",
+    "args": {
+     "stage": "rfq",
+     "count": 6,
+     "surrogate": 6,
+     "participation": "6/6",
+     "vendors": [
+      "Demo1",
+      "Demo2",
+      "Demo3",
+      "Demo4",
+      "Demo6"
+     ]
+    },
+    "note": "Prove all six quotes landed before removal."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Identify and retain the real company name of spare V6, the sixth RFQ respondent other than Demo1, Demo2, Demo3, Demo4 and Demo6; navigate to the buyer's Vendors page, open that company, choose Remove vendor and confirm, verifying the removal result on the Vendors page."
+    },
+    "note": "Exercise vendor-directory removal, not bid deletion or unticking an event participant."
+   },
+   {
+    "step": "open_event",
+    "args": {},
+    "note": "Return to this plan's RFQ."
+   },
+   {
+    "step": "go_to",
+    "args": {
+     "screen": "responses",
+     "stage": "rfq"
+    },
+    "note": "Inspect the quotes/bids view after removal."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Read and retain every vendor's displayed rank and whether the identified V6 still appears on the RFQ quotes/bids list after removal; verify Demo1 and Demo2 remain tied best, and if V6 appears verify it shares their best rank, then stop on the RFQ responses screen."
+    },
+    "note": "Establish the post-removal visibility and ranking baseline without assuming V6 must disappear."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Demo1"
+    },
+    "note": "Confirm the response view still contains a surviving tied-best vendor."
+   },
+   {
+    "step": "close_event",
+    "args": {},
+    "note": "End the created RFQ's submission window through the product's end action."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On this RFQ, open Settings, choose End Evaluation Time and confirm; verify evaluation has ended and stop on the RFQ page."
+    },
+    "note": "Finish evaluation before entering awarding."
+   },
+   {
+    "step": "open_master_qcs",
+    "args": {
+     "vendors": [
+      "Demo1",
+      "Demo2",
+      "Demo3",
+      "Demo4",
+      "Demo6"
+     ]
+    },
+    "note": "Assert Master QCS rendered with the surviving named vendors."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Read the Rank and Overall Ranking rows for every vendor in Master QCS and compare them with the retained RFQ response ranks and V6 visibility; fail on inconsistent visibility, inconsistent ranks or a hidden V6 affecting ranking, and retain both rows for comparison after Start Awarding."
+    },
+    "note": "Check both ranking rows and the conditional treatment of V6."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank",
+     "vendor": "Demo1",
+     "number": 1
+    },
+    "note": "V1 must be L1, not displaced by the removed vendor or tie handling."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank",
+     "vendor": "Demo2",
+     "number": 1
+    },
+    "note": "V2 must share L1."
+   },
+   {
+    "step": "start_awarding",
+    "args": {},
+    "note": "Enter awarding without allocating or submitting an award."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On the awarding screen, verify V6 visibility matches the RFQ responses and Master QCS, Demo1 and Demo2 are both L1, and V6 is also L1 if still shown; verify no hidden V6 pushes the visible tied vendors below L1, then stop on the awarding screen."
+    },
+    "note": "Observe the awarding outcome itself rather than only reopening QCS."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "role": "button",
+     "name": "Create Proposal"
+    },
+    "note": "Confirm the awarding screen was reached."
+   },
+   {
+    "step": "open_event",
+    "args": {},
+    "note": "Return to the project after starting awarding."
+   },
+   {
+    "step": "open_master_qcs",
+    "args": {
+     "vendors": [
+      "Demo1",
+      "Demo2",
+      "Demo3",
+      "Demo4",
+      "Demo6"
+     ]
+    },
+    "note": "Reopen Master QCS as the case requests."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Compare every vendor's Rank and Overall Ranking and V6 visibility with the retained pre-awarding Master QCS values and the RFQ responses and awarding views; require consistent visibility and ranks everywhere, with Demo1 and Demo2 both L1 and V6 also L1 if visible."
+    },
+    "note": "Catch changes or stale ranking contributions introduced by entering awarding."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank",
+     "vendor": "Demo1",
+     "number": 1
+    },
+    "note": "Confirm V1 remains L1 after starting awarding."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank",
+     "vendor": "Demo2",
+     "number": 1
+    },
+    "note": "Confirm V2 remains jointly L1 after starting awarding."
+   }
+  ]
+ }
+}

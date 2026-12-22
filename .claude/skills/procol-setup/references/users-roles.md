@@ -1,5 +1,8 @@
 # Users, roles, teams, designations, permissions
 
+> **Role-based permissions ("action keys", `role_based_permission_module` on — Jindal):** everything on this page about team
+> roles deciding sourcing does NOT apply there. Read `roles-permissions.md` and use the procol MCP `perm_*` tools.
+
 Never a real person: every other person a case needs is a QA user spine (or the tester) created —
 `qa_…@example.com`, name starting `QA_Platform`. The full list of who may do what is the policy map (547 policy
 actions, `knowledge/product/permissions.md/.json` — on the learn branch, not in this repo yet); use it to pick the
@@ -82,3 +85,13 @@ Needs a yes?            —
 Put back                —
 Traps                   approvals have no "specific approver" rule; who approves is decided by the workflow; 88 % of UAT awards are approved by the requester
 Code                    —
+
+### Vendor management teams with countries (onboarding routing)
+When a case needs it    "Team A: Civil + India", "central team", "member of Team B", category + country routing cases
+Read first              `settings.md` → "Category + country routing"; the team ranking below
+Where it lives          `teams.country_ids` (vendor management teams only; empty = all countries) next to `product_category_ids`
+How to do it            API `POST teams {name, team_type:"vendor_management", product_category_ids:[ids], country_ids:[ids]}` (the screen sends `country_uuids`), members via `POST teams/add_member_dashboard {team_uuid, users:[{uuid, role:"member"}]}`; a super admin creator is NOT added as a member. Remove a member `POST teams/remove_member {member_id:<numeric>}`, put back `POST teams/edit {id:<member uuid>, status:"active"}`. "Delete team" cannot be undone — to take a team out of routing for a while, change its country or category and put it back.
+Needs a yes?            yes for a real company (QA VTR teams on Amity were approved 21 Dec)
+Put back                PATCH the team with ALL fields (product_category_ids / buyer_hub_ids are cleared when not sent); read back
+Traps                   Ranking per vendor category: category + country > country, all categories > category, all countries > central (no categories, no countries) > no team (super admins only). A parent category covers its sub-categories; same-rank teams BOTH win (an "India, all categories" team ties with another India team). Countries are allowed only on vendor management teams (15 "Country ids can only be set on vendor management teams"); malformed ids → "country_ids must be a list of country ids"; unknown → "Country ids contain an unknown country". Duplicate countries: UAT has 37 rows named "India" (real = 108, the only one with cities; the Teams screen offers only 108) and two UAE rows ("United Arab Emirates" 250 has the only UAE city, "UAE" 314 has none). On the Teams screen (old permission module) Submit stays greyed unless a category or location is added — a country-only or central team can be made only by API (bug VTR-B02).
+Code                    procol-backend `app/services/vendor_onboarding/team_routing/` (#19141)

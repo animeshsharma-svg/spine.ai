@@ -1,0 +1,51 @@
+{
+ "meta": {
+  "caseId": "SBT-013",
+  "title": "While bidding is live, a tie on the best price shows L2, L2",
+  "sig": "2441411d0a8d",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T06:09:24.926Z",
+  "tier": "fast",
+  "coverage": "none",
+  "gaps": [
+   "Observe rankings while bidding is live: the prepared RFQ is closed and its state cannot be changed.",
+   "Establish the five required bids from Demo1, Demo2, Demo3, Demo4 and Demo6 at ₹1,000, ₹1,000, ₹1,100, ₹1,100 and ₹1,300; the fixed event has only one vendor and one bid.",
+   "Assert the five buyer-visible ranks are L2, L2, L3, L3 and L4, with nobody ranked L1 and no skipped subsequent rank.",
+   "Use DLF Hospitality: no QA company ID is supplied for switching tenants.",
+   "Establish Item A with unit Nos and a 10-minute evaluation period on the fixed prepared event."
+  ],
+  "warnings": [
+   "cannot test this case yet — no step can observe: Observe rankings while bidding is live: the prepared RFQ is closed and its state cannot be changed.; Establish the five required bids from Demo1, Demo2, Demo3, Demo4 and Demo6 at ₹1,000, ₹1,000, ₹1,100, ₹1,100 and ₹1,300; the fixed event has only one vendor and one bid.; Assert the five buyer-visible ranks are L2, L2, L3, L3 and L4, with nobody ranked L1 and no skipped subsequent rank.; Use DLF Hospitality: no QA company ID is supplied for switching tenants.; Establish Item A with unit Nos and a 10-minute evaluation period on the fixed prepared event."
+  ],
+  "source": "llm",
+  "steps": 2,
+  "stepNames": [
+   "open_prepared",
+   "expect_responses"
+  ],
+  "state": "closed",
+  "screen": "summary",
+  "ms": 0
+ },
+ "plan": {
+  "title": "SBT-013 — Live RFQ tied-price ranks",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "summary"
+    },
+    "note": "Open the mandatory starting screen of the fixed prepared RFQ."
+   },
+   {
+    "step": "expect_responses",
+    "args": {
+     "stage": "rfq",
+     "count": 1
+    },
+    "note": "Inspect the buyer's Responses screen and verify the single available response; this is only a baseline check, not evidence of live tie ranking."
+   }
+  ]
+ }
+}

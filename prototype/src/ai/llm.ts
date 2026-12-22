@@ -2,9 +2,10 @@
  * THE LLM PROVIDER — one place that talks to the "brain".
  *
  * Providers, in the order tried:
- *   1. Slingring  — Procol's OpenAI-compatible gateway (SLINGRING_API_KEY)
- *   2. Groq       — free tier, gpt-oss-120b (GROQ_API_KEY)
- *   3. Gemini     — free tier (GOOGLE_API_KEY)
+ *   1. Claude     — `claude -p` on this Mac's Claude plan sign-in (16 Dec: MAIN when signed in; replaces Groq / Gemini)
+ *   2. Slingring  — Procol's OpenAI-compatible gateway (SLINGRING_API_KEY) — second
+ *   3. Groq       — free tier, gpt-oss-120b (GROQ_API_KEY) — only without Claude, or SPINE_ALLOW_GROQ=on
+ *   4. Gemini     — free tier (GOOGLE_API_KEY) — same
  *
  * Every call names a TIER rather than a model: "reason" for the compiler and
  * anything where a wrong answer costs a wrong run, "fast" for routing and
@@ -15,7 +16,56 @@
  * decisions are deterministic; only the natural-language narration is
  * templated instead of written. Nothing hard-fails in a demo.
  */
+import { spawn } from "node:child_process";
+import { tmpdir } from "node:os";
 import { AI } from "../../config/settings.js";
+import { accountSignedIn, claudeEnv, effortArgs, LIMIT_RE, switchToNextAccount } from "../claude/account.js";
+
+/**
+ * CLAUDE AS THE FALLBACK (16 Dec 2026, the user: "dont fallback to groq use claude"). When this Mac's Claude Code is
+ * signed in with the Claude plan (never an API key), a call Slingring cannot answer goes to `claude -p` — one turn, no
+ * tools, no MCP — and Groq / Gemini are skipped. SPINE_ALLOW_GROQ=on puts them back after Claude; SPINE_LLM_CLAUDE=off
+ * (or SPINE_EXECUTOR=builtin, the desktop preview) leaves Claude out. Spine must be started from a terminal where
+ * `claude auth status` is signed in (the desktop sandbox cannot refresh the sign-in).
+ */
+export function claudeReady(): boolean {
+  if (process.env.SPINE_EXECUTOR === "builtin" || process.env.SPINE_LLM_CLAUDE === "off") return false;
+  return accountSignedIn().ok;
+}
+const claudeModel = (tier?: Tier) => (tier === "fast" ? process.env.SPINE_LLM_CLAUDE_FAST ?? "claude-sonnet-5-5" : process.env.SPINE_LLM_CLAUDE_MODEL ?? "claude-opus-5-5");
+async function claudeChat(messages: ChatMessage[], opts: ChatOptions, again = true): Promise<string> {
+  const system = messages.filter((m) => m.role === "system").map((m) => m.content).join("\n\n");
+  const convo = messages.filter((m) => m.role !== "system");
+  const prompt = convo.length === 1 ? convo[0].content : convo.map((m) => `${m.role === "user" ? "USER" : "ASSISTANT"}:\n${m.content}`).join("\n\n");
+  const model = claudeModel(opts.tier);
+  const args = ["-p", "--output-format", "json", "--model", model, ...effortArgs("write"), "--max-turns", "1", "--permission-mode", "dontAsk", "--strict-mcp-config",
+    "--disallowedTools", "Bash", "Edit", "Write", "Read", "Glob", "Grep", "WebFetch", "WebSearch", "NotebookEdit", "Task", "Agent",
+    ...(system ? ["--system-prompt", system] : [])];
+  const env = claudeEnv(); // the Claude plan, the active account (claude/account.ts)
+  const limit = opts.tier === "fast" ? 180_000 : 600_000;
+  const out = await new Promise<string>((res, rej) => {
+    const child = spawn("claude", args, { cwd: tmpdir(), env, stdio: ["pipe", "pipe", "pipe"] });
+    let o = "", e = "";
+    const t = setTimeout(() => { try { child.kill("SIGTERM"); } catch { /* gone */ } rej(new Error(`claude did not answer within ${limit / 1000}s`)); }, limit);
+    child.stdout.on("data", (b) => (o += b));
+    child.stderr.on("data", (b) => (e += b));
+    child.on("error", (err) => { clearTimeout(t); rej(err); });
+    child.on("close", (code) => { clearTimeout(t); code === 0 || o ? res(o) : rej(new Error(`claude exited ${code}: ${e.slice(0, 160)}`)); });
+    child.stdin.end(prompt);
+  });
+  let j: any;
+  try { j = JSON.parse(out); } catch {
+    if (again && LIMIT_RE.test(out) && switchToNextAccount(out)) return claudeChat(messages, opts, false);
+    throw new Error(`claude gave no JSON (${out.slice(0, 120)})`);
+  }
+  if (j.is_error) {
+    const why = String(j.result ?? j.subtype ?? "error");
+    if (again && LIMIT_RE.test(why) && switchToNextAccount(why)) return claudeChat(messages, opts, false); // the next account takes it
+    throw new Error(`claude: ${why.slice(0, 160)}`);
+  }
+  lastServedModel = model;
+  return String(j.result ?? "");
+}
 
 export interface ChatMessage {
   role: "system" | "user" | "assistant";
@@ -46,6 +96,7 @@ export function llmMode(): Mode {
 }
 
 export function providerLabel(): string {
+  if (claudeReady()) return `claude · ${claudeModel("reason")} / ${claudeModel("fast")} (Claude plan)${chatKey() ? ` · then slingring · ${AI.slingring.models.reason}` : ""}`;
   switch (llmMode()) {
     case "slingring":
       return `slingring · ${AI.slingring.models.reason} / ${AI.slingring.models.fast}`;
@@ -414,9 +465,17 @@ export async function chat(messages: ChatMessage[], opts: ChatOptions = {}): Pro
 
 async function chatNow(messages: ChatMessage[], opts: ChatOptions = {}): Promise<string> {
   const chain: Array<[string, () => Promise<string>]> = [];
+  const viaClaude = claudeReady();
+  // 16 Dec (the user: "use claude as main, slingring secondary"): with Claude signed in, EVERY call goes to Claude first
+  // (reason / long → Opus, fast → Sonnet), Slingring second, no Groq. SPINE_LLM_PRIMARY=slingring swaps the two back.
+  const claudeFirst = viaClaude && process.env.SPINE_LLM_PRIMARY !== "slingring";
+  if (claudeFirst) chain.push([`claude:${claudeModel(opts.tier)}`, () => claudeChat(messages, opts)]);
   if (chatKey() && !slingringOverBudget()) chain.push([`slingring:${slingringModel(opts.tier)}`, () => slingringChat(messages, opts)]);
-  if (process.env[AI.groq.apiKeyEnvVar]) chain.push(["groq", () => groqChat(messages, opts)]);
-  if (process.env.GOOGLE_API_KEY) chain.push(["gemini", () => geminiChat(messages, opts)]);
+  if (viaClaude && !claudeFirst) chain.push([`claude:${claudeModel(opts.tier)}`, () => claudeChat(messages, opts)]);
+  if (!viaClaude || process.env.SPINE_ALLOW_GROQ === "on") {
+    if (process.env[AI.groq.apiKeyEnvVar]) chain.push(["groq", () => groqChat(messages, opts)]);
+    if (process.env.GOOGLE_API_KEY) chain.push(["gemini", () => geminiChat(messages, opts)]);
+  }
   if (!chain.length) return "";
 
   let lastErr: Error | null = null;

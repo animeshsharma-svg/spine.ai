@@ -570,7 +570,7 @@
       (p.rules.length ? `<div class="gd-fold${G.open.has("rules") ? " open" : ""}"><button type="button" class="gd-more wide" data-act="fold" data-k="rules" aria-expanded="${G.open.has("rules")}">${icon("list-checks")}and ${plural(p.rules.length, "rule")} from the document${icon("chevron-down")}</button>${G.open.has("rules") ? `<ul class="gd-rules">${p.rules.map((r) => `<li>${h(r)}</li>`).join("")}</ul>` : ""}</div>` : "") +
       (p.touches && p.touches.length && depth !== "quick" ? `<p class="gd-small gd-touch">${icon("info")}<span>This can also change: <b>${p.touches.map(h).join("</b> · <b>")}</b>. I write a test case for each.</span></p>` : "") +
       `<div class="gd-depth" role="group" aria-label="How deep">${DEPTHS.map(([k, l, t]) => `<button type="button" class="${depth === k ? "on" : ""}" data-act="depth" data-v="${k}" aria-pressed="${depth === k}" title="${h(t)}">${h(l)}</button>`).join("")}<span class="gd-small">${h(DEPTHS.find((d) => d[0] === depth)[2])}</span></div>` +
-      `<div class="gd-acts"><button type="button" class="gd-btn primary big" data-act="start"${n ? "" : " disabled"}>${canRun ? "Start testing" : "Write the test cases"} ${icon("arrow-right")}</button><span class="gd-small">${canRun ? `I try ${n === 1 ? "the flow" : `each of the ${n} flows`} once, then write the test cases.` : "I can only try flows on Procol's UAT."}${redo ? " This replaces the test cases I wrote before." : ""}</span></div>`
+      `<div class="gd-acts"><button type="button" class="gd-btn primary big" data-act="start"${n ? "" : " disabled"}>${canRun ? "Start testing" : "Write the test cases"} ${icon("arrow-right")}</button><span class="gd-small">${canRun ? (v.where && v.where.straight ? `I write the test cases from ${n === 1 ? "this flow" : `these ${n} flows`}, then run each one step by step.` : `I try ${n === 1 ? "the flow" : `each of the ${n} flows`} once, then write the test cases.`) : "I can only try flows on Procol's UAT."}${redo ? " This replaces the test cases I wrote before." : ""}</span></div>`
     );
   }
 
@@ -651,6 +651,22 @@
     const rows = base.map((x) => { const r = done.get(x.id); const now = L.cur && L.cur.id === x.id; const st = r ? r.status : now ? "Running" : (x.status === "Not run yet" ? "Waiting" : x.status); return `<li${now ? ' class="now"' : ""}><span class="gd-r-name">${h(x.title)}</span><span class="tag-v ${now ? "tag-warn" : PILL[st] || "tag-grey"}">${h(st)}</span></li>`; });
     return `<div class="gd-fold${open ? " open" : ""}"><button type="button" class="gd-more wide" data-act="fold" data-k="run-all" aria-expanded="${open}">Test cases in this run · ${base.length}${icon("chevron-down")}</button>${open ? `<ul class="gd-results small">${rows.join("")}</ul>` : ""}</div>`;
   }
+  /** THE CASE'S OWN RECORD (16 Dec): what happened, each written step with what was done and what was seen (✓ / ✗),
+   *  questions for a person, time · turns · model, session — the same card as Agent runs. Open by default; "Hide steps"
+   *  folds it (key tc:<id>). */
+  const traceHtml = (r) => {
+    const a = r.agent; if (!a) return "";
+    const shut = G.open.has(`tc:${r.id}`);
+    const toggle = `<button type="button" class="gd-link small" data-act="fold" data-k="tc:${h(r.id)}" aria-expanded="${!shut}">${shut ? "Show steps" : "Hide steps"}</button>`;
+    if (shut) return `<div class="gd-trace shut">${toggle}</div>`;
+    const steps = (a.steps || []).map((x) => `<li class="${x.ok ? "ok" : x.skipped ? "skip" : "bad"}"><span class="gd-tr-i" aria-label="${x.ok ? "done" : x.skipped ? "not reached" : "did not go through"}">${x.ok ? "✓" : x.skipped ? "–" : "✗"}</span><span><b>${h(x.step)}</b>${x.did && x.did !== x.step ? ` — ${h(x.did)}` : ""}${x.saw ? ` <span class="gd-tr-saw">(saw: ${h(x.saw)})</span>` : ""}</span></li>`).join("");
+    const meta = [`${a.minutes} min`, a.turns ? `${a.turns} turns` : "", a.model || "", a.rfxPo || ""].filter(Boolean).join(" · ");
+    return `<div class="gd-trace">${a.actual ? `<p class="gd-tr-what">${h(a.actual)}</p>` : ""}${steps ? `<ol class="gd-tr-steps">${steps}</ol>` : ""}` +
+      (a.questions && a.questions.length ? `<p class="gd-tr-h">Questions</p><ul class="gd-tr-q">${a.questions.map((q) => `<li>${h(q)}</li>`).join("")}</ul>` : "") +
+      `<p class="gd-tr-meta">${h(meta)}${a.sessionId ? `<span>Session ${h(a.sessionId)}</span>` : ""}${toggle}</p></div>`;
+  };
+  /** one finished case in a results list: the card when the agent ran it, the one-line why otherwise */
+  const resultLi = (r) => `<li class="${r.agent ? "has-trace" : ""}"><span class="gd-r-name">${h(r.title)}</span>${again(r)}<span class="tag-v ${PILL[r.status] || "tag-grey"}">${h(r.status)}</span>${r.agent ? traceHtml(r) : r.status !== "Passed" && (r.bug || r.why) ? `<p class="gd-why">${h(r.bug || r.why)}</p>` : ""}</li>`;
   /** a finished case that ran in the browser: its pictures again */
   const again = (r) => (r.run ? `<button type="button" class="gd-link small" data-act="watch-again" data-run="${h(r.run)}" data-title="${h(r.title)}">${icon("video")}Watch again</button>` : "");
   function runBody() {
@@ -665,7 +681,7 @@
         (L.frame ? `<img id="gd-frame" class="gd-frame${G.open.has("frame-large") ? " large" : ""}" alt="The browser, live" src="data:image/jpeg;base64,${L.frame}">` : `<img id="gd-frame" class="gd-frame${G.open.has("frame-large") ? " large" : ""}" alt="" hidden>`) +
         chatHtml(L) +
         `</div>` +
-        (done ? chips(tallyOf(L.results)) + `<ul class="gd-results small">${L.results.slice(-6).reverse().map((r) => `<li><span class="gd-r-name">${h(r.title)}</span>${again(r)}<span class="tag-v ${PILL[r.status] || "tag-grey"}">${h(r.status)}</span>${r.status !== "Passed" && (r.bug || r.why) ? `<p class="gd-why">${h(r.bug || r.why)}</p>` : ""}</li>`).join("")}</ul>` : "") +
+        (done ? chips(tallyOf(L.results)) + `<ul class="gd-results small">${L.results.slice(-6).reverse().map(resultLi).join("")}</ul>` : "") +
         allCasesFold(L) +
         notes(L) +
         `<div class="gd-acts"><button type="button" class="gd-link" data-act="fold" data-k="frame-large">${G.open.has("frame-large") ? "Smaller picture" : "Watch large"}</button><button type="button" class="gd-link danger" data-act="stop">Stop</button></div>`
@@ -675,7 +691,7 @@
     const ranRows = r.results.filter((x) => x.status !== "Not run yet");
     const pairs = tallyOf(ranRows);
     const rest = r.results.filter((x) => x.status === "Not run yet").length;
-    const group = (key, label, list) => { if (!list.length) return ""; const open = G.open.has(key); return `<div class="gd-fold${open ? " open" : ""}"><button type="button" class="gd-more wide" data-act="fold" data-k="${key}" aria-expanded="${open}">${h(label)} · ${list.length}${icon("chevron-down")}</button>${open ? `<ul class="gd-results small">${list.map((x) => `<li><span class="gd-r-name">${h(x.title)}</span>${again(x)}<span class="tag-v ${PILL[x.status] || "tag-grey"}">${h(x.status)}</span>${x.why && x.status !== "Passed" ? `<p class="gd-why">${h(x.why)}</p>` : ""}</li>`).join("")}</ul>` : ""}</div>`; };
+    const group = (key, label, list) => { if (!list.length) return ""; const open = G.open.has(key); return `<div class="gd-fold${open ? " open" : ""}"><button type="button" class="gd-more wide" data-act="fold" data-k="${key}" aria-expanded="${open}">${h(label)} · ${list.length}${icon("chevron-down")}</button>${open ? `<ul class="gd-results small">${list.map(resultLi).join("")}</ul>` : ""}</div>`; };
     const fails = ranRows.filter((x) => x.status === "Failed");
     const noBug = fails.filter((x) => !r.bugs.some((b) => b.caseId === x.id));
     return (
@@ -738,7 +754,7 @@
     if (act_ === "read") return read();
     // plan
     if (act_ === "depth") { f.depth = b.dataset.v; return paint(); }
-    if (act_ === "start" || act_ === "write") { const ids = [...(f.flows || [])]; G.open.clear(); return act("auto", { flowIds: ids, depth: f.depth || "standard", skipCheck: act_ === "write" }); }
+    if (act_ === "start" || act_ === "write") { const ids = [...(f.flows || [])]; G.open.clear(); return act("auto", { flowIds: ids, depth: f.depth || "standard", ...(act_ === "write" ? { skipCheck: true } : {}) }); }
     if (act_ === "watch") { const L = G.live; if (L?.watch) window.spineWatch?.open(L.watch, L.frame); return; }
     if (act_ === "watch-again") return window.spineWatch?.again(b.dataset.run, b.dataset.title);
     if (act_ === "skip-check" || act_ === "stop") { b.disabled = true; return json("POST", `/api/session/${sid()}/stop`, { skip: act_ === "skip-check" }).catch(() => {}); }

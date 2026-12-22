@@ -1,0 +1,101 @@
+{
+ "meta": {
+  "caseId": "IPA-R2-012",
+  "title": "Vendor does not respond in RFQ 2",
+  "group": "IPA-R2",
+  "sheet": "in-principle-approval",
+  "compiledAt": "2026-11-18T12:09:08.217Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [
+   "dropped expect_published — the API built this case's event; open_prepared opens its screen",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "dropped expect_published — the API built this case's event; open_prepared opens its screen",
+   "moved open_prepared to the front — every later step acts on that screen"
+  ],
+  "source": "llm",
+  "steps": 9,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "set_schedule",
+   "publish",
+   "close_event",
+   "open_master_qcs",
+   "do_on_screen",
+   "expect_qcs_cell",
+   "expect_enabled"
+  ],
+  "state": "ipa_approved",
+  "screen": "rfq2_draft",
+  "ms": 0
+ },
+ "plan": {
+  "title": "RFQ 2 nonresponse preserves RFQ 1 reference",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "rfq2_draft"
+    },
+    "note": "Open RFQ 2 created by the already-approved request."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "in_principle_approval_price_recovery",
+     "value": "On"
+    },
+    "note": "Ensure the required In-Principle Approval feature is enabled."
+   },
+   {
+    "step": "set_schedule",
+    "args": {
+     "minutes": 20
+    },
+    "note": "Commit the RFQ 2 bidding window required by the prepared-state instructions."
+   },
+   {
+    "step": "publish",
+    "args": {},
+    "note": "Establish the published RFQ 2 precondition without changing its inherited audience."
+   },
+   {
+    "step": "close_event",
+    "args": {
+     "natural": true
+    },
+    "note": "Let RFQ 2 expire naturally without submitting any revision for demo123."
+   },
+   {
+    "step": "open_master_qcs",
+    "args": {},
+    "note": "Open the buyer's comparison grid after RFQ 2 ends."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "On Master QCS, inspect the RFQ 1 and RFQ 2 comparison for QA Vendor 2, representing demo123: verify no RFQ 2 revision was submitted and its RFQ 1 quote remains the reference at ₹600/gms less ₹10 discount for 10 gms, totaling ₹6,785 including tax; verify no award was automatically made and stop on Master QCS without allocating or submitting an award."
+    },
+    "note": "Distinguish the retained RFQ 1 reference from a new RFQ 2 response rather than merely checking that a vendor column exists."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "RFQ Amount",
+     "vendor": 2,
+     "number": 6785
+    },
+    "note": "Assert the nonresponding vendor's retained RFQ quote amount."
+   },
+   {
+    "step": "expect_enabled",
+    "args": {
+     "control": "Start Awarding"
+    },
+    "note": "Confirm the buyer can initiate the award decision after bidding ends."
+   }
+  ]
+ }
+}

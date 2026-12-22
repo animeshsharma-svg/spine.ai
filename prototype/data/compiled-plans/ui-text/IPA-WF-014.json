@@ -1,0 +1,138 @@
+{
+ "meta": {
+  "caseId": "IPA-WF-014",
+  "title": "Team workflow wins over company workflow",
+  "group": "IPA-WF",
+  "sheet": "in-principle-approval",
+  "compiledAt": "2026-11-18T12:12:13.660Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The fixed prepared event does not reproduce Project A's completed technical stage, both non-quoting invitees, and the specified product, unit, discounts and tax breakdown."
+  ],
+  "warnings": [
+   "can only test part of this — no step for: The fixed prepared event does not reproduce Project A's completed technical stage, both non-quoting invitees, and the specified product, unit, discounts and tax breakdown."
+  ],
+  "source": "llm",
+  "steps": 11,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "do_on_screen",
+   "click",
+   "expect_visible",
+   "expect_options",
+   "click",
+   "do_on_screen",
+   "click",
+   "expect_visible",
+   "expect_options"
+  ],
+  "state": "closed_two_bids",
+  "screen": "master_qcs",
+  "ms": 0
+ },
+ "plan": {
+  "title": "IPA-WF-014 Team workflow precedence",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Use the prepared closed RFQ as the event owner."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "in_principle_approval_price_recovery",
+     "value": "On"
+    },
+    "note": "Have the runner enable and confirm the required company feature before execution."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "In the buyer console's approval workflow setup, create matching In-Principle Approval workflows named IPA-WF-014 Team and IPA-WF-014 Company, scoped respectively to Procol Support's initiating team and the whole company, with Rohan Mehta followed by Anita Rao and one day per step; ensure no other workflows match this test event, verify the saved scopes and conditions, then return to this event's Master QCS."
+    },
+    "note": "Create explicitly named test workflows so the options can be asserted without guessing existing workflow names."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "In-Principle Approval"
+    },
+    "note": "Open the workflow-selection page without submitting an approval."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "text": "Select Approval Workflow",
+     "within": "dialog"
+    },
+    "note": "Confirm the workflow-selection page opened."
+   },
+   {
+    "step": "expect_options",
+    "args": {
+     "within": "dialog",
+     "options": [
+      "IPA-WF-014 Team"
+     ],
+     "absent": [
+      "IPA-WF-014 Company"
+     ],
+     "only": true
+    },
+    "note": "Assert that only the matching team workflow is offered."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Cancel",
+     "within": "dialog"
+    },
+    "note": "Leave the event without raising an approval."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "In the buyer console's approval workflow setup, change IPA-WF-014 Team so it no longer matches this event while keeping IPA-WF-014 Company matching and all other workflows nonmatching; verify the saved conditions, then return to this event's Master QCS."
+    },
+    "note": "Establish the fallback condition by changing workflow configuration, not the fixed event state."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "In-Principle Approval"
+    },
+    "note": "Reopen selection to evaluate the updated matching conditions."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "text": "Select Approval Workflow",
+     "within": "dialog"
+    },
+    "note": "Confirm the workflow list is ready for the fallback check."
+   },
+   {
+    "step": "expect_options",
+    "args": {
+     "within": "dialog",
+     "options": [
+      "IPA-WF-014 Company"
+     ],
+     "absent": [
+      "IPA-WF-014 Team"
+     ],
+     "only": true
+    },
+    "note": "Assert that the company workflow is offered when no team workflow matches."
+   }
+  ]
+ }
+}

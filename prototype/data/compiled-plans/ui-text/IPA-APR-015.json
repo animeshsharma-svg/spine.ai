@@ -1,0 +1,110 @@
+{
+ "meta": {
+  "caseId": "IPA-APR-015",
+  "title": "Participants table shows every invited vendor",
+  "group": "IPA-APR",
+  "sheet": "in-principle-approval",
+  "compiledAt": "2026-11-18T13:09:36.979Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Verify all four requested vendors: the prepared approval has only three mapped QA vendors and lacks asdf.",
+   "Verify the literal vendor names and ads vendor code V-00123, since the prepared approval substitutes QA vendors.",
+   "Verify Technical Stage statuses: the prepared approval does not provide the case's completed technical-stage data."
+  ],
+  "warnings": [
+   "moved open_prepared to the front — every later step acts on that screen",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "can only test part of this — no step for: Verify all four requested vendors: the prepared approval has only three mapped QA vendors and lacks asdf.; Verify the literal vendor names and ads vendor code V-00123, since the prepared approval substitutes QA vendors.; Verify Technical Stage statuses: the prepared approval does not provide the case's completed technical-stage data."
+  ],
+  "source": "llm",
+  "steps": 9,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "act_as",
+   "go_to",
+   "expect_navigated",
+   "do_on_screen",
+   "expect_table",
+   "expect_api_value",
+   "expect_api_value"
+  ],
+  "state": "ipa_pending",
+  "screen": "participants",
+  "ms": 0
+ },
+ "plan": {
+  "title": "IPA approver participants and bid statuses",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "participants"
+    },
+    "note": "Open the prepared pending approval's event without recreating it."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "in_principle_approval_price_recovery",
+     "value": "On"
+    },
+    "note": "Ensure the required feature is enabled."
+   },
+   {
+    "step": "act_as",
+    "args": {
+     "who": "Rohan Mehta"
+    },
+    "note": "Inspect the approval as its first approver."
+   },
+   {
+    "step": "go_to",
+    "args": {
+     "screen": "path",
+     "path": "{ipaApprovalPath}"
+    },
+    "note": "Open this pending approval directly."
+   },
+   {
+    "step": "expect_navigated",
+    "args": {
+     "path": "{ipaApprovalPath}"
+    },
+    "note": "Verify that the correct approval page opened."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the approval's Participants panel and verify that all three prepared invited QA vendors are listed, with RFQ status Bid placed for the vendors mapped to asd and demo123 and Not Participated for the vendor mapped to ads; leave the Participants table visible."
+    },
+    "note": "Check row-specific statuses, including the invited non-bidder, without claiming the missing fourth vendor was tested."
+   },
+   {
+    "step": "expect_table",
+    "args": {
+     "within": "Participants",
+     "min": 3
+    },
+    "note": "Assert that the available participants are rendered; this does not prove the requested four-vendor count."
+   },
+   {
+    "step": "expect_api_value",
+    "args": {
+     "key": "vendorName",
+     "within": "Participants"
+    },
+    "note": "Verify that the first quoting vendor appears in the approval's Participants panel."
+   },
+   {
+    "step": "expect_api_value",
+    "args": {
+     "key": "secondVendorName",
+     "within": "Participants"
+    },
+    "note": "Verify that the second quoting vendor also appears."
+   }
+  ]
+ }
+}

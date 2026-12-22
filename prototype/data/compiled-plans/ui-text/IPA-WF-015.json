@@ -1,0 +1,93 @@
+{
+ "meta": {
+  "caseId": "IPA-WF-015",
+  "title": "Value condition uses the L1 total including tax",
+  "group": "IPA-WF",
+  "sheet": "in-principle-approval",
+  "compiledAt": "2026-11-18T12:21:20.356Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The fixed prepared event does not reproduce Project A's completed technical stage and all four invited vendors; the workflow eligibility check uses its prepared tax-inclusive L1 quote.",
+   "unconfirmed label \"IPA-WF-015 L1 tax range\" (expect_visible) — not among the labels known from the app nor in the case"
+  ],
+  "warnings": [
+   "moved open_prepared to the front — every later step acts on that screen",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "coverage partial: unconfirmed label \"IPA-WF-015 L1 tax range\" (expect_visible) — not among the labels known from the app nor in the case",
+   "can only test part of this — no step for: The fixed prepared event does not reproduce Project A's completed technical stage and all four invited vendors; the workflow eligibility check uses its prepared tax-inclusive L1 quote."
+  ],
+  "source": "llm",
+  "steps": 7,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "do_on_screen",
+   "expect_navigated",
+   "click",
+   "expect_text",
+   "expect_visible"
+  ],
+  "state": "closed_two_bids",
+  "screen": "master_qcs",
+  "ms": 0
+ },
+ "plan": {
+  "title": "IPA workflow uses tax-inclusive L1 value",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Open the prepared closed RFQ as its already signed-in event owner."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "in_principle_approval_price_recovery",
+     "value": "On"
+    },
+    "note": "Enable the required In-Principle Approval feature."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Create an In-Principle Approval workflow named IPA-WF-015 L1 tax range with a value condition of at least ₹5,500 and strictly below ₹5,600, Step 1 Rohan Mehta and Step 2 Anita Rao with 1 day per step; verify the saved condition and approvers, then return to this project's Master QCS."
+    },
+    "note": "Set up the discriminating value range through the buyer interface without guessing workflow-settings controls."
+   },
+   {
+    "step": "expect_navigated",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Confirm the project comparison screen is ready after workflow setup."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "In-Principle Approval"
+    },
+    "note": "Open the approval workflow selection pop-up without submitting an approval."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Select Approval Workflow",
+     "within": "dialog"
+    },
+    "note": "Confirm the workflow-selection page opened."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "text": "IPA-WF-015 L1 tax range",
+     "within": "dialog"
+    },
+    "note": "Assert the newly configured workflow is offered: ₹5,520 qualifies, whereas ₹4,800 would not."
+   }
+  ]
+ }
+}

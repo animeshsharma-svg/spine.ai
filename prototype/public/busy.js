@@ -188,8 +188,9 @@
     const show = mine || server;
     const key = show ? show.what : "";
     // a screen already shows its own card: don't say it twice
-    // …and a page that shows the run's question (Sessions' card, the regression ask, a session's ask) already says "waiting"
-    const own = [...document.querySelectorAll(".busy, [data-busy-own], .rg-ask, .sht-ask, .gd-ask")].some((n) => !n.closest(".busy-pill") && !n.hidden && n.offsetParent !== null);
+    // …and a page that shows the run's question (Sessions' card, the regression ask, a session's ask) already says "waiting";
+    // Home shows each step's progress in its own words: the toast would describe another step (15 Dec demo)
+    const own = /^#\/home|^#?$/.test(location.hash) || [...document.querySelectorAll(".busy, [data-busy-own], .rg-ask, .sht-ask, .gd-ask")].some((n) => !n.closest(".busy-pill") && !n.hidden && n.offsetParent !== null);
     if (!show || own || key === hiddenFor) { if (pill) pill.hidden = true; return; }
     if (!pill) {
       pill = document.createElement("div");

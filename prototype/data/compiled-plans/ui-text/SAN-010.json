@@ -1,23 +1,23 @@
 {
  "meta": {
   "caseId": "SAN-010",
-  "title": "Purchase PR lines selected across different pages",
-  "sig": "15b577bd2e76",
+  "title": "Repeat an approved-code load",
+  "sig": "61ecdc788fc6",
   "group": "SAN",
-  "sheet": "session-s-mxlss86eppv5",
-  "compiledAt": "2026-12-13T13:09:21.935Z",
+  "sheet": "session-s-mx5qj3vk1xlj",
+  "compiledAt": "2026-12-03T07:11:55.575Z",
   "tier": "fast",
-  "coverage": "full",
-  "gaps": [],
+  "coverage": "partial",
+  "gaps": [
+   "Verify full PRD compliance, including the exact unchanged-code results and required undo-file contents, because those acceptance criteria are not supplied."
+  ],
   "warnings": [
-   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
-   "added compose_stages(rfq) — the screen defaults to an Auction stage, so this test would have run against the wrong stage",
-   "starts from the PR one step at a time (Purchase Requisitions → Open → tick a PR → Purchase Items → Start New Project → rfq); dropped 7 step(s) that would open a blank event or replace the PR's items",
-   "added compose_stages(rfq) — the screen defaults to an Auction stage, so this test would have run against the wrong stage",
-   "starts from the PR one step at a time (Purchase Requisitions → Open → tick a PR → Purchase Items → Start New Project → rfq); dropped 7 step(s) that would open a blank event or replace the PR's items"
+   "starts from the PR one step at a time (Purchase Requisitions → Open → tick a PR → Purchase Items → Start New Project → the stages the tester picks); dropped 1 step(s) that would open a blank event or replace the PR's items",
+   "starts from the PR one step at a time (Purchase Requisitions → Open → tick a PR → Purchase Items → Start New Project → the stages the tester picks); dropped 1 step(s) that would open a blank event or replace the PR's items",
+   "can only test part of this — no step for: Verify full PRD compliance, including the exact unchanged-code results and required undo-file contents, because those acceptance criteria are not supplied."
   ],
   "source": "llm",
-  "steps": 9,
+  "steps": 7,
   "stepNames": [
    "open_purchase_requisitions",
    "pr_tab",
@@ -25,14 +25,12 @@
    "purchase_items",
    "choose_stages",
    "expect_pr_items",
-   "select_template",
-   "fill_sheet",
-   "expect_text"
+   "expect_download"
   ],
   "ms": 0
  },
  "plan": {
-  "title": "SAN-010 — PR selection across pages",
+  "title": "SAN-010 Repeat approved-code load",
   "steps": [
    {
     "step": "open_purchase_requisitions"
@@ -44,37 +42,22 @@
     }
    },
    {
-    "step": "select_pr",
-    "args": {
-     "items": 2
-    }
+    "step": "select_pr"
    },
    {
     "step": "purchase_items"
    },
    {
     "step": "choose_stages",
-    "args": {
-     "stages": [
-      "rfq"
-     ]
-    }
+    "args": {}
    },
    {
     "step": "expect_pr_items"
    },
    {
-    "step": "select_template"
-   },
-   {
-    "step": "fill_sheet"
-   },
-   {
-    "step": "expect_text",
-    "args": {
-     "text": "Items 2"
-    },
-    "note": "Verify that exactly the two selected lines were imported."
+    "step": "expect_download",
+    "args": {},
+    "note": "Assert that the repeated run's undo-file download was obtained; this does not establish its unspecified PRD-required contents."
    }
   ]
  }

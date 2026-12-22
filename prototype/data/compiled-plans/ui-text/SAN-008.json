@@ -1,177 +1,57 @@
 {
  "meta": {
   "caseId": "SAN-008",
-  "title": "Reject submission with required fields empty",
-  "sig": "8126384f92e2",
+  "title": "Sign off the initial approved-code list",
+  "sig": "b9933292442e",
   "group": "SAN",
-  "sheet": "session-s-mxpy1uqi76ax",
-  "compiledAt": "2026-12-16T09:50:45.697Z",
+  "sheet": "session-s-mx5qj3vk1xlj",
+  "compiledAt": "2026-12-03T07:04:30.364Z",
   "tier": "fast",
-  "coverage": "partial",
+  "coverage": "none",
   "gaps": [
-   "Determine all quantity, price and date limits beyond the specified invalid values: no additional boundaries or expected limits are supplied."
+   "Review the initial material and activity code list, sign it off, and verify that the signed list was provided to the Procol development team."
   ],
   "warnings": [
-   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
-   "dropped expect_message with nothing to look for (empty name / label / text) — the model left the target blank",
-   "dropped expect_message with nothing to look for (empty name / label / text) — the model left the target blank",
-   "dropped expect_message with nothing to look for (empty name / label / text) — the model left the target blank",
-   "dropped expect_message with nothing to look for (empty name / label / text) — the model left the target blank",
-   "dropped the question \"On this PO form, leave the identified required fields empty, clearing them if ne\" — the browser is already signed in as the company's QA buyer and test values are the run's to make up",
-   "dropped expect_message with nothing to look for (empty name / label / text) — the model left the target blank",
-   "dropped expect_message with nothing to look for (empty name / label / text) — the model left the target blank",
-   "dropped expect_message with nothing to look for (empty name / label / text) — the model left the target blank",
-   "dropped expect_message with nothing to look for (empty name / label / text) — the model left the target blank",
-   "dropped the question \"On this PO form, leave the identified required fields empty, clearing them if ne\" — the browser is already signed in as the company's QA buyer and test values are the run's to make up",
-   "can only test part of this — no step for: Determine all quantity, price and date limits beyond the specified invalid values: no additional boundaries or expected limits are supplied."
+   "starts from the PR one step at a time (Purchase Requisitions → Open → tick a PR → Purchase Items → Start New Project → the stages the tester picks); dropped 1 step(s) that would open a blank event or replace the PR's items",
+   "starts from the PR one step at a time (Purchase Requisitions → Open → tick a PR → Purchase Items → Start New Project → the stages the tester picks); dropped 1 step(s) that would open a blank event or replace the PR's items",
+   "cannot test this case yet — no step can observe: Review the initial material and activity code list, sign it off, and verify that the signed list was provided to the Procol development team."
   ],
   "source": "llm",
-  "steps": 15,
+  "steps": 6,
   "stepNames": [
-   "go_to",
-   "do_on_screen",
-   "expect_text",
-   "attempt",
-   "expect_text",
-   "fill_required",
-   "do_on_screen",
-   "attempt",
-   "expect_text",
-   "do_on_screen",
-   "attempt",
-   "expect_text",
-   "do_on_screen",
-   "attempt",
-   "expect_text"
+   "open_purchase_requisitions",
+   "pr_tab",
+   "select_pr",
+   "purchase_items",
+   "choose_stages",
+   "expect_pr_items"
   ],
   "ms": 0
  },
  "plan": {
-  "title": "SAN-008: Refuse invalid PO submission",
+  "title": "SAN-008 Approved-code list sign-off",
   "steps": [
    {
-    "step": "go_to",
-    "args": {
-     "screen": "path",
-     "path": "/purchase-orders"
-    },
-    "note": "Use the already signed-in buyer's Purchase Orders list."
+    "step": "open_purchase_requisitions"
    },
    {
-    "step": "do_on_screen",
+    "step": "pr_tab",
     "args": {
-     "goal": "Open the existing Draft Purchase Order containing GP PARSIK SAHAKARI BANK LIMITED and exactly two line items; stop on its editable PO form after verifying those details."
-    },
-    "note": "Locate the specified draft without inventing a PO number."
+     "tab": "Open"
+    }
    },
    {
-    "step": "expect_text",
-    "args": {
-     "text": "Draft"
-    },
-    "note": "Establish the initial status."
+    "step": "select_pr"
    },
    {
-    "step": "attempt",
-    "args": {
-     "step": "click",
-     "args": {
-      "role": "button",
-      "name": "Submit PO"
-     },
-     "expect": "refused"
-    },
-    "note": "Assert that submission is blocked."
+    "step": "purchase_items"
    },
    {
-    "step": "expect_text",
-    "args": {
-     "text": "Draft"
-    },
-    "note": "Verify that the PO remains a draft."
+    "step": "choose_stages",
+    "args": {}
    },
    {
-    "step": "fill_required",
-    "args": {},
-    "note": "Complete other mandatory fields before isolating invalid numeric values."
-   },
-   {
-    "step": "do_on_screen",
-    "args": {
-     "goal": "Set the first PO line's quantity to 0, keeping the second line and all other required values valid; stop on the editable PO form showing the invalid quantity or its validation error."
-    },
-    "note": "Isolate the zero-quantity condition."
-   },
-   {
-    "step": "attempt",
-    "args": {
-     "step": "click",
-     "args": {
-      "role": "button",
-      "name": "Submit PO"
-     },
-     "expect": "refused"
-    },
-    "note": "Assert refusal for quantity 0."
-   },
-   {
-    "step": "expect_text",
-    "args": {
-     "text": "Draft"
-    },
-    "note": "Check status after the zero-quantity attempt."
-   },
-   {
-    "step": "do_on_screen",
-    "args": {
-     "goal": "Replace the first PO line's quantity with -5, keeping all other required values valid; stop on the editable PO form showing the invalid quantity or its validation error."
-    },
-    "note": "Test negative quantity independently."
-   },
-   {
-    "step": "attempt",
-    "args": {
-     "step": "click",
-     "args": {
-      "role": "button",
-      "name": "Submit PO"
-     },
-     "expect": "refused"
-    },
-    "note": "Assert refusal for quantity -5."
-   },
-   {
-    "step": "expect_text",
-    "args": {
-     "text": "Draft"
-    },
-    "note": "Check status after the negative-quantity attempt."
-   },
-   {
-    "step": "do_on_screen",
-    "args": {
-     "goal": "Restore the first PO line's quantity to a valid positive value and set its Unit Price to -100, keeping all other required values valid; stop on the editable PO form showing the invalid price or its validation error."
-    },
-    "note": "Remove the quantity failure before testing negative price."
-   },
-   {
-    "step": "attempt",
-    "args": {
-     "step": "click",
-     "args": {
-      "role": "button",
-      "name": "Submit PO"
-     },
-     "expect": "refused"
-    },
-    "note": "Assert refusal for unit price -100."
-   },
-   {
-    "step": "expect_text",
-    "args": {
-     "text": "Draft"
-    },
-    "note": "Verify that no invalid submission changed the PO's Draft status."
+    "step": "expect_pr_items"
    }
   ]
  }

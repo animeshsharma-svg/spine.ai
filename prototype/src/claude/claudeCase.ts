@@ -13,6 +13,7 @@
  * - Its JSON result becomes the runner's own case result (status, why, steps with outcomes, a bug when it found one).
  * Switch off with SPINE_EXECUTOR=builtin; when Claude Code is not installed or not signed in, the built-in runner runs.
  */
+import { accountSignedIn, activeAccount, claudeEnv, effortArgs, LIMIT_RE, switchToNextAccount } from "./account.js";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -34,22 +35,16 @@ const SCHEMA = join(RCA, "agents", "headless", "case-result.schema.json");
 const TEST_DOC = join(PROTO, "data", "fixtures", "test-docs", "Test-Supporting-Document.pdf");
 const EVID = join(PROTO, "data", "evidence");
 
-let ready: { ok: boolean; why: string } | null = null;
-/** Is the agent engine usable here? (installed, signed in with the Claude plan, not switched off) */
+/** Is the agent engine usable here? (installed, the active Claude account signed in with a plan, not switched off) */
 export function agentEngine(): { ok: boolean; why: string } {
-  if (ready) return ready;
-  if (process.env.SPINE_EXECUTOR === "builtin") return (ready = { ok: false, why: "switched off (SPINE_EXECUTOR=builtin)" });
-  if (!existsSync(join(PROJECT, ".mcp.json")) || !existsSync(SCHEMA)) return (ready = { ok: false, why: "the agent set-up is not on this computer" });
-  try {
-    const r = spawnSync("claude", ["auth", "status"], { encoding: "utf8", timeout: 20_000 });
-    const s = JSON.parse(r.stdout || "{}");
-    ready = s.loggedIn && s.authMethod === "claude.ai" ? { ok: true, why: `signed in (${s.orgName ?? "plan"})` } : { ok: false, why: "not signed in — run `claude auth login` in a terminal and start spine from there" };
-  } catch { ready = { ok: false, why: "the agent program is not installed" }; }
-  return ready;
+  if (process.env.SPINE_EXECUTOR === "builtin") return { ok: false, why: "switched off (SPINE_EXECUTOR=builtin)" };
+  if (!existsSync(join(PROJECT, ".mcp.json")) || !existsSync(SCHEMA)) return { ok: false, why: "the agent set-up is not on this computer" };
+  const a = accountSignedIn();
+  return a.ok ? { ok: true, why: `signed in (${activeAccount()}${a.org ? ` · ${a.org}` : ""})` } : { ok: false, why: "not signed in — run `claude auth login` (or agents/headless/add-account.sh) in a terminal and start spine from there" };
 }
 
 type Verdict = "Pass" | "Fail" | "Partly checked" | "Couldn't tell" | "Not run";
-const VERDICT: Record<string, Verdict> = { Pass: "Pass", Fail: "Fail", Observation: "Partly checked", "Couldn't Tell": "Couldn't tell", Blocked: "Not run", "Not Run": "Not run" };
+const VERDICT: Record<string, Verdict> = { Pass: "Pass", Fail: "Fail", Observation: "Partly checked", "Couldn't Tell": "Couldn't tell", Blocked: "Couldn't tell", "Not Run": "Not run" };
 const tick = () => new Date().toTimeString().slice(0, 8);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -194,6 +189,39 @@ async function watchScreen(endpoint: string, frame: (b64: string, pane?: "side")
   return async () => { on = false; if (agentLive.browser === browser) agentLive.browser = null; try { await browser?.close(); } catch { /* the CDP link only */ } };
 }
 
+
+/** SIGN THE BROWSER IN BEFORE THE AGENT STARTS (16 Dec): the company's buyer session, reused (nothing typed), put into
+ *  the Chrome and the buyer console opened — the live view shows Procol within seconds instead of a blank page. */
+async function preSignIn(endpoint: string, company: number, line: (l: string) => void, dir: string): Promise<boolean> {
+  // the procol-ui-tests beside this checkout (any teammate's machine), else the main checkout's next to it
+  const UI = process.env.SPINE_UI_TESTS ?? [join(RCA, "procol-ui-tests"), join(RCA, "..", "procol", "procol-ui-tests")].find((d) => existsSync(join(d, "node_modules")) && existsSync(join(d, "scripts", "poa", "browser-session.ts"))) ?? join(RCA, "procol-ui-tests");
+  let user = "auto";
+  try { const w = JSON.parse(readFileSync(join(PROTO, "config", "qa-workspaces.json"), "utf8")); const a = (w.approved ?? []).find((x: any) => Number(x.companyId) === company); if (a?.buyerUserId) user = String(a.buyerUserId); } catch { /* auto */ }
+  const out = join(dir, "state.json");
+  const ok = await new Promise<boolean>((res) => {
+    const p = spawn(join(PROTO, "node_modules", ".bin", "tsx"), ["scripts/poa/browser-session.ts", String(company), user, out], { cwd: UI, stdio: "ignore" });
+    const t = setTimeout(() => { try { p.kill(); } catch { /* gone */ } res(false); }, 25_000);
+    p.on("close", (code) => { clearTimeout(t); res(code === 0 && existsSync(out)); });
+    p.on("error", () => { clearTimeout(t); res(false); });
+  });
+  if (!ok) return false;
+  let browser: Browser | null = null;
+  try {
+    const state = JSON.parse(readFileSync(out, "utf8"));
+    browser = await chromium.connectOverCDP(endpoint, { timeout: 15_000 });
+    const ctx = browser.contexts()[0];
+    const page = ctx.pages()[0] ?? (await ctx.newPage());
+    for (const o of state.origins ?? []) {
+      await page.goto(`${o.origin}/`, { waitUntil: "domcontentloaded", timeout: 60_000 });
+      await page.evaluate((items: Array<{ name: string; value: string }>) => { for (const i of items) localStorage.setItem(i.name, i.value); }, o.localStorage ?? []);
+      await page.goto(`${o.origin}/`, { waitUntil: "domcontentloaded", timeout: 60_000 });
+    }
+    line("» Signed in — the buyer console is open.");
+    return true;
+  } catch { return false; }
+  finally { try { rmSync(out, { force: true }); } catch { /* best effort */ } try { await browser?.close(); } catch { /* the CDP link only */ } }
+}
+
 function caseText(c: SheetCase, companyId: number): string {
   const steps = (Array.isArray(c.steps) ? c.steps.map((x, i) => `${i + 1}. ${String(x).replace(/^\d+[.)]\s*/, "").trim()}`).join("\n") : String(c.steps ?? "")).trim();
   const fix = correctionWords(companyId, c.id);
@@ -231,14 +259,16 @@ function earlierResults(out: string, caseId: string): string {
   } catch { return ""; }
 }
 
-function rules(company: number, run: string, visible: boolean, reused = false): string {
+function rules(company: number, run: string, visible: boolean, reused = false, preSigned = false): string {
   const vendor = vendorFor(company);
   return `You are the Procol execution agent, running ONE test case unattended for spine.ai. Nobody can answer questions during this run.
 Company: ${company}. Run name: ${run} (call procol run_start with it once if it has no baseline yet).
-Browser: the "browser" tools drive a Chrome that spine shows to the tester live${visible ? " (they are also watching its window)" : ""}. ${reused ? "This Chrome is SHARED by every case of this run and an earlier case has ALREADY SIGNED IT IN (buyer, and vendor if it was needed). Open the page you need straight away; sign in again only if you land on a login page." : `This Chrome stays open for the next cases of this run, so sign in ONCE, for both sides: procol browser_signin for the company's buyer${vendor ? ` and procol browser_signin app "vendor" with vendor_company ${vendor.vendorCompany} (${vendor.vendorName})` : ""}, then ONE browser_set_storage_state with the file it names — both sign-ins stay in it — then open the page.`} Never type a code or password.
+Browser: the "browser" tools drive a Chrome that spine shows to the tester live${visible ? " (they are also watching its window)" : ""}. ${reused ? "This Chrome is SHARED by every case of this run and an earlier case has ALREADY SIGNED IT IN (buyer, and vendor if it was needed). Open the page you need straight away; sign in again only if you land on a login page." : `This Chrome stays open for the next cases of this run, so sign in ONCE, for both sides: ${preSigned ? "spine has ALREADY signed in the company's buyer console (it is open on its home page)" : "procol browser_signin for the company's buyer"}${vendor ? `${preSigned ? "; for the vendor side," : " and"} procol browser_signin app "vendor" with vendor_company ${vendor.vendorCompany} (${vendor.vendorName})` : ""}, then ONE browser_set_storage_state with the file it names — the sign-ins stay in it — then open the page.`} Never type a code or password.
 Vendor side: a step on the Vendor Portal (or "log in as the vendor") is done on https://quotes.ag-ri.in in a second browser tab, ${vendor ? `signed in as this client's Internal Procol Vendor (company ${vendor.vendorCompany}, ${vendor.vendorName}) — use records whose vendor is this vendor, so the vendor can see them` : "signed in as a vendor procol browser_signin can sign in"}. Never skip or fake a vendor step; switch tabs between buyer and vendor, do not sign out.
 Method: the procol-qa and procol-setup skills (.claude/skills in this project).${site(company)}
 0. PLAN FIRST — after the reads you need (the skills, the records to use) and BEFORE your first browser step, call procol show_plan with your plan, one string per thing you will do on screen ("Buyer portal: open Purchase Order 6500001256", "Vendor portal: open Purchase Orders and find it"), in Procol's screen words, naming the portal and the record. The tester sees it live and may correct it. Then follow it; if it changes, call show_plan again.
+BIDDING OVER: a case that needs bidding / evaluation to be over gets a round built with spine_build_state state "closed" (or "closed_two_bids") — first, not after trying the menu. Many companies (PROCOL DEMO among them) do not offer "End Submission Time" in Settings: that is set-up, not a bug, not a reason to stop. On a live round this run built, procol_request PATCH /trade/<stage uuid> {"force_end": true, "remarks": "QA — end submission early"} ends submission (again: evaluation); refused → build a closed round instead.
+TIME BOX: about ${Number(process.env.SPINE_CASE_TIMEOUT_MIN) || 25} minutes for this case, then it is stopped. Never read spine's source code or study how spine's tools work inside — use them as they are. At most 3 minutes on the start state: if spine cannot build exactly what the case asks (more bidders, a rare state), build the nearest state it can (or use one on screen), run every written step that can run on it, and give the verdict with what you saw; say what was different.
 1. Read the case. Decide its lane: ui (what the screen shows), api (a rule behind the screen), both.
 2. Build the start state with spine_build_state or the procol tools — only records this run makes, above the run's baseline.
 3. People: use the company's EXISTING team users — no separate QA team is needed. Vendor: ${vendor ? `the client's Internal Procol Vendor (company ${vendor.vendorCompany}) for anything the vendor must see or do; pick or make records with that vendor on them` : "only a vendor that procol browser_signin can sign in; if a named vendor cannot be signed in, say so and use one that can"}.
@@ -254,6 +284,19 @@ SPEED — the tester waits for every turn, so spend as few as you can:
 - Read the skills once, only the part you need. All tools are already loaded.
 - Fill a form's fields with ONE browser_fill_form call, not a click and type per field. Use browser_snapshot only when you need the page's refs.
 - Spine already shows the screen live: call browser_take_screenshot only at a check of the Expected Result (the evidence), never to look around.
+9. WHEN YOU ARE STUCK, ASK SPINE BEFORE YOU GIVE UP — the goal is a finished execution, not an early "Blocked":
+   - can't find a control or the way to a screen → spine_understand_case / spine_route_case (spine's map of Procol's screens and the steps it knows), then try again;
+   - the start state is missing or wrong (no live / closed RFQ, no quotes, no awarding proposal) → spine_build_state, or the procol tools spine uses;
+   - a record the case names is used up or in the wrong state (a leftover of an earlier run) → build a FRESH one and carry on with it: qa_prospect (a
+     vendor prospect with city + categories), qa_prospect → start_onboarding → vendor_signup → vendor_form (an onboarding with the form filled),
+     qa_team (read / create / save a "QA …" team; also to SEND a team save the product must refuse). Never stop on a leftover;
+   - a setting is needed → config_search / config_explain / config_read, then config_switch (and config_restore after); if spine refuses the switch, run the rest of the case and say which setting it needs;
+   - a step will not go through on screen → spine_run_case (spine's own runner does that case's steps), then continue from where it left the screen;
+   - a vendor-side step → procol browser_signin for one of the company's vendors;
+   - a second person, the test mailbox, "can this person act?", a QA vendor's onboarding form, a screen that fights clicks → the
+     procol helper tools: helper_signin, can_act, mail_search / mail_open, vendor_signup, vendor_form / vendor_form_read,
+     start_onboarding, vendor_bulk_sheet, screen_snippet (run the code it returns with the browser's run-code tool).
+   Only after spine could not help, mark the step as not done and carry on with the next steps. Status "Blocked" only when nothing at all could run; record each gap with spine_record_gap.
 Your final answer is ONLY the JSON object of the result schema — no other words.`;
 }
 
@@ -293,6 +336,16 @@ export interface AgentCaseResult {
   questions?: string[];
   /** the evidence pictures the agent saved for this case (<case>-stepN-what.png in the run's agent folder) */
   shots?: Array<{ file: string; caption: string }>;
+  /** the agent's own record of the case, shown on Home the way Agent runs shows it (16 Dec): what happened, each written
+   *  step with what was done and seen, questions for a person, time · turns · model, session */
+  trace?: AgentTrace;
+}
+export interface AgentTrace {
+  actual: string; questions: string[]; model: string; turns?: number; minutes: number; sessionId?: string; rfxPo?: string;
+  /** when not a Pass, the agent's own cause: A start state · B missing step/tool · C second person · D screen read · E setting/workflow
+   *  · F environment · G tool bug · H judging doubt · T out of time / turns (set by spine). Argus's triage reads it. */
+  cause?: string;
+  steps: Array<{ n: number; step: string; did: string; saw: string; ok: boolean; skipped?: boolean }>;
 }
 
 /**
@@ -309,6 +362,13 @@ export async function runCaseWithAgent(c: SheetCase, o: { companyId: number; vis
   const { chrome, reused } = await chromeFor(o.browserKey, !!o.visible);
   line(reused ? "» Reading the case — the browser is already open and signed in from the last case." : "» Getting a browser ready and reading the case.");
   const stopWatching = await watchScreen(chrome.endpoint, frame);
+  // a fresh Chrome: spine signs the buyer in before the agent starts (16 Dec, Animesh); a shared one already is
+  let preSigned = false;
+  if (!reused) {
+    line("» Signing in to the buyer console.");
+    preSigned = await preSignIn(chrome.endpoint, o.companyId, line, chrome.dir);
+    if (!preSigned) line("» I'll sign in from inside the run.");
+  }
   const all = JSON.parse(readFileSync(join(PROJECT, ".mcp.json"), "utf8")).mcpServers ?? {};
   const planFlag = join(out, `.plan-${c.id.replace(/[^\w.-]/g, "_")}-${t0}`);
   const mcp = {
@@ -335,10 +395,9 @@ export async function runCaseWithAgent(c: SheetCase, o: { companyId: number; vis
     "--output-format", "stream-json", "--verbose", "--json-schema", readFileSync(SCHEMA, "utf8"), "--model", o.model ?? process.env.SPINE_AGENT_MODEL ?? "claude-opus-5-5",
     "--max-turns", String(Number(process.env.SPINE_AGENT_MAX_TURNS) || (/COMMON STEPS/.test(caseText(c, o.companyId)) ? 220 : 120)), "--permission-mode", "dontAsk", "--allowedTools", "mcp__procol", "mcp__spine", "mcp__browser", "Read", "Grep", "Glob",
     "--disallowedTools", "Bash", "Write", "Edit", "NotebookEdit", "WebFetch", "WebSearch", `Read(/${EVID}/**/*.stream.jsonl)`,
-    ...(process.env.SPINE_AGENT_EFFORT ? ["--effort", process.env.SPINE_AGENT_EFFORT] : []), "--mcp-config", mcpFile, "--strict-mcp-config",
-    "--append-system-prompt", rules(o.companyId, run, !!o.visible, reused), "--add-dir", RCA, "--settings", hookSettings];
-  const env = { ...process.env };
-  delete env.ANTHROPIC_API_KEY; delete env.ANTHROPIC_AUTH_TOKEN; // the Claude plan, never API billing
+    ...(process.env.SPINE_AGENT_EFFORT ? ["--effort", process.env.SPINE_AGENT_EFFORT] : effortArgs()), "--mcp-config", mcpFile, "--strict-mcp-config",
+    "--append-system-prompt", rules(o.companyId, run, !!o.visible, reused, preSigned), "--add-dir", RCA, "--settings", hookSettings];
+  const env = claudeEnv(); // the Claude plan, the active account (claude/account.ts) — never API billing
   // a request that gets no answer (the Mac slept, the network dropped) is tried again after 3 minutes, not the CLI's
   // default 10 — which is also when the watchdog gave up, so the retry never came (19–20 Dec GMMCO: 25 cases lost)
   env.API_TIMEOUT_MS = env.API_TIMEOUT_MS ?? "180000";
@@ -351,7 +410,7 @@ export async function runCaseWithAgent(c: SheetCase, o: { companyId: number; vis
   // the time limit does not count the minutes the tester held the browser; while held, a line every minute keeps
   // the watchdog from taking the pause for a frozen case
   // 22 Dec: CT-2 (two POs, three IRs) was stopped at 25 min one step from the end; common-step cases get 45
-  const limitMin = o.timeoutMin ?? (/COMMON STEPS/.test(caseText(c, o.companyId)) ? 45 : 25);
+  const limitMin = o.timeoutMin ?? (/COMMON STEPS/.test(caseText(c, o.companyId)) ? 45 : Number(process.env.SPINE_CASE_TIMEOUT_MIN) || 25);
   const limitMs = limitMin * 60_000;
   let heldTick = 0;
   const killer = setInterval(() => {
@@ -412,10 +471,12 @@ export async function runCaseWithAgent(c: SheetCase, o: { companyId: number; vis
   const res = last?.structured_output ?? (() => { const m = String(last?.result ?? "").match(/\{[\s\S]*\}/); try { return m ? JSON.parse(m[0]) : null; } catch { return null; } })();
   const ms = Date.now() - t0;
   if (!res) {
+    // why it stopped, for Argus: T = out of time / turns (a platform matter), never a product verdict
+    const stopTrace = (why: string): AgentTrace => ({ actual: why, questions: [], model: o.model ?? process.env.SPINE_AGENT_MODEL ?? "claude-opus-5-5", turns: last?.num_turns, minutes: Math.round(ms / 6000) / 10, sessionId: last?.session_id, steps: [], cause: timedOut || /max_turns/.test(String(last?.subtype ?? "")) ? "T" : "G" });
     err = err.split("\n").filter((l) => !/workspace has not been trusted|Ignoring \d+ permissions/i.test(l)).join("\n").trim();
     const text = `${last?.result ?? ""} ${err}`;
     const why = stopped ? "The run was stopped before this case finished."
-      : /usage limit|rate limit|limit reached/i.test(text) ? "The agent's plan limit was reached, so the case did not finish. It runs again after the limit resets."
+      : LIMIT_RE.test(text) ? (switchToNextAccount(text) ? "The Claude account's limit was reached mid-case; spine moved to the next signed-in account, so run this case again." : "The agent's plan limit was reached and no other signed-in account is left, so the case did not finish.")
       : /authenticate|OAuth|log ?in/i.test(text) ? "The agent could not sign in on this computer, so the case did not run (start spine from a terminal where `claude auth status` is signed in)."
       : last?.subtype === "error_max_turns" ? `The agent used all its ${last?.num_turns ?? "allowed"} moves before it finished, so there is no verdict. This is the automation's limit, not a bug in Procol.`
       : `The case ended without a result (${String(last?.result ?? err ?? "no answer").replace(/\s+/g, " ").slice(0, 200)}).`;
@@ -429,9 +490,10 @@ export async function runCaseWithAgent(c: SheetCase, o: { companyId: number; vis
         : [{ n: 1, words: "What it did before it was stopped", outcome: "failed", detail: said.slice(-15).map((x) => x.text).join(" · ").slice(0, 1500) }];
       const cut = timedOut ? `It was stopped by the ${limitMin}-minute case limit` : stopped ? "It was stopped" : "It ended without a verdict";
       const at = lastStep && plan.length ? ` on plan step ${lastStep} of ${plan.length}` : "";
-      return { status: "Couldn't tell", why: `${cut}${at}, so there is no verdict — what it did up to there is in the steps. Last: ${said[said.length - 1].text.slice(0, 240)}`, ms, steps, shots: caseShots(out, c.id, t0) };
+      const cutWhy = `${cut}${at}, so there is no verdict — what it did up to there is in the steps. Last: ${said[said.length - 1].text.slice(0, 240)}`;
+      return { status: "Couldn't tell", why: cutWhy, ms, steps, shots: caseShots(out, c.id, t0), trace: stopped ? undefined : stopTrace(cutWhy) };
     }
-    return { status: stopped ? "Not run" : "Couldn't tell", why, ms, steps: [] };
+    return { status: stopped ? "Not run" : "Couldn't tell", why, ms, steps: [], trace: stopped ? undefined : stopTrace(why) };
   }
   const status = VERDICT[res.status] ?? "Couldn't tell";
   const steps = (Array.isArray(res.steps) ? res.steps : []).map((s: any, i: number) => ({
@@ -454,5 +516,12 @@ export async function runCaseWithAgent(c: SheetCase, o: { companyId: number; vis
     sessionId: last?.session_id, turns: last?.num_turns,
     questions: Array.isArray(res.questions) ? res.questions.map((q: unknown) => String(q).trim()).filter(Boolean) : undefined,
     shots: caseShots(out, c.id, t0),
+    trace: {
+      actual: String(res.actual ?? "").trim(), questions: Array.isArray(res.questions) ? res.questions.map((q: unknown) => String(q)).filter(Boolean) : [],
+      model: o.model ?? process.env.SPINE_AGENT_MODEL ?? "claude-opus-5-5", turns: last?.num_turns, minutes: Math.round(ms / 6000) / 10, sessionId: last?.session_id,
+      rfxPo: res.rfx_po ? String(res.rfx_po) : undefined,
+      cause: status === "Pass" ? undefined : (String(res.cause ?? "").trim().match(/^[A-H]/)?.[0]),
+      steps: (Array.isArray(res.steps) ? res.steps : []).map((x: any, i: number) => ({ n: Number(x.n) || i + 1, step: String(x.step ?? ""), did: String(x.did ?? ""), saw: String(x.saw ?? ""), ok: !!x.ok, ...(x.how === "skipped" ? { skipped: true } : {}) })),
+    },
   };
 }

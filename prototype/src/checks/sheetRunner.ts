@@ -85,6 +85,8 @@ export interface SheetRunCase {
   planRunId?: string;
   /** an own flow run through the API (flowApi.ts): the saved API run — its requests open in Sessions and export to Postman */
   apiRunId?: string;
+  /** the execution agent's own record of the case (claude/claudeCase.ts AgentTrace) — Home shows it step by step */
+  agent?: import("../claude/claudeCase.js").AgentTrace;
   /** set when the agent repaired its own automation and ran the case again */
   repaired?: { how: string; before: string };
   /** the page the browser was on when it stopped (for repairs) */
@@ -706,6 +708,7 @@ export async function runSheetCases(cases: SheetCase[], opts: { companyId: numbe
           }
           const rr = base(x, a.status, a.why, a.ms);
           rr.steps = a.steps;
+          if (a.trace) rr.agent = a.trace;
           if (a.bug) rr.bug = { ...a.bug, shots: [] };
           if (a.settings?.length) rr.settings = a.settings;
           if (a.questions?.length) rr.questions = a.questions;
@@ -717,7 +720,7 @@ export async function runSheetCases(cases: SheetCase[], opts: { companyId: numbe
           const f = sheetCaseById(cc.id, cc.sheet);
           if (f) cc = { ...cc, steps: f.steps, expected: f.expected, preconditions: f.preconditions, testData: f.testData };
         });
-        const runBare = () => opts.doubles ? opts.doubles.runCase(cc, !!modelDown).then((d) => base(cc, d.status, d.why, 0)) : (cc.layer === "api" ? runApiCase(cc, opts.companyId, line, !!modelDown, (q) => opts.emit({ type: "request", id: cc.id, ...q })) : agentEngine().ok ? viaAgent(cc) : runUiWithRepair(cc, caseOpts, line, (s) => (stopChild = s), (e) => opts.emit(e)));
+        const runBare = () => opts.doubles ? opts.doubles.runCase(cc, !!modelDown).then((d) => base(cc, d.status, d.why, 0)) : (cc.layer === "api" && !(agentEngine().ok && process.env.SPINE_API_VIA_AGENT === "on") ? runApiCase(cc, opts.companyId, line, !!modelDown, (q) => opts.emit({ type: "request", id: cc.id, ...q })) : agentEngine().ok ? viaAgent(cc) : runUiWithRepair(cc, caseOpts, line, (s) => (stopChild = s), (e) => opts.emit(e)));
         // The single-stage drawer re-renders when its event type is changed and loses the choice (the drawer
         // "closed before Save"): 6 cases in a row on 10 Nov, 20 min each. The create screen opens with the
         // company's default event type, so a case whose plan configures one (rfq / rfp / auction — the values

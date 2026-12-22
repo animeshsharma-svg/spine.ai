@@ -1,0 +1,103 @@
+{
+ "meta": {
+  "caseId": "SBT-020",
+  "title": "Evaluation time runs out by itself while the awarding draft is open",
+  "sig": "1a04f7e9cc3c",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T06:12:31.024Z",
+  "tier": "fast",
+  "coverage": "none",
+  "gaps": [
+   "The fixed prepared event cannot reproduce the DLF Hospitality RFQ with Item A and Demo1, Demo2, Demo3, Demo4 and Demo6 bidding ₹1,000, ₹1,000, ₹1,100, ₹1,100 and ₹1,300 respectively.",
+   "End Submission Time from the live state cannot be exercised because the prepared event is already closed.",
+   "The prepared state does not establish an active 10-minute evaluation window, and no catalog step waits for natural evaluation expiry while an awarding draft stays open.",
+   "The required five-vendor Rank and Overall Ranking transitions from L2/L2/L3/L3/L4 to L1/L1/L2/L2/L3 cannot be asserted on the single-vendor fixture."
+  ],
+  "warnings": [
+   "ask_tester → close_event{natural} — waiting for the bidding window to close is close_event's job, not a question for the tester",
+   "ask_tester → close_event{natural} — waiting for the bidding window to close is close_event's job, not a question for the tester",
+   "cannot test this case yet — no step can observe: The fixed prepared event cannot reproduce the DLF Hospitality RFQ with Item A and Demo1, Demo2, Demo3, Demo4 and Demo6 bidding ₹1,000, ₹1,000, ₹1,100, ₹1,100 and ₹1,300 respectively.; End Submission Time from the live state cannot be exercised because the prepared event is already closed.; The prepared state does not establish an active 10-minute evaluation window, and no catalog step waits for natural evaluation expiry while an awarding draft stays open.; The required five-vendor Rank and Overall Ranking transitions from L2/L2/L3/L3/L4 to L1/L1/L2/L2/L3 cannot be asserted on the single-vendor fixture."
+  ],
+  "source": "llm",
+  "steps": 9,
+  "stepNames": [
+   "open_prepared",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "start_awarding",
+   "expect_navigated",
+   "close_event",
+   "open_master_qcs",
+   "expect_qcs_cell",
+   "expect_qcs_cell"
+  ],
+  "state": "closed",
+  "screen": "master_qcs",
+  "ms": 0
+ },
+ "plan": {
+  "title": "SBT-020 — Natural evaluation expiry during draft awarding",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Open the required fixed event; do not replace it with a newly created fixture."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank"
+    },
+    "note": "Check that the available vendor's Rank cell is populated, not the unavailable five-vendor evaluation ranks."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Overall Ranking"
+    },
+    "note": "Check the requested second ranking row on the available fixture."
+   },
+   {
+    "step": "start_awarding",
+    "args": {},
+    "note": "Attempt to enter draft awarding on the closed event; this does not establish that evaluation is active."
+   },
+   {
+    "step": "expect_navigated",
+    "args": {
+     "path": "/awarding/"
+    },
+    "note": "Assert that the awarding screen actually opened."
+   },
+   {
+    "step": "close_event",
+    "args": {
+     "natural": true
+    },
+    "note": "Natural evaluation expiry is unsupported; if no active window exists, report this portion as not tested."
+   },
+   {
+    "step": "open_master_qcs",
+    "args": {},
+    "note": "Return to Master QCS after the tester-assisted portion and assert the grid renders."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Rank"
+    },
+    "note": "Inspect the available Rank cell without claiming the requested tie-ranking transition."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Overall Ranking"
+    },
+    "note": "Assert the available Overall Ranking cell is populated; the specified five-vendor outcome remains untested."
+   }
+  ]
+ }
+}

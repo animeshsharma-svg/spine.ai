@@ -1,0 +1,196 @@
+{
+ "meta": {
+  "caseId": "IPA-REJ-008",
+  "title": "Rejection does not touch bids or PR quantities",
+  "group": "IPA-REJ",
+  "sheet": "in-principle-approval",
+  "compiledAt": "2026-11-18T13:56:12.136Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Verify that the linked PR quantities and reserved or released quantities match their pre-rejection state; the prepared state supplies no PR baseline or reservation-state assertion."
+  ],
+  "warnings": [
+   "moved open_prepared to the front — every later step acts on that screen",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "can only test part of this — no step for: Verify that the linked PR quantities and reserved or released quantities match their pre-rejection state; the prepared state supplies no PR baseline or reservation-state assertion."
+  ],
+  "source": "llm",
+  "steps": 19,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "go_to",
+   "expect_api_value",
+   "expect_api_value",
+   "open_prepared",
+   "expect_qcs_vendors",
+   "expect_api_value",
+   "expect_api_value",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "do_on_screen",
+   "expect_qcs_cell",
+   "expect_qcs_cell",
+   "expect_qcs_ranks",
+   "ask_tester",
+   "open_prepared",
+   "expect_text",
+   "expect_text"
+  ],
+  "state": "ipa_rejected",
+  "screen": "summary",
+  "ms": 0
+ },
+ "plan": {
+  "title": "IPA rejection preserves bids and PR quantities",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "summary"
+    },
+    "note": "Open the existing rejected-approval event without recreating or changing it."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "in_principle_approval_price_recovery",
+     "value": "On"
+    },
+    "note": "Ensure the required IPA feature is enabled."
+   },
+   {
+    "step": "go_to",
+    "args": {
+     "screen": "path",
+     "path": "{ipaApprovalPath}"
+    },
+    "note": "Open the prepared approval request to establish its rejected state."
+   },
+   {
+    "step": "expect_api_value",
+    "args": {
+     "key": "ipaRequestStatus"
+    },
+    "note": "Verify the request displays its stored rejected status."
+   },
+   {
+    "step": "expect_api_value",
+    "args": {
+     "key": "ipaRejectReason"
+    },
+    "note": "Verify Anita Rao's stored rejection reason is displayed."
+   },
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Inspect RFQ 1's bids after rejection."
+   },
+   {
+    "step": "expect_qcs_vendors",
+    "args": {
+     "count": 2,
+     "realNames": true
+    },
+    "note": "Verify both quoted vendors remain in the comparison."
+   },
+   {
+    "step": "expect_api_value",
+    "args": {
+     "key": "vendorName"
+    },
+    "note": "Verify the first prepared bidder remains present."
+   },
+   {
+    "step": "expect_api_value",
+    "args": {
+     "key": "secondVendorName"
+    },
+    "note": "Verify the second prepared bidder remains present."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Qty Offer",
+     "vendor": 1,
+     "number": 10
+    },
+    "note": "Verify the first bid still offers the original quantity."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Qty Offer",
+     "vendor": 2,
+     "number": 10
+    },
+    "note": "Verify the second bid still offers the original quantity."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Inspect RFQ 1's bid details for DAB Hi-Media Make and verify the first bidder's rate is ₹500/gms with ₹20 discount and the second bidder's rate is ₹600/gms with ₹10 discount; return to Master QCS."
+    },
+    "note": "Check the original rates and discounts rather than relying only on unchanged totals."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Sum Total",
+     "vendor": 1,
+     "number": 5520
+    },
+    "note": "Verify the first bidder's total including tax remains ₹5,520."
+   },
+   {
+    "step": "expect_qcs_cell",
+    "args": {
+     "row": "Sum Total",
+     "vendor": 2,
+     "number": 6785
+    },
+    "note": "Verify the second bidder's total including tax remains ₹6,785."
+   },
+   {
+    "step": "expect_qcs_ranks",
+    "args": {
+     "atLeast": 2,
+     "order": "lowest"
+    },
+    "note": "Verify the preserved quotes still rank by their amounts."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Open the linked PR and verify its quantities and reserved or released quantities against the pre-rejection records."
+    },
+    "note": "Request the PR preservation check that the supplied prepared data cannot establish."
+   },
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "summary"
+    },
+    "note": "Return to the project's stage summary to check for an unintended second RFQ."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Published Stages"
+    },
+    "note": "Ensure the stage summary is rendered before checking absence."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "RFQ 2",
+     "present": false
+    },
+    "note": "Verify rejection did not introduce RFQ 2 in the project summary."
+   }
+  ]
+ }
+}

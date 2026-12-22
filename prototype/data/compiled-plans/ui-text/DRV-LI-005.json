@@ -1,74 +1,82 @@
 {
  "meta": {
   "caseId": "DRV-LI-005",
-  "title": "Double‑click Delete quickly before API response does not create duplicate deletion",
+  "title": "An invalid UOM is rejected before Add PO and Close",
   "group": "DRV-LI",
-  "sheet": "derived-buyer-can-delete-a-line-item-from-an-eve",
-  "compiledAt": "2026-11-13T13:38:08.224Z",
+  "sheet": "derived-the-event-must-validate-line-item-produc",
+  "compiledAt": "2026-11-24T13:25:59.345Z",
   "tier": "fast",
-  "coverage": "partial",
-  "gaps": [
-   "The prepared event has exactly one line item, so the requested live RFQ with two active line items cannot be established.",
-   "The deletion API endpoint and request count are not observable without a known request path, so the absence of a second API call cannot be asserted.",
-   "The Delete control label is not a confirmed catalog label for the Overview line-item row."
-  ],
-  "warnings": [
-   "moved open_prepared to the front — every later step acts on that screen",
-   "moved open_prepared to the front — every later step acts on that screen",
-   "can only test part of this — no step for: The prepared event has exactly one line item, so the requested live RFQ with two active line items cannot be established.; The deletion API endpoint and request count are not observable without a known request path, so the absence of a second API call cannot be asserted.; The Delete control label is not a confirmed catalog label for the Overview line-item row."
-  ],
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [],
   "source": "llm",
-  "steps": 5,
+  "steps": 7,
   "stepNames": [
-   "open_prepared",
-   "require_setting",
-   "click",
-   "click",
-   "expect_count"
+   "open_event",
+   "do_on_screen",
+   "do_on_screen",
+   "expect_message",
+   "attempt",
+   "do_on_screen",
+   "expect_visible"
   ],
-  "state": "live",
-  "screen": "overview",
-  "ms": 17247
+  "ms": 0
  },
  "plan": {
-  "title": "Idempotent Double Delete",
+  "title": "DRV-LI-005 — Reject invalid UOM before closing",
   "steps": [
    {
-    "step": "open_prepared",
-    "args": {
-     "screen": "overview"
-    },
-    "note": "Open the prepared live RFQ directly on its pricing Overview tab."
+    "step": "open_event",
+    "args": {},
+    "note": "Open an existing sourcing event rather than creating a replacement."
    },
    {
-    "step": "require_setting",
+    "step": "do_on_screen",
     "args": {
-     "key": "pr_deletion_enabled",
-     "value": "On"
+     "goal": "Locate the open QA sourcing event with an associated purchase requisition and purchase order and line item 0010; verify that item is QA Test Product with quantity 10, record its current UOM, PO associations, and open status, and open its editable line-item details."
     },
-    "note": "Enable the required purchase-requisition deletion behavior before testing the event."
+    "note": "Confirm the required fixture and baseline so an unrelated event cannot satisfy the test."
    },
    {
-    "step": "click",
+    "step": "do_on_screen",
     "args": {
-     "text": "Delete"
+     "goal": "In line item 0010, replace only the UOM with a double-quote character followed by 2, then click Save; verify that a clear invalid-unit validation message appears, including the submitted invalid format if the product supplies it, and leave the rejection visible."
     },
-    "note": "Initiate deletion of the line item."
+    "note": "Exercise the exact malformed UOM without changing the valid product or quantity."
    },
    {
-    "step": "click",
+    "step": "expect_message",
     "args": {
-     "text": "Delete"
+     "kind": "error"
     },
-    "note": "Immediately repeat the deletion action to exercise duplicate-click handling."
+    "note": "Assert that Save produces a visible rejection rather than silently accepting the invalid unit."
    },
    {
-    "step": "expect_count",
+    "step": "attempt",
     "args": {
-     "text": "Line item deleted successfully",
-     "count": 1
+     "step": "click",
+     "args": {
+      "role": "button",
+      "name": "Add PO and Close"
+     },
+     "expect": "refused"
     },
-    "note": "Verify that exactly one successful deletion toast was shown."
+    "note": "Assert that the requested closing action is blocked by a disabled control or an explicit validation refusal."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Reload the event and reopen line item 0010 to verify that its saved UOM equals the original recorded UOM, its product and quantity remain unchanged, no PO association was added by the failed action, and the event still has its original open status; finish on the event screen containing Add PO and Close."
+    },
+    "note": "Check persisted state, distinguishing the pre-existing PO association from any association the failed action could have added."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "role": "button",
+     "name": "Add PO and Close"
+    },
+    "note": "Confirm the event still exposes the closing action after the persisted-state checks."
    }
   ]
  }

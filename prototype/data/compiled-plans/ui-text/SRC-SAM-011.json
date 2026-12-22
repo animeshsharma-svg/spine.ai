@@ -2,57 +2,53 @@
  "meta": {
   "caseId": "SRC-SAM-011",
   "title": "Shared With is not offered on an RFQ that has been awarded",
+  "sig": "d25a46ba3ad4",
   "group": "SRC-SAM",
   "sheet": "procol-sourcing-test-cases-pr-to-po",
-  "compiledAt": "2026-11-13T12:46:25.946Z",
+  "compiledAt": "2026-12-14T10:49:54.823Z",
   "tier": "fast",
   "coverage": "partial",
   "gaps": [
-   "Explicitly locate the specific awarded event with a purchase order when its title or ID is not provided."
+   "Set-up case SRC-SET-011 done (needs pre-awarded event with PO)"
   ],
   "warnings": [
-   "added open_prepared(summary) — the API built this case's state",
-   "dropped open_event — the API built this case's event; open_prepared opens its screen",
-   "dropped open_event — the API built this case's event; open_prepared opens its screen",
-   "can only test part of this — no step for: Explicitly locate the specific awarded event with a purchase order when its title or ID is not provided."
+   "can only test part of this — no step for: Set-up case SRC-SET-011 done (needs pre-awarded event with PO)"
   ],
   "source": "llm",
   "steps": 3,
   "stepNames": [
    "open_prepared",
-   "require_setting",
-   "expect_settings_menu"
+   "open_event_settings",
+   "expect_options"
   ],
   "state": "awarded",
   "screen": "summary",
-  "ms": 9533
+  "ms": 0
  },
  "plan": {
-  "title": "Shared With absent on awarded RFQ",
+  "title": "Shared With is not offered on an awarded RFQ",
   "steps": [
    {
     "step": "open_prepared",
     "args": {
      "screen": "summary"
     },
-    "note": "the API built this case's state"
+    "note": "Open the awarded event from the prepared state"
    },
    {
-    "step": "require_setting",
-    "args": {
-     "key": "rfx_project_enabled",
-     "value": "On"
-    },
-    "note": "Enable eRFX projects as required by the case configuration."
+    "step": "open_event_settings",
+    "args": {},
+    "note": "Open the event Settings menu"
    },
    {
-    "step": "expect_settings_menu",
+    "step": "expect_options",
     "args": {
      "absent": [
       "Shared With"
-     ]
+     ],
+     "only": false
     },
-    "note": "Assert that Shared With is not offered in the current stage Settings menu."
+    "note": "Assert 'Shared With' is absent from the Settings menu"
    }
   ]
  }

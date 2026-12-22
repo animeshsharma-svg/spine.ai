@@ -1,0 +1,156 @@
+{
+ "meta": {
+  "caseId": "IPA-SUB-015",
+  "title": "Add an optional Sub First Approver",
+  "group": "IPA-SUB",
+  "sheet": "in-principle-approval",
+  "compiledAt": "2026-11-18T12:25:39.520Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "Verify that the optional approver control is absent with peer review off; this run requires peer review on.",
+   "Verify rejection of an outside-team approver; the prepared state does not identify a user proven to be outside the initiator's team.",
+   "Reproduce the exact Project A background: the prepared pricing event does not include the completed technical stage or both named non-quoting vendors.",
+   "unconfirmed label \"QA_Platform IPA 2-step\" (click) — not among the labels known from the app nor in the case"
+  ],
+  "warnings": [
+   "moved open_prepared to the front — every later step acts on that screen",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "coverage partial: unconfirmed label \"QA_Platform IPA 2-step\" (click) — not among the labels known from the app nor in the case",
+   "can only test part of this — no step for: Verify that the optional approver control is absent with peer review off; this run requires peer review on.; Verify rejection of an outside-team approver; the prepared state does not identify a user proven to be outside the initiator's team.; Reproduce the exact Project A background: the prepared pricing event does not include the completed technical stage or both named non-quoting vendors."
+  ],
+  "source": "llm",
+  "steps": 13,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "require_setting",
+   "click",
+   "expect_visible",
+   "click",
+   "click",
+   "expect_visible",
+   "select",
+   "fill",
+   "click",
+   "do_on_screen",
+   "expect_order"
+  ],
+  "state": "closed_two_bids",
+  "screen": "master_qcs",
+  "ms": 0
+ },
+ "plan": {
+  "title": "IPA-SUB-015 Optional first approver",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Open the prepared closed RFQ as the already authenticated event owner."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "in_principle_approval_price_recovery",
+     "value": "On"
+    },
+    "note": "Enable In-Principle Approval before exercising the submission flow."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "phrase": "peer review",
+     "value": "On"
+    },
+    "note": "Enable the prerequisite for an optional sub first approver."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "In-Principle Approval"
+    },
+    "note": "Open the approval submission pop-up."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "text": "Submit for In-Principle Approval"
+    },
+    "note": "Assert that the submission pop-up opened."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "QA_Platform IPA 2-step",
+     "within": "dialog"
+    },
+    "note": "Choose the prepared workflow representing Rohan followed by Anita."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Next",
+     "within": "dialog"
+    },
+    "note": "Reach the second page containing approvers and closing remarks."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "text": "Sub First Approver (Optional)",
+     "within": "dialog"
+    },
+    "note": "Assert that peer review exposes the optional approver field."
+   },
+   {
+    "step": "select",
+    "args": {
+     "label": "Sub First Approver (Optional)",
+     "option": "Vikram Shah",
+     "within": "dialog"
+    },
+    "note": "Select Vikram and confirm that the picker retains him."
+   },
+   {
+    "step": "fill",
+    "args": {
+     "label": "Closing Remarks",
+     "value": "Requesting in-principle approval at L1 value so purchase can run RFQ 2",
+     "within": "dialog"
+    },
+    "note": "Enter the case's submission remarks."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Submit",
+     "within": "dialog"
+    },
+    "note": "Submit the approval with the optional first approver."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open this event's newly submitted In-Principle Approval through its Master QCS link or the Approvals list; verify it was submitted with Vikram Shah as the first approver followed by Rohan Mehta and Anita Rao, and leave its approval chain visible."
+    },
+    "note": "Inspect the persisted approval rather than treating a selected dropdown value as proof of routing."
+   },
+   {
+    "step": "expect_order",
+    "args": {
+     "items": [
+      "Vikram Shah",
+      "Rohan Mehta",
+      "Anita Rao"
+     ]
+    },
+    "note": "Assert the submitted approval chain displays the required approver order."
+   }
+  ]
+ }
+}

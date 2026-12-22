@@ -1,102 +1,91 @@
 {
  "meta": {
   "caseId": "SAN-002",
-  "title": "Submit the two-line Purchase Order",
-  "sig": "a96afafacf72",
+  "title": "Create PO with custom routing fields and see matched workflow",
+  "sig": "5975aee53bc6",
   "group": "SAN",
-  "sheet": "session-s-mxpufa5jwz5s",
-  "compiledAt": "2026-12-16T08:24:51.467Z",
+  "sheet": "session-s-mxoeuam075f1",
+  "compiledAt": "2026-12-15T09:11:49.819Z",
   "tier": "fast",
-  "coverage": "partial",
-  "gaps": [
-   "Supply the two agreed products, quantities, unit prices, delivery dates and delivery locations, and the applicable quantity, price, date and amount limits beyond the stated invalid examples."
-  ],
+  "coverage": "full",
+  "gaps": [],
   "warnings": [
-   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
-   "\"On this draft PO, add the two agreed line items and fill all remaining…\" is the fill_required step (the mandatory boxes, valid values), not a part worked out on screen",
-   "\"On this draft PO, add the two agreed line items and fill all remaining…\" is the fill_required step (the mandatory boxes, valid values), not a part worked out on screen",
-   "can only test part of this — no step for: Supply the two agreed products, quantities, unit prices, delivery dates and delivery locations, and the applicable quantity, price, date and amount limits beyond the stated invalid examples."
+   "\"On the PO form, verify Form Type is populated and Unit Name matches th…\" is the fill_required step (the mandatory boxes, valid values), not a part worked out on screen",
+   "\"On the PO form, verify Form Type is populated and Unit Name matches th…\" is the fill_required step (the mandatory boxes, valid values), not a part worked out on screen"
   ],
   "source": "llm",
   "steps": 9,
   "stepNames": [
-   "go_to",
-   "do_on_screen",
-   "expect_text",
-   "ask_tester",
-   "fill_required",
-   "expect_visible",
+   "open_purchase_requisitions",
+   "pr_tab",
+   "open_pr",
+   "select_pr",
    "click",
-   "do_on_screen",
-   "expect_text"
+   "click",
+   "expect_disabled",
+   "fill_required",
+   "expect_disabled"
   ],
   "ms": 0
  },
  "plan": {
-  "title": "SAN-002 Submit two-line PO",
+  "title": "SAN-002 PO custom-field routing",
   "steps": [
    {
-    "step": "go_to",
-    "args": {
-     "screen": "path",
-     "path": "/purchase-orders"
-    },
-    "note": "Open Purchase Orders in the already signed-in company without changing identity or tenant."
+    "step": "open_purchase_requisitions",
+    "args": {},
+    "note": "Use the already signed-in QA buyer."
    },
    {
-    "step": "do_on_screen",
+    "step": "pr_tab",
     "args": {
-     "goal": "From Purchase Orders, select New, verify that the blank draft has the next PO number using the numbering evidence available on screen, and retain that number for reopening; select GP PARSIK SAHAKARI BANK LIMITED and verify its name and populated address fields; stop on the draft PO."
+     "tab": "Open"
     },
-    "note": "The event-based create_po step does not implement this direct PO form."
+    "note": "Find a PR with open line items."
    },
    {
-    "step": "expect_text",
-    "args": {
-     "text": "GP PARSIK SAHAKARI BANK LIMITED"
-    },
-    "note": "Assert that the selected vendor is displayed."
+    "step": "open_pr",
+    "args": {},
+    "note": "Open an accessible PR's own page."
    },
    {
-    "step": "ask_tester",
+    "step": "select_pr",
+    "args": {},
+    "note": "Select an open line item for direct PO creation."
+   },
+   {
+    "step": "click",
     "args": {
-     "need": "Provide the two agreed products with their quantities, unit prices, delivery dates and delivery locations, plus the applicable quantity, price, date and amount limits beyond the stated invalid examples."
+     "role": "button",
+     "name": "Purchase Items"
     },
-    "note": "These business inputs are not supplied in the case and must not be invented."
+    "note": "Open the PR detail page's purchasing menu."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "menuitem",
+     "name": "Create PO"
+    },
+    "note": "Enter the PO creation form, not an event creation flow."
+   },
+   {
+    "step": "expect_disabled",
+    "args": {
+     "control": "Form Type"
+    },
+    "note": "Assert that Form Type cannot be edited."
    },
    {
     "step": "fill_required",
     "args": {}
    },
    {
-    "step": "expect_visible",
+    "step": "expect_disabled",
     "args": {
-     "role": "button",
-     "name": "Submit PO"
+     "control": "Form Type"
     },
-    "note": "Confirm the valid draft exposes its submission control."
-   },
-   {
-    "step": "click",
-    "args": {
-     "role": "button",
-     "name": "Submit PO"
-    },
-    "note": "Submit the same draft through the known PO control."
-   },
-   {
-    "step": "do_on_screen",
-    "args": {
-     "goal": "Complete any required submission confirmation, reopen the same Purchase Order using the retained PO number, and verify its submitted status, unchanged PO number, GP PARSIK SAHAKARI BANK LIMITED vendor and exactly two line items with the agreed details; stop on that submitted PO."
-    },
-    "note": "Verify persisted results after reopening rather than treating a submit click as proof."
-   },
-   {
-    "step": "expect_text",
-    "args": {
-     "text": "GP PARSIK SAHAKARI BANK LIMITED"
-    },
-    "note": "Assert the expected vendor remains visible on the reopened PO; the preceding on-screen verification checks its identity, submitted status and exact line count."
+    "note": "Confirm Form Type remains non-editable on the completed, routing-matched PO form."
    }
   ]
  }

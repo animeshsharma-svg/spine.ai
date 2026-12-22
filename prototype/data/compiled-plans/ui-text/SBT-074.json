@@ -1,0 +1,62 @@
+{
+ "meta": {
+  "caseId": "SBT-074",
+  "title": "Tied vendor sees today's rank during awarding",
+  "sig": "5bc844f4f5ff",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T09:41:41.290Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The fixed prepared event cannot provide the specified five vendors and quotes, including Demo1 and Demo2 tied at ₹1,000 for Item A, 10 Nos.",
+   "Demo1's conditional visibility of Rank 2, not Rank 1, at every stage cannot be verified on this single-vendor prepared event.",
+   "The prepared closed state does not establish that evaluation was also ended using End Evaluation Time."
+  ],
+  "warnings": [
+   "can only test part of this — no step for: The fixed prepared event cannot provide the specified five vendors and quotes, including Demo1 and Demo2 tied at ₹1,000 for Item A, 10 Nos.; Demo1's conditional visibility of Rank 2, not Rank 1, at every stage cannot be verified on this single-vendor prepared event.; The prepared closed state does not establish that evaluation was also ended using End Evaluation Time."
+  ],
+  "source": "llm",
+  "steps": 4,
+  "stepNames": [
+   "open_prepared",
+   "start_awarding",
+   "ask_tester",
+   "expect_navigated"
+  ],
+  "state": "closed",
+  "screen": "master_qcs",
+  "ms": 0
+ },
+ "plan": {
+  "title": "SBT-074 — Tied vendor rank during awarding",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Open the required prepared RFQ; it does not contain the five-quote tie fixture."
+   },
+   {
+    "step": "start_awarding",
+    "args": {},
+    "note": "Perform the available buyer action on the already-closed RFQ."
+   },
+   {
+    "step": "ask_tester",
+    "args": {
+     "need": "Verify Demo1 sees Rank 2, not Rank 1, wherever vendor ranks are shown during awarding on the specified five-quote RFQ after both submission and evaluation have ended."
+    },
+    "note": "Request the unavailable tied-event verification without substituting the prepared event's lone vendor."
+   },
+   {
+    "step": "expect_navigated",
+    "args": {
+     "path": "/awarding/"
+    },
+    "note": "Check only that the prepared buyer session reached awarding; this does not establish the tied vendor's rank."
+   }
+  ]
+ }
+}

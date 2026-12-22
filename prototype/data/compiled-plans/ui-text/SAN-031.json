@@ -1,0 +1,80 @@
+{
+ "meta": {
+  "caseId": "SAN-031",
+  "title": "Verify service activity eligibility on PR item details",
+  "sig": "c41e0c61fc27",
+  "group": "SAN",
+  "sheet": "session-s-mx5qj3vk1xlj",
+  "compiledAt": "2026-12-03T08:11:27.204Z",
+  "tier": "fast",
+  "coverage": "full",
+  "gaps": [],
+  "warnings": [
+   "starts from the PR one step at a time (Purchase Requisitions → Open → tick a PR → Purchase Items → Start New Project → the stages the tester picks); dropped 2 step(s) that would open a blank event or replace the PR's items",
+   "starts from the PR one step at a time (Purchase Requisitions → Open → tick a PR → Purchase Items → Start New Project → the stages the tester picks); dropped 2 step(s) that would open a blank event or replace the PR's items"
+  ],
+  "source": "llm",
+  "steps": 9,
+  "stepNames": [
+   "open_purchase_requisitions",
+   "pr_tab",
+   "select_pr",
+   "purchase_items",
+   "choose_stages",
+   "expect_pr_items",
+   "require_setting",
+   "switch_company",
+   "expect_enabled"
+  ],
+  "ms": 0
+ },
+ "plan": {
+  "title": "SAN-031 Service activity Direct PO eligibility",
+  "steps": [
+   {
+    "step": "open_purchase_requisitions"
+   },
+   {
+    "step": "pr_tab",
+    "args": {
+     "tab": "Open"
+    }
+   },
+   {
+    "step": "select_pr"
+   },
+   {
+    "step": "purchase_items"
+   },
+   {
+    "step": "choose_stages",
+    "args": {}
+   },
+   {
+    "step": "expect_pr_items"
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "phrase": "Direct PO Eligibility Check",
+     "value": "On"
+    },
+    "note": "Require the eligibility feature specified by the case."
+   },
+   {
+    "step": "switch_company",
+    "args": {
+     "companyId": 47053
+    },
+    "note": "Inspect the GMMCO QA company's purchase requisitions."
+   },
+   {
+    "step": "expect_enabled",
+    "args": {
+     "control": "Create PO"
+    },
+    "note": "Assert that the service whose remaining activities are all eligible offers an enabled Create PO action."
+   }
+  ]
+ }
+}

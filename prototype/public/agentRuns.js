@@ -13,6 +13,7 @@
   const pill = (s) => `<span class="pill ${STATUS_CLASS[s] ?? "idle"}">${h(s)}</span>`;
   let current = null;
   let timer = null;
+  let matrixKeep = ""; // the rounds matrices (agentBench.js) — kept between redraws so the page does not flicker
 
   const when = (iso) => (iso ? new Date(iso).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "");
   const mix = (counts) => Object.entries(counts).filter(([, n]) => n).map(([s, n]) => `${pill(s)} ${n}`).join(" ");
@@ -61,8 +62,9 @@
         <p><a class="btn" href="#/agents/bench">Benchmark</a>${all.teamPage ? ` <a class="btn" href="${h(all.teamPage)}" target="_blank" rel="noopener">Team page</a>` : ""}</p>
         ${runs.map(runCard).join("") || `<p class="ag-dim">No agent runs yet. A run appears here once the procol tools write its ledger (data/evidence/&lt;run&gt;/work).</p>`}
       </aside>
-      <main class="ag-main">${d ? detail(d) : `<p class="ag-dim">Pick a run.</p>`}</main>
+      <main class="ag-main"><section id="ag-matrix" class="ag-detail">${matrixKeep || `<p class="ag-dim">Reading the rounds…</p>`}</section>${d ? detail(d) : `<p class="ag-dim">Pick a run.</p>`}</main>
     </div>`;
+    window.AgentMatrix?.fill(q("#ag-matrix")).then(() => { matrixKeep = q("#ag-matrix")?.innerHTML ?? matrixKeep; });
     const live = runs.some((r) => r.status === "Running");
     clearTimeout(timer);
     if (location.hash.startsWith("#/agents")) timer = setTimeout(draw, live ? 10_000 : 60_000);

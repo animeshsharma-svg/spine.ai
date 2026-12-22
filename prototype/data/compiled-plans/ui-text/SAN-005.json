@@ -1,28 +1,20 @@
 {
  "meta": {
   "caseId": "SAN-005",
-  "title": "Check draft visibility as QA_Platform Vendor 2",
-  "sig": "70cae65e6857",
+  "title": "Withdraw a product change",
+  "sig": "efe6c74f3922",
   "group": "SAN",
-  "sheet": "session-s-mxnkd2rc7kjp",
-  "compiledAt": "2026-12-14T18:27:36.504Z",
+  "sheet": "session-s-mx5qj3vk1xlj",
+  "compiledAt": "2026-12-03T06:47:09.640Z",
   "tier": "fast",
-  "coverage": "partial",
-  "gaps": [
-   "The case does not define whether reducing Quantity Requested should be allowed or refused; an assertion for that behavior requires an agreed expected outcome."
-  ],
+  "coverage": "full",
+  "gaps": [],
   "warnings": [
-   "the QA memory is not built, so the plan was written without it — run `npm run rag:build`",
-   "added compose_stages(rfq) — the screen defaults to an Auction stage, so this test would have run against the wrong stage",
-   "starts from the PR one step at a time (Purchase Requisitions → Open → tick a PR → Purchase Items → Start New Project → rfq); dropped 15 step(s) that would open a blank event or replace the PR's items",
-   "added add_line_items before save_draft — Save as draft stays disabled at Items 0",
-   "added compose_stages(rfq) — the screen defaults to an Auction stage, so this test would have run against the wrong stage",
-   "starts from the PR one step at a time (Purchase Requisitions → Open → tick a PR → Purchase Items → Start New Project → rfq); dropped 15 step(s) that would open a blank event or replace the PR's items",
-   "added add_line_items before save_draft — Save as draft stays disabled at Items 0",
-   "can only test part of this — no step for: The case does not define whether reducing Quantity Requested should be allowed or refused; an assertion for that behavior requires an agreed expected outcome."
+   "starts from the PR one step at a time (Purchase Requisitions → Open → tick a PR → Purchase Items → Start New Project → the stages the tester picks); dropped 1 step(s) that would open a blank event or replace the PR's items",
+   "starts from the PR one step at a time (Purchase Requisitions → Open → tick a PR → Purchase Items → Start New Project → the stages the tester picks); dropped 1 step(s) that would open a blank event or replace the PR's items"
   ],
   "source": "llm",
-  "steps": 29,
+  "steps": 7,
   "stepNames": [
    "open_purchase_requisitions",
    "pr_tab",
@@ -30,34 +22,12 @@
    "purchase_items",
    "choose_stages",
    "expect_pr_items",
-   "select_template",
-   "fill_sheet",
-   "require_setting",
-   "require_setting",
-   "expect_stages",
-   "expect_template_selected",
-   "set_title",
-   "invite_vendor",
-   "do_on_screen",
-   "add_line_items",
-   "save_draft",
-   "expect_no_error",
-   "open_events_list",
-   "filter_events",
-   "expect_event_status",
-   "open_event",
-   "expect_value",
-   "expect_stages",
-   "expect_template_selected",
-   "switch_portal",
-   "expect_text",
-   "switch_portal",
-   "expect_text"
+   "expect_visible"
   ],
   "ms": 0
  },
  "plan": {
-  "title": "SAN-005 RFQ draft hidden from Vendor 2",
+  "title": "SAN-005 Withdraw a pending product change",
   "steps": [
    {
     "step": "open_purchase_requisitions"
@@ -69,184 +39,24 @@
     }
    },
    {
-    "step": "select_pr",
-    "args": {
-     "items": 2
-    }
+    "step": "select_pr"
    },
    {
     "step": "purchase_items"
    },
    {
     "step": "choose_stages",
-    "args": {
-     "stages": [
-      "rfq"
-     ]
-    }
+    "args": {}
    },
    {
     "step": "expect_pr_items"
    },
    {
-    "step": "select_template"
-   },
-   {
-    "step": "fill_sheet"
-   },
-   {
-    "step": "require_setting",
+    "step": "expect_visible",
     "args": {
-     "key": "lock_vendors_addition_in_event_creation",
-     "value": "Off"
+     "text": "Allowed for Direct PO"
     },
-    "note": "Allow participants to be added during creation."
-   },
-   {
-    "step": "require_setting",
-    "args": {
-     "key": "default_event_type",
-     "value": "rfq"
-    },
-    "note": "Use the required default event type."
-   },
-   {
-    "step": "expect_stages",
-    "args": {
-     "stages": [
-      "rfq"
-     ]
-    },
-    "note": "Verify RFQ is the only selected stage."
-   },
-   {
-    "step": "expect_template_selected",
-    "args": {
-     "name": "Buy Template"
-    },
-    "note": "Check the applied template."
-   },
-   {
-    "step": "set_title",
-    "args": {
-     "title": "SAN-005 RFQ PR draft visibility"
-    },
-    "note": "Give the draft a known title for persistence and absence checks."
-   },
-   {
-    "step": "invite_vendor",
-    "args": {
-     "vendors": [
-      "QA_Platform Vendor 1",
-      "QA_Platform Vendor 2"
-     ]
-    },
-    "note": "Add both specified vendors by name."
-   },
-   {
-    "step": "do_on_screen",
-    "args": {
-     "goal": "Open Participants on the create screen and verify QA_Platform Vendor 1 and QA_Platform Vendor 2 are both selected; return to the create screen."
-    },
-    "note": "Verify the draft audience before saving."
-   },
-   {
-    "step": "add_line_items",
-    "args": {
-     "count": 1
-    }
-   },
-   {
-    "step": "save_draft",
-    "args": {},
-    "note": "Save without publishing."
-   },
-   {
-    "step": "expect_no_error",
-    "args": {},
-    "note": "Check that saving was not refused."
-   },
-   {
-    "step": "open_events_list",
-    "args": {},
-    "note": "Return to Events."
-   },
-   {
-    "step": "filter_events",
-    "args": {
-     "tab": "Drafts"
-    },
-    "note": "Locate the saved draft."
-   },
-   {
-    "step": "expect_event_status",
-    "args": {
-     "status": "Draft"
-    },
-    "note": "Verify this plan's event remains a draft."
-   },
-   {
-    "step": "open_event",
-    "args": {
-     "title": "SAN-005 RFQ PR draft visibility"
-    },
-    "note": "Reopen the saved draft by its title."
-   },
-   {
-    "step": "expect_value",
-    "args": {
-     "label": "Enter the title of the project",
-     "value": "SAN-005 RFQ PR draft visibility"
-    },
-    "note": "Verify the saved title."
-   },
-   {
-    "step": "expect_stages",
-    "args": {
-     "stages": [
-      "rfq"
-     ]
-    },
-    "note": "Verify the saved RFQ selection."
-   },
-   {
-    "step": "expect_template_selected",
-    "args": {
-     "name": "Buy Template"
-    },
-    "note": "Verify the saved template."
-   },
-   {
-    "step": "switch_portal",
-    "args": {
-     "to": "vendor",
-     "vendor": "QA_Platform Vendor 1"
-    },
-    "note": "Sign in to Vendor 1's own supplier session."
-   },
-   {
-    "step": "expect_text",
-    "args": {
-     "text": "SAN-005 RFQ PR draft visibility",
-     "present": false
-    },
-    "note": "Assert Vendor 1 has no visible draft entry."
-   },
-   {
-    "step": "switch_portal",
-    "args": {
-     "to": "vendor",
-     "vendor": "QA_Platform Vendor 2"
-    },
-    "note": "Sign in to the vendor whose visibility is the primary subject."
-   },
-   {
-    "step": "expect_text",
-    "args": {
-     "text": "SAN-005 RFQ PR draft visibility",
-     "present": false
-    },
-    "note": "Assert QA_Platform Vendor 2 cannot see the saved draft."
+    "note": "Confirm the final inspection is on product details with the eligibility field visible."
    }
   ]
  }

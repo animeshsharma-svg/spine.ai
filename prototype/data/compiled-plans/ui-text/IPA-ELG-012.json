@@ -1,0 +1,128 @@
+{
+ "meta": {
+  "caseId": "IPA-ELG-012",
+  "title": "Project with only an RFQ (no Technical stage) can use it",
+  "group": "IPA-ELG",
+  "sheet": "in-principle-approval",
+  "compiledAt": "2026-11-18T12:00:02.968Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "unconfirmed label \"QA_Platform IPA 2-step\" (click) — not among the labels known from the app nor in the case"
+  ],
+  "warnings": [
+   "moved open_prepared to the front — every later step acts on that screen",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "coverage partial: unconfirmed label \"QA_Platform IPA 2-step\" (click) — not among the labels known from the app nor in the case",
+   "can only test part of this — a generic step relies on a label not yet confirmed from the app"
+  ],
+  "source": "llm",
+  "steps": 11,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "expect_visible",
+   "expect_visible",
+   "click",
+   "expect_visible",
+   "click",
+   "click",
+   "expect_visible",
+   "expect_enabled",
+   "expect_screen_clean"
+  ],
+  "state": "closed_two_bids",
+  "screen": "master_qcs",
+  "ms": 0
+ },
+ "plan": {
+  "title": "IPA-ELG-012: RFQ-only approval eligibility",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Open the prepared RFQ project's Master QCS as the already signed-in event owner."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "in_principle_approval_price_recovery",
+     "value": "On"
+    },
+    "note": "Enable the required company feature."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "role": "tab",
+     "name": "RFQ"
+    },
+    "note": "Confirm the RFQ stage is present."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "role": "tab",
+     "name": "Technical Stage",
+     "visible": false
+    },
+    "note": "Confirm the project's defining RFQ-only precondition."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "In-Principle Approval"
+    },
+    "note": "Exercise the eligibility control."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "text": "Submit for In-Principle Approval",
+     "within": "dialog"
+    },
+    "note": "Assert the submission pop-up opens normally."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "QA_Platform IPA 2-step",
+     "within": "dialog"
+    },
+    "note": "Choose the existing Rohan Mehta and Anita Rao workflow."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Next",
+     "within": "dialog"
+    },
+    "note": "Advance to the approval submission page."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "text": "Closing Remarks",
+     "within": "dialog"
+    },
+    "note": "Verify the second page rendered rather than failing because no Technical stage exists."
+   },
+   {
+    "step": "expect_enabled",
+    "args": {
+     "control": "Submit"
+    },
+    "note": "Verify approval can be raised without submitting an approval beyond the case's requested action."
+   },
+   {
+    "step": "expect_screen_clean",
+    "args": {},
+    "note": "Check that the RFQ-only approval flow produced no crash, server error, or malformed displayed values."
+   }
+  ]
+ }
+}

@@ -1,0 +1,123 @@
+{
+ "meta": {
+  "caseId": "IPA-WF-009",
+  "title": "Approvers from the workflow pre-fill the submit pop-up",
+  "group": "IPA-WF",
+  "sheet": "in-principle-approval",
+  "compiledAt": "2026-11-18T12:15:04.347Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The fixed prepared event does not reproduce Project A's completed technical stage, exact product and quote breakdowns, or both invited non-quoting vendors.",
+   "Verify that this is the same approval pop-up used for Bid Proposal; no Bid Proposal pop-up baseline is supplied."
+  ],
+  "warnings": [
+   "moved open_prepared to the front — every later step acts on that screen",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "can only test part of this — no step for: The fixed prepared event does not reproduce Project A's completed technical stage, exact product and quote breakdowns, or both invited non-quoting vendors.; Verify that this is the same approval pop-up used for Bid Proposal; no Bid Proposal pop-up baseline is supplied."
+  ],
+  "source": "llm",
+  "steps": 10,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "click",
+   "expect_text",
+   "click",
+   "click",
+   "do_on_screen",
+   "expect_text",
+   "expect_text",
+   "expect_order"
+  ],
+  "state": "closed_two_bids",
+  "screen": "master_qcs",
+  "ms": 0
+ },
+ "plan": {
+  "title": "IPA-WF-009 — Workflow approvers pre-fill",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "master_qcs"
+    },
+    "note": "Open the prepared closed RFQ as the already signed-in event owner."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "in_principle_approval_price_recovery",
+     "value": "On"
+    },
+    "note": "Enable the required company feature before testing."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "In-Principle Approval"
+    },
+    "note": "Open the approval submission pop-up without raising an approval."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Select Approval Workflow",
+     "within": "dialog"
+    },
+    "note": "Verify the workflow-selection page opened."
+   },
+   {
+    "step": "click",
+    "args": {
+     "text": "QA_Platform IPA 2-step",
+     "within": "dialog"
+    },
+    "note": "Select the intended workflow rather than accepting the pre-selected default."
+   },
+   {
+    "step": "click",
+    "args": {
+     "role": "button",
+     "name": "Next",
+     "within": "dialog"
+    },
+    "note": "Reach the second page where the approvers and time limits appear."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Inspect the submit pop-up's pre-filled approval workflow without editing or submitting it; verify Step 1 is Rohan Mehta and Step 2 is Anita Rao, each with a one-day time limit, and leave the pop-up open."
+    },
+    "note": "Check each approver's step and associated time limit without guessing field selectors."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Rohan Mehta",
+     "within": "dialog"
+    },
+    "note": "Assert the first configured approver is displayed in the pop-up."
+   },
+   {
+    "step": "expect_text",
+    "args": {
+     "text": "Anita Rao",
+     "within": "dialog"
+    },
+    "note": "Assert the second configured approver is displayed in the pop-up."
+   },
+   {
+    "step": "expect_order",
+    "args": {
+     "items": [
+      "Rohan Mehta",
+      "Anita Rao"
+     ]
+    },
+    "note": "Assert the displayed approvers follow the configured workflow order."
+   }
+  ]
+ }
+}

@@ -1,0 +1,143 @@
+{
+ "meta": {
+  "caseId": "IPA-APR-012",
+  "title": "Line item table shows each vendor's approved RFQ 1 quote",
+  "group": "IPA-APR",
+  "sheet": "in-principle-approval",
+  "compiledAt": "2026-11-18T13:07:51.881Z",
+  "tier": "fast",
+  "coverage": "partial",
+  "gaps": [
+   "The fixed prepared request does not establish the exact Project A dataset: DAB Hi-Media Make, 10 gms, original rates of ₹500/gms and ₹600/gms with discounts of ₹20 and ₹10, a completed technical stage, and both non-quoting vendors ads and asdf; it instead specifies QA vendor aliases, rates of ₹480 and ₹590, and one non-quoting vendor."
+  ],
+  "warnings": [
+   "moved open_prepared to the front — every later step acts on that screen",
+   "moved open_prepared to the front — every later step acts on that screen",
+   "can only test part of this — no step for: The fixed prepared request does not establish the exact Project A dataset: DAB Hi-Media Make, 10 gms, original rates of ₹500/gms and ₹600/gms with discounts of ₹20 and ₹10, a completed technical stage, and both non-quoting vendors ads and asdf; it instead specifies QA vendor aliases, rates of ₹480 and ₹590, and one non-quoting vendor."
+  ],
+  "source": "llm",
+  "steps": 13,
+  "stepNames": [
+   "open_prepared",
+   "require_setting",
+   "act_as",
+   "go_to",
+   "expect_navigated",
+   "expect_visible",
+   "do_on_screen",
+   "expect_api_value",
+   "expect_api_value",
+   "expect_api_value",
+   "expect_api_value",
+   "expect_api_value",
+   "expect_api_value"
+  ],
+  "state": "ipa_pending",
+  "screen": "summary",
+  "ms": 0
+ },
+ "plan": {
+  "title": "IPA approver line-item quote table",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "summary"
+    },
+    "note": "Use the existing pending approval without raising another request."
+   },
+   {
+    "step": "require_setting",
+    "args": {
+     "key": "in_principle_approval_price_recovery",
+     "value": "On"
+    },
+    "note": "Enable the feature required by the case."
+   },
+   {
+    "step": "act_as",
+    "args": {
+     "who": "Rohan Mehta"
+    },
+    "note": "Inspect the request as its first approver."
+   },
+   {
+    "step": "go_to",
+    "args": {
+     "screen": "path",
+     "path": "{ipaApprovalPath}"
+    },
+    "note": "Open the prepared approval's destination page."
+   },
+   {
+    "step": "expect_navigated",
+    "args": {
+     "path": "{ipaApprovalPath}"
+    },
+    "note": "Confirm the approver reached this request."
+   },
+   {
+    "step": "expect_visible",
+    "args": {
+     "text": "L1 Summary"
+    },
+    "note": "Check the observed screen terminology rather than assuming a differently named table."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Inspect the pending approval's L1 Summary table and verify it shows Line Item and Quantity, separate columns for both quoting vendors with their RFQ 1 quotes, and ranks placing the lower quote first; remain on the approval page without approving or rejecting."
+    },
+    "note": "Check the table structure and rank presentation without guessing its control selectors."
+   },
+   {
+    "step": "expect_api_value",
+    "args": {
+     "key": "ipaLineItems",
+     "within": "L1 Summary"
+    },
+    "note": "Verify the table contains the prepared approval's line items."
+   },
+   {
+    "step": "expect_api_value",
+    "args": {
+     "key": "quantity",
+     "within": "L1 Summary"
+    },
+    "note": "Check the displayed requested quantity against the prepared record."
+   },
+   {
+    "step": "expect_api_value",
+    "args": {
+     "key": "vendorName",
+     "within": "L1 Summary"
+    },
+    "note": "Verify the first quoting vendor is represented."
+   },
+   {
+    "step": "expect_api_value",
+    "args": {
+     "key": "secondVendorName",
+     "within": "L1 Summary"
+    },
+    "note": "Verify the second quoting vendor is represented."
+   },
+   {
+    "step": "expect_api_value",
+    "args": {
+     "key": "bidPrice",
+     "within": "L1 Summary"
+    },
+    "note": "Check the first prepared RFQ quote, without claiming it proves the requested pre-discount rate."
+   },
+   {
+    "step": "expect_api_value",
+    "args": {
+     "key": "bidPrice2",
+     "within": "L1 Summary"
+    },
+    "note": "Check the second prepared RFQ quote against the record."
+   }
+  ]
+ }
+}

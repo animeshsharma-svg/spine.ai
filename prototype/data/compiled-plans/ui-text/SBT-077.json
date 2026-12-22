@@ -1,0 +1,69 @@
+{
+ "meta": {
+  "caseId": "SBT-077",
+  "title": "Bid history ranks stay as saved",
+  "sig": "25547c73abfc",
+  "group": "SBT",
+  "sheet": "stage-based-tie-ranking-end-to-end-qa-ca-v1",
+  "compiledAt": "2026-11-24T09:54:35.469Z",
+  "tier": "fast",
+  "coverage": "none",
+  "gaps": [
+   "The fixed prepared event does not contain Demo1, Demo2, Demo3, Demo4 and Demo6 with the five specified quotes or the historical L2, L2 entries.",
+   "Verify that those historical ranks remain unchanged after both submission and evaluation have ended; the prepared state supplies neither the required bid history nor confirmation that evaluation has ended."
+  ],
+  "warnings": [
+   "cannot test this case yet — no step can observe: The fixed prepared event does not contain Demo1, Demo2, Demo3, Demo4 and Demo6 with the five specified quotes or the historical L2, L2 entries.; Verify that those historical ranks remain unchanged after both submission and evaluation have ended; the prepared state supplies neither the required bid history nor confirmation that evaluation has ended."
+  ],
+  "source": "llm",
+  "steps": 5,
+  "stepNames": [
+   "open_prepared",
+   "go_to",
+   "do_on_screen",
+   "capture_screen",
+   "expect_screen_clean"
+  ],
+  "state": "closed",
+  "screen": "summary",
+  "ms": 0
+ },
+ "plan": {
+  "title": "SBT-077 — Saved bid-history ranks",
+  "steps": [
+   {
+    "step": "open_prepared",
+    "args": {
+     "screen": "summary"
+    },
+    "note": "Open the required prepared event without creating or replacing it."
+   },
+   {
+    "step": "go_to",
+    "args": {
+     "screen": "responses"
+    },
+    "note": "Reach the buyer's view of the existing vendor response."
+   },
+   {
+    "step": "do_on_screen",
+    "args": {
+     "goal": "Open the existing vendor's bid history or trail from its response; stop on the history showing the available saved bid entries."
+    },
+    "note": "Inspect the closest available historical view without substituting current Master QCS ranks."
+   },
+   {
+    "step": "capture_screen",
+    "args": {
+     "label": "available-vendor-bid-history"
+    },
+    "note": "Record the available trail for evidence; this does not verify the missing L2, L2 history."
+   },
+   {
+    "step": "expect_screen_clean",
+    "args": {},
+    "note": "Check only that the available view renders without errors; historical rank preservation remains untested."
+   }
+  ]
+ }
+}

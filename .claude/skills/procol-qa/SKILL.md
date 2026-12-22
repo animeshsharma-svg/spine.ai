@@ -55,7 +55,7 @@ code review can see (a cache that runs only in production, a transaction abort) 
 ## Non-negotiables
 
 - **Read-only**: procol-backend and procol-client-dashboard (git show / grep only); the database (SELECT only).
-- **Test records only**: titles `QA_Platform…`, users `qa_…@example.com`, QA vendors only (never a real supplier).
+- **Test records only**: titles `QA_Platform…`, users `qa_…@example.com`, vendors: any vendor the company already has (a QA vendor only if one is ready; a missing QA vendor is never a reason to stop).
   Company settings are switched only on approved companies (PROCOL DEMO 198678) and always switched back.
 - **Never** print OTPs, tokens or passwords; never sign in as a real person; never send approvals, assignments or
   emails to real people; never edit teams, users, templates or workflows you did not create.
