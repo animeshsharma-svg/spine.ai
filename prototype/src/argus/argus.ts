@@ -607,7 +607,7 @@ let lastTriageAt = 0;
 export async function healTick(force = false): Promise<{ diagnosed: number; sent: string[] }> {
   try {
     const waiting = pendingTriage().length;
-    const due = force || (waiting > 0 && Date.now() - lastTriageAt > 5 * 60_000 && (waiting >= 8 || liveSheets().length === 0));
+    const due = waiting > 0 && (force || (Date.now() - lastTriageAt > 5 * 60_000 && (waiting >= 8 || liveSheets().length === 0)));
     let diagnosed = 0;
     if (due) {
       lastTriageAt = Date.now();
