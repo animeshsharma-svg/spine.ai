@@ -6,13 +6,14 @@
 import { writeFileSync, chmodSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { config as loadEnv } from "dotenv";
+import { createRequire } from "node:module";
 import { ROOT, W } from "../_lib.mjs";
 
 const [key, email, name] = process.argv.slice(2);
 const TENANT = Number(process.env.TENANT);
 if (!TENANT) { console.log("set TENANT=<the buyer company id that invited the vendor>"); process.exit(1); }
 if (!/^qa_[a-z0-9_.-]+@example\.com$/i.test(email ?? "") || !/^QA /.test(name ?? "") || !key) { console.log('REFUSED: usage tsx vendor.ts <key> qa_…@example.com "QA …"'); process.exit(1); }
+const loadEnv = createRequire(join(ROOT, "prototype", "package.json"))("dotenv").config;
 for (const f of [join(ROOT, "procol-ui-tests", ".env"), join(ROOT, "..", "procol", "procol-ui-tests", ".env")]) if (existsSync(f)) { loadEnv({ path: f, override: false }); break; }
 await import(pathToFileURL(join(ROOT, "prototype", "src", "executor.ts")).href);
 const { vendorClient } = await import(pathToFileURL(join(ROOT, "prototype", "src", "checks", "matrixVendors.ts")).href);

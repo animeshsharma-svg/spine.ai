@@ -139,7 +139,10 @@ TIME BOX: about ${Number(process.env.SPINE_CASE_TIMEOUT_MIN) || 25} minutes for 
    - the start state is missing or wrong (no live / closed RFQ, no quotes, no awarding proposal) → spine_build_state, or the procol tools spine uses;
    - a setting is needed → config_search / config_explain / config_read, then config_switch (and config_restore after); if spine refuses the switch, run the rest of the case and say which setting it needs;
    - a step will not go through on screen → spine_run_case (spine's own runner does that case's steps), then continue from where it left the screen;
-   - a vendor-side step → procol browser_signin for one of the company's vendors.
+   - a vendor-side step → procol browser_signin for one of the company's vendors;
+   - a second person, the test mailbox, "can this person act?", a QA vendor's onboarding form, a screen that fights clicks → the
+     procol helper tools: helper_signin, can_act, mail_search / mail_open, vendor_signup, vendor_form / vendor_form_read,
+     start_onboarding, vendor_bulk_sheet, screen_snippet (run the code it returns with the browser's run-code tool).
    Only after spine could not help, mark the step as not done and carry on with the next steps. Status "Blocked" only when nothing at all could run; record each gap with spine_record_gap.
 HOW YOU TALK — the tester watches your words live, like a colleague narrating. Before every action write ONE short plain-English sentence with Procol's own screen words: what you are about to do and why ("Opening Purchase Requisitions to find an open PR line."). After every check write one sentence saying what you saw ("The PR shows 2 line items, both Open."). When you are stuck, say exactly where and why ("Stuck on step 4: there is no 'Details' on the line — checking the ⋮ menu next."). Never name tools, code or JSON in these sentences.
 Your final answer is ONLY the JSON object of the result schema — no other words.`;

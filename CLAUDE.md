@@ -22,7 +22,14 @@
 - Only events this run built (titles start "QA "); the company's existing vendors and users; vendors do NOT have to be QA vendors — any vendor the company already has is fine, and a missing QA vendor is never a reason to stop; never type an OTP, code or
   password; settings: switch, test, restore; approvals only by the record's own item_uuid.
 
-## Helper scripts
-- Before writing a new script, look in `agents/recipes/helper-scripts.md` (in the spine checkout): sign-in with no SMS,
-  requests, record-then-swap, test mailbox, can-act, vendor onboarding, screen snippets, sheet results. Agents with a shell
-  run them directly; the Home case agent has no shell and uses spine's tools instead.
+## Helper tools (procol tools — for agents with no shell, like spine's Home case agent)
+Use these BEFORE giving up on a step spine's other tools cannot do. Each takes the run name; files land in the run folder.
+- `helper_signin` — sign a second person in (team member, approver, admin) of an approved company, no SMS.
+- `can_act` — "can this person take action?" on an onboarding / a quote, per signed-in person (read-only).
+- `mail_search` / `mail_open` — the test mailbox: who got which mail, how many; open one; save an export sent by mail.
+- `vendor_signup` — sign a QA vendor (qa_…@example.com, "QA …") up and in; its session file opens the vendor app.
+- `vendor_form` (opts | fill | submit | loop) / `vendor_form_read` — the vendor's onboarding form by request / field by field.
+- `start_onboarding` — start vendor onboarding from a template (title "QA …"). `vendor_bulk_sheet` — bulk-upload file.
+- `screen_snippet` — ready code for screens that fight clicks (PR Add PO & Close, publish with open tender unticked,
+  field pictures, vendor form fill / type / read): run what it returns with the browser's run-code tool.
+Agents with a shell can also run the scripts directly: `agents/recipes/helper-scripts.md` in the spine checkout.

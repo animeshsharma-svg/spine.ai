@@ -1,0 +1,178 @@
+// Helper-script tools for the procol MCP server (22 Dec 2026) — the helpers in agents/recipes/helpers/ (helper-scripts.md),
+// made available to agents that have NO shell (spine's Home case agent). Each tool works in the run's own work folder
+// (prototype/data/evidence/<run>/work, git-ignored), writes one log line per call, and keeps the helpers' guards plus ours:
+//   helper_signin      sign an existing user of an APPROVED company in, no SMS (header file for the tools below)
+//   can_act            "can this person take action?" on an event response, per signed-in person (read-only)
+//   mail_search        the test mailbox: mails / count per person since a time (read-only)
+//   mail_open          one mail's text; with part, saves an attachment (e.g. an export sent by mail) into the run folder
+//   vendor_signup      sign a QA vendor (qa_…@example.com, name "QA …") up and in for an APPROVED company
+//   vendor_form        fill / submit a QA vendor's onboarding form by request (opts | fill | submit | loop)
+//   vendor_form_read   a vendor's saved onboarding form, field by field (read-only)
+//   start_onboarding   start vendor onboarding from a template (APPROVED company, title "QA …")
+//   vendor_bulk_sheet  fill the company's vendor bulk-upload format with test rows (a file in the run folder)
+//   screen_snippet     a ready Playwright snippet (PR Add PO & Close, publish, field pictures, form fill / read / type) to run
+//                      with the browser's run-code tool
+// Private values (mailbox address, sandbox) come from agents/recipes/helpers/local.env; nothing secret is returned.
+import { z } from "zod";
+import { spawn } from "node:child_process";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, join } from "node:path";
+
+type Helpers = {
+  text: (v: unknown, max?: number) => any; fail: (m: string) => any; runDir: (run: string) => string;
+  log: (run: string, kind: string, entry: object) => void; approved: () => Set<number>; proto: string;
+};
+
+const QA_EMAIL = /^qa_[a-z0-9_.-]+@example\.com$/i;
+const KEY = /^[a-z0-9][a-z0-9_-]{0,30}$/i;
+const UUIDISH = /^[A-Za-z0-9_=-]{4,80}$/;
+const SNIPPETS: Record<string, [string, string]> = {
+  "pr-add-po-close": ["screens/pr-add-po-close.js", "__ARGS__"],
+  "publish-event": ["screens/publish-event.js", "__S__"],
+  "field-shots": ["screens/field-shots.js", "__CFG__"],
+  "vendor-fillform": ["vendor/fillform.js", "__CFG__"],
+  "vendor-typefield": ["vendor/typefield.js", "__STEP__"],
+  "vendor-readform": ["vendor/readform.js", ""],
+};
+
+export function registerHelperTools(server: any, h: Helpers) {
+  const RCA = join(h.proto, "..");
+  const HELP = join(RCA, "agents", "recipes", "helpers");
+  const TSX = join(h.proto, "node_modules", ".bin", "tsx");
+  const who2 = (W: string, who: string) => { try { return JSON.parse(readFileSync(join(W, `who-${who}.json`), "utf8")); } catch { return null; } };
+
+  /** run one helper with the run folder as W; never more than `secs`; output trimmed (the helpers print no secrets) */
+  function runHelper(run: string, cmd: string, args: string[], env: Record<string, string> = {}, secs = 300): Promise<{ code: number; out: string }> {
+    const W = h.runDir(run);
+    return new Promise((res) => {
+      const child = spawn(cmd, args, { cwd: RCA, env: { ...process.env, ...env, W } });
+      let out = ""; child.stdout.on("data", (d) => (out += d)); child.stderr.on("data", (d) => (out += d));
+      const t = setTimeout(() => { try { child.kill("SIGTERM"); } catch { /* gone */ } res({ code: -1, out: out + "\n(timed out)" }); }, secs * 1000);
+      child.on("close", (c) => { clearTimeout(t); res({ code: c ?? 0, out: out.replace(/npm notice.*\n/g, "").slice(-8000) }); });
+      child.on("error", (e) => { clearTimeout(t); res({ code: -2, out: String(e.message) }); });
+    });
+  }
+  const done = (run: string, tool: string, args: object, r: { code: number; out: string }) => {
+    h.log(run, "helpers", { tool, args, code: r.code });
+    return r.code === 0 ? h.text(r.out.trim() || "done") : h.fail(`${tool} ended with ${r.code}: ${r.out.trim().slice(-1500)}`);
+  };
+
+  server.registerTool("helper_signin", {
+    description: "Sign an existing user of an APPROVED company in WITHOUT an SMS (verify-only; phone + the company's UAT code read from the read-only DB, never shown). Leaves a header file in the run folder under `who`, used by can_act, vendor_form_read and start_onboarding. Use it for a second person (team member, approver, admin) — the buyer console itself is already signed in. Approved companies only.",
+    inputSchema: { run: z.string(), who: z.string(), company: z.number(), user: z.number() },
+  }, async ({ run, who, company, user }: any) => {
+    if (!KEY.test(who)) return h.fail("who: letters, digits, - and _ only");
+    if (!h.approved().has(company)) return h.fail(`company ${company} is not approved for runs`);
+    const r = await runHelper(run, "node", [join(HELP, "session", "signin-db.mjs"), who, String(company), String(user)]);
+    if (r.code === 0) writeFileSync(join(h.runDir(run), `who-${who}.json`), JSON.stringify({ company, user, at: new Date().toISOString() }));
+    return done(run, "helper_signin", { who, company, user }, r);
+  });
+
+  server.registerTool("can_act", {
+    description: "\"Can this person take action?\" — reads Procol's own can_take_action flag on an event response (an onboarding, a quote) as each signed-in person sees it (helper_signin / vendor_signup first). Read-only. For a button that must be hidden, also look at the screen as that person.",
+    inputSchema: { run: z.string(), trade_uuid: z.string(), response_uuid: z.string(), people: z.array(z.string()).min(1).max(12) },
+  }, async ({ run, trade_uuid, response_uuid, people }: any) => {
+    if (!UUIDISH.test(trade_uuid) || people.some((p: string) => !KEY.test(p))) return h.fail("bad trade uuid or person key");
+    const W = h.runDir(run);
+    const missing = people.filter((p: string) => !existsSync(join(W, `h-${p}.txt`)));
+    if (missing.length) return h.fail(`not signed in in this run: ${missing.join(", ")} (helper_signin first)`);
+    return done(run, "can_act", { trade_uuid, people }, await runHelper(run, "bash", [join(HELP, "access", "can-act.sh"), trade_uuid, response_uuid, ...people], {}, 120));
+  });
+
+  server.registerTool("mail_search", {
+    description: "The TEST mailbox (every mail UAT sends): which mails went out, to whom, how many per person. mode list = one line per mail (time | subject | to | cc | id); count = mails per recipient. query = words to search (subject, RFX number, an address); since = ISO time (use the case's start). Read-only.",
+    inputSchema: { run: z.string(), query: z.string(), since: z.string().optional(), mode: z.enum(["list", "count"]).optional() },
+  }, async ({ run, query, since, mode }: any) => {
+    return done(run, "mail_search", { query, since, mode }, await runHelper(run, "bash", [join(HELP, "mail", "mailpit.sh"), mode === "count" ? "count" : "search", query, since ?? "1970"], {}, 60));
+  });
+
+  server.registerTool("mail_open", {
+    description: "Open one test mail by id (from mail_search): its subject and text. With part (the attachment's part id, seen in the mail), saves that attachment — e.g. an export Procol only sends by mail — into the run folder as file_name and says where.",
+    inputSchema: { run: z.string(), id: z.string(), part: z.string().optional(), file_name: z.string().optional() },
+  }, async ({ run, id, part, file_name }: any) => {
+    if (!/^[A-Za-z0-9_-]{4,80}$/.test(id)) return h.fail("bad mail id");
+    if (part) {
+      const f = join(h.runDir(run), basename(file_name || `mail-${id}-${part}`));
+      return done(run, "mail_open", { id, part, file: f }, await runHelper(run, "bash", [join(HELP, "mail", "mailpit.sh"), "part", id, part, f], {}, 60));
+    }
+    return done(run, "mail_open", { id }, await runHelper(run, "bash", [join(HELP, "mail", "mailpit.sh"), "get", id], {}, 60));
+  });
+
+  server.registerTool("vendor_signup", {
+    description: "Sign a QA vendor up and in for a buyer company that invited it: first sign-in, vendor_signup (accepts the invitation), second sign-in. Leaves the vendor's header file + browser session (state-<key>.json, for browser_set_storage_state) in the run folder. ONLY qa_…@example.com and a name starting 'QA '; APPROVED companies only. skip_signup when it signed up before.",
+    inputSchema: { run: z.string(), company: z.number(), key: z.string(), email: z.string(), name: z.string(), skip_signup: z.boolean().optional() },
+  }, async ({ run, company, key, email, name, skip_signup }: any) => {
+    if (!KEY.test(key)) return h.fail("key: letters, digits, - and _ only");
+    if (!QA_EMAIL.test(email) || !/^QA /.test(name)) return h.fail("only qa_…@example.com vendors with a name starting 'QA '");
+    if (!h.approved().has(company)) return h.fail(`company ${company} is not approved for runs`);
+    const r = await runHelper(run, TSX, [join(HELP, "vendor", "vendor.ts"), key, email, name], { TENANT: String(company), ...(skip_signup ? { SKIP_SIGNUP: "1" } : {}) }, 240);
+    if (r.code === 0) writeFileSync(join(h.runDir(run), `who-${key}.json`), JSON.stringify({ company, vendor: email, at: new Date().toISOString() }));
+    return done(run, "vendor_signup", { company, key, email }, r);
+  });
+
+  server.registerTool("vendor_form", {
+    description: "Fill / submit a QA vendor's onboarding form through the vendor app's own requests (vendor_signup first; the vendor answers only its own form). mode opts = what each required dropdown offers; fill = save every page with test values; submit = send; loop = fill → submit → add the field the form still asks for → repeat until it goes through. extra_fields = optional field names to fill too. For what the SCREEN does, use screen_snippet vendor-fillform instead.",
+    inputSchema: { run: z.string(), who: z.string(), trade_uuid: z.string(), vendor_company_uuid: z.string(), response_uuid: z.string(), mode: z.enum(["opts", "fill", "submit", "loop"]), extra_fields: z.array(z.string()).optional() },
+  }, async ({ run, who, trade_uuid, vendor_company_uuid, response_uuid, mode, extra_fields }: any) => {
+    const W = h.runDir(run);
+    if (!KEY.test(who) || !who2(W, who)?.vendor) return h.fail(`${who} is not a QA vendor signed up in this run (vendor_signup first)`);
+    if (![trade_uuid, vendor_company_uuid, response_uuid].every((u: string) => UUIDISH.test(u))) return h.fail("bad uuid");
+    const env = { VFILL_EXTRA: JSON.stringify(extra_fields ?? []) };
+    const r = mode === "loop"
+      ? await runHelper(run, "bash", [join(HELP, "vendor", "vfill-loop.sh"), who, trade_uuid, vendor_company_uuid, response_uuid], env, 900)
+      : await runHelper(run, TSX, [join(HELP, "vendor", "vfill.ts"), who, trade_uuid, vendor_company_uuid, response_uuid, mode], env, 300);
+    return done(run, "vendor_form", { who, trade_uuid, mode }, r);
+  });
+
+  server.registerTool("vendor_form_read", {
+    description: "A vendor's saved onboarding form, field by field: field | value | draft value — as `who` sees it (the vendor itself, or a buyer signed in with helper_signin). Read-only.",
+    inputSchema: { run: z.string(), who: z.string(), trade_uuid: z.string(), response_uuid: z.string() },
+  }, async ({ run, who, trade_uuid, response_uuid }: any) => {
+    const W = h.runDir(run);
+    if (!KEY.test(who) || !existsSync(join(W, `h-${who}.txt`))) return h.fail(`${who} is not signed in in this run`);
+    if (!UUIDISH.test(trade_uuid) || !UUIDISH.test(response_uuid)) return h.fail("bad uuid");
+    const qd = join(W, `qd-${who}.json`);
+    const a = await runHelper(run, "bash", [join(HELP, "api", "call.sh"), who, "GET", `v1/trade/${trade_uuid}/quote_details/${encodeURIComponent(response_uuid)}`], { OUT: qd }, 60);
+    if (!/^2\d\d/.test(a.out.trim())) return done(run, "vendor_form_read", { who, trade_uuid }, { code: 1, out: a.out });
+    return done(run, "vendor_form_read", { who, trade_uuid }, await runHelper(run, "bash", [join(HELP, "vendor", "draftvals.sh"), qd], {}, 30));
+  });
+
+  server.registerTool("start_onboarding", {
+    description: "Start vendor onboarding for chosen vendor companies from a template, the way the screen's Start Onboarding does. `who` = a buyer signed in with helper_signin for an APPROVED company; title must start 'QA '. Creates the onboarding event(s) — record what it made.",
+    inputSchema: { run: z.string(), who: z.string(), template_uuid: z.string(), vendor_company_uuids: z.array(z.string()).min(1).max(10), title: z.string() },
+  }, async ({ run, who, template_uuid, vendor_company_uuids, title }: any) => {
+    const W = h.runDir(run);
+    const w = who2(W, who);
+    if (!KEY.test(who) || !w?.company) return h.fail(`${who} is not a buyer signed in with helper_signin in this run`);
+    if (!h.approved().has(Number(w.company))) return h.fail(`company ${w.company} is not approved for runs`);
+    if (!/^QA /.test(title)) return h.fail("title must start 'QA '");
+    if (![template_uuid, ...vendor_company_uuids].every((u: string) => UUIDISH.test(u))) return h.fail("bad uuid");
+    const t = await runHelper(run, "bash", [join(HELP, "api", "call.sh"), who, "GET", `templates/${template_uuid}`], { OUT: join(W, "template-detail.json") }, 60);
+    if (!/^2\d\d/.test(t.out.trim())) return done(run, "start_onboarding", { who, template_uuid }, { code: 1, out: `template not readable: ${t.out}` });
+    return done(run, "start_onboarding", { who, template_uuid, vendor_company_uuids, title }, await runHelper(run, "bash", [join(HELP, "vendor", "start-onboarding.sh"), who, vendor_company_uuids.join(","), title], {}, 120));
+  });
+
+  server.registerTool("vendor_bulk_sheet", {
+    description: "Fill the company's vendor bulk-upload format (download it from Vendors > Bulk Upload into the run folder first) with test rows; writes out_name into the run folder for upload on the screen. rows = [{\"<exact column header>\": value}, …]; a column starting 'QA Extra' is added to test unknown columns. Changes nothing in Procol.",
+    inputSchema: { run: z.string(), format_file: z.string(), rows: z.array(z.record(z.string(), z.any())).min(1).max(200), out_name: z.string(), sheet: z.string().optional(), header_row: z.number().optional() },
+  }, async ({ run, format_file, rows, out_name, sheet, header_row }: any) => {
+    const W = h.runDir(run);
+    const fmt = format_file.startsWith("/") ? format_file : join(W, format_file);
+    if (!existsSync(fmt)) return h.fail(`no format file at ${fmt}`);
+    const rf = join(W, `bulk-rows-${Date.now()}.json`); writeFileSync(rf, JSON.stringify(rows));
+    const out = join(W, basename(out_name.endsWith(".xlsx") ? out_name : `${out_name}.xlsx`));
+    return done(run, "vendor_bulk_sheet", { format_file, out }, await runHelper(run, "python3", ["-I", join(HELP, "vendor", "bulk-sheet.py"), fmt, rf, out, ...(sheet ? [sheet] : []), ...(header_row ? [String(header_row)] : [])], {}, 60));
+  });
+
+  server.registerTool("screen_snippet", {
+    description: "A ready Playwright snippet for a screen that fights the usual clicks, with your arguments filled in — run the returned code with the browser's run-code tool (browser_run_code_unsafe). Names: pr-add-po-close (tick PR line items on Open, Actions > Add PO & Close, PO number/date/file, submit — ONLY line items of PRs this run made), publish-event (publish from the create screen and untick 'Publish as open tender'), field-shots (close-up picture of each named field), vendor-fillform (fill / submit a vendor form on screen), vendor-typefield (type a value by hand — the control), vendor-readform (read every field as the screen shows it). args = the snippet's settings object (see agents/recipes/helper-scripts.md).",
+    inputSchema: { name: z.enum(Object.keys(SNIPPETS) as [string, ...string[]]), args: z.any().optional() },
+  }, async ({ name, args }: any) => {
+    const [file, ph] = SNIPPETS[name];
+    // the usage comments mention the placeholder too: drop them first, then fill every remaining placeholder
+    let code = readFileSync(join(HELP, file), "utf8").split("\n").filter((l) => !/^\s*\/\//.test(l)).join("\n").trim();
+    if (ph) { if (args === undefined) return h.fail(`${name} needs args (${ph})`); code = code.split(ph).join(JSON.stringify(args)); }
+    if (/__[A-Z]+__/.test(code)) return h.fail(`${name}: a placeholder was left unfilled`);
+    return h.text(code, 30000);
+  });
+}

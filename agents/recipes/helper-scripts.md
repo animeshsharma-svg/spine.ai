@@ -98,6 +98,23 @@ Each sign-in leaves `h-<who>.txt` (for requests) and `state-<who>.json` (for `br
 | A vendor's onboarding form as saved | `GET v1/trade/<event>/quote_details/<response>` (then `draftvals.sh`) |
 | End submission / evaluation early (own live rounds) | `PATCH trade/<stage uuid>` `{force_end:true, remarks}` — refused on companies that do not allow it |
 
+## Agents with no shell (spine's Home case agent): the same helpers as procol tools
+
+| Tool | Helper behind it |
+| --- | --- |
+| `helper_signin` | `session/signin-db.mjs` (approved companies only) |
+| `can_act` | `access/can-act.sh` |
+| `mail_search`, `mail_open` | `mail/mailpit.sh` |
+| `vendor_signup` | `vendor/vendor.ts` (approved companies, QA vendors only) |
+| `vendor_form` | `vendor/vfill.ts`, `vendor/vfill-loop.sh` (only a vendor signed up in the same run) |
+| `vendor_form_read` | `api/call.sh` + `vendor/draftvals.sh` |
+| `start_onboarding` | `vendor/start-onboarding.sh` (approved companies, "QA " titles) |
+| `vendor_bulk_sheet` | `vendor/bulk-sheet.py` |
+| `screen_snippet` | the Playwright snippets in `screens/` and `vendor/`, settings filled in, for the browser's run-code tool |
+
+They live in `agents/procol-mcp/helpers.ts`; the tool server starts fresh for every case, so a change there reaches the
+next case without restarting spine.
+
 ## Still needs a person
 
 - **Hidden settings** — switching one needs a staff-console session (console.ag-ri.in).

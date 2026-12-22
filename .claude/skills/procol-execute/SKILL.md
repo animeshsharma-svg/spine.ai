@@ -17,6 +17,8 @@ before the first action of a run. It works together with two skills:
   form fill, bulk-upload sheet, PR Add PO & Close, publish (open tender unticked), field pictures, sheet results in
   blocks, pictures into sheet cells, ask spine to route a sheet. Reach for these BEFORE writing a new script; a new
   helper that will be needed again goes there too (no fixed paths, ids or secrets; private values in local.env).
+  Agents with no shell (spine's Home case agent) get the same helpers as procol tools: helper_signin, can_act,
+  mail_search / mail_open, vendor_signup, vendor_form / vendor_form_read, start_onboarding, vendor_bulk_sheet, screen_snippet.
 
 Never-bend rules (full list in the playbook §3): only our own records above a recorded baseline; approve ONLY by the
 task's `item_uuid`; vendors: any vendor the company already has (a QA vendor only if one is ready; a missing QA vendor is never a reason to stop); never type OTPs/codes or print tokens; database SELECT only; backend and dashboard
